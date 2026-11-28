@@ -19,7 +19,7 @@ getgenv().KittySense = Core   -- console control: KittySense.start() / KittySens
 
 local okUI = pcall(function() req("ui") end)
 if okUI then
-    warn("=== KittySense loaded <3  (Right Ctrl = hide/show menu) ===")
+    warn("=== KittySense loaded <3  (press the key right of L to hide/show menu) ===")
 else
     warn("=== KittySense booted (menu failed to load). Use KittySense.start() / KittySense.stop() ===")
 end

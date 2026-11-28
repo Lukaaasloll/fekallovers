@@ -6,7 +6,7 @@ Your own Bee Swarm Simulator macro — behavior reconstructed and rebuilt from s
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
 ```
-The **KittySense** menu opens. **Right Ctrl / Right Shift** hides or shows it.
+The **KittySense** menu opens. Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide or show it.
 From the console you can also use `KittySense.start()`, `KittySense.stop()`, `KittySense.testMove()`.
 
 ## Structure

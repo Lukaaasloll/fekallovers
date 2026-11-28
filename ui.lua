@@ -314,16 +314,17 @@ toggle(pMisc, "Auto Reconnect", false, function(on) flag("reconnect", on) end)
 local pSet = addTab("Settings", "\u{2692}")
 section(pSet, "About")
 label(pSet, "KittySense \u{2661} — your own Bee Swarm macro.")
-label(pSet, "Right Ctrl / Right Shift: hide or show this menu.")
+label(pSet, "Press \u{016F} (key right of L / Semicolon): hide or show this menu.")
 label(pSet, "Console: KittySense.start() / KittySense.stop()")
 
 ----------------------------------------------------------------------
 -- INIT
 ----------------------------------------------------------------------
 setActive(navItems[1]); showPage("Home")
+-- toggle key: the key right of L ("ů" on a Czech layout = Semicolon on US layout)
 UIS.InputBegan:Connect(function(i, gp)
     if gp then return end
-    if i.KeyCode == Enum.KeyCode.RightControl or i.KeyCode == Enum.KeyCode.RightShift then
+    if i.KeyCode == Enum.KeyCode.Semicolon then
         container.Visible = not container.Visible
     end
 end)
