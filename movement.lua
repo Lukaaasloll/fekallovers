@@ -3,12 +3,12 @@ return function(req)
     local RunService = game:GetService("RunService")
     local M = {}
     M.speed, M.arriveEps, M.hopThreshold, M.maxSeconds = 45, 3.0, 100000, 40
-    M.hoverY = 3            -- o kolik studs letět nad cílem (ať se nedře o zem)
+    M.hoverY = 3            -- how many studs to fly above the target (so we don't snag on the ground)
     local function hrp()
         local c = Players.LocalPlayer.Character
         return c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
     end
-    -- NOCLIP: aktivní JEN po dobu tweenu (jako Macroware). Reference-count, ať sekvence tweenů drží noclip.
+    -- NOCLIP: active ONLY during a tween (like Macroware). Reference-counted so tween sequences keep noclip.
     M.noclip = true
     local noclipConn, active = nil, 0
     local function noclipOn()
@@ -33,8 +33,8 @@ return function(req)
     end
     function M.tweenTo(goal)
         local root = hrp(); if not root then return false end
-        goal = goal + Vector3.new(0, M.hoverY, 0)   -- leť kousek nad cílem
-        acquire()                                    -- noclip ON (jen po dobu tweenu)
+        goal = goal + Vector3.new(0, M.hoverY, 0)   -- fly slightly above the target
+        acquire()                                    -- noclip ON (only during the tween)
         local ok = pcall(function()
             local t0 = os.clock()
             while true do
@@ -48,7 +48,7 @@ return function(req)
                 r.CFrame = CFrame.new(cur + to.Unit*step) * (r.CFrame - r.CFrame.Position)
             end
         end)
-        release()                                    -- noclip OFF hned po dojezdu
+        release()                                    -- noclip OFF right after arrival
         return ok
     end
     return M

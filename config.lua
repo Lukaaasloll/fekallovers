@@ -1,15 +1,23 @@
+-- config.lua — settings & strategy (edit these)
 return function(req)
     return {
-        field       = "Pine Tree Forest",  -- které pole farmit (jméno z map.fields)
-        convertAt   = 0.97,                 -- plný batoh práh
-        rows        = 10,                   -- hustota zigzag patternu
-        loopWait    = 0.15,
-        moveSpeed   = 45,                   -- rychlost tweenu (studs/s) – sniž když moc rychlé
-        noclip      = true,                 -- noclip JEN během tweenu (jako Macroware)
-        hoverY      = 3,                    -- letět X studs nad cílem
-        actives     = {"Sprinkler Builder","Stinger"},
+        field        = "Pine Tree Forest", -- field name from map.fields
+        autoConvert  = true,
+        convertAt    = 0.97,               -- bag-full threshold (0..1)
+        convertMode  = "Hive",             -- "Hive" or "Converter"
+        rows         = 10,                 -- farm pattern density
+        loopWait     = 0.12,
+        useSprinkler = true,
+
+        moveSpeed    = 45,                  -- tween studs/s
+        noclip       = true,               -- noclip only during tween
+        hoverY       = 3,
+
+        actives      = { "Sprinkler Builder" },
         useDispensers = true,
         dispenserEvery = 300,
         redeemOnStart  = true,
+
+        flags = {},                        -- toggles for not-yet-wired features
     }
 end
