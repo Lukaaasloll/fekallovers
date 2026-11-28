@@ -29,7 +29,7 @@ local function collectTokens(f)
     for _, o in ipairs(col:GetChildren()) do
         if not Core.running then return end
         if isToken(o) and inField(o.Position, f, 12) and (o.Position - hrp).Magnitude <= 140 then
-            Move.tweenTo(o.Position)
+            Move.skimTo(o.Position)
             A.collect()
             if S.bagFull(Cfg.convertAt) then return "full" end
         end
@@ -70,9 +70,10 @@ end
 
 local function farmOnce(f)
     local sprinkled = false
+    Move.tweenTo(f.pos)  -- fly into the field (arc at altitude)
     for _ = 1, Cfg.rows * 2 do
         if not Core.running then return end
-        Move.tweenTo(randPoint(f))
+        Move.skimTo(randPoint(f))  -- roam low inside the field
         if Cfg.useSprinkler and not sprinkled then A.placeSprinkler(); sprinkled = true end
         A.collect()
         if collectTokens(f) == "full" or S.bagFull(Cfg.convertAt) then return "full" end
