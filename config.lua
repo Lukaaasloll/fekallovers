@@ -10,7 +10,7 @@ return function(req)
         loopWait     = 0.12,
         useSprinkler = true,
 
-        moveSpeed    = 45,                  -- tween studs/s
+        moveSpeed    = 70,                  -- studs/s (measured Macroware avg)
         noclip       = true,               -- noclip only during tween
         hoverY       = 3,
 

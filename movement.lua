@@ -2,10 +2,10 @@ return function(req)
     local Players = game:GetService("Players")
     local RunService = game:GetService("RunService")
     local M = {}
-    M.speed, M.arriveEps, M.maxSeconds = 55, 2.5, 40
+    M.speed, M.arriveEps, M.maxSeconds = 70, 2.5, 40   -- 70 studs/s = measured Macroware avg
     M.hoverY = 4          -- float a little above the final target
-    M.cruiseLift = 45     -- modest clearance above the higher endpoint (like Macroware, not sky-high)
-    M.longMoveDist = 45   -- horizontal distance above which we climb-and-glide instead of going direct
+    M.cruiseLift = 35     -- modest clearance (Macroware barely climbs: ~6% climb vs cruise frames)
+    M.longMoveDist = 50   -- horizontal distance above which we climb-and-glide instead of going direct
 
     local function hrp()
         local c = Players.LocalPlayer.Character
