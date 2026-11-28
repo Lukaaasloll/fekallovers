@@ -102,17 +102,91 @@ function Core.start() if not Core.running then task.spawn(Core.run) end end
 function Core.stop() Core.running = false end
 function Core.toggle(on) if on then Core.start() else Core.stop() end end
 
--- live toggled workers (run independently of the main farm loop)
+-- best fields for the player's hive color (from the map's per-field colors)
+local COLOR = { Blue = "blue", Red = "red", White = "white" }
+function Core.bestFields()
+    local want = COLOR[Cfg.hiveColor] or "blue"
+    local out = {}
+    for name, f in pairs(Map.fields) do if f.color == want then out[#out + 1] = name end end
+    table.sort(out)
+    return out
+end
+
+local NPCS = { "Black Bear", "Brown Bear", "Mother Bear", "Panda Bear", "Science Bear", "Polar Bear",
+    "Spirit Bear", "Bucko Bee", "Riley Bee", "Honey Bee", "Dapper Bear", "Gummy Bear", "Onett" }
+
+-- ===== live toggled workers (independent of the main farm loop) =====
+
+-- Auto Dig: constant ToolCollect
 task.spawn(function()
     while true do
         if Cfg.flags.autodig then pcall(A.collect) end
         task.wait(0.3)
     end
 end)
+
+-- Auto Claim Hive
 task.spawn(function()
     while true do
         if Cfg.flags.autohive then pcall(A.claimHive, 1) end
         task.wait(6)
+    end
+end)
+
+-- Items (actives): use each enabled item on a cooldown
+task.spawn(function()
+    while true do
+        for k, v in pairs(Cfg.flags) do
+            if v and type(k) == "string" and k:sub(1, 5) == "item_" then pcall(A.useActive, k:sub(6)); task.wait(0.3) end
+        end
+        task.wait(45)
+    end
+end)
+
+-- Dispensers: visit each on a long cooldown
+task.spawn(function()
+    while true do
+        if Cfg.useDispensers then
+            for _, d in ipairs(A.DISPENSERS) do pcall(A.useToy, d); task.wait(1) end
+        end
+        task.wait(Cfg.dispenserEvery or 300)
+    end
+end)
+
+-- Stickers: auto stack
+task.spawn(function()
+    while true do
+        if Cfg.flags.autostack then
+            pcall(A.useToy, "Sticker Stack"); task.wait(1)
+            pcall(A.stickerStack, Cfg.flags.stackMethod or "Tickets")
+        end
+        task.wait(120)
+    end
+end)
+
+-- Planters: auto-collect ready planters (slots 1..8)
+task.spawn(function()
+    while true do
+        if Cfg.flags.autoplanters then
+            for i = 1, 8 do pcall(A.collectPlanter, i); task.wait(0.2) end
+        end
+        task.wait(Cfg.flags.harvestEvery and Cfg.flags.harvestEvery * 3600 or 1800)
+    end
+end)
+
+-- Quests: claim completed quests for enabled bears (accepting new ones needs you near the NPC)
+task.spawn(function()
+    while true do
+        if Cfg.flags.autoquests then
+            for _, npc in ipairs(NPCS) do
+                if Cfg.flags.acceptall or Cfg.flags["quest_" .. npc] then
+                    pcall(A.completeQuest, npc)
+                    pcall(A.getQuest, npc)
+                    task.wait(0.4)
+                end
+            end
+        end
+        task.wait(30)
     end
 end)
 
