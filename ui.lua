@@ -1,6 +1,7 @@
 -- ui.lua — KittySense menu (single draggable window), Macroware-style layout 1:1 <3
 return function(req)
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
+local RoboBear = req("robobear")
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Tween = game:GetService("TweenService")
@@ -284,6 +285,7 @@ dropdown(pQ,"Best White Pollen Field",fieldNames,nil,nil)
 local pPl=addTab("Auto Planters","🪴")
 section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
+dropdown(pPl,"Hive Color",{"Blue","Red","White"},Cfg.hiveColor,function(v) Cfg.hiveColor=v end)
 section(pPl,"Active Planters")
 info(pPl,"1: \u{2014}"); info(pPl,"2: \u{2014}"); info(pPl,"3: \u{2014}")
 section(pPl,"Nectar Settings")
@@ -337,7 +339,10 @@ section(pCombat,"Bosses")
 for _,b in ipairs({"Tunnel Bear","King Beetle","Coconut Crab","Stump Snail","Commando Chick","Mondo Chick"}) do ft(pCombat,b,"boss_"..b) end
 section(pCombat,"Monsters")
 for _,m in ipairs({"Ladybug","Rhino Beetle","Spider","Mantis","Scorpion","Werewolf"}) do ft(pCombat,m,"mob_"..m) end
-label(pCombat,"Not from your screenshots — tell me this tab's real layout to match 1:1.")
+section(pCombat,"Robo Bear Challenge")
+button(pCombat,"Start Robo Bear (auto-pick quest)",function() RoboBear.start() end)
+button(pCombat,"Stop Robo Bear",function() RoboBear.stop() end)
+label(pCombat,"Picks the higher-reward quest automatically; the farm collects the pollen.")
 
 -- ITEMS (not in screenshots — best guess)
 local pItems=addTab("Items","🎒")

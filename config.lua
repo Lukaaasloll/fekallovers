@@ -2,6 +2,7 @@
 return function(req)
     return {
         field        = "Pine Tree Forest", -- field name from map.fields
+        hiveColor    = "Blue",             -- Blue / Red / White (drives smart planters & field picks)
         autoConvert  = true,
         convertAt    = 0.97,               -- bag-full threshold (0..1)
         convertMode  = "Hive",             -- "Hive" or "Converter"
