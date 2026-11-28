@@ -54,4 +54,51 @@ end
 
 function KSDUMP.find(sub) KSDUMP.gui(sub) end
 
-warn("=== KittySense GUI dumper ready <3  — open a menu, then call KSDUMP.gui() ===")
+-- dump player data (bees -> hive color, planters owned, active planters)
+local function pv(v, depth, out, prefix)
+    local t = typeof(v)
+    if t == "table" then
+        local n = 0
+        for k, val in pairs(v) do
+            n += 1
+            if n > 40 then out[#out + 1] = prefix .. "..."; break end
+            if typeof(val) == "table" and depth < 3 then
+                out[#out + 1] = ("%s%s:"):format(prefix, tostring(k))
+                pv(val, depth + 1, out, prefix .. "  ")
+            else
+                out[#out + 1] = ("%s%s = %s"):format(prefix, tostring(k), tostring(val))
+            end
+        end
+        if n == 0 then out[#out + 1] = prefix .. "(empty)" end
+    else
+        out[#out + 1] = prefix .. tostring(v)
+    end
+end
+
+function KSDUMP.stats(what)
+    local ev = game:GetService("ReplicatedStorage"):FindFirstChild("Events")
+    local r = ev and ev:FindFirstChild("RetrievePlayerStats")
+    if not r then warn("[KSDUMP] no RetrievePlayerStats") return end
+    local ok, data = pcall(function() return r:InvokeServer() end)
+    if not ok or typeof(data) ~= "table" then warn("[KSDUMP] invoke failed: " .. tostring(data)) return end
+    local out = { "===== KittySense player stats dump =====" }
+    if what then
+        out[#out + 1] = "(filter: " .. what .. ")"
+        for k, v in pairs(data) do
+            if tostring(k):lower():find(what:lower(), 1, true) then
+                out[#out + 1] = tostring(k) .. ":"; pv(v, 1, out, "  ")
+            end
+        end
+    else
+        for k, v in pairs(data) do
+            out[#out + 1] = ("%s  <%s>"):format(tostring(k), typeof(v))
+        end
+        out[#out + 1] = "(top-level keys only — call KSDUMP.stats(\"bee\") / KSDUMP.stats(\"planter\") / KSDUMP.stats(\"hive\") to drill in)"
+    end
+    out[#out + 1] = "===== end ====="
+    local s = table.concat(out, "\n")
+    print(s)
+    if writefile then pcall(writefile, "KittySense_stats.txt", s) end
+end
+
+warn("=== KittySense dumper ready <3  — KSDUMP.gui() for menus, KSDUMP.stats() for player data ===")
