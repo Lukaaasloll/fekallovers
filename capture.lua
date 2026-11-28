@@ -71,17 +71,23 @@ local function record(method, remote, args)
     saveFile()  -- only on a brand-new unique remote (rare), never on repeats
 end
 
-local mt = getrawmetatable(game)
-local old = mt.__namecall
-setreadonly(mt, false)
-mt.__namecall = newcclosure(function(self, ...)
+-- parent-walk WITHOUT namecalls (.Parent is a property, so no recursion into our hook)
+local function inEvents(inst)
+    local p = inst.Parent
+    while p do if p == Events then return true end p = p.Parent end
+    return false
+end
+
+-- hookmetamethod handles readonly + yielding correctly, so InvokeServer (items, blender,
+-- quests) keeps working. This is the key fix over a manual newcclosure hook.
+local old
+old = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
-    if (method == "FireServer" or method == "InvokeServer") and typeof(self) == "Instance" and self:IsDescendantOf(Events) then
+    if (method == "FireServer" or method == "InvokeServer") and typeof(self) == "Instance" and inEvents(self) then
         pcall(record, method, self, { ... })
     end
     return old(self, ...)
 end)
-setreadonly(mt, true)
 
 function KSCAP.summary()
     print(("========== KittySense capture: %d unique remotes, %d total calls =========="):format(#KSCAP.order, KSCAP.total))
