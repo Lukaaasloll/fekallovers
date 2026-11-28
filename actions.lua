@@ -64,6 +64,11 @@ A.placePlanter = function(name) A.useActive(name) end
 -- parachute / glide (captured: "Open" / "Close")
 A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
 
+-- blender (captured: PlaceOrder {Recipe, Count}, SpeedUpOrder)
+A.blend        = function(recipe, count) fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 }) end
+A.blendSpeedUp = function() fire("BlenderCommand", "SpeedUpOrder") end
+A.RECIPES = { "RedExtract", "BlueExtract", "Oil", "Enzymes", "Glue", "Gumdrops", "TropicalDrink", "Glitter", "SuperSmoothie", "SoftWax", "HardWax" }
+
 -- NPC dialogue option by string (captured, e.g. "StartRoboBearChallengeRound")
 A.selectNPCOption = function(opt) fire("SelectNPCOption", opt) end
 
