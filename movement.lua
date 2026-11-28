@@ -2,10 +2,10 @@ return function(req)
     local Players = game:GetService("Players")
     local RunService = game:GetService("RunService")
     local M = {}
-    M.speed, M.arriveEps, M.maxSeconds = 45, 2.5, 40
+    M.speed, M.arriveEps, M.maxSeconds = 55, 2.5, 40
     M.hoverY = 4          -- float a little above the final target
-    M.cruiseLift = 120    -- how high above the higher endpoint to cruise during long flights
-    M.longMoveDist = 55   -- horizontal distance above which we fly an arc instead of going direct
+    M.cruiseLift = 45     -- modest clearance above the higher endpoint (like Macroware, not sky-high)
+    M.longMoveDist = 45   -- horizontal distance above which we climb-and-glide instead of going direct
 
     local function hrp()
         local c = Players.LocalPlayer.Character
@@ -56,15 +56,13 @@ return function(req)
         acquire()
         local ok = pcall(function()
             local start = root.Position
-            local flat = Vector3.new(goal.X - start.X, 0, goal.Z - start.Z)
-            local horiz = flat.Magnitude
+            local horiz = Vector3.new(goal.X - start.X, 0, goal.Z - start.Z).Magnitude
             if horiz > M.longMoveDist then
                 local cruise = math.max(start.Y, goal.Y) + M.cruiseLift
-                glide(Vector3.new(start.X, cruise, start.Z))          -- 1) straight up
-                glide(Vector3.new(goal.X, cruise, goal.Z))            -- 2) across at altitude
-                glide(goal + Vector3.new(0, M.hoverY, 0))             -- 3) drop onto target
+                glide(Vector3.new(goal.X, cruise, goal.Z))   -- diagonal climb-and-glide to above the target
+                glide(goal + Vector3.new(0, M.hoverY, 0))    -- settle down onto the target
             else
-                glide(goal + Vector3.new(0, M.hoverY, 0))             -- short: go direct
+                glide(goal + Vector3.new(0, M.hoverY, 0))    -- short: go direct
             end
         end)
         release()
