@@ -17,7 +17,8 @@ return function(req)
         actives      = { "Sprinkler Builder" },
         useDispensers = true,
         dispenserEvery = 300,
-        redeemOnStart  = true,
+        redeemOnStart  = false,            -- codes only via the Redeem button (not on every farm start)
+        autoClaimHive  = true,             -- on load, claim an empty hive if we don't have one
 
         flags = {},                        -- toggles for not-yet-wired features
     }

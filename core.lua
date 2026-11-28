@@ -174,6 +174,27 @@ task.spawn(function()
     end
 end)
 
+-- Auto-claim an empty hive on load (like Macroware) — only if we don't already own one
+task.spawn(function()
+    if not Cfg.autoClaimHive then return end
+    task.wait(3)
+    if S.hivePosition() then return end
+    local hc = workspace:FindFirstChild("Honeycombs")
+    if not hc then return end
+    for _, m in ipairs(hc:GetChildren()) do
+        local owner = m:FindFirstChildWhichIsA("ObjectValue")
+        local empty = (not owner) or (owner.Value == nil)
+        if empty then
+            local slot = tonumber(m.Name)
+            local part = m:FindFirstChildWhichIsA("BasePart") or (m.PrimaryPart)
+            if part then pcall(function() Move.tweenTo(part.Position) end); task.wait(0.5) end
+            pcall(A.claimHive, slot or 1)
+            task.wait(1.5)
+            if S.hivePosition() then break end
+        end
+    end
+end)
+
 -- Quests: claim completed quests for enabled bears (accepting new ones needs you near the NPC)
 task.spawn(function()
     while true do
