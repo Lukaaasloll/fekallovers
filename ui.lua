@@ -381,9 +381,15 @@ label(pMisc,"Not from your screenshots — send me this tab's real layout.")
 
 -- SETTINGS (movement lives here for now)
 local pSet=addTab("Settings","⚙️")
-section(pSet,"Movement")
-slider(pSet,"Tween Speed (studs/s)",10,250,Cfg.moveSpeed,function(v) Cfg.moveSpeed=v; Move.speed=v end)
-slider(pSet,"Walkspeed",8,200,16,function(v) local c=plr.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=v end; Cfg.flags.walkspeed=v end)
+section(pSet,"Local Player Settings")
+Cfg.flags.walkspeed=Cfg.flags.walkspeed or 16
+local function setWalk(v) local c=plr.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=v end end
+slider(pSet,"Walkspeed",16,70,Cfg.flags.walkspeed,function(v) Cfg.flags.walkspeed=v; setWalk(v) end)
+slider(pSet,"Tween Speed",1,10,math.floor(Cfg.moveSpeed/10),function(v) Cfg.moveSpeed=v*10; Move.speed=v*10 end)  -- 1-10 scale (x10 = studs/s)
+toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
+-- keep walkspeed applied (survives respawn) while Speed Hack is on
+task.spawn(function() while true do if Cfg.flags.speedhack then setWalk(Cfg.flags.walkspeed or 70) end task.wait(1) end end)
+section(pSet,"Advanced")
 slider(pSet,"Hover Height",0,15,Cfg.hoverY,function(v) Cfg.hoverY=v; Move.hoverY=v end)
 slider(pSet,"Cruise Lift",10,250,Move.cruiseLift,function(v) Move.cruiseLift=v end)
 toggle(pSet,"Noclip (during tween)",Cfg.noclip,function(on) Cfg.noclip=on; Move.noclip=on end)
