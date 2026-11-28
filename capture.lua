@@ -60,15 +60,15 @@ local function record(method, remote, args)
     local e = KSCAP.seen[k]
     if e then
         e.count += 1
-    else
-        local parts = {}
-        for i = 1, #args do parts[i] = fmt(args[i]) end
-        e = { count = 1, method = method, remote = remote.Name, example = table.concat(parts, ", ") }
-        KSCAP.seen[k] = e
-        KSCAP.order[#KSCAP.order + 1] = k
-        print(("[KSCAP] NEW | %s(%s)"):format(remote.Name, e.example))  -- print only first sighting
+        return  -- duplicate: just count it, no printing, no disk write (keeps the game smooth)
     end
-    saveFile()
+    local parts = {}
+    for i = 1, #args do parts[i] = fmt(args[i]) end
+    e = { count = 1, method = method, remote = remote.Name, example = table.concat(parts, ", ") }
+    KSCAP.seen[k] = e
+    KSCAP.order[#KSCAP.order + 1] = k
+    print(("[KSCAP] NEW | %s(%s)"):format(remote.Name, e.example))
+    saveFile()  -- only on a brand-new unique remote (rare), never on repeats
 end
 
 local mt = getrawmetatable(game)
