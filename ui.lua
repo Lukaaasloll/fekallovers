@@ -389,10 +389,7 @@ slider(pSet,"Tween Speed",1,10,math.floor(Cfg.moveSpeed/10),function(v) Cfg.move
 toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
 -- keep walkspeed applied (survives respawn) while Speed Hack is on
 task.spawn(function() while true do if Cfg.flags.speedhack then setWalk(Cfg.flags.walkspeed or 70) end task.wait(1) end end)
-section(pSet,"Advanced")
-slider(pSet,"Hover Height",0,15,Cfg.hoverY,function(v) Cfg.hoverY=v; Move.hoverY=v end)
-slider(pSet,"Cruise Lift",10,250,Move.cruiseLift,function(v) Move.cruiseLift=v end)
-toggle(pSet,"Noclip (during tween)",Cfg.noclip,function(on) Cfg.noclip=on; Move.noclip=on end)
+label(pSet,"Flight lands on standable surfaces; noclip is automatic during flight.")
 section(pSet,"About")
 label(pSet,"KittySense \u{2661} — your own Bee Swarm macro. Press \u{016F} to hide.")
 

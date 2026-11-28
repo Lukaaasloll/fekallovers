@@ -3,17 +3,15 @@ return function(req)
     local RunService = game:GetService("RunService")
     local M = {}
     M.speed, M.arriveEps, M.maxSeconds = 70, 2.5, 40   -- 70 studs/s = measured Macroware avg
-    M.hoverY = 4          -- float a little above the final target
-    M.cruiseLift = 35     -- modest clearance (Macroware barely climbs: ~6% climb vs cruise frames)
-    M.longMoveDist = 50   -- horizontal distance above which we climb-and-glide instead of going direct
+    M.noclip = true
+    local STAND = 3   -- land at standing height so the character rests on the surface (not a user setting)
 
     local function hrp()
         local c = Players.LocalPlayer.Character
         return c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
     end
 
-    -- NOCLIP: active ONLY during a tween (reference-counted so arc segments keep it on)
-    M.noclip = true
+    -- NOCLIP: automatic — ON only while flying, OFF on arrival so you stand on the surface.
     local noclipConn, active = nil, 0
     local function noclipOn()
         if noclipConn then return end
@@ -35,53 +33,31 @@ return function(req)
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
-    -- linear glide to an EXACT point (no hover added); CFrame set each frame overrides gravity
-    local function glide(point)
-        local t0 = os.clock()
-        while true do
-            local dt = RunService.RenderStepped:Wait()
-            local r = hrp(); if not r then return end
-            local cur = r.Position
-            local to = point - cur; local dist = to.Magnitude
-            if dist <= M.arriveEps then break end
-            if os.clock() - t0 > M.maxSeconds then break end
-            local step = math.min(M.speed * dt, dist)
-            r.CFrame = CFrame.new(cur + to.Unit * step) * (r.CFrame - r.CFrame.Position)
-        end
-    end
-
-    -- fly to a goal: for long hops, ascend -> cruise across at altitude -> descend (like the video)
+    -- fly straight to a standable point (per-frame CFrame, noclip on during flight, off on arrival)
     function M.tweenTo(goal)
         local root = hrp(); if not root then return false end
+        goal = goal + Vector3.new(0, STAND, 0)
         acquire()
         local ok = pcall(function()
-            local start = root.Position
-            local horiz = Vector3.new(goal.X - start.X, 0, goal.Z - start.Z).Magnitude
-            if horiz > M.longMoveDist then
-                local cruise = math.max(start.Y, goal.Y) + M.cruiseLift
-                glide(Vector3.new(goal.X, cruise, goal.Z))   -- diagonal climb-and-glide to above the target
-                glide(goal + Vector3.new(0, M.hoverY, 0))    -- settle down onto the target
-            else
-                glide(goal + Vector3.new(0, M.hoverY, 0))    -- short: go direct
+            local t0 = os.clock()
+            while true do
+                local dt = RunService.RenderStepped:Wait()
+                local r = hrp(); if not r then break end
+                local cur = r.Position
+                local to = goal - cur; local dist = to.Magnitude
+                if dist <= M.arriveEps then break end
+                if os.clock() - t0 > M.maxSeconds then break end
+                local step = math.min(M.speed * dt, dist)
+                r.CFrame = CFrame.new(cur + to.Unit * step) * (r.CFrame - r.CFrame.Position)
             end
         end)
-        release()
+        release()   -- land: noclip off so the character rests on the surface
         return ok
     end
 
-    -- fly straight to a field center at altitude (explicit, used by field travel)
-    function M.flyToField(center)
-        return M.tweenTo(center)
-    end
-
-    -- low direct glide (no arc) — for roaming inside a field / chasing tokens
-    function M.skimTo(goal)
-        local root = hrp(); if not root then return false end
-        acquire()
-        local ok = pcall(function() glide(goal + Vector3.new(0, M.hoverY, 0)) end)
-        release()
-        return ok
-    end
+    -- aliases (same direct flight everywhere)
+    M.skimTo = M.tweenTo
+    M.flyToField = M.tweenTo
 
     return M
 end
