@@ -102,11 +102,19 @@ function Core.start() if not Core.running then task.spawn(Core.run) end end
 function Core.stop() Core.running = false end
 function Core.toggle(on) if on then Core.start() else Core.stop() end end
 
-function Core.testMove()
-    for _, n in ipairs({ "Sunflower Field", "Blue Flower Field", "Pine Tree Forest" }) do
-        local f = Map.fields[n]; if f then Move.tweenTo(f.pos); task.wait(1) end
+-- live toggled workers (run independently of the main farm loop)
+task.spawn(function()
+    while true do
+        if Cfg.flags.autodig then pcall(A.collect) end
+        task.wait(0.3)
     end
-end
+end)
+task.spawn(function()
+    while true do
+        if Cfg.flags.autohive then pcall(A.claimHive, 1) end
+        task.wait(6)
+    end
+end)
 
 return Core
 end

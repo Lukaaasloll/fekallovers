@@ -230,19 +230,35 @@ end
 ----------------------------------------------------------------------
 -- TABS (color emoji icons)
 ----------------------------------------------------------------------
+-- defaults so the ON toggles are actually active out of the box
+Cfg.flags.autodig = (Cfg.flags.autodig ~= false)
+
+local State = req("state")
+
 local pHome = addTab("Home", "🏠")
 section(pHome, "Quick Start")
 toggle(pHome, "Auto Farm", false, function(on) Core.toggle(on) end)
 dropdown(pHome, "Field", fieldNames, Cfg.field, function(v) Cfg.field = v end)
-slider(pHome, "Convert at %", 50, 100, math.floor(Cfg.convertAt * 100), function(v) Cfg.convertAt = v / 100 end)
-toggle(pHome, "Auto Convert", Cfg.autoConvert, function(on) Cfg.autoConvert = on end)
 button(pHome, "Stop Everything", function() Core.stop(); Combat.stop() end)
+local st = make("TextLabel", { Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1, Text = "", TextColor3 = T.sub, Font = FONT, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true }, pHome)
+task.spawn(function()
+    while st.Parent do
+        local c, m = State.pollen()
+        st.Text = ("Status: %s\nField: %s\nPollen: %s / %s"):format(
+            Core.running and "Farming \u{2661}" or "Idle", tostring(Cfg.field), tostring(c or "?"), tostring(m or "?"))
+        task.wait(1)
+    end
+end)
 
 local pFarm = addTab("Farm", "🌻")
-section(pFarm, "Farming")
-toggle(pFarm, "Auto Dig (Tool Collect)", true, function(on) flag("autodig", on) end)
-toggle(pFarm, "Place Sprinkler", Cfg.useSprinkler, function(on) Cfg.useSprinkler = on end)
+section(pFarm, "Auto Farm")
+toggle(pFarm, "Auto Dig (Tool Collect)", Cfg.flags.autodig, function(on) flag("autodig", on) end)
+toggle(pFarm, "Auto Sprinkler", Cfg.useSprinkler, function(on) Cfg.useSprinkler = on end)
+toggle(pFarm, "Auto Claim Hive", false, function(on) flag("autohive", on) end)
+section(pFarm, "Convert")
+toggle(pFarm, "Auto Convert", Cfg.autoConvert, function(on) Cfg.autoConvert = on end)
 dropdown(pFarm, "Convert Mode", { "Hive", "Converter" }, Cfg.convertMode, function(v) Cfg.convertMode = v end)
+slider(pFarm, "Convert at %", 50, 100, math.floor(Cfg.convertAt * 100), function(v) Cfg.convertAt = v / 100 end)
 slider(pFarm, "Pattern Density", 4, 20, Cfg.rows, function(v) Cfg.rows = v end)
 
 local pCombat = addTab("Combat", "⚔️")
@@ -280,7 +296,6 @@ section(pMove, "Movement")
 slider(pMove, "Speed (studs/s)", 10, 120, Cfg.moveSpeed, function(v) Cfg.moveSpeed = v; Move.speed = v end)
 slider(pMove, "Hover Height", 0, 15, Cfg.hoverY, function(v) Cfg.hoverY = v; Move.hoverY = v end)
 toggle(pMove, "Noclip (during tween)", Cfg.noclip, function(on) Cfg.noclip = on; Move.noclip = on end)
-button(pMove, "Test Move (3 fields)", function() Core.testMove() end)
 
 local pMisc = addTab("Misc", "🧰")
 section(pMisc, "Boosts")
