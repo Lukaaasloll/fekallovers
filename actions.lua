@@ -58,5 +58,37 @@ end
 -- place sprinkler at current position (fires the builder active)
 function A.placeSprinkler() A.useActive("Sprinkler Builder") end
 
+-- planters are placed via PlayerActivesCommand with the planter's name (captured)
+A.placePlanter = function(name) A.useActive(name) end
+
+-- parachute / glide (captured: "Open" / "Close")
+A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
+
+-- NPC dialogue option by string (captured, e.g. "StartRoboBearChallengeRound")
+A.selectNPCOption = function(opt) fire("SelectNPCOption", opt) end
+
+-- sticker stack (captured: "Tickets" etc.)
+A.stickerStack = function(method) fire("StickerStackActivate", method) end
+
+-- Robo Bear Challenge flow (all captured)
+A.robo = {
+    start   = function() fire("SelectNPCOption", "StartRoboBearChallengeRound") end,
+    quest   = function(i) fire("RoboBearQuestSelect", i) end,
+    bee     = function(i) fire("RoboBearBeeSelect", i) end,
+    upgrade = function(i) fire("RoboBearUpgradeSelect", i) end,
+    round   = function() fire("RoboBearRoundStart") end,
+}
+
+-- known names (extend freely — remote format is just the string)
+A.TOYS = {
+    "Red Cannon","Yellow Cannon","Blue Cannon","Slingshot","Sprout Summoner",
+    "Coconut Dispenser","Honey Dispenser","Royal Jelly Dispenser","Blueberry Dispenser",
+    "Strawberry Dispenser","Treat Dispenser","Ant Pass Dispenser","Glue Dispenser",
+    "Wealth Clock","Blue Field Booster","Red Field Booster","Mountain Top Field Booster",
+    "Sticker Stack","Beequip Storage",
+}
+A.ACTIVES = { "Sprinkler Builder","Gumdrops","Glue","Oil","Enzymes","Blue Extract","Red Extract","Super Smoothie","Tropical Drink","Stinger","Magic Bean","Micro-Converter","Glitter" }
+A.PLANTERS = { "Paper Planter","Ticket Planter","Red Clay Planter","Blue Clay Planter","Candy Planter","Blue Clay Planter","Plastic Planter","Tacky Planter","Pesticide Planter","Petal Planter","Planter Of Plenty","Heat-Treated Planter","Hydroponic Planter","Sticker Planter" }
+
 return A
 end
