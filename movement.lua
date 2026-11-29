@@ -1,17 +1,18 @@
 return function(req)
     local Players = game:GetService("Players")
     local RunService = game:GetService("RunService")
+    local TweenService = game:GetService("TweenService")
     local M = {}
-    M.speed, M.arriveEps, M.maxSeconds = 70, 2.5, 40   -- 70 studs/s = measured Macroware avg
+    M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
-    local STAND = 3   -- land at standing height so the character rests on the surface (not a user setting)
+    local STAND = 3
 
     local function hrp()
         local c = Players.LocalPlayer.Character
         return c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid")
     end
 
-    -- NOCLIP: automatic — ON only while flying, OFF on arrival so you stand on the surface.
+    -- NOCLIP: automatic — ON while flying, OFF on arrival so you stand on the surface.
     local noclipConn, active = nil, 0
     local function noclipOn()
         if noclipConn then return end
@@ -33,29 +34,30 @@ return function(req)
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
-    -- fly straight to a standable point (per-frame CFrame, noclip on during flight, off on arrival)
+    -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal)
         local root = hrp(); if not root then return false end
-        goal = goal + Vector3.new(0, STAND, 0)
+        local target = (typeof(goal) == "Vector3") and (goal + Vector3.new(0, STAND, 0)) or goal.Position
         acquire()
         local ok = pcall(function()
-            local t0 = os.clock()
-            while true do
-                local dt = RunService.RenderStepped:Wait()
-                local r = hrp(); if not r then break end
-                local cur = r.Position
-                local to = goal - cur; local dist = to.Magnitude
-                if dist <= M.arriveEps then break end
-                if os.clock() - t0 > M.maxSeconds then break end
-                local step = math.min(M.speed * dt, dist)
-                r.CFrame = CFrame.new(cur + to.Unit * step) * (r.CFrame - r.CFrame.Position)
-            end
+            local dist = (target - root.Position).Magnitude
+            local dur = math.clamp(dist / M.speed, 0.05, M.maxSeconds)
+            local bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+            bv.Velocity = Vector3.zero
+            bv.Name = "KSMove"
+            bv.Parent = root
+            local keepRot = root.CFrame - root.CFrame.Position
+            local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(target) * keepRot })
+            tw:Play()
+            tw.Completed:Wait()
+            bv:Destroy()
         end)
-        release()   -- land: noclip off so the character rests on the surface
+        release()
         return ok
     end
 
-    -- aliases (same direct flight everywhere)
+    -- aliases (same tween flight everywhere)
     M.skimTo = M.tweenTo
     M.flyToField = M.tweenTo
 
