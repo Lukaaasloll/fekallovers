@@ -101,4 +101,27 @@ function KSDUMP.stats(what)
     if writefile then pcall(writefile, "KittySense_stats.txt", s) end
 end
 
-warn("=== KittySense dumper ready <3  — KSDUMP.gui() for menus, KSDUMP.stats() for player data ===")
+-- dump interactable NPC models (bears/bees) + positions, for Auto Quest teleports
+function KSDUMP.npcs()
+    local seen, out = {}, { "===== KittySense NPCs =====" }
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("ClickDetector") or d:IsA("ProximityPrompt") then
+            local m = d.Parent
+            while m and m ~= workspace and not m:IsA("Model") do m = m.Parent end
+            if m and m:IsA("Model") and not seen[m] then
+                seen[m] = true
+                local ok, cf = pcall(function() return m:GetPivot() end)
+                if ok then
+                    local p = cf.Position
+                    out[#out + 1] = ("%-28s | %.1f, %.1f, %.1f"):format(m.Name, p.X, p.Y, p.Z)
+                end
+            end
+        end
+    end
+    out[#out + 1] = "===== end ====="
+    local s = table.concat(out, "\n")
+    print(s)
+    if writefile then pcall(writefile, "KittySense_npcs.txt", s) end
+end
+
+warn("=== KittySense dumper ready <3  — KSDUMP.gui() / KSDUMP.stats() / KSDUMP.npcs() ===")
