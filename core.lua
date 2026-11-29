@@ -197,6 +197,7 @@ end)
 
 -- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
+local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
 local function doQuest(npc)
     pcall(A.completeQuest, npc)          -- claim if current one is done
     task.wait(0.2)
@@ -209,7 +210,8 @@ task.spawn(function()
     while true do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
-                if Cfg.flags.acceptall or Cfg.flags["quest_" .. npc] then doQuest(npc) end
+                -- repeatable givers are handled ONLY by the Auto Repeatable Quests loop below
+                if not isRepeat[npc] and (Cfg.flags.acceptall or Cfg.flags["quest_" .. npc]) then doQuest(npc) end
             end
         end
         if Cfg.flags.repeatquests then
