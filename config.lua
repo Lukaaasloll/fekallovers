@@ -9,8 +9,8 @@ return function(req)
         rows         = 10,                 -- farm pattern density
         loopWait     = 0.12,
         useSprinkler = true,
-        pattern      = "Snake",            -- farm path: Snake / Diamond / Squares / Spiral / Stationary
-        patternSize  = 30,                 -- size of the farmed section (studs)
+        pattern      = "Auto",             -- "Auto" = per-field Natro preset; else a named Natro pattern
+        patternSize  = "M",                -- pattern size when overriding (XS/S/M/L/XL)
 
         moveSpeed    = 70,                  -- studs/s (measured Macroware avg)
         noclip       = true,               -- noclip only during tween

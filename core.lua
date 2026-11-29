@@ -1,6 +1,6 @@
 -- core.lua — farm loop (field roam + token collect + convert), built on our map + captured protocol
 return function(req)
-local Map, Move, A, S, Cfg = req("map"), req("movement"), req("actions"), req("state"), req("config")
+local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
 local Core = { running = false, lastDispenser = 0 }
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
@@ -65,37 +65,24 @@ local function collectNearby()
     end
 end
 
--- ===== farm paths (Natro-style patterns over a section of the field) =====
+-- ===== farm paths = Natro patterns (patterns.lua), per-field presets or manual override =====
 local V = Vector3.new
-local function patStationary(_) return { V(0, 0, 0) } end
-local function patSnake(s)
-    local pts, rows, h = {}, 6, s / 2
-    for i = 0, rows do
-        local z = -h + (s / rows) * i
-        local a, b = -h, h
-        if i % 2 == 1 then a, b = b, a end
-        pts[#pts + 1] = V(a, 0, z); pts[#pts + 1] = V(b, 0, z)
+
+-- resolve the pattern config for a field: manual pattern (Auto Farm tab) overrides the preset
+local function fieldCfg(name)
+    local base = Pat.presets[name]
+    if Cfg.pattern and Cfg.pattern ~= "Auto" then
+        return {
+            pattern = Cfg.pattern,
+            size    = Cfg.patternSize or (base and base.size) or "M",
+            reps    = (base and base.reps) or 4,
+            iLR     = base and base.iLR, iFB = base and base.iFB,
+            sprLoc  = (base and base.sprLoc) or "Center",
+            sprDist = (base and base.sprDist) or 0,
+        }
     end
-    return pts
+    return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
 end
-local function patDiamond(s) local h = s / 2; return { V(0, 0, -h), V(h, 0, 0), V(0, 0, h), V(-h, 0, 0), V(0, 0, -h) } end
-local function patSquares(s)
-    local pts = {}
-    for _, f in ipairs({ 1, 0.6, 0.3 }) do
-        local r = s / 2 * f
-        pts[#pts + 1] = V(-r, 0, -r); pts[#pts + 1] = V(r, 0, -r); pts[#pts + 1] = V(r, 0, r); pts[#pts + 1] = V(-r, 0, r); pts[#pts + 1] = V(-r, 0, -r)
-    end
-    return pts
-end
-local function patSpiral(s)
-    local pts, steps = {}, 28
-    for i = 0, steps do
-        local t = i / steps; local ang = t * 3 * 2 * math.pi; local r = t * s / 2
-        pts[#pts + 1] = V(math.cos(ang) * r, 0, math.sin(ang) * r)
-    end
-    return pts
-end
-local PATTERNS = { Snake = patSnake, Diamond = patDiamond, Squares = patSquares, Spiral = patSpiral, Stationary = patStationary }
 
 -- walk to a path point while auto-digging (collects tokens we pass)
 local function walkStep(pt)
@@ -135,11 +122,11 @@ function Core.run()
         if not center then
             warn("[KittySense] unknown field: " .. tostring(Cfg.field)); task.wait(2)
         else
+            local cfg = fieldCfg(Cfg.field)
             local p = S.position()
             if p and isInField(p, center, size, 10) then
-                -- in field: walk a compact fixed path (Natro-style), auto-digging as we go
-                local pat = PATTERNS[Cfg.pattern] or patSnake
-                for _, off in ipairs(pat(25)) do  -- fixed compact footprint (not whole field)
+                -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
+                for _, off in ipairs(Pat.build(cfg)) do
                     if not Core.running then break end
                     walkStep(center + off)
                     collectNearby()  -- also grab any tokens that landed nearby
@@ -147,9 +134,13 @@ function Core.run()
                 end
                 if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then convert() end
             else
-                -- not in field: fly to the field center and drop a sprinkler
+                -- not in field: fly cleanly to the center, then drop a sprinkler at its spot
                 Move.tweenTo(center)
-                if Cfg.useSprinkler then pcall(A.placeSprinkler) end
+                if Cfg.useSprinkler then
+                    local off = Pat.sprinklerOffset(cfg)
+                    if off.Magnitude > 1 then Move.tweenTo(center + off) end
+                    pcall(A.placeSprinkler)
+                end
             end
             for _, a in ipairs(Cfg.actives or {}) do pcall(A.useActive, a) end
         end
