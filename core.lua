@@ -92,12 +92,13 @@ function Core.run()
         else
             local p = S.position()
             if p and isInField(p, center, size, 10) then
-                -- in field (beecon): collect nearby tokens, then hop to a random point
+                -- in field: walk to tokens and collect (auto-dig runs continuously)
+                pcall(A.collect)
                 local r = collectNearby()
                 if r == "full" or S.bagFull(Cfg.convertAt) then
                     if Cfg.autoConvert then convert() end
                 else
-                    moveTo(randPoint(center, size))
+                    moveTo(center)  -- no tokens nearby: stay central and keep digging
                 end
             else
                 -- not in field: fly cleanly to the center and drop a sprinkler
