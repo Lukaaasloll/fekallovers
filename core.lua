@@ -195,15 +195,18 @@ task.spawn(function()
     end
 end)
 
--- Quests: claim completed quests for enabled bears (accepting new ones needs you near the NPC)
+-- Quests: accept + claim for enabled bears (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
 task.spawn(function()
     while true do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
                 if Cfg.flags.acceptall or Cfg.flags["quest_" .. npc] then
-                    pcall(A.completeQuest, npc)
-                    pcall(A.getQuest, npc)
-                    task.wait(0.4)
+                    pcall(A.completeQuest, npc)          -- claim it if the current one is done
+                    task.wait(0.2)
+                    pcall(A.npcState, npc, 2, "Start")   -- open dialogue
+                    task.wait(0.2)
+                    pcall(A.getQuest, npc)               -- GiveQuestFromPool(npc) = accept
+                    task.wait(0.3)
                 end
             end
         end
