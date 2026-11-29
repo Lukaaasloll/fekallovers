@@ -195,22 +195,27 @@ task.spawn(function()
     end
 end)
 
--- Quests: accept + claim for enabled bears (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
+-- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
+local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
+local function doQuest(npc)
+    pcall(A.completeQuest, npc)          -- claim if current one is done
+    task.wait(0.2)
+    pcall(A.npcState, npc, 2, "Start")   -- open dialogue
+    task.wait(0.2)
+    pcall(A.getQuest, npc)               -- GiveQuestFromPool(npc) = accept
+    task.wait(0.3)
+end
 task.spawn(function()
     while true do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
-                if Cfg.flags.acceptall or Cfg.flags["quest_" .. npc] then
-                    pcall(A.completeQuest, npc)          -- claim it if the current one is done
-                    task.wait(0.2)
-                    pcall(A.npcState, npc, 2, "Start")   -- open dialogue
-                    task.wait(0.2)
-                    pcall(A.getQuest, npc)               -- GiveQuestFromPool(npc) = accept
-                    task.wait(0.3)
-                end
+                if Cfg.flags.acceptall or Cfg.flags["quest_" .. npc] then doQuest(npc) end
             end
         end
-        task.wait(30)
+        if Cfg.flags.repeatquests then
+            for _, npc in ipairs(REPEAT_NPCS) do doQuest(npc) end -- keep re-accepting repeatables
+        end
+        task.wait(15)
     end
 end)
 
