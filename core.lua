@@ -31,36 +31,37 @@ local function isToken(o)
         and o.Orientation.Z == 0 and o:FindFirstChild("Sparkles") ~= nil
 end
 
--- zigzag walking pattern across the field (we WALK, not fly; auto-dig collects tokens we pass)
-local function buildPattern(center, size, rows)
-    rows = math.max(rows or 10, 2)
-    local pts = {}
-    local x0, x1 = center.X - size.X / 2, center.X + size.X / 2
-    local z0 = center.Z - size.Z / 2
-    local stepZ = size.Z / rows
-    for i = 0, rows do
-        local z = z0 + i * stepZ
-        if i % 2 == 0 then
-            pts[#pts + 1] = Vector3.new(x0, center.Y, z); pts[#pts + 1] = Vector3.new(x1, center.Y, z)
-        else
-            pts[#pts + 1] = Vector3.new(x1, center.Y, z); pts[#pts + 1] = Vector3.new(x0, center.Y, z)
-        end
-    end
-    return pts
+local MAXDIST = 100   -- beecon collect range
+
+local function moveTo(pt)
+    local _, _, hum = S.char()
+    if hum then hum:MoveTo(pt) end
 end
 
--- walk to a point (Humanoid:MoveTo) while continuously collecting (auto-dig)
-local function walkTo(pt)
-    local _, hrp, hum = S.char()
-    if not (hrp and hum) then return end
-    hum:MoveTo(pt)
+-- beecon farm(): walk to a collectible until collected (within ~4 studs or it's gone)
+local function farm(o)
+    moveTo(o.Position)
     local t0 = os.clock()
     while Core.running do
+        if not (o and o.Parent and isToken(o)) then break end
         local p = S.position(); if not p then break end
-        pcall(A.collect) -- auto-dig while walking over tokens
-        if (Vector3.new(pt.X, 0, pt.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude <= 4 then break end
-        if os.clock() - t0 > 10 then break end
-        task.wait(0.1)
+        pcall(A.collect)
+        if (o.Position - p).Magnitude <= 4 then break end
+        if os.clock() - t0 > 6 then break end
+        task.wait()
+    end
+end
+
+-- collect all nearby tokens in the field (beecon collectToken)
+local function collectNearby()
+    local col = workspace:FindFirstChild("Collectibles"); if not col then return end
+    for _, o in ipairs(col:GetChildren()) do
+        if not Core.running then return end
+        local p = S.position(); if not p then return end
+        if isToken(o) and (o.Position - p).Magnitude <= MAXDIST then
+            farm(o)
+            if S.bagFull(Cfg.convertAt) then return "full" end
+        end
     end
 end
 
@@ -89,21 +90,23 @@ function Core.run()
         if not center then
             warn("[KittySense] unknown field: " .. tostring(Cfg.field)); task.wait(2)
         else
-            -- 1) fly cleanly to the field CENTER
-            Move.tweenTo(center)
-            -- 2) place the sprinkler at the center
-            if Cfg.useSprinkler then pcall(A.placeSprinkler); task.wait(0.4) end
-            -- 3) WALK a zigzag pattern across the field, auto-digging tokens we pass
-            for _, pt in ipairs(buildPattern(center, size, Cfg.rows or 10)) do
-                if not Core.running then break end
-                walkTo(pt)
-                if S.bagFull(Cfg.convertAt) then break end
+            local p = S.position()
+            if p and isInField(p, center, size, 10) then
+                -- in field (beecon): collect nearby tokens, then hop to a random point
+                local r = collectNearby()
+                if r == "full" or S.bagFull(Cfg.convertAt) then
+                    if Cfg.autoConvert then convert() end
+                else
+                    moveTo(randPoint(center, size))
+                end
+            else
+                -- not in field: fly cleanly to the center and drop a sprinkler
+                Move.tweenTo(center)
+                if Cfg.useSprinkler then pcall(A.placeSprinkler) end
             end
-            -- 4) convert when the bag is full
-            if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then convert() end
             for _, a in ipairs(Cfg.actives or {}) do pcall(A.useActive, a) end
         end
-        task.wait(0.1)
+        task.wait(0.2)
     end
 end
 
