@@ -9,6 +9,8 @@ return function(req)
         rows         = 10,                 -- farm pattern density
         loopWait     = 0.12,
         useSprinkler = true,
+        pattern      = "Snake",            -- farm path: Snake / Diamond / Squares / Spiral / Stationary
+        patternSize  = 30,                 -- size of the farmed section (studs)
 
         moveSpeed    = 70,                  -- studs/s (measured Macroware avg)
         noclip       = true,               -- noclip only during tween

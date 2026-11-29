@@ -65,6 +65,51 @@ local function collectNearby()
     end
 end
 
+-- ===== farm paths (Natro-style patterns over a section of the field) =====
+local V = Vector3.new
+local function patStationary(_) return { V(0, 0, 0) } end
+local function patSnake(s)
+    local pts, rows, h = {}, 6, s / 2
+    for i = 0, rows do
+        local z = -h + (s / rows) * i
+        local a, b = -h, h
+        if i % 2 == 1 then a, b = b, a end
+        pts[#pts + 1] = V(a, 0, z); pts[#pts + 1] = V(b, 0, z)
+    end
+    return pts
+end
+local function patDiamond(s) local h = s / 2; return { V(0, 0, -h), V(h, 0, 0), V(0, 0, h), V(-h, 0, 0), V(0, 0, -h) } end
+local function patSquares(s)
+    local pts = {}
+    for _, f in ipairs({ 1, 0.6, 0.3 }) do
+        local r = s / 2 * f
+        pts[#pts + 1] = V(-r, 0, -r); pts[#pts + 1] = V(r, 0, -r); pts[#pts + 1] = V(r, 0, r); pts[#pts + 1] = V(-r, 0, r); pts[#pts + 1] = V(-r, 0, -r)
+    end
+    return pts
+end
+local function patSpiral(s)
+    local pts, steps = {}, 28
+    for i = 0, steps do
+        local t = i / steps; local ang = t * 3 * 2 * math.pi; local r = t * s / 2
+        pts[#pts + 1] = V(math.cos(ang) * r, 0, math.sin(ang) * r)
+    end
+    return pts
+end
+local PATTERNS = { Snake = patSnake, Diamond = patDiamond, Squares = patSquares, Spiral = patSpiral, Stationary = patStationary }
+
+-- walk to a path point while auto-digging (collects tokens we pass)
+local function walkStep(pt)
+    moveTo(pt)
+    local t0 = os.clock()
+    while Core.running do
+        local p = S.position(); if not p then break end
+        pcall(A.collect)
+        if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
+        if os.clock() - t0 > 8 then break end
+        task.wait(0.08)
+    end
+end
+
 -- convert: Hive (ToggleHoneyMaking, wait until empty) or Converter fallback
 local function convert()
     local hrp = S.position(); if not hrp then return end
@@ -92,15 +137,17 @@ function Core.run()
         else
             local p = S.position()
             if p and isInField(p, center, size, 10) then
-                -- in field (beecon): collect nearby tokens, then MoveTo a random point in the field
-                local r = collectNearby()
-                if r == "full" or S.bagFull(Cfg.convertAt) then
-                    if Cfg.autoConvert then convert() end
-                else
-                    moveTo(randPoint(center, size))
+                -- in field: walk the chosen path over a section, auto-digging as we go
+                local pat = PATTERNS[Cfg.pattern] or patSnake
+                for _, off in ipairs(pat(Cfg.patternSize or 30)) do
+                    if not Core.running then break end
+                    walkStep(center + off)
+                    collectNearby()  -- also grab any tokens that landed nearby
+                    if S.bagFull(Cfg.convertAt) then break end
                 end
+                if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then convert() end
             else
-                -- not in field (beecon): move to the field
+                -- not in field: fly to the field center and drop a sprinkler
                 Move.tweenTo(center)
                 if Cfg.useSprinkler then pcall(A.placeSprinkler) end
             end
