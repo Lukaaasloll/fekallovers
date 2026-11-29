@@ -137,9 +137,10 @@ function Core.run()
         else
             local p = S.position()
             if p and isInField(p, center, size, 10) then
-                -- in field: walk the chosen path over a section, auto-digging as we go
+                -- in field: walk the chosen path (sized to the field), auto-digging as we go
                 local pat = PATTERNS[Cfg.pattern] or patSnake
-                for _, off in ipairs(pat(Cfg.patternSize or 30)) do
+                local psz = math.min(size.X, size.Z) * 0.85  -- fit the pattern to the field
+                for _, off in ipairs(pat(psz)) do
                     if not Core.running then break end
                     walkStep(center + off)
                     collectNearby()  -- also grab any tokens that landed nearby
