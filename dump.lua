@@ -101,21 +101,22 @@ function KSDUMP.stats(what)
     if writefile then pcall(writefile, "KittySense_stats.txt", s) end
 end
 
--- dump interactable NPC models (bears/bees) + positions, for Auto Quest teleports
+-- dump NPC / interactable positions by name, for Auto Quest & teleports
 function KSDUMP.npcs()
-    local seen, out = {}, { "===== KittySense NPCs =====" }
-    for _, d in ipairs(workspace:GetDescendants()) do
-        if d:IsA("ClickDetector") or d:IsA("ProximityPrompt") then
-            local m = d.Parent
-            while m and m ~= workspace and not m:IsA("Model") do m = m.Parent end
-            if m and m:IsA("Model") and not seen[m] then
-                seen[m] = true
-                local ok, cf = pcall(function() return m:GetPivot() end)
-                if ok then
-                    local p = cf.Position
-                    out[#out + 1] = ("%-28s | %.1f, %.1f, %.1f"):format(m.Name, p.X, p.Y, p.Z)
-                end
-            end
+    local NAMES = {
+        "Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear",
+        "Spirit Bear","Gummy Bear","Dapper Bear","Bucko Bee","Riley Bee","Honey Bee",
+        "Onett","Gifted Vicious Bee","Stick Bug","Robo Bear","Wind Shrine","Blender",
+        "Memory Match","Ticket Tent","Star Hall","Blue HQ","Red HQ","Mountain Top Shop",
+    }
+    local out = { "===== KittySense NPCs =====" }
+    for _, name in ipairs(NAMES) do
+        local m = workspace:FindFirstChild(name, true)
+        if m then
+            local ok, cf = pcall(function() return m.GetPivot and m:GetPivot() or (m:IsA("BasePart") and m.CFrame) end)
+            local p = ok and cf and cf.Position
+            if p then out[#out + 1] = ("%-24s | %.1f, %.1f, %.1f"):format(name, p.X, p.Y, p.Z)
+            else out[#out + 1] = ("%-24s | found (no pivot)"):format(name) end
         end
     end
     out[#out + 1] = "===== end ====="
