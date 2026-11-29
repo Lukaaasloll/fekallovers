@@ -472,11 +472,26 @@ dropdown(pSet,"Priority Tokens",PENDING,nil,nil)
 dropdown(pSet,"Ignore Tokens",PENDING,nil,nil)
 section(pSet,"Local Player Settings")
 Cfg.flags.walkspeed=Cfg.flags.walkspeed or 16
+Cfg.flags.tweenspeed=Cfg.flags.tweenspeed or 7
 local function setWalk(v) local c=plr.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=v end end
-slider(pSet,"Walkspeed",16,70,Cfg.flags.walkspeed,function(v) Cfg.flags.walkspeed=v; setWalk(v) end)
-slider(pSet,"Tween Speed",1,10,math.floor(Cfg.moveSpeed/10),function(v) Cfg.moveSpeed=v*10; Move.speed=v*10 end)
+-- sliders only STORE the values; they take effect only while Speed Hack is on
+slider(pSet,"Walkspeed",16,70,Cfg.flags.walkspeed,function(v) Cfg.flags.walkspeed=v end)
+slider(pSet,"Tween Speed",1,10,Cfg.flags.tweenspeed,function(v) Cfg.flags.tweenspeed=v end)
 toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
-task.spawn(function() while true do if Cfg.flags.speedhack then setWalk(Cfg.flags.walkspeed or 70) end task.wait(1) end end)
+-- enforcer: apply slider values only when Speed Hack is on, else normal (walk 16, tween 16)
+task.spawn(function()
+    while true do
+        if Cfg.flags.speedhack then
+            setWalk(Cfg.flags.walkspeed or 16)
+            Move.speed = (Cfg.flags.tweenspeed or 7) * 10
+        else
+            setWalk(16)
+            Move.speed = 16
+        end
+        Cfg.moveSpeed = Move.speed
+        task.wait(1)
+    end
+end)
 section(pSet,"Safety Settings")
 dropdown(pSet,"Accessory Equip Method",PENDING,nil,nil)
 dropdown(pSet,"Movement Method",{"Tween","Walk"},"Tween",nil)
