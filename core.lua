@@ -65,6 +65,34 @@ local function collectNearby()
     end
 end
 
+-- collect bubbles in range (beecon collectBubble: workspace.Particles children named "Bubble")
+local function collectBubbles()
+    if not Cfg.flags.farmbubbles then return end
+    local par = workspace:FindFirstChild("Particles"); if not par then return end
+    if not par:FindFirstChild("Bubble") then return end
+    local p = S.position(); if not p then return end
+    for _, o in ipairs(par:GetChildren()) do
+        if not Core.running then return end
+        if o:IsA("BasePart") and o.Name:find("Bubble") and (o.Position - p).Magnitude <= MAXDIST and S.alive() then
+            farm(o)
+        end
+    end
+end
+
+-- nearest active object (Sprouts / Puffshrooms) to center the pattern on when enabled
+local function nearestActive(folderName)
+    local f = workspace:FindFirstChild(folderName); if not f then return end
+    local best, bd
+    for _, m in ipairs(f:GetChildren()) do
+        local part = (m:IsA("BasePart") and m) or m:FindFirstChildWhichIsA("BasePart")
+        if part then
+            local d = part.Position
+            if not bd or d.Magnitude < bd then bd = d.Magnitude; best = d end
+        end
+    end
+    return best
+end
+
 -- ===== farm paths = Natro patterns (patterns.lua), per-field presets or manual override =====
 local V = Vector3.new
 
@@ -125,11 +153,16 @@ function Core.run()
             local cfg = fieldCfg(Cfg.field)
             local p = S.position()
             if p and isInField(p, center, size, 10) then
+                -- center the pattern on an active Sprout/Puffshroom if that farm is enabled
+                local base = center
+                if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
+                elseif Cfg.flags.puffshrooms then base = nearestActive("Puffshrooms") or base end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not Core.running then break end
-                    walkStep(center + off)
-                    collectNearby()  -- also grab any tokens that landed nearby
+                    walkStep(base + off)
+                    collectNearby()  -- grab tokens that landed nearby
+                    collectBubbles() -- and any bubbles in range
                     if S.bagFull(Cfg.convertAt) then break end
                 end
                 if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then convert() end
@@ -242,6 +275,29 @@ task.spawn(function()
             task.wait(1.5)
             if S.hivePosition() then break end
         end
+    end
+end)
+
+-- Convert Hive Balloon: when bag is full, convert into a HiveBalloon instead of the hive
+-- (beecon Auto Convert Balloon: workspace.Balloons.HiveBalloons -> BalloonBody)
+task.spawn(function()
+    while true do
+        if Cfg.flags.convballoon and S.bagFull(Cfg.convertAt) then
+            local bals = workspace:FindFirstChild("Balloons")
+            local hb = bals and bals:FindFirstChild("HiveBalloons")
+            if hb then
+                for _, d in ipairs(hb:GetDescendants()) do
+                    if d:IsA("BasePart") and d.Name == "BalloonBody" then
+                        pcall(function() Move.tweenTo(d.Position) end); task.wait(0.4)
+                        if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                        local t0 = os.clock()
+                        repeat task.wait(1) local cur = select(1, S.pollen()) until (not cur) or cur == 0 or os.clock() - t0 > 45
+                        break
+                    end
+                end
+            end
+        end
+        task.wait(5)
     end
 end)
 
