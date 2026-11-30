@@ -187,12 +187,21 @@ section(pHome,"Debug")
 button(pHome,"Upload Debug Info",function() end)
 info(pHome,"ID: Waiting for upload..")
 local t0=os.clock()
+local function shortN(n) n=tonumber(n); if not n then return "?" end local u={"","K","M","B","T","Qa"} local i=1 while n>=1000 and i<#u do n=n/1000 i=i+1 end return (i==1 and tostring(math.floor(n)) or string.format("%.2f%s",n,u[i])) end
 task.spawn(function()
+    local hBaseT,hBase=os.clock(),nil
     while lUp.Parent do
         local s=math.floor(os.clock()-t0)
         lUp.Text=("Uptime: %02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60)
-        lTask.Text="Current Task: "..(Core.running and "Farming" or "Stopped")
-        local c,m=State.pollen(); lPollen.Text=("Pollen: %s / %s"):format(tostring(c or "?"),tostring(m or "?"))
+        lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(Cfg.field)) or "Stopped")
+        local c,m=State.pollen(); lPollen.Text=("Pollen: %s / %s"):format(shortN(c),shortN(m))
+        local h=State.honey()
+        if h then
+            if not hBase then hBase,hBaseT=h,os.clock() end
+            local dt=os.clock()-hBaseT
+            local rate=(dt>5) and ((h-hBase)/dt*3600) or nil
+            lHoney.Text=rate and ("Honey: %s  (%s/hr)"):format(shortN(h),shortN(rate)) or ("Honey: %s"):format(shortN(h))
+        end
         task.wait(1)
     end
 end)

@@ -34,6 +34,21 @@ function S.pollen()
     return fc, fm
 end
 
+-- current honey (from the HoneyMeter HUD), with a GUI scan fallback
+function S.honey()
+    local ok, v = pcall(function()
+        return num(plr.PlayerGui.ScreenGui.MeterHUD.HoneyMeter.Bar.TextLabel.Text)
+    end)
+    if ok and v then return v end
+    for _, d in ipairs(plr.PlayerGui:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Parent and d.Parent.Name == "Bar"
+            and d.Parent.Parent and d.Parent.Parent.Name == "HoneyMeter" then
+            return num(d.Text)
+        end
+    end
+    return nil
+end
+
 function S.bagFull(threshold)
     local c, m = S.pollen()
     if not (c and m) then return false end
