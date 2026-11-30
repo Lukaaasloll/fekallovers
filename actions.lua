@@ -61,6 +61,12 @@ function A.placeSprinkler() A.useActive("Sprinkler Builder") end
 -- planters are placed via PlayerActivesCommand with the planter's name (captured)
 A.placePlanter = function(name) A.useActive(name) end
 
+-- field dice (used as an active item on the current field)
+A.fieldDice = function() A.useActive("Field Dice") end
+
+-- royal jelly dispenser (free jelly toy); applying jelly to a bee needs the hive GUI remote
+A.royalJellyDispenser = function() A.useToy("Free Royal Jelly Dispenser") end
+
 -- parachute / glide (captured: "Open" / "Close")
 A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
 

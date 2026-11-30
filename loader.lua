@@ -17,6 +17,8 @@ end
 local Core = req("core")
 getgenv().KittySense = Core   -- console control: KittySense.start() / KittySense.stop() / KittySense.testMove()
 
+pcall(function() req("webhook") end)   -- start webhook workers
+
 local okUI = pcall(function() req("ui") end)
 if okUI then
     warn("=== KittySense loaded <3  (press the key right of L to hide/show menu) ===")

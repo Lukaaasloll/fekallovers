@@ -112,6 +112,23 @@ local function fieldCfg(name)
     return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
 end
 
+-- nectar -> fields that produce it (for planter routing)
+local NECTAR_FIELDS = {
+    Comforting   = { "Clover Field", "Dandelion Field", "Sunflower Field", "Mushroom Field", "Blue Flower Field", "Bamboo Field", "Pineapple Patch", "Stump Field", "Pine Tree Forest", "Pumpkin Patch", "Rose Field", "Coconut Field" },
+    Refreshing   = { "Blue Flower Field", "Pineapple Patch", "Pumpkin Patch", "Spider Field", "Mountain Top Field", "Pepper Patch", "Coconut Field" },
+    Satisfying   = { "Sunflower Field", "Mushroom Field", "Bamboo Field", "Strawberry Field", "Rose Field", "Mountain Top Field" },
+    Motivating   = { "Strawberry Field", "Spider Field", "Cactus Field", "Pepper Patch", "Rose Field", "Pine Tree Forest" },
+    Invigorating = { "Cactus Field", "Pine Tree Forest", "Mountain Top Field", "Coconut Field", "Pepper Patch", "Spider Field" },
+}
+local function nectarWanted(field)
+    for n, fields in pairs(NECTAR_FIELDS) do
+        if Cfg.flags["nectar_" .. n] then
+            for _, fn in ipairs(fields) do if fn == field then return true end end
+        end
+    end
+    return false
+end
+
 -- walk to a path point while auto-digging (collects tokens we pass)
 local function walkStep(pt)
     moveTo(pt)
@@ -157,6 +174,13 @@ function Core.run()
                 local base = center
                 if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
                 elseif Cfg.flags.puffshrooms then base = nearestActive("Puffshrooms") or base end
+                -- plant a planter here if this field yields a wanted nectar (throttled)
+                if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(Cfg.field)
+                    and os.clock() - (Core._lastPlant or 0) > 1200 then
+                    pcall(A.placePlanter, Cfg.flags.planterType)
+                    Core._lastPlant = os.clock()
+                    if Cfg.flags.glitter then pcall(A.useActive, "Glitter") end
+                end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not Core.running then break end
@@ -300,6 +324,30 @@ task.spawn(function()
             end
         end
         task.wait(5)
+    end
+end)
+
+-- Field Dice: re-roll the current field's type on a long cooldown
+task.spawn(function()
+    while true do
+        if Cfg.flags.fielddice then pcall(A.fieldDice) end
+        task.wait(600)
+    end
+end)
+
+-- Memory Match: auto-solve on a cooldown (remote reveal path)
+task.spawn(function()
+    while true do
+        if Cfg.flags.memorymatch then pcall(A.solveMemoryMatch, Cfg.flags.mmType or "Basic") end
+        task.wait(60)
+    end
+end)
+
+-- Auto Royal Jelly: collect from the free dispenser on a cooldown
+task.spawn(function()
+    while true do
+        if Cfg.flags.rj then pcall(A.royalJellyDispenser) end
+        task.wait(300)
     end
 end)
 
