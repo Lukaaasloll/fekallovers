@@ -335,11 +335,12 @@ task.spawn(function()
     end
 end)
 
--- Memory Match: auto-solve on a cooldown (remote reveal path)
+-- Memory Match: auto-solve the open board (GUI solver, read-all + flip-and-remember)
+local Mem = req("memory")
 task.spawn(function()
     while true do
-        if Cfg.flags.memorymatch then pcall(A.solveMemoryMatch, Cfg.flags.mmType or "Basic") end
-        task.wait(60)
+        if Cfg.flags.memorymatch then pcall(Mem.solve) end
+        task.wait(10)
     end
 end)
 
