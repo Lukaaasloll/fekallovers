@@ -72,6 +72,14 @@ A.TREATS = { "Treat", "Blueberry", "Strawberry", "Pineapple", "Sunflower Seed", 
 -- field dice (used as an active item on the current field)
 A.fieldDice = function() A.useActive("Field Dice") end
 
+-- captured via computer use:
+A.buy              = function(t, amount, cat) return inv("ItemPackageEvent", "Purchase", { Type = t, Amount = amount or 1, Category = cat }) end
+A.windShrineTrigger = function() fire("WindShrineTrigger") end
+A.windShrineDonate  = function(item, count) fire("WindShrineDonation", item, count or 1) end
+A.rejectAmulet      = function(kind, name) fire("ClientRejectAmulet", kind, name) end
+A.antChallenge      = function() A.useToy("Ant Challenge") end
+A.antPassDispenser  = function() A.useToy("Ant Pass Dispenser") end
+
 -- royal jelly dispenser (free jelly toy); applying jelly to a bee needs the hive GUI remote
 A.royalJellyDispenser = function() A.useToy("Free Royal Jelly Dispenser") end
 

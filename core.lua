@@ -336,11 +336,30 @@ end)
 
 -- ===== live toggled workers (independent of the main farm loop) =====
 
--- Auto Dig: constant ToolCollect
+-- Auto Dig: constant ToolCollect (only while alive, to avoid collector errors off-field)
 task.spawn(function()
     while true do
-        if Cfg.flags.autodig then pcall(A.collect) end
+        if Cfg.flags.autodig and S.alive() then pcall(A.collect) end
         task.wait(0.3)
+    end
+end)
+
+-- Wind Shrine: trigger + donate the selected item (captured: WindShrineTrigger / WindShrineDonation)
+task.spawn(function()
+    while true do
+        if Cfg.flags.donatewind and Cfg.flags.donateItem then
+            pcall(A.windShrineTrigger); task.wait(0.3)
+            pcall(A.windShrineDonate, Cfg.flags.donateItem, tonumber(Cfg.flags.donateCount) or 1)
+        end
+        task.wait(30)
+    end
+end)
+
+-- Ant Pass: grab a free pass from the dispenser (captured: ToyEvent "Ant Pass Dispenser")
+task.spawn(function()
+    while true do
+        if Cfg.flags.buyantpass then pcall(A.antPassDispenser) end
+        task.wait(300)
     end
 end)
 
