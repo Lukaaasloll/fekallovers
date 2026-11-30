@@ -397,6 +397,15 @@ task.spawn(function()
     end
 end)
 
+-- Auto-equip the Default Mask / Default Tool on load (ItemPackageEvent Equip)
+task.spawn(function()
+    task.wait(4)
+    local m = Cfg.flags.defaultMask
+    if m and m ~= "" and m ~= "None" then pcall(A.equip, m, "Accessory") end
+    local t = Cfg.flags.defaultTool
+    if t and t ~= "" then pcall(A.equip, t, "Tool") end
+end)
+
 -- Auto Blender: place the selected order and (optionally) speed it up
 task.spawn(function()
     while true do

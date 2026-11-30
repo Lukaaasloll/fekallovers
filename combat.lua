@@ -33,6 +33,10 @@ local function attack(mon)
     -- use Stinger on the selected boss (throttled; Stinger has its own long cooldown)
     local useStinger = Cfg.flags.stingerBoss and Cfg.flags.stingerBoss ~= ""
         and mon.name:lower():find(Cfg.flags.stingerBoss:lower(), 1, true) ~= nil
+    -- convert honey while killing the Snail (keeps honey-making up during the long fight)
+    if Cfg.flags.convertsnail and mon.name:lower():find("snail", 1, true) then
+        if not S.isMakingHoney() then pcall(A.toggleHoney) end
+    end
     while C.running and mon.hum.Health > 0 and mon.root and mon.root.Parent do
         Move.tweenTo(mon.root.Position + Vector3.new(0, 6, 0))
         if useStinger and os.clock() - lastStinger > 20 then
