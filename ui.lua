@@ -565,7 +565,7 @@ info(pCfg,"Save as 'default' to auto-load on next launch. Reload the script to r
 -- SERVER HOP
 local pHop=addTab("Server Hop","☁️")
 section(pHop,"Server Hop")
-button(pHop,"Server Hop",function() pcall(function() TPS:Teleport(game.PlaceId, plr) end) end)
+button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end) end)
 ft(pHop,"Continuous Hop","continuoushop")
 fs(pHop,"Hop Delay After Finished (seconds)",0,120,15,"hopDelay")
 dropdown(pHop,"Hop For:",{"Night","Mountain Top Boost","Blue Boost","Red Boost","Any Boost","Ant Challenge","Vicious Bee","Low Player Count"},Cfg.flags.hopFor,function(v) Cfg.flags.hopFor=v end)

@@ -18,6 +18,7 @@ local Core = req("core")
 getgenv().KittySense = Core   -- console control: KittySense.start() / KittySense.stop() / KittySense.testMove()
 
 pcall(function() req("webhook") end)   -- start webhook workers
+pcall(function() req("serverhop") end) -- start server-hop worker
 
 local okUI = pcall(function() req("ui") end)
 if okUI then
