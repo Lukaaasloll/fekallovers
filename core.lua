@@ -272,6 +272,54 @@ task.spawn(function()
     end
 end)
 
+-- Performance: hide FX / save CPU (token Sparkles instances stay, just disabled — safe)
+task.spawn(function()
+    local qualitySet = false
+    while true do
+        if Cfg.flags.hidefx or Cfg.flags.savecpu then
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
+                    or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles") then
+                    pcall(function() d.Enabled = false end)
+                end
+            end
+            if Cfg.flags.savecpu and not qualitySet then
+                pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+                qualitySet = true
+            end
+        end
+        task.wait(10)
+    end
+end)
+
+-- Anonymous name: hide the character's name (blank, or a custom anonname)
+task.spawn(function()
+    while true do
+        if Cfg.flags.anonmode or Cfg.flags.hidename then
+            local _, _, h = S.char()
+            if h then pcall(function()
+                local nm = Cfg.flags.anonname
+                h.DisplayName = (nm and nm ~= "") and nm or " "
+            end) end
+        end
+        task.wait(5)
+    end
+end)
+
+-- Auto-reconnect: on a disconnect error, rejoin the same server
+task.spawn(function()
+    local GuiService = game:GetService("GuiService")
+    local TPS = game:GetService("TeleportService")
+    local me = game:GetService("Players").LocalPlayer
+    pcall(function()
+        GuiService.ErrorMessageChanged:Connect(function(msg)
+            if Cfg.flags.reconnect and msg and #tostring(msg) > 0 then
+                pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, me) end)
+            end
+        end)
+    end)
+end)
+
 -- ===== live toggled workers (independent of the main farm loop) =====
 
 -- Auto Dig: constant ToolCollect
@@ -318,6 +366,14 @@ task.spawn(function()
             pcall(A.stickerStack, Cfg.flags.stackMethod or "Tickets")
         end
         task.wait(120)
+    end
+end)
+
+-- Auto Print: print stickers from the selected egg on a cooldown
+task.spawn(function()
+    while true do
+        if Cfg.flags.autoprint then pcall(A.stickerPrint, Cfg.flags.printEgg or "Basic Egg") end
+        task.wait(60)
     end
 end)
 
