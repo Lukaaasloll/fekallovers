@@ -2,6 +2,7 @@
 return function(req)
 local Map, Move, A, S, Cfg = req("map"), req("movement"), req("actions"), req("state"), req("config")
 local C = { running = false }
+local lastStinger = 0
 
 -- find active monsters in the world (BSS uses workspace.Monsters)
 local function monsters()
@@ -29,8 +30,14 @@ end
 -- attack one monster: hover above it, sprinkler + collect while it dies
 local function attack(mon)
     local t0 = os.clock()
+    -- use Stinger on the selected boss (throttled; Stinger has its own long cooldown)
+    local useStinger = Cfg.flags.stingerBoss and Cfg.flags.stingerBoss ~= ""
+        and mon.name:lower():find(Cfg.flags.stingerBoss:lower(), 1, true) ~= nil
     while C.running and mon.hum.Health > 0 and mon.root and mon.root.Parent do
         Move.tweenTo(mon.root.Position + Vector3.new(0, 6, 0))
+        if useStinger and os.clock() - lastStinger > 20 then
+            pcall(A.useActive, "Stinger"); lastStinger = os.clock()
+        end
         A.placeSprinkler()
         A.collect()
         if os.clock() - t0 > 30 then break end
