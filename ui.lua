@@ -200,10 +200,30 @@ end)
 -- TELEPORTS
 local pTp=addTab("Teleports","📍")
 section(pTp,"Teleports")
+-- teleport to any named object in the workspace (exact first, then case-insensitive contains)
+local function tpTo(name)
+    local best
+    for _,d in ipairs(workspace:GetDescendants()) do
+        if (d:IsA("Model") or d:IsA("BasePart")) and d.Name==name then best=d; break end
+    end
+    if not best then
+        local ln=name:lower()
+        for _,d in ipairs(workspace:GetDescendants()) do
+            if (d:IsA("Model") or d:IsA("BasePart")) and d.Name:lower():find(ln,1,true) then best=d; break end
+        end
+    end
+    if not best then return end
+    local pos
+    if best:IsA("Model") then local ok,cf=pcall(function() return best:GetPivot() end); pos=(ok and cf.Position) or (best.PrimaryPart and best.PrimaryPart.Position)
+    else pos=best.Position end
+    if pos then Move.tweenTo(pos+Vector3.new(0,3,0)) end
+end
+local NPCS_TP={"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Dapper Bear","Gummy Bear","Onett","Stick Bug","Tunnel Bear","King Beetle","Robo Bear"}
+local SHOPS_TP={"Ticket Shop","Royal Jelly Shop","Robo Pass","Ant Pass","Treat Shop","Sticker Shop","Blue Field Booster","Red Field Booster","Wind Shrine","Memory Match","Blender","Honey Converter","Gear Shop","Egg Shop"}
 dropdown(pTp,"Fields",fieldNames,nil,function(v) local f=Map.fields[v]; if f then Cfg.field=v; Move.tweenTo(f.pos) end end)
-dropdown(pTp,"NPCs",PENDING,nil,nil)
+dropdown(pTp,"NPCs",NPCS_TP,nil,function(v) tpTo(v) end)
 dropdown(pTp,"Toys",A.TOYS,nil,function(v) A.useToy(v) end)
-dropdown(pTp,"Shops",PENDING,nil,nil)
+dropdown(pTp,"Shops",SHOPS_TP,nil,function(v) tpTo(v) end)
 
 -- AUTO PROGRESSION
 local pProg=addTab("Auto Progression","▶️")

@@ -338,9 +338,12 @@ task.spawn(function()
     if S.hivePosition() then return end
     local hc = workspace:FindFirstChild("Honeycombs")
     if not hc then return end
-    for _, m in ipairs(hc:GetChildren()) do
-        local owner = m:FindFirstChildWhichIsA("ObjectValue")
-        local empty = (not owner) or (owner.Value == nil)
+    -- claim from the RIGHT (slot 6 / ticket-shop side) toward the left: sort by slot number desc
+    local combs = hc:GetChildren()
+    table.sort(combs, function(a, b) return (tonumber(a.Name) or 0) > (tonumber(b.Name) or 0) end)
+    for _, m in ipairs(combs) do
+        local owner = m:FindFirstChild("Owner", true)
+        local empty = (not owner) or (owner.Value == nil)  -- claimed hives are skipped
         if empty then
             local slot = tonumber(m.Name)
             local part = m:FindFirstChildWhichIsA("BasePart") or (m.PrimaryPart)
