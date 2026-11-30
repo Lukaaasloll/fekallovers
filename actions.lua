@@ -16,6 +16,8 @@ A.claimHive      = function(s) fire("ClaimHive", s or 1) end
 -- items / actives
 A.useActive      = function(name) fire("PlayerActivesCommand", { Name = name }) end
 A.equip          = function(t, c) return inv("ItemPackageEvent", "Equip", { Type = t, Category = c or "Accessory" }) end
+-- shop purchase (captured): ItemPackageEvent Purchase {Type, Amount, Category}
+A.buy            = function(t, amount, c) return inv("ItemPackageEvent", "Purchase", { Type = t, Amount = amount or 1, Category = c or "Bundle" }) end
 
 -- stats (note: RetrievePlayerStats = full table incl. EquippedSprinkler)
 A.getStats       = function() return inv("RetrievePlayerStats") end

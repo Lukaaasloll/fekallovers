@@ -404,6 +404,17 @@ task.spawn(function()
     end)
 end)
 
+-- Buy Dapper: buy the selected bundle ONCE each time the toggle is switched on (no honey drain)
+task.spawn(function()
+    local prev = false
+    while true do
+        local on = Cfg.flags.buydapper and true or false
+        if on and not prev then pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 1", 1, "Bundle") end
+        prev = on
+        task.wait(1)
+    end
+end)
+
 -- Auto Print: print stickers from the selected egg on a cooldown
 task.spawn(function()
     while true do
