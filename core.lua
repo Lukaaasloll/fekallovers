@@ -363,6 +363,17 @@ task.spawn(function()
     end
 end)
 
+-- Dapper Beequips: buy the Dapper bundle (captured: ItemPackageEvent Purchase,
+-- {Type="Dapper Bundle 2", Amount=1, Category="Bundle"})
+task.spawn(function()
+    while true do
+        if Cfg.flags.buydapper then
+            pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 2", 1, "Bundle")
+        end
+        task.wait(60)
+    end
+end)
+
 -- Auto Claim Hive
 task.spawn(function()
     while true do
