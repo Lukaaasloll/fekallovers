@@ -612,9 +612,12 @@ task.spawn(function()
                 -- repeatable givers are handled ONLY by the Auto Repeatable Quests loop below
                 if not isRepeat[npc] and (Cfg.flags.acceptall or Cfg.flags["quest_" .. npc]) then doQuest(npc) end
             end
-            -- Dapper Bear quests often need a beequip bought — satisfy them when enabled
-            if Cfg.flags["qtask_Buy Beequips"] then
+            -- Dapper Bear quests usually need a beequip bought — do it with the Dapper quest
+            -- (throttled, so enabling the quest doesn't drain honey every cycle)
+            if (Cfg.flags.acceptall or Cfg.flags["quest_Dapper Bear"])
+                and os.clock() - (Core._lastDapperBuy or 0) > 600 then
                 pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 2", 1, "Bundle")
+                Core._lastDapperBuy = os.clock()
             end
         end
         if Cfg.flags.repeatquests then

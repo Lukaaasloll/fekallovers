@@ -307,12 +307,12 @@ section(pQ,"Auto Quest Priority")
 dropdown(pQ,"NPC",{"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Onett"},Cfg.flags.questNPC,function(v) Cfg.flags.questNPC=v end)
 fi(pQ,"Priority","1","questPriority")
 section(pQ,"Auto Quest Tasks")
-for _,t in ipairs({"Farm Blooms","Collect Pollen","Defeat Monsters","Kill Ants","Feed Bees","Buy Beequips","Use Toys","Use Items","Do Memory Match Quests","Donate To Wind Shrine","Collect Goo"}) do ft(pQ,t,"qtask_"..t) end
+for _,t in ipairs({"Farm Blooms","Collect Pollen","Defeat Monsters","Kill Ants","Feed Bees","Use Toys","Use Items","Do Memory Match Quests","Donate To Wind Shrine","Collect Goo"}) do ft(pQ,t,"qtask_"..t) end
 dropdown(pQ,"Farm Goo Method",{"Nearest","Stay"},Cfg.flags.gooMethod,function(v) Cfg.flags.gooMethod=v end)
 section(pQ,"Best Fields")
-dropdown(pQ,"Best Blue Pollen Field",fieldNames,nil,nil)
-dropdown(pQ,"Best Red Pollen Field",fieldNames,nil,nil)
-dropdown(pQ,"Best White Pollen Field",fieldNames,nil,nil)
+dropdown(pQ,"Best Blue Pollen Field",fieldNames,Cfg.flags.bestBlue,function(v) Cfg.flags.bestBlue=v end)
+dropdown(pQ,"Best Red Pollen Field",fieldNames,Cfg.flags.bestRed,function(v) Cfg.flags.bestRed=v end)
+dropdown(pQ,"Best White Pollen Field",fieldNames,Cfg.flags.bestWhite,function(v) Cfg.flags.bestWhite=v end)
 
 -- AUTO PLANTERS
 local pPl=addTab("Auto Planters","🪴")
