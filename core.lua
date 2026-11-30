@@ -351,6 +351,40 @@ task.spawn(function()
     end
 end)
 
+-- Auto Feed Bees: feed the selected treat to cells that still need bond
+-- (captured: ConstructHiveCellFromEgg(x, y, item, count, false); GetBondToLevel(x, y))
+task.spawn(function()
+    while true do
+        if Cfg.flags.feed then
+            local treat = Cfg.flags.treatType or "Treat"
+            for x = 1, A.HIVE_COLS do
+                for y = 1, A.HIVE_ROWS do
+                    local ok, need = pcall(A.bondToLevel, x, y)
+                    if ok and type(need) == "number" and need > 0 then
+                        pcall(A.feedBee, x, y, treat, 1); task.wait(0.1)
+                    end
+                end
+            end
+        end
+        task.wait(60)
+    end
+end)
+
+-- Auto Mutations: feed Bitterberry to the hive to roll mutations
+task.spawn(function()
+    while true do
+        if Cfg.flags.mutations then
+            local amt = tonumber(Cfg.flags.bitterFeed) or 1
+            for x = 1, A.HIVE_COLS do
+                for y = 1, A.HIVE_ROWS do
+                    pcall(A.feedBee, x, y, "Bitterberry", amt); task.wait(0.1)
+                end
+            end
+        end
+        task.wait(300)
+    end
+end)
+
 -- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
 local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
