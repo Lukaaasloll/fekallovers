@@ -397,6 +397,20 @@ task.spawn(function()
     end
 end)
 
+-- Auto Blender: place the selected order and (optionally) speed it up
+task.spawn(function()
+    while true do
+        if Cfg.flags.autoblender then
+            local mat = Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract"
+            local qty = tonumber(Cfg.flags.blendQty) or 1
+            pcall(A.blend, mat, qty)
+            task.wait(1)
+            if Cfg.flags.blendtickets then pcall(A.blendSpeedUp) end
+        end
+        task.wait(60)
+    end
+end)
+
 -- Auto Royal Jelly: collect from the free dispenser on a cooldown
 task.spawn(function()
     while true do
