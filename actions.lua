@@ -75,6 +75,9 @@ A.fieldDice = function() A.useActive("Field Dice") end
 -- royal jelly dispenser (free jelly toy); applying jelly to a bee needs the hive GUI remote
 A.royalJellyDispenser = function() A.useToy("Free Royal Jelly Dispenser") end
 
+-- amulet (captured): reject an offered amulet -> ClientRejectAmulet(category, name)
+A.rejectAmulet = function(category, name) fire("ClientRejectAmulet", category, name) end
+
 -- parachute / glide (captured: "Open" / "Close")
 A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
 
