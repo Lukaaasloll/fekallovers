@@ -162,24 +162,15 @@ end
 function Core.run()
     Core.running = true
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
-    local wasDead, deaths = false, {}
+    local wasDead = false
     while Core.running do
       if not S.alive() then
         wasDead = true
-        task.wait(1)  -- dead/respawning: wait it out, then resume automatically
+        task.wait(1)  -- dead: wait for respawn, then resume automatically (never stops)
       else
         if wasDead then
             wasDead = false
-            -- death-loop guard: too many deaths in a short window = stop (no infinite dying)
-            local now = os.clock()
-            deaths[#deaths + 1] = now
-            while deaths[1] and now - deaths[1] > (Cfg.deathWindow or 300) do table.remove(deaths, 1) end
-            if #deaths >= (Cfg.deathLimit or 5) then
-                warn("[KittySense] too many deaths (" .. #deaths .. ") — stopping farm")
-                Core.running = false
-                break
-            end
-            task.wait(Cfg.respawnWait or 6)  -- let the character + bees respawn before farming
+            task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
         local center, size = fieldInfo(Cfg.field)
         if not center then

@@ -20,9 +20,7 @@ return function(req)
         useDispensers = true,
         dispenserEvery = 300,
         redeemOnStart  = false,            -- codes only via the Redeem button (not on every farm start)
-        respawnWait    = 6,                -- seconds to wait after respawn (let bees come back)
-        deathLimit     = 5,                -- stop the farm after this many deaths...
-        deathWindow    = 300,              -- ...within this many seconds (anti death-loop)
+        respawnWait    = 6,                -- seconds to wait after respawn (let player + bees come back)
         autoClaimHive  = true,             -- on load, claim an empty hive if we don't have one
 
         flags = {},                        -- toggles for not-yet-wired features
