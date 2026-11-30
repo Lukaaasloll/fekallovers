@@ -278,23 +278,24 @@ task.spawn(function()
     end
 end)
 
--- Convert Hive Balloon: when bag is full, convert into a HiveBalloon instead of the hive
--- (beecon Auto Convert Balloon: workspace.Balloons.HiveBalloons -> BalloonBody)
+-- Convert Hive Balloon: read the balloon directly (beecon Auto Convert Balloon).
+-- When a HiveBalloon is active and its fill is at/above the threshold, fly to it and
+-- convert, looping while the balloon still exists and we still have pollen to give.
 task.spawn(function()
     while true do
-        if Cfg.flags.convballoon and S.bagFull(Cfg.convertAt) then
-            local bals = workspace:FindFirstChild("Balloons")
-            local hb = bals and bals:FindFirstChild("HiveBalloons")
-            if hb then
-                for _, d in ipairs(hb:GetDescendants()) do
-                    if d:IsA("BasePart") and d.Name == "BalloonBody" then
-                        pcall(function() Move.tweenTo(d.Position) end); task.wait(0.4)
-                        if not S.isMakingHoney() then pcall(A.toggleHoney) end
-                        local t0 = os.clock()
-                        repeat task.wait(1) local cur = select(1, S.pollen()) until (not cur) or cur == 0 or os.clock() - t0 > 45
-                        break
-                    end
+        if Cfg.flags.convballoon then
+            local fill, part = S.balloon()
+            if part and (not fill or fill >= (Cfg.flags.balloonAt or 0)) then
+                pcall(function() Move.tweenTo(part.Position) end); task.wait(0.4)
+                if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                local t0 = os.clock()
+                while true do
+                    task.wait(1)
+                    local cur = select(1, S.pollen())
+                    local _, still = S.balloon()
+                    if (not cur) or cur == 0 or not still or os.clock() - t0 > 60 then break end
                 end
+                if S.isMakingHoney() then pcall(A.toggleHoney) end
             end
         end
         task.wait(5)

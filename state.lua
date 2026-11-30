@@ -49,6 +49,26 @@ function S.isMakingHoney()
     return txt ~= "Make Honey"
 end
 
+-- Active Convert (Hive) Balloon: returns (fill, part) read straight off the balloon.
+-- beecon: workspace.Balloons.HiveBalloons -> BalloonBody; fill = TextLabel under a "Bar".
+function S.balloon()
+    local bals = workspace:FindFirstChild("Balloons")
+    local hb = bals and bals:FindFirstChild("HiveBalloons")
+    if not hb then return nil end
+    for _, d in ipairs(hb:GetDescendants()) do
+        if d:IsA("BasePart") and d.Name == "BalloonBody" then
+            local fill
+            for _, g in ipairs(d:GetDescendants()) do
+                if g:IsA("TextLabel") and g.Parent and g.Parent.Name == "Bar" then
+                    fill = num(g.Text)
+                end
+            end
+            return fill, d
+        end
+    end
+    return nil
+end
+
 -- Find the player's own hive position (from workspace.Honeycombs, Owner == LocalPlayer).
 function S.hivePosition()
     local hc = workspace:FindFirstChild("Honeycombs")
