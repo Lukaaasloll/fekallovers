@@ -77,7 +77,7 @@ A.buy              = function(t, amount, cat) return inv("ItemPackageEvent", "Pu
 A.windShrineTrigger = function() fire("WindShrineTrigger") end
 A.windShrineDonate  = function(item, count) fire("WindShrineDonation", item, count or 1) end
 A.rejectAmulet      = function(kind, name) fire("ClientRejectAmulet", kind, name) end
-A.acceptAmulet      = function(kind, name) fire("ClientAcceptAmulet", kind, name) end  -- mirror of reject (to verify)
+A.acceptAmulet      = function(kind, name, ...) fire("ClientAcceptAmulet", kind, name, ...) end  -- (kind, name, passive1..4)
 A.antChallenge      = function() A.useToy("Ant Challenge") end
 A.antPassDispenser  = function() A.useToy("Ant Pass Dispenser") end
 
