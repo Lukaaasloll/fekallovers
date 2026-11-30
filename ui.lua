@@ -530,9 +530,17 @@ local pCfg=addTab("Config","💾")
 section(pCfg,"Save Config")
 local cfgName="default"
 input(pCfg,"Name","default",function(v) cfgName=v end)
-button(pCfg,"Save Config",function() if writefile then pcall(function() writefile("KittySense_"..cfgName..".json", HttpSvc:JSONEncode({field=Cfg.field,convertAt=Cfg.convertAt,convertMode=Cfg.convertMode,moveSpeed=Cfg.moveSpeed,hiveColor=Cfg.hiveColor,flags=Cfg.flags})) end) end end)
+button(pCfg,"Save Config",function() if writefile then pcall(function() writefile("KittySense_"..cfgName..".json", HttpSvc:JSONEncode(Cfg)) end) end end)
 section(pCfg,"Load Config")
-dropdown(pCfg,"Load Config",PENDING,nil,nil)
+button(pCfg,"Load Config",function()
+    if readfile and isfile and isfile("KittySense_"..cfgName..".json") then
+        pcall(function()
+            local saved = HttpSvc:JSONDecode(readfile("KittySense_"..cfgName..".json"))
+            if type(saved)=="table" then for k,v in pairs(saved) do Cfg[k]=v end end
+        end)
+    end
+end)
+info(pCfg,"Save as 'default' to auto-load on next launch. Reload the script to refresh the menu.")
 
 -- SERVER HOP
 local pHop=addTab("Server Hop","☁️")

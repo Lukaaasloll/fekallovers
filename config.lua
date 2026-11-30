@@ -1,6 +1,6 @@
 -- config.lua — settings & strategy (edit these)
 return function(req)
-    return {
+    local cfg = {
         field        = "Pine Tree Forest", -- field name from map.fields
         hiveColor    = "Blue",             -- Blue / Red / White (drives smart planters & field picks)
         autoConvert  = true,
@@ -25,4 +25,16 @@ return function(req)
 
         flags = {},                        -- toggles for not-yet-wired features
     }
+
+    -- auto-load the saved "default" config on startup so the UI reflects it
+    pcall(function()
+        if readfile and isfile and isfile("KittySense_default.json") then
+            local saved = game:GetService("HttpService"):JSONDecode(readfile("KittySense_default.json"))
+            if type(saved) == "table" then
+                for k, v in pairs(saved) do cfg[k] = v end
+            end
+        end
+    end)
+
+    return cfg
 end
