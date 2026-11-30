@@ -163,6 +163,9 @@ function Core.run()
     Core.running = true
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
     while Core.running do
+      if not S.alive() then
+        task.wait(1)  -- dead/respawning: wait it out, then resume automatically
+      else
         local center, size = fieldInfo(Cfg.field)
         if not center then
             warn("[KittySense] unknown field: " .. tostring(Cfg.field)); task.wait(2)
@@ -201,7 +204,8 @@ function Core.run()
             end
             for _, a in ipairs(Cfg.actives or {}) do pcall(A.useActive, a) end
         end
-        task.wait(0.2)
+      end
+      task.wait(0.2)
     end
 end
 
@@ -221,6 +225,46 @@ end
 
 local NPCS = { "Black Bear", "Brown Bear", "Mother Bear", "Panda Bear", "Science Bear", "Polar Bear",
     "Spirit Bear", "Bucko Bee", "Riley Bee", "Honey Bee", "Dapper Bear", "Gummy Bear", "Onett" }
+
+-- ===== resilience (keep the farm alive through hours of AFK) =====
+
+-- Anti-AFK: defeat the 20-minute idle kick
+task.spawn(function()
+    local ok, VU = pcall(function() return game:GetService("VirtualUser") end)
+    if not ok or not VU then return end
+    game:GetService("Players").LocalPlayer.Idled:Connect(function()
+        pcall(function() VU:CaptureController(); VU:ClickButton2(Vector2.new()) end)
+    end)
+end)
+
+-- Void / stuck watchdog: if we fall through the map (or get stuck), return to the hive
+task.spawn(function()
+    local lastPos, stuckT = nil, 0
+    while true do
+        task.wait(2)
+        if Core.running and S.alive() then
+            local p = S.position()
+            if p then
+                if p.Y < -50 then
+                    local hive = S.hivePosition()
+                    if hive then pcall(function() Move.tweenTo(hive) end) end
+                elseif lastPos and (p - lastPos).Magnitude < 1 then
+                    stuckT = stuckT + 2
+                    if stuckT >= 12 then  -- no movement for 12s while farming
+                        local c = fieldInfo(Cfg.field)
+                        if c then pcall(function() Move.tweenTo(c) end) end
+                        stuckT = 0
+                    end
+                else
+                    stuckT = 0
+                end
+                lastPos = p
+            end
+        else
+            stuckT = 0
+        end
+    end
+end)
 
 -- ===== live toggled workers (independent of the main farm loop) =====
 
