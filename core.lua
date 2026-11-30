@@ -284,8 +284,9 @@ end)
 task.spawn(function()
     while true do
         if Cfg.flags.convballoon then
-            local fill, part = S.balloon()
-            if part and (not fill or fill >= (Cfg.flags.balloonAt or 0)) then
+            local mins, part = S.balloon()
+            local want = Cfg.flags.balloonAt or 0
+            if part and (want <= 0 or (mins and mins >= want)) then
                 pcall(function() Move.tweenTo(part.Position) end); task.wait(0.4)
                 if not S.isMakingHoney() then pcall(A.toggleHoney) end
                 local t0 = os.clock()

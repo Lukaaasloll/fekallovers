@@ -49,21 +49,33 @@ function S.isMakingHoney()
     return txt ~= "Make Honey"
 end
 
--- Active Convert (Hive) Balloon: returns (fill, part) read straight off the balloon.
--- beecon: workspace.Balloons.HiveBalloons -> BalloonBody; fill = TextLabel under a "Bar".
+-- parse a time string ("30:00", "1:05:00", "30m", "30 min", "30") into minutes
+local function toMinutes(s)
+    s = tostring(s)
+    local h, m, sec = s:match("(%d+):(%d+):(%d+)")
+    if h then return tonumber(h) * 60 + tonumber(m) + tonumber(sec) / 60 end
+    local mm, ss = s:match("(%d+):(%d+)")
+    if mm then return tonumber(mm) + tonumber(ss) / 60 end
+    local n = s:match("([%d%.]+)")
+    return n and tonumber(n) or nil
+end
+
+-- Active Convert (Hive) Balloon: returns (minutes, part) read straight off the balloon.
+-- beecon: workspace.Balloons.HiveBalloons -> BalloonBody; the Bar TextLabel shows the
+-- blessing time the balloon will grant. We read that time (in minutes).
 function S.balloon()
     local bals = workspace:FindFirstChild("Balloons")
     local hb = bals and bals:FindFirstChild("HiveBalloons")
     if not hb then return nil end
     for _, d in ipairs(hb:GetDescendants()) do
         if d:IsA("BasePart") and d.Name == "BalloonBody" then
-            local fill
+            local minutes
             for _, g in ipairs(d:GetDescendants()) do
                 if g:IsA("TextLabel") and g.Parent and g.Parent.Name == "Bar" then
-                    fill = num(g.Text)
+                    minutes = toMinutes(g.Text)
                 end
             end
-            return fill, d
+            return minutes, d
         end
     end
     return nil
