@@ -79,6 +79,20 @@ local function collectBubbles()
     end
 end
 
+-- nearest BasePart in a folder whose name contains a substring (for Auto Face)
+local function nearestNamed(folderName, sub)
+    local f = workspace:FindFirstChild(folderName); if not f then return end
+    local p = S.position(); if not p then return end
+    local best, bd
+    for _, d in ipairs(f:GetDescendants()) do
+        if d:IsA("BasePart") and d.Name:lower():find(sub, 1, true) then
+            local dist = (d.Position - p).Magnitude
+            if not bd or dist < bd then bd = dist; best = d.Position end
+        end
+    end
+    return best
+end
+
 -- nearest active object (Sprouts / Puffshrooms) to center the pattern on when enabled
 local function nearestActive(folderName)
     local f = workspace:FindFirstChild(folderName); if not f then return end
@@ -367,6 +381,27 @@ task.spawn(function()
         end
         task.wait(120)
     end
+end)
+
+-- Auto Face: face the field center / nearest bubble / golden balloon / flame while in-field
+-- (only in-field, so it never fights the field-to-field tween)
+task.spawn(function()
+    local RS = game:GetService("RunService")
+    RS.Heartbeat:Connect(function()
+        if not (Cfg.flags.facecenter or Cfg.flags.facebubbles or Cfg.flags.facegolden or Cfg.flags.faceflames) then return end
+        local _, hrp = S.char(); if not hrp then return end
+        local center, size = fieldInfo(Cfg.field)
+        if not (center and isInField(hrp.Position, center, size, 12)) then return end
+        local target
+        if Cfg.flags.facecenter then target = center
+        elseif Cfg.flags.facebubbles then target = nearestNamed("Particles", "bubble")
+        elseif Cfg.flags.facegolden then target = nearestNamed("Balloons", "golden")
+        elseif Cfg.flags.faceflames then target = nearestNamed("Particles", "flame") end
+        if target then
+            local p = hrp.Position
+            pcall(function() hrp.CFrame = CFrame.lookAt(p, Vector3.new(target.X, p.Y, target.Z)) end)
+        end
+    end)
 end)
 
 -- Auto Print: print stickers from the selected egg on a cooldown
