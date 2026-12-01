@@ -3,6 +3,7 @@
 -- While fighting, C.busy = true so the farm loop pauses (no fighting over movement).
 return function(req)
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
+local Hive = req("hive")
 local C = { running = false, busy = false }
 local lastStinger, lastAnt = 0, 0
 
@@ -67,25 +68,110 @@ local function alive(mon)
     return mon.model.Parent ~= nil
 end
 
--- attack one monster: hover above it, sprinkler + collect while it dies
-local function attack(mon, maxTime)
+-- attack radius from the monster's Config (Coconut Crab 25, Stump Snail 15); unknown -> 25
+local function reach(mon)
+    local r
+    pcall(function() r = mon.model.Config.AttackRadius.Value end)
+    return tonumber(r) or 25
+end
+
+-- keep the player floating at a point (BodyVelocity hold, like Macroware hovering)
+local function hold(root, on)
+    local bv = root:FindFirstChild("KSHold")
+    if on and not bv then
+        bv = Instance.new("BodyVelocity")
+        bv.Name = "KSHold"; bv.MaxForce = Vector3.new(9e9, 9e9, 9e9); bv.Velocity = Vector3.zero
+        bv.Parent = root
+    elseif not on and bv then
+        bv:Destroy()
+    end
+end
+
+-- attack one monster: hover above it OUT of its attack radius, bees do the damage
+local function attack(mon, maxTime, noLoot)
     local t0 = os.clock()
     local f = Cfg.flags
     local useStinger =
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
     if f.convertsnail and has(mon.name, "snail") and not S.isMakingHoney() then pcall(A.toggleHoney) end
-    while C.running and alive(mon) do
-        Move.tweenTo(mon.root.Position + Vector3.new(0, 6, 0))
+    local up = Vector3.new(0, reach(mon) + 12, 0)
+    local sprinkled = false
+    while C.running and alive(mon) and S.alive() do
+        local _, root = S.char()
+        if not root then break end
+        local goal = mon.root.Position + up
+        if (root.Position - goal).Magnitude > 8 then
+            hold(root, false)
+            Move.tweenTo(goal)
+        end
+        hold(root, true)
+        root.CFrame = CFrame.new(goal) * (root.CFrame - root.CFrame.Position)
+        if not sprinkled then pcall(A.placeSprinkler); sprinkled = true end
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
-        pcall(A.placeSprinkler)
-        pcall(A.collect)
-        if os.clock() - t0 > (maxTime or 30) then break end
-        task.wait(0.25)
+        if os.clock() - t0 > (maxTime or 300) then break end
+        task.wait(0.2)
     end
-    for _ = 1, 6 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+    local _, root = S.char()
+    if root then hold(root, false) end
+    -- drop down and grab the loot where it died
+    if not noLoot and C.running and S.alive() and mon.root then
+        Move.tweenTo(mon.root.Position)
+        for _ = 1, 10 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+    end
+end
+
+-- bosses only spawn when you come to their spawner: when the timer is up, fly there and wait
+-- {menu name, MonsterTimes / MonsterSpawners key, respawn cooldown s}
+local SPAWNERS = {
+    { "Crab", "CoconutCrab", 129600 },
+    { "Tunnel Bear", "TunnelBear", 172800 },
+    { "Commando Chick", "Commando Chick", 1800 },
+    { "Stump Snail", "StumpSnail", 345600 },
+    { "King Beetle", "King Beetle Cave", 86400 },
+}
+local nextTry = {}
+
+local function spawnerPos(key)
+    local ms = workspace:FindFirstChild("MonsterSpawners")
+    local sp = ms and ms:FindFirstChild(key)
+    if not sp then return end
+    local ok, pos = pcall(function() return sp:IsA("BasePart") and sp.Position or sp:GetPivot().Position end)
+    return ok and pos or nil
+end
+
+local function bossReady(key, cd)
+    local st = Hive.stats(30)
+    local last = st and st.MonsterTimes and tonumber(st.MonsterTimes[key])
+    return (not last) or (last + cd <= os.time())
+end
+
+-- returns true if it went somewhere (the main loop then looks for the spawned boss)
+local function visitSpawner(list)
+    for _, b in ipairs(SPAWNERS) do
+        local name, key, cd = b[1], b[2], b[3]
+        if Cfg.flags["boss_" .. name] and os.clock() >= (nextTry[key] or 0) and bossReady(key, cd) then
+            local present = false
+            for _, m in ipairs(list) do if has(m.name, name) then present = true end end
+            if not present then
+                local pos = spawnerPos(key)
+                if pos then
+                    nextTry[key] = os.clock() + 600  -- didn't spawn? try again in 10 min
+                    C.busy = true
+                    Move.tweenTo(pos + Vector3.new(0, 4, 0))
+                    local t0 = os.clock()
+                    while C.running and os.clock() - t0 < 12 do
+                        for _, m in ipairs(monsters()) do if has(m.name, name) then return true end end
+                        task.wait(0.5)
+                    end
+                    C.busy = false
+                end
+            end
+        end
+    end
+    return false
 end
 
 -- Auto Ant Challenge: fly to the pad, start it, fight the ants until they stop coming
@@ -105,7 +191,7 @@ function C.antChallenge()
         for _, m in ipairs(monsters()) do if has(m.name, "Ant") then target = m; break end end
         if target then
             lastSeen = os.clock()
-            attack(target, 10)
+            attack(target, 10, true)
         else
             pcall(A.collect)
             if os.clock() - lastSeen > 15 then break end
@@ -134,6 +220,8 @@ function C.run()
             C.busy = true
             attack(target)
             C.busy = false
+        elseif S.alive() and visitSpawner(list) then
+            -- boss spawned at its spawner; next loop picks it up as target
         else
             C.busy = false
             task.wait(1)
