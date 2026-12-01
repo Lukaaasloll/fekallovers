@@ -152,16 +152,27 @@ local function slider(page,text,min,max,default,cb)
     return r
 end
 local function dropdown(page,text,values,default,cb)
-    local r,t=baseRow(page); t.Text=text
-    local box=make("TextButton",{Size=UDim2.fromOffset(140,26),Position=UDim2.new(1,-152,0.5,-13),BackgroundColor3=T.panel2,Text=tostring(default or values[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false},r)
+    -- header row (38px) stays put; the option list opens UNDER it inside the same row
+    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
+    r.ClipsDescendants=true
+    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text=tostring(default or values[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
     corner(box,7); stroke(box,T.stroke)
-    local list=make("Frame",{Size=UDim2.new(1,0,0,0),Position=UDim2.new(0,0,1,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,ClipsDescendants=true,ZIndex=5},r); corner(list,7); stroke(list,T.stroke); make("UIListLayout",{},list)
-    for _,v in ipairs(values) do
-        local o=make("TextButton",{Size=UDim2.new(1,0,0,26),BackgroundColor3=T.panel2,Text=tostring(v),TextColor3=T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,ZIndex=6},list)
-        o.MouseButton1Click:Connect(function() box.Text=tostring(v); list.Visible=false; r.Size=UDim2.new(1,0,0,38); if cb then task.spawn(cb,v) end end)
-    end
+    local shown=math.min(#values,6)
+    local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,shown*28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
+        ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y},r)
+    corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
     local open=false
-    box.MouseButton1Click:Connect(function() open=not open; list.Visible=open; r.Size=open and UDim2.new(1,0,0,38+math.min(#values,6)*26+6) or UDim2.new(1,0,0,38) end)
+    local function setOpen(v)
+        open=v; list.Visible=v
+        r.Size=v and UDim2.new(1,0,0,38+shown*28+10) or UDim2.new(1,0,0,38)
+    end
+    for i,v in ipairs(values) do
+        local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
+        o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
+        o.MouseLeave:Connect(function() o.TextColor3=(box.Text==tostring(v)) and T.text or T.sub end)
+        o.MouseButton1Click:Connect(function() box.Text=tostring(v); setOpen(false); if cb then task.spawn(cb,v) end end)
+    end
+    box.MouseButton1Click:Connect(function() setOpen(not open) end)
     return r
 end
 local function button(page,text,cb)

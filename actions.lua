@@ -8,7 +8,18 @@ local function fire(n, ...) local r = rem(n); if r then return r:FireServer(...)
 local function inv(n, ...) local r = rem(n); if r then return r:InvokeServer(...) end end
 
 -- farming / hive
-A.collect        = function() fire("ToolCollect") end
+-- dig with the equipped collector: run the tool's own client swing (collectStart, like a real
+-- click: animation + cooldown), fall back to the ToolCollect remote
+A.collect = function()
+    local plr = game:GetService("Players").LocalPlayer
+    local tool = plr.Character and plr.Character:FindFirstChildOfClass("Tool")
+    local sc = tool and tool:FindFirstChild("ClientScriptMouse")
+    if sc and getsenv then
+        local ok = pcall(function() getsenv(sc).collectStart(plr:GetMouse()) end)
+        if ok then return end
+    end
+    fire("ToolCollect")
+end
 A.collectPlanter = function(i) fire("PlanterModelCollect", i or 1) end
 A.toggleHoney    = function() fire("PlayerHiveCommand", "ToggleHoneyMaking") end
 A.claimHive      = function(s) fire("ClaimHive", s or 1) end

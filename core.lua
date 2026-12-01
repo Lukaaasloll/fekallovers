@@ -234,7 +234,7 @@ local function walkStep(pt)
     local t0 = os.clock()
     while Core.running do
         local p = S.position(); if not p then break end
-        pcall(A.collect)
+        if Cfg.flags.autodig then pcall(A.collect) end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
         if os.clock() - t0 > 8 then break end
         task.wait(0.08)
@@ -320,7 +320,7 @@ function Core.run()
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not Core.running then break end
                     walkStep(base + off)
-                    collectNearby()  -- detour only for valuable tokens close by
+                    -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles() -- and any bubbles in range
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
                     if S.bagFull(Cfg.convertAt) then break end
