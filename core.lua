@@ -5,6 +5,7 @@ local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local Combat = req("combat")
 local Hive = req("hive")
 local Tok = req("tokens")
+local Ev = req("events")
 req("amulet")  -- starts the Auto Star Amulet worker
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
@@ -289,7 +290,9 @@ function Core.run()
             if p and isInField(p, center, size, 10) then
                 -- center the pattern on an active Sprout/Puffshroom if that farm is enabled
                 local base = center
-                if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
+                local follow = Ev.followBase(center, size)
+                if follow then base = follow
+                elseif Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
                 elseif Cfg.flags.puffshrooms then base = bestPuff() or base
                 elseif Cfg.flags.underballoons then base = overhead(center, size, "balloons") or base
                 elseif Cfg.flags.underclouds then base = overhead(center, size, "clouds") or base end
@@ -306,6 +309,7 @@ function Core.run()
                     walkStep(base + off)
                     collectNearby()  -- detour only for valuable tokens close by
                     collectBubbles() -- and any bubbles in range
+                    Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
                     if S.bagFull(Cfg.convertAt) then break end
                 end
                 if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then
