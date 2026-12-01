@@ -102,7 +102,6 @@ local function attack(mon, maxTime, noLoot)
         local cf = fz and fz:FindFirstChild("Coconut Field")
         if cf then crabSpot = cf.Position + up end
     end
-    local sprinkled = false
     while C.running and alive(mon) and S.alive() do
         local _, root = S.char()
         if not root then break end
@@ -114,7 +113,6 @@ local function attack(mon, maxTime, noLoot)
         end
         hold(root, true)
         root.CFrame = CFrame.new(goal) * (root.CFrame - root.CFrame.Position)
-        if not sprinkled then pcall(A.placeSprinkler); sprinkled = true end
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
