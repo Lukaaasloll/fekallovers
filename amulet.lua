@@ -69,8 +69,10 @@ end
 function M.accept(o) pcall(A.acceptAmulet, o.kind, o.name, table.unpack(o.lines)) end
 function M.reject(o) pcall(A.rejectAmulet, o.kind, o.name) end
 
+-- tiers (wiki): Diamond 1B, 1/100 passive (Guiding Star / Star Shower); Supreme 10B,
+-- guaranteed passive (Guiding Star, Star Shower, Gummy Star, Pop Star, Scorching Star,
+-- Star Saw), 1/50 for a second one
 local function generator()
-    if Cfg.flags.amulet500b then return "Supreme Star Amulet Generator" end
     return (Cfg.flags.amulet or "Bronze Star Amulet") .. " Generator"
 end
 
@@ -93,6 +95,11 @@ end
 
 task.spawn(function()
     while true do
+        if Cfg.flags.amuletRun and Cfg.flags.amulet500b then
+            -- the 500B guaranteed-double-passive roll is a separate option we haven't captured
+            M.status = "Roll for 500B isn't captured yet - turn it off to roll normally"
+            Cfg.flags.amuletRun = false
+        end
         if Cfg.flags.amuletRun then
             local rolls = 0
             while Cfg.flags.amuletRun do
