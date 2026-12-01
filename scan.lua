@@ -117,6 +117,27 @@ pcall(function()
     end
 end)
 
+-- 7b. amulets in full (pending offer + current), nested tables expanded
+sect("Amulets (stats, full)")
+local function dumpT(t, pre, depth)
+    if depth > 5 then add(pre .. "...") return end
+    for k, v in pairs(t) do
+        if type(v) == "table" then add(pre .. tostring(k) .. ":"); dumpT(v, pre .. "  ", depth + 1)
+        else add(pre .. tostring(k) .. " = " .. tostring(v)) end
+    end
+end
+pcall(function()
+    local st = RS.Events.RetrievePlayerStats:InvokeServer()
+    add("-- IncomingAmulets"); dumpT(st.IncomingAmulets or {}, "  ", 1)
+    add("-- Amulets"); dumpT(st.Amulets or {}, "  ", 1)
+end)
+sect("AmuletFrame (full)")
+pcall(function()
+    local af = plr.PlayerGui.ScreenGui.RewardsPopUp.AmuletFrame
+    add("visible=" .. tostring(af.Visible))
+    tree(af, 8, 150)
+end)
+
 -- 8. quest menu (verifies the quest-task reader)
 sect("Quest menu")
 pcall(function()
