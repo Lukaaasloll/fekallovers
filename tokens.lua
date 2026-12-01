@@ -77,7 +77,7 @@ return function(req)
 
     -- worth leaving the pattern for (everything else is picked up by walking the pattern)
     T.worth = {
-        ["Token Link"] = 100, ["Smile"] = 100, ["Star Jelly"] = 95, ["Diamond Egg"] = 95,
+        ["Smile"] = 100, ["Star Jelly"] = 95, ["Diamond Egg"] = 95,
         ["Gold Egg"] = 90, ["Royal Jelly"] = 90, ["Bomb+"] = 85, ["Blue Bomb Sync"] = 85,
         ["Red Bomb Sync"] = 85, ["Precise Mark"] = 85, ["Inspire"] = 80, ["Glitter"] = 80,
         ["Glue"] = 80, ["Loaded Dice"] = 80, ["Smooth Dice"] = 75, ["Ticket"] = 75,
