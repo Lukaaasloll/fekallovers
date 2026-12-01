@@ -177,7 +177,13 @@ button(pHome,"Redeem Codes",function() A.redeemAll() end)
 toggle(pHome,"Stop Everything",false,function(on) if on then Core.stop(); Combat.stop(); RoboBear.stop(); for k in pairs(Cfg.flags) do if type(Cfg.flags[k])=="boolean" then Cfg.flags[k]=false end end end end)
 info(pHome,"Script version: KittySense v1")
 local lTask=info(pHome,"Current Task: Stopped")
-button(pHome,"Check Windy Favor",function() flag("windyfavor",true) end)
+local bFavor
+bFavor=button(pHome,"Check Windy Favor",function()
+    local st=Hive.stats(0)
+    local wf=st and st.WindShrine and st.WindShrine.WindyFavor
+    bFavor.Text=wf and ("Windy Favor: "..tostring(wf)) or "Windy Favor: ?"
+    task.delay(6,function() bFavor.Text="Check Windy Favor" end)
+end)
 section(pHome,"Stats Tracker")
 local lUp=info(pHome,"Uptime: 00:00:00")
 local lSrv=info(pHome,"Server Uptime: 00:00:00")
