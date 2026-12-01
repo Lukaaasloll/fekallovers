@@ -95,11 +95,19 @@ local function attack(mon, maxTime, noLoot)
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
     local up = Vector3.new(0, reach(mon) + 12, 0)
+    -- Coconut Crab: hover still in the air over the middle of Coconut Field (it can't reach up there)
+    local crabSpot
+    if has(mon.name, "Coconut Crab") then
+        local fz = workspace:FindFirstChild("FlowerZones")
+        local cf = fz and fz:FindFirstChild("Coconut Field")
+        if cf then crabSpot = cf.Position + up end
+    end
     local sprinkled = false
     while C.running and alive(mon) and S.alive() do
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
+        if crabSpot then goal = crabSpot end
         if (root.Position - goal).Magnitude > 8 then
             hold(root, false)
             Move.tweenTo(goal)
