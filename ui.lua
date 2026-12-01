@@ -20,12 +20,30 @@ local function flag(name, on) Cfg.flags[name] = on end
 ----------------------------------------------------------------------
 -- THEME
 ----------------------------------------------------------------------
-local T = {
-    panel = Color3.fromRGB(24,20,31), nav = Color3.fromRGB(28,23,36), panel2 = Color3.fromRGB(38,31,49),
-    row = Color3.fromRGB(34,28,44), stroke = Color3.fromRGB(58,48,74), text = Color3.fromRGB(243,238,250),
-    sub = Color3.fromRGB(168,156,184), accent = Color3.fromRGB(255,140,205), accent2 = Color3.fromRGB(190,150,255),
-    on = Color3.fromRGB(255,140,205), off = Color3.fromRGB(60,52,74),
+-- calm palettes (low saturation, no glow, softened text). Switch live in Settings -> Theme.
+local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
+--            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
+local THEMES = {
+    ["Matcha"]        = {"1B1F1C","1E2320","2A312C","232925","2E3530","E6EAE4","8F988F","9CC3A5","7FA388","38403A"},
+    ["Lavender mist"] = {"1D1E26","20212A","2C2D3A","25262F","30323F","E7E6EE","9493A6","B4A7E6","9A8FCB","3A3B4A"},
+    ["Dusty rose"]    = {"1E1A20","221D24","2E272F","262027","332B34","EDE6EA","9E929A","D9A5B8","B98A9C","3D343E"},
+    ["Honey milk"]    = {"1F1B17","231E1A","332B23","29231D","352D25","EEE7DD","A39788","E8C48A","C2A06E","3D342A"},
+    ["Ocean calm"]    = {"171D20","1A2124","283236","1F272B","2B3539","E3EBEC","8E9EA2","8CC7C9","70A7A9","334045"},
+    ["Peach cream"]   = {"1E1B1B","221E1E","322B2A","282323","342D2C","EFE7E3","A3958F","F0B49A","CC9580","3E3533"},
+    ["Sky dusk"]      = {"181B24","1B1F29","2A2F3C","20242F","2D3240","E4E8F0","8F97A8","9DB7E8","7F98C8","353B4B"},
+    ["Mono soft"]     = {"1A1A1B","1D1D1E","2D2D2F","232324","2F2F31","ECECEE","99999E","D9D9DC","B4B4B8","3A3A3D"},
+    ["Mint frost"]    = {"191E1E","1C2222","2A3232","212828","2D3535","E5EDEA","90A19B","A6DCC6","86BBA5","344040"},
 }
+local THEME_NAMES = {"Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
+local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
+local function palette(name)
+    local t, src = {}, THEMES[name] or THEMES["Matcha"]
+    for i, k in ipairs(KEYS) do t[k] = hex(src[i]) end
+    t.on = t.accent
+    return t
+end
+if not THEMES[Cfg.flags.theme or ""] then Cfg.flags.theme = "Matcha" end
+local T = palette(Cfg.flags.theme)
 local FONT, FONTB = Enum.Font.GothamMedium, Enum.Font.GothamBold
 local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=i; return c end
 local function stroke(i,col,th) local s=Instance.new("UIStroke"); s.Color=col or T.stroke; s.Thickness=th or 1; s.Parent=i; return s end
@@ -40,7 +58,7 @@ pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") 
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 
 local win = make("Frame",{Size=UDim2.fromOffset(600,440),Position=UDim2.new(0.5,-300,0.5,-220),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
-corner(win,16); local glow=stroke(win,T.accent,1.6); glow.Transparency=0.2
+corner(win,16); stroke(win,T.stroke,1)
 
 local topbar = make("Frame",{Size=UDim2.new(1,0,0,46),BackgroundTransparency=1},win)
 make("TextLabel",{Size=UDim2.new(0,240,1,0),Position=UDim2.fromOffset(18,0),BackgroundTransparency=1,Text="KittySense \u{2661}",TextColor3=T.accent,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left},topbar)
@@ -84,7 +102,7 @@ local function addTab(name, icon)
     local ico=make("TextLabel",{Size=UDim2.fromOffset(28,34),Position=UDim2.fromOffset(6,0),BackgroundTransparency=1,Text=icon,TextColor3=T.sub,Font=FONT,TextSize=15},btn)
     local lbl=make("TextLabel",{Size=UDim2.new(1,-38,1,0),Position=UDim2.fromOffset(36,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},btn)
     local page=make("ScrollingFrame",{Size=UDim2.new(1,-216,1,-96),Position=UDim2.fromOffset(208,86),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Visible=false},win)
-    make("UIListLayout",{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder},page)
+    make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
     make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,12)},page)
     pages[name]=page
     local rec={btn=btn,ico=ico,lbl=lbl,name=name}; navItems[#navItems+1]=rec
@@ -110,7 +128,7 @@ local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18
 local function toggle(page,text,default,cb)
     local r,t=baseRow(page); t.Text=text
     local tr=make("Frame",{Size=UDim2.fromOffset(42,22),Position=UDim2.new(1,-54,0.5,-11),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,11)
-    local dot=make("Frame",{Size=UDim2.fromOffset(16,16),Position=default and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8),BackgroundColor3=Color3.fromRGB(255,255,255),BorderSizePixel=0},tr); corner(dot,8)
+    local dot=make("Frame",{Size=UDim2.fromOffset(16,16),Position=default and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,8)
     local st=default or false
     make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text=""},r).MouseButton1Click:Connect(function()
         st=not st
@@ -147,8 +165,9 @@ local function dropdown(page,text,values,default,cb)
     return r
 end
 local function button(page,text,cb)
-    local r=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=T.accent,Text=text,TextColor3=Color3.fromRGB(40,25,50),Font=FONTB,TextSize=13,BorderSizePixel=0,AutoButtonColor=true},page)
-    corner(r,9); grad(r,T.accent2,T.accent,15)
+    -- calm button: soft surface + accent text instead of a bright filled gradient
+    local r=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=T.panel2,Text=text,TextColor3=T.accent,Font=FONTB,TextSize=13,BorderSizePixel=0,AutoButtonColor=true},page)
+    corner(r,9); stroke(r,T.stroke)
     r.MouseButton1Click:Connect(function() if cb then task.spawn(cb) end end)
     return r
 end
@@ -637,6 +656,29 @@ dropdown(pMisc,"Dice",{"Field Dice","Smooth Dice","Loaded Dice","Precise Dice"},
 
 -- SETTINGS
 local pSet=addTab("Settings","⚙️")
+section(pSet,"Theme")
+local function applyTheme(name)
+    local new = palette(name)
+    local function key(c) return string.format("%d,%d,%d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5)) end
+    local map = {}
+    for _, k in ipairs(KEYS) do map[key(T[k])] = new[k] end
+    local props = {"BackgroundColor3","TextColor3","PlaceholderColor3","ScrollBarImageColor3","Color","ImageColor3"}
+    for _, d in ipairs(gui:GetDescendants()) do
+        if d:IsA("UIGradient") then
+            d.Color = ColorSequence.new(new.accent2, new.accent)
+        else
+            for _, pr in ipairs(props) do
+                pcall(function()
+                    local v = d[pr]
+                    if typeof(v) == "Color3" and map[key(v)] then d[pr] = map[key(v)] end
+                end)
+            end
+        end
+    end
+    for k, v in pairs(new) do T[k] = v end   -- later toggles/tweens use the new colors
+    Cfg.flags.theme = name
+end
+dropdown(pSet,"Menu Theme",THEME_NAMES,Cfg.flags.theme,function(v) applyTheme(v) end)
 section(pSet,"Auto Farm Settings")
 toggle(pSet,"Convert Honey",Cfg.autoConvert,function(on) Cfg.autoConvert=on end)
 slider(pSet,"Convert Honey At",50,100,math.floor(Cfg.convertAt*100),function(v) Cfg.convertAt=v/100 end)
