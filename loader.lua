@@ -15,7 +15,7 @@ local function req(name)
 end
 
 local Core = req("core")
-getgenv().Meadow = Core       -- console control: Meadow.start() / Meadow.stop()
+getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
 getgenv().KittySense = Core   -- old name still works
 
 pcall(function() req("webhook") end)   -- start webhook workers
@@ -23,8 +23,8 @@ pcall(function() req("serverhop") end) -- start server-hop worker
 
 local okUI = pcall(function() req("ui") end)
 if okUI then
-    warn("=== Meadow loaded  (press the key right of L to hide/show menu) ===")
+    warn("=== Pollenix loaded  (press the key right of L to hide/show menu) ===")
 else
-    warn("=== Meadow booted (menu failed to load). Use Meadow.start() / Meadow.stop() ===")
+    warn("=== Pollenix booted (menu failed to load). Use Pollenix.start() / Pollenix.stop() ===")
 end
 return Core

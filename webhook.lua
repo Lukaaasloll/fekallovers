@@ -67,13 +67,13 @@ function W.send(title, extraLines)
     local hex = (tostring(f.wh_color or "")):gsub("#", "")
     local color = tonumber(hex, 16) or 16755370
     return post(f.wh_url, {
-        username = "Meadow",
+        username = "Pollenix",
         content = content,
         embeds = { {
-            title = title or ("Meadow \u{2014} " .. plr.Name),
+            title = title or ("Pollenix \u{2014} " .. plr.Name),
             description = table.concat(lines, "\n"),
             color = color,
-            footer = { text = "Meadow \u{2022} " .. os.date("%X") },
+            footer = { text = "Pollenix \u{2022} " .. os.date("%X") },
         } },
     })
 end
@@ -92,7 +92,7 @@ task.spawn(function()
     while true do
         if Cfg.flags.wh_test then
             Cfg.flags.wh_test = false
-            W.send("Meadow — Test Webhook", { "Webhook is working." })
+            W.send("Pollenix — Test Webhook", { "Webhook is working." })
         end
         task.wait(0.5)
     end

@@ -296,7 +296,7 @@ function Core.run()
         local fld = Combat.fieldOverride or Core.questField or Cfg.field
         local center, size = fieldInfo(fld)
         if not center then
-            warn("[Meadow] unknown field: " .. tostring(fld)); task.wait(2)
+            warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
         else
             local cfg = fieldCfg(fld)
             local p = S.position()
