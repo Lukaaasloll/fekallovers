@@ -371,8 +371,9 @@ dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",fun
 -- AUTO QUEST
 local pQ=addTab("Auto Quest","📜")
 section(pQ,"Status")
-info(pQ,"Quest: None")
+local lQuest=info(pQ,"Quest: None")
 info(pQ,"")
+task.spawn(function() while lQuest.Parent do lQuest.Text="Quest: "..((Cfg.flags.autoquests or Cfg.flags.repeatquests) and tostring(Core.questStatus or "None") or "None") task.wait(1) end end)
 section(pQ,"Auto Quest")
 ft(pQ,"Auto Quests","autoquests")
 ft(pQ,"Auto Repeatable Quests","repeatquests")

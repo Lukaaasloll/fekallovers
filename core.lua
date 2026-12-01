@@ -1,7 +1,8 @@
 -- core.lua — farm loop (field roam + token collect + convert), built on our map + captured protocol
 return function(req)
 local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
-local Core = { running = false, lastDispenser = 0 }
+local Core = { running = false, lastDispenser = 0, questStatus = "None" }
+local Combat = req("combat")
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
 local MAXDIST = 120   -- collect collectibles within this range (beecon uses ~100)
@@ -93,6 +94,26 @@ local function nearestNamed(folderName, sub)
     return best
 end
 
+-- best Puffshroom within the Minimum/Maximum Level range, by Level Priority (Highest/Lowest)
+local function bestPuff()
+    local f = workspace:FindFirstChild("Puffshrooms"); if not f then return end
+    local lo, hi = tonumber(Cfg.flags.puffMin) or 1, tonumber(Cfg.flags.puffMax) or 999
+    local wantHigh = (Cfg.flags.puffLevelPrio or "Highest") == "Highest"
+    local best, bestLv
+    for _, m in ipairs(f:GetChildren()) do
+        local part = (m:IsA("BasePart") and m) or m:FindFirstChildWhichIsA("BasePart", true)
+        local lv = tonumber(tostring(m.Name):match("(%d+)"))
+        if not lv then pcall(function() lv = tonumber(m:GetAttribute("Level")) end) end
+        if part and (not lv or (lv >= lo and lv <= hi)) then
+            local score = lv or 0
+            if not best or (wantHigh and score > bestLv) or (not wantHigh and score < bestLv) then
+                best, bestLv = part.Position, score
+            end
+        end
+    end
+    return best
+end
+
 -- nearest active object (Sprouts / Puffshrooms) to center the pattern on when enabled
 local function nearestActive(folderName)
     local f = workspace:FindFirstChild(folderName); if not f then return end
@@ -159,6 +180,12 @@ end
 -- convert: Hive (ToggleHoneyMaking, wait until empty) or Converter fallback
 local function convert()
     local hrp = S.position(); if not hrp then return end
+    -- Auto Honey Mask: wear the Honey Mask while converting, then put the default mask back
+    if Cfg.flags.honeymask then pcall(A.equip, "Honey Mask", "Accessory") end
+    local function restoreMask()
+        local m = Cfg.flags.defaultMask
+        if Cfg.flags.honeymask and m and m ~= "" and m ~= "None" then pcall(A.equip, m, "Accessory") end
+    end
     if Cfg.convertMode == "Converter" then
         Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2); return
     end
@@ -171,6 +198,7 @@ local function convert()
     else
         Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2)
     end
+    restoreMask()
 end
 
 function Core.run()
@@ -178,7 +206,9 @@ function Core.run()
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
     local wasDead = false
     while Core.running do
-      if not S.alive() then
+      if Combat.busy then
+        task.wait(0.5)  -- combat / Ant Challenge has the character right now
+      elseif not S.alive() then
         wasDead = true
         task.wait(1)  -- dead: wait for respawn, then resume automatically (never stops)
       else
@@ -196,7 +226,7 @@ function Core.run()
                 -- center the pattern on an active Sprout/Puffshroom if that farm is enabled
                 local base = center
                 if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
-                elseif Cfg.flags.puffshrooms then base = nearestActive("Puffshrooms") or base end
+                elseif Cfg.flags.puffshrooms then base = bestPuff() or base end
                 -- plant a planter here if this field yields a wanted nectar (throttled)
                 if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(Cfg.field)
                     and os.clock() - (Core._lastPlant or 0) > 1200 then
@@ -212,7 +242,15 @@ function Core.run()
                     collectBubbles() -- and any bubbles in range
                     if S.bagFull(Cfg.convertAt) then break end
                 end
-                if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then convert() end
+                if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then
+                    -- Farm In Field When Full: keep grabbing tokens a few more seconds
+                    local extra = tonumber(Cfg.flags.farmWhenFull) or 0
+                    local tf = os.clock()
+                    while Core.running and os.clock() - tf < extra do
+                        collectNearby(); collectBubbles(); task.wait(0.3)
+                    end
+                    convert()
+                end
             else
                 -- not in field: fly cleanly to the center, then drop a sprinkler at its spot
                 Move.tweenTo(center)
@@ -262,7 +300,7 @@ task.spawn(function()
     local lastPos, stuckT = nil, 0
     while true do
         task.wait(2)
-        if Core.running and S.alive() then
+        if Core.running and S.alive() and not Combat.busy then
             local p = S.position()
             if p then
                 if p.Y < -50 then
@@ -287,22 +325,47 @@ task.spawn(function()
 end)
 
 -- Performance: hide FX / save CPU (token Sparkles instances stay, just disabled — safe)
+local function hidePart(p) pcall(function() p.LocalTransparencyModifier = 1 end) end
+local function hideTree(root)
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture") then hidePart(d) end
+    end
+    if root:IsA("BasePart") then hidePart(root) end
+end
 task.spawn(function()
     local qualitySet = false
     while true do
-        if Cfg.flags.hidefx or Cfg.flags.savecpu then
+        local f = Cfg.flags
+        if f.hidefx or f.savecpu or f.hidefrogs then
             for _, d in ipairs(workspace:GetDescendants()) do
-                if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
-                    or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles") then
+                if (f.hidefx or f.savecpu) and (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
+                    or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles")) then
                     pcall(function() d.Enabled = false end)
+                elseif f.hidefrogs and d:IsA("Model") and d.Name:lower():find("frog", 1, true) then
+                    hideTree(d)
                 end
             end
-            if Cfg.flags.savecpu and not qualitySet then
+            if f.savecpu and not qualitySet then
                 pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
                 qualitySet = true
             end
         end
+        if f.hidedeco then
+            local deco = workspace:FindFirstChild("Decorations")
+            if deco then hideTree(deco) end
+        end
         task.wait(10)
+    end
+end)
+-- Hide Tokens: tokens spawn constantly, so this runs every second (collection uses
+-- positions, not visibility, so farming is unaffected)
+task.spawn(function()
+    while true do
+        if Cfg.flags.hidetokens then
+            local c = workspace:FindFirstChild("Collectibles")
+            if c then hideTree(c) end
+        end
+        task.wait(1)
     end
 end)
 
@@ -598,6 +661,7 @@ end)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
 local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
 local function doQuest(npc)
+    Core.questStatus = npc
     pcall(A.completeQuest, npc)          -- claim if current one is done
     task.wait(0.2)
     pcall(A.npcState, npc, 2, "Start")   -- open dialogue

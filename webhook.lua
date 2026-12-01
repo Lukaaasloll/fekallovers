@@ -18,38 +18,62 @@ local function post(url, body)
     return ok
 end
 
-local function honeyStat()
-    local ok, st = pcall(A.getStats)
-    if ok and type(st) == "table" then return st.Honey or st.TotalHoney or st.honey end
-end
-
 local function short(n)
     n = tonumber(n); if not n then return nil end
-    local u = { "", "K", "M", "B", "T" }; local i = 1
+    local u = { "", "K", "M", "B", "T", "Qa" }; local i = 1
     while n >= 1000 and i < #u do n = n / 1000; i = i + 1 end
     return (i == 1 and tostring(math.floor(n)) or string.format("%.2f%s", n, u[i]))
 end
+local function commas(n)
+    n = tonumber(n); if not n then return "?" end
+    local s = tostring(math.floor(n))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""))
+end
+local function fmt(n)
+    if Cfg.flags["whs_Shorten Numbers"] then return short(n) or "?" end
+    return commas(n)
+end
+
+-- honey baseline for per-hour / session numbers
+local hBase, hBaseT
+task.spawn(function()
+    while not hBase do hBase = S.honey(); hBaseT = os.clock(); task.wait(2) end
+end)
 
 function W.send(title, extraLines)
     local f = Cfg.flags
     local cur, cap = S.pollen()
-    local honey = honeyStat()
+    local honey = S.honey()
     local lines = {}
-    if honey then lines[#lines + 1] = "**Honey:** " .. (short(honey) or tostring(honey)) end
-    if cur and cap then lines[#lines + 1] = ("**Pollen:** %s / %s"):format(short(cur) or cur, short(cap) or cap) end
+    local anyShow = f["whs_Show Total Honey"] or f["whs_Show Honey Per Hour"] or f["whs_Show Daily Honey"] or f["whs_Show Balloon"]
+    if honey and (f["whs_Show Total Honey"] or not anyShow) then lines[#lines + 1] = "**Honey:** " .. fmt(honey) end
+    if honey and hBase then
+        local dt = os.clock() - hBaseT
+        if f["whs_Show Daily Honey"] then lines[#lines + 1] = "**Honey this session:** " .. fmt(honey - hBase) end
+        if f["whs_Show Honey Per Hour"] and dt > 60 then
+            lines[#lines + 1] = "**Honey / hour:** " .. fmt((honey - hBase) / dt * 3600)
+        end
+    end
+    if f["whs_Show Balloon"] then
+        local mins = S.balloon()
+        lines[#lines + 1] = "**Hive Balloon:** " .. (mins and (string.format("%.0f", mins) .. " min blessing") or "none")
+    end
+    if cur and cap then lines[#lines + 1] = ("**Pollen:** %s / %s"):format(fmt(cur), fmt(cap)) end
     lines[#lines + 1] = "**Field:** " .. tostring(Cfg.field or "?")
     if extraLines then for _, l in ipairs(extraLines) do lines[#lines + 1] = l end end
     local content
     if f.wh_ping and f.wh_userid and f.wh_userid ~= "" then content = "<@" .. tostring(f.wh_userid) .. ">" end
-    local color = tonumber((tostring(f.wh_color or "")):gsub("#", ""), 16) or 16755370
+    local hex = (tostring(f.wh_color or "")):gsub("#", "")
+    local color = tonumber(hex, 16) or 16755370
     return post(f.wh_url, {
         username = "KittySense",
         content = content,
         embeds = { {
-            title = title or ("KittySense — " .. plr.Name),
+            title = title or ("KittySense \u{2014} " .. plr.Name),
             description = table.concat(lines, "\n"),
             color = color,
-            footer = { text = "KittySense • " .. os.date("%X") },
+            footer = { text = "KittySense \u{2022} " .. os.date("%X") },
         } },
     })
 end

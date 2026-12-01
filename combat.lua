@@ -1,79 +1,163 @@
--- combat.lua — auto-kill mobs (spawners) + bosses. Built on our mob map + captured protocol.
+-- combat.lua — auto-kill bosses / mobs / Vicious / Wild Windy / Stick Bug + Auto Ant Challenge.
+-- Self-starting: a supervisor runs the loop whenever any combat toggle is on.
+-- While fighting, C.busy = true so the farm loop pauses (no fighting over movement).
 return function(req)
-local Map, Move, A, S, Cfg = req("map"), req("movement"), req("actions"), req("state"), req("config")
-local C = { running = false }
-local lastStinger = 0
+local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
+local C = { running = false, busy = false }
+local lastStinger, lastAnt = 0, 0
 
--- find active monsters in the world (BSS uses workspace.Monsters)
+-- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
+local function levelOf(m)
+    local lv = tonumber(tostring(m.Name):match("[Ll][Vv][Ll]%.?%s*(%d+)"))
+    if not lv then pcall(function() lv = tonumber(m:GetAttribute("Level")) end) end
+    return lv
+end
+
+-- live monsters in workspace.Monsters
 local function monsters()
     local out = {}
     local folder = workspace:FindFirstChild("Monsters")
-    if folder then
-        for _, m in ipairs(folder:GetChildren()) do
-            local root = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
-            local hum = m:FindFirstChildOfClass("Humanoid")
-            if root and hum and hum.Health > 0 then
-                out[#out + 1] = { model = m, root = root, hum = hum, name = m.Name }
-            end
+    if not folder then return out end
+    for _, m in ipairs(folder:GetChildren()) do
+        local root = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+        local hum = m:FindFirstChildOfClass("Humanoid")
+        if root and (not hum or hum.Health > 0) then
+            out[#out + 1] = { model = m, root = root, hum = hum, name = m.Name, lvl = levelOf(m) }
         end
     end
     return out
 end
 
-local function enabled(name)
-    for k, v in pairs(Cfg.flags) do
-        if v and (k == "mob_" .. name or k == "boss_" .. name) then return true end
+local function has(name, sub) return name:lower():find(sub:lower(), 1, true) ~= nil end
+local function inRange(lv, lo, hi)
+    if not lv then return true end
+    return lv >= (tonumber(lo) or 1) and lv <= (tonumber(hi) or 999)
+end
+
+local BOSSES = { "Crab", "Commando Chick", "King Beetle", "Tunnel Bear", "Mondo Chick", "Stump Snail" }
+local MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
+
+-- is this monster something we're told to kill? returns kind ("boss","mob","special") or nil
+local function wanted(m)
+    local f = Cfg.flags
+    for _, b in ipairs(BOSSES) do if f["boss_" .. b] and has(m.name, b) then return "boss" end end
+    if f.vicious and has(m.name, "Vicious") and inRange(m.lvl, f.viciousMin, f.viciousMax) then return "special" end
+    if f.windy and has(m.name, "Windy") and inRange(m.lvl, f.windyMin, f.windyMax) then return "special" end
+    if f.stickbug and has(m.name, "Stick Bug") and inRange(m.lvl, f.stickMin, f.stickMax) then return "special" end
+    for _, n in ipairs(MOBS) do if f["mob_" .. n] and has(m.name, n) then return "mob" end end
+    return nil
+end
+
+-- "Only Kill When All Available": every enabled mob type must be alive before we go
+local function allMobsUp(list)
+    for _, n in ipairs(MOBS) do
+        if Cfg.flags["mob_" .. n] then
+            local up = false
+            for _, m in ipairs(list) do if has(m.name, n) then up = true; break end end
+            if not up then return false end
+        end
     end
-    return false
+    return true
+end
+
+local function alive(mon)
+    if not (mon.root and mon.root.Parent) then return false end
+    if mon.hum then return mon.hum.Health > 0 end
+    return mon.model.Parent ~= nil
 end
 
 -- attack one monster: hover above it, sprinkler + collect while it dies
-local function attack(mon)
+local function attack(mon, maxTime)
     local t0 = os.clock()
-    -- use Stinger on the selected boss (throttled; Stinger has its own long cooldown)
-    local useStinger = Cfg.flags.stingerBoss and Cfg.flags.stingerBoss ~= ""
-        and mon.name:lower():find(Cfg.flags.stingerBoss:lower(), 1, true) ~= nil
-    -- convert honey while killing the Snail (keeps honey-making up during the long fight)
-    if Cfg.flags.convertsnail and mon.name:lower():find("snail", 1, true) then
-        if not S.isMakingHoney() then pcall(A.toggleHoney) end
-    end
-    while C.running and mon.hum.Health > 0 and mon.root and mon.root.Parent do
+    local f = Cfg.flags
+    local useStinger =
+        (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
+        or (f.windystinger and has(mon.name, "Windy"))
+    if f.convertsnail and has(mon.name, "snail") and not S.isMakingHoney() then pcall(A.toggleHoney) end
+    while C.running and alive(mon) do
         Move.tweenTo(mon.root.Position + Vector3.new(0, 6, 0))
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
-        A.placeSprinkler()
-        A.collect()
-        if os.clock() - t0 > 30 then break end
+        pcall(A.placeSprinkler)
+        pcall(A.collect)
+        if os.clock() - t0 > (maxTime or 30) then break end
         task.wait(0.25)
     end
-    -- sweep tokens the kill dropped
-    for _ = 1, 6 do if not C.running then break end A.collect(); task.wait(0.2) end
+    for _ = 1, 6 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+end
+
+-- Auto Ant Challenge: fly to the pad, start it, fight the ants until they stop coming
+function C.antChallenge()
+    local toys = workspace:FindFirstChild("Toys")
+    local pad = toys and toys:FindFirstChild("Ant Challenge")
+    local part = pad and (pad:IsA("BasePart") and pad or pad:FindFirstChildWhichIsA("BasePart", true))
+    if not part then return end
+    C.busy = true
+    Move.tweenTo(part.Position + Vector3.new(0, 4, 0)); task.wait(0.5)
+    if Cfg.flags.sparkstaff then pcall(A.equip, "Spark Staff", "Tool") end
+    pcall(A.antChallenge)
+    task.wait(18) -- "Spend 1 Ant Pass to Play" countdown, must stay on the pad
+    local t0, lastSeen = os.clock(), os.clock()
+    while C.running and os.clock() - t0 < 240 do
+        local target
+        for _, m in ipairs(monsters()) do if has(m.name, "Ant") then target = m; break end end
+        if target then
+            lastSeen = os.clock()
+            attack(target, 10)
+        else
+            pcall(A.collect)
+            if os.clock() - lastSeen > 15 then break end
+            task.wait(0.5)
+        end
+    end
+    if Cfg.flags.sparkstaff and Cfg.flags.defaultTool then pcall(A.equip, Cfg.flags.defaultTool, "Tool") end
+    C.busy = false
 end
 
 function C.run()
     C.running = true
     while C.running do
+        if Cfg.flags.antchallenge and os.clock() - lastAnt > 600 then
+            lastAnt = os.clock()
+            C.antChallenge()
+        end
         local list = monsters()
         local target
+        local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
         for _, m in ipairs(list) do
-            if enabled(m.name) then target = m; break end
+            local kind = wanted(m)
+            if kind and (kind ~= "mob" or mobsOk) then target = m; break end
         end
-        if target then
+        if target and S.alive() then
+            C.busy = true
             attack(target)
+            C.busy = false
         else
+            C.busy = false
             task.wait(1)
         end
         task.wait(0.2)
     end
+    C.busy = false
 end
 
 function C.start() if not C.running then task.spawn(C.run) end end
-function C.stop() C.running = false end
+function C.stop() C.running = false; C.busy = false end
 function C.anyEnabled()
-    for k, v in pairs(Cfg.flags) do if v and (k:sub(1, 4) == "mob_" or k:sub(1, 5) == "boss_") then return true end end
+    local f = Cfg.flags
+    if f.vicious or f.windy or f.stickbug or f.antchallenge then return true end
+    for k, v in pairs(f) do if v and (k:sub(1, 4) == "mob_" or k:sub(1, 5) == "boss_") then return true end end
     return false
 end
+
+-- supervisor: run the combat loop exactly while some combat toggle is on
+task.spawn(function()
+    while true do
+        if C.anyEnabled() then C.start() elseif C.running then C.stop() end
+        task.wait(1)
+    end
+end)
 
 return C
 end
