@@ -4,6 +4,7 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local Combat = req("combat")
 local Hive = req("hive")
+req("amulet")  -- starts the Auto Star Amulet worker
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
 local MAXDIST = 120   -- collect collectibles within this range (beecon uses ~100)

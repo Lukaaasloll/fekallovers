@@ -1,0 +1,131 @@
+-- amulet.lua — Auto Star Amulet: roll the generator, read the offer, keep or reroll.
+-- From the in-game scan: the offer is stats.IncomingAmulets[kind] (Type = name) and
+-- PlayerGui.ScreenGui.RewardsPopUp.AmuletFrame shows Title / InfoOld / InfoNew, e.g.
+--   InfoNew = " | x2.5 Capacity | +14% Pollen | +56% Blue Pollen | +Passive: Gummy Star"
+-- Accept = ClientAcceptAmulet(kind, name, <offer lines>), Reject = ClientRejectAmulet(kind, name).
+-- Never accepts unless "Auto Claim Matching Amulet" is on; with it off a match stops the
+-- loop and leaves the offer for you to decide.
+return function(req)
+local A, Cfg = req("actions"), req("config")
+local Hive = req("hive")
+local plr = game:GetService("Players").LocalPlayer
+local M = { status = "None" }
+
+local function frame()
+    local ok, f = pcall(function() return plr.PlayerGui.ScreenGui.RewardsPopUp.AmuletFrame end)
+    return ok and f or nil
+end
+
+local function lines(text)
+    local out = {}
+    for part in tostring(text or ""):gmatch("[^|]+") do
+        local s = part:gsub("^%s+", ""):gsub("%s+$", "")
+        if s ~= "" then out[#out + 1] = s end
+    end
+    return out
+end
+
+-- current offer: { kind = "Star", name = "Supreme Star Amulet", lines = {...} } or nil
+function M.offer()
+    local st = Hive.stats(0)
+    local inc = st and st.IncomingAmulets
+    if not inc then return nil end
+    for kind, data in pairs(inc) do
+        if type(data) == "table" then
+            local f = frame()
+            local ls = f and f:FindFirstChild("InfoNew") and lines(f.InfoNew.Text) or {}
+            return { kind = kind, name = data.Type or (kind .. " Amulet"), lines = ls }
+        end
+    end
+    return nil
+end
+
+local function buffName(line) return (line:gsub("^[%+x%d%.%%]+%s*", "")) end
+
+-- does the offer satisfy Passives / Buffs / Require two passives?
+function M.matches(o)
+    local f = Cfg.flags
+    local passives, buffs = {}, {}
+    for _, l in ipairs(o.lines) do
+        local p = l:match("^%+Passive:%s*(.+)$")
+        if p then passives[#passives + 1] = p else buffs[#buffs + 1] = buffName(l) end
+    end
+    if f.amuletTwoPassives and #passives < 2 then return false end
+    local want = f.amuletPassive
+    if want and want ~= "Any" then
+        local hit = false
+        for _, p in ipairs(passives) do if p == want then hit = true end end
+        if not hit then return false end
+    end
+    local wb = f.amuletBuffs
+    if wb and wb ~= "Any" then
+        local hit = false
+        for _, b in ipairs(buffs) do if b == wb then hit = true end end
+        if not hit then return false end
+    end
+    return true
+end
+
+function M.accept(o) pcall(A.acceptAmulet, o.kind, o.name, table.unpack(o.lines)) end
+function M.reject(o) pcall(A.rejectAmulet, o.kind, o.name) end
+
+local function generator()
+    if Cfg.flags.amulet500b then return "Supreme Star Amulet Generator" end
+    return (Cfg.flags.amulet or "Bronze Star Amulet") .. " Generator"
+end
+
+local function waitOffer(timeout)
+    local t0 = os.clock()
+    while os.clock() - t0 < timeout do
+        local o = M.offer()
+        if o then return o end
+        task.wait(0.5)
+    end
+end
+
+local function waitCleared(timeout)
+    local t0 = os.clock()
+    while os.clock() - t0 < timeout do
+        if not M.offer() then return true end
+        task.wait(0.5)
+    end
+end
+
+task.spawn(function()
+    while true do
+        if Cfg.flags.amuletRun then
+            local rolls = 0
+            while Cfg.flags.amuletRun do
+                local o = M.offer()
+                if not o then
+                    M.status = "Rolling " .. generator() .. "..."
+                    pcall(A.useToy, generator())
+                    rolls = rolls + 1
+                    o = waitOffer(10)
+                    if not o then
+                        M.status = "No offer after rolling (honey / cooldown?) - stopped"
+                        break
+                    end
+                end
+                if M.matches(o) then
+                    if Cfg.flags.amuletAutoClaim then
+                        M.accept(o); waitCleared(8)
+                        M.status = ("Claimed %s after %d rolls"):format(o.name, rolls)
+                    else
+                        M.status = ("Match found (%s) - waiting for you to claim"):format(o.name)
+                    end
+                    break
+                else
+                    M.status = ("Roll %d: no match, rerolling"):format(rolls)
+                    M.reject(o); waitCleared(8)
+                end
+                task.wait(0.5)
+            end
+            Cfg.flags.amuletRun = false
+        end
+        task.wait(1)
+    end
+end)
+
+return M
+end
