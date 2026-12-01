@@ -42,13 +42,20 @@ end
 
 local function buffName(line) return (line:gsub("^[%+x%d%.%%]+%s*", "")) end
 
--- does the offer satisfy Passives / Buffs / Require two passives?
+-- "+56% Blue Pollen" -> 56, "x1.15 Convert Rate" -> 15 (percent over x1)
+local function buffValue(line)
+    local x = line:match("^x([%d%.]+)")
+    if x then return (tonumber(x) - 1) * 100 end
+    return tonumber(line:match("^%+([%d%.]+)%%")) or 0
+end
+
+-- does the offer satisfy Passives / Buffs / Min value / Require two passives?
 function M.matches(o)
     local f = Cfg.flags
     local passives, buffs = {}, {}
     for _, l in ipairs(o.lines) do
         local p = l:match("^%+Passive:%s*(.+)$")
-        if p then passives[#passives + 1] = p else buffs[#buffs + 1] = buffName(l) end
+        if p then passives[#passives + 1] = p else buffs[buffName(l)] = buffValue(l) end
     end
     if f.amuletTwoPassives and #passives < 2 then return false end
     local want = f.amuletPassive
@@ -57,11 +64,13 @@ function M.matches(o)
         for _, p in ipairs(passives) do if p == want then hit = true end end
         if not hit then return false end
     end
-    local wb = f.amuletBuffs
-    if wb and wb ~= "Any" then
-        local hit = false
-        for _, b in ipairs(buffs) do if b == wb then hit = true end end
-        if not hit then return false end
+    local minv = tonumber(f.amuletBuffMin) or 0
+    for _, wb in ipairs({ f.amuletBuffs, f.amuletBuffs2 }) do
+        if wb and wb ~= "Any" then
+            local v = buffs[wb]
+            if not v then return false end
+            if wb ~= "Capacity" and v + 1e-6 < minv then return false end
+        end
     end
     return true
 end
