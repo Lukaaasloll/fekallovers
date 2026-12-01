@@ -255,10 +255,23 @@ local function convert()
     end
     local hive = S.hivePosition()
     if hive then
+        Core.converting = true
         Move.tweenTo(hive); task.wait(0.4)
         if not S.isMakingHoney() then A.toggleHoney() end
-        local t0 = os.clock()
-        repeat task.wait(1) local cur = select(1, S.pollen()) until (not cur) or cur == 0 or os.clock() - t0 > 45
+        local t0, last, lastDrop = os.clock(), nil, os.clock()
+        while Core.running and S.alive() do
+            task.wait(1)
+            local cur = select(1, S.pollen())
+            if (not cur) or cur == 0 then break end
+            if not last or cur < last then lastDrop = os.clock() end
+            last = cur
+            if os.clock() - lastDrop > 20 then  -- not converting (moved off the pad?) - re-toggle once
+                if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                if os.clock() - lastDrop > 40 then break end
+            end
+            if os.clock() - t0 > 900 then break end
+        end
+        Core.converting = false
     else
         Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2)
     end
@@ -372,7 +385,7 @@ task.spawn(function()
     local lastPos, stuckT = nil, 0
     while true do
         task.wait(2)
-        if Core.running and S.alive() and not Combat.busy then
+        if Core.running and S.alive() and not Combat.busy and not Core.converting then
             local p = S.position()
             if p then
                 if p.Y < -50 then
@@ -381,7 +394,7 @@ task.spawn(function()
                 elseif lastPos and (p - lastPos).Magnitude < 1 then
                     stuckT = stuckT + 2
                     if stuckT >= 12 then  -- no movement for 12s while farming
-                        local c = fieldInfo(Core.questField or Cfg.field)
+                        local c = fieldInfo(Combat.fieldOverride or Core.questField or Cfg.field)
                         if c then pcall(function() Move.tweenTo(c) end) end
                         stuckT = 0
                     end
@@ -404,23 +417,33 @@ local function hideTree(root)
     end
     if root:IsA("BasePart") then hidePart(root) end
 end
+local function fxOff(d)
+    local f = Cfg.flags
+    if (f.hidefx or f.savecpu) and (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
+        or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles")) then
+        pcall(function() d.Enabled = false end)
+    end
+end
 task.spawn(function()
-    local qualitySet = false
+    -- full workspace sweep only when the toggle turns on (100k+ objects), afterwards just new ones
+    local swept, qualitySet = false, false
+    workspace.DescendantAdded:Connect(function(d)
+        if swept and (Cfg.flags.hidefx or Cfg.flags.savecpu) then fxOff(d) end
+    end)
     while true do
         local f = Cfg.flags
-        if f.hidefx or f.savecpu or f.hidefrogs then
-            for _, d in ipairs(workspace:GetDescendants()) do
-                if (f.hidefx or f.savecpu) and (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
-                    or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles")) then
-                    pcall(function() d.Enabled = false end)
-                elseif f.hidefrogs and d:IsA("Model") and d.Name:lower():find("frog", 1, true) then
-                    hideTree(d)
-                end
+        if (f.hidefx or f.savecpu) and not swept then
+            for i, d in ipairs(workspace:GetDescendants()) do
+                fxOff(d)
+                if i % 5000 == 0 then task.wait() end
             end
-            if f.savecpu and not qualitySet then
-                pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
-                qualitySet = true
-            end
+            swept = true
+        elseif not (f.hidefx or f.savecpu) then
+            swept = false
+        end
+        if f.savecpu and not qualitySet then
+            pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+            qualitySet = true
         end
         if f.hidefrogs then
             local fr = workspace:FindFirstChild("Frogs")
@@ -465,10 +488,18 @@ task.spawn(function()
     local TPS = game:GetService("TeleportService")
     local me = game:GetService("Players").LocalPlayer
     pcall(function()
+        local trying = false
         GuiService.ErrorMessageChanged:Connect(function(msg)
-            if Cfg.flags.reconnect and msg and #tostring(msg) > 0 then
-                pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, me) end)
-            end
+            if not (Cfg.flags.reconnect and msg and #tostring(msg) > 0) or trying then return end
+            trying = true
+            task.spawn(function()
+                for i = 1, 30 do
+                    if i <= 3 then pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, me) end)
+                    else pcall(function() TPS:Teleport(game.PlaceId, me) end) end
+                    task.wait(10)
+                end
+                trying = false
+            end)
         end)
     end)
 end)
@@ -499,25 +530,6 @@ task.spawn(function()
     while true do
         if Cfg.flags.buyantpass then pcall(A.antPassDispenser) end
         task.wait(300)
-    end
-end)
-
--- Dapper Beequips: buy the Dapper bundle (captured: ItemPackageEvent Purchase,
--- {Type="Dapper Bundle 2", Amount=1, Category="Bundle"})
-task.spawn(function()
-    while true do
-        if Cfg.flags.buydapper then
-            pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 2", 1, "Bundle")
-        end
-        task.wait(60)
-    end
-end)
-
--- Auto Claim Hive
-task.spawn(function()
-    while true do
-        if Cfg.flags.autohive then pcall(A.claimHive, 1) end
-        task.wait(6)
     end
 end)
 
@@ -602,27 +614,37 @@ task.spawn(function()
     end
 end)
 
--- Auto-claim an empty hive on load (like Macroware) — only if we don't already own one
-task.spawn(function()
-    if not Cfg.autoClaimHive then return end
-    task.wait(3)
-    if S.hivePosition() then return end
-    local hc = workspace:FindFirstChild("Honeycombs")
-    if not hc then return end
-    -- claim from the RIGHT (slot 6 / ticket-shop side) toward the left: sort by slot number desc
+-- Auto-claim an empty hive (on load, and whenever "Auto Claim Hive" is on and we have none).
+-- Honeycombs children are "Hive1".."Hive6" with a HiveID value; claim from the RIGHT
+-- (slot 6, ticket-shop side) toward the left, skipping hives that already have an owner.
+local function hiveSlot(m)
+    local id = m:FindFirstChild("HiveID")
+    return (id and tonumber(id.Value)) or tonumber(m.Name:match("(%d+)$"))
+end
+local function claimFreeHive()
+    if S.hivePosition() then return true end
+    local hc = workspace:FindFirstChild("Honeycombs"); if not hc then return false end
     local combs = hc:GetChildren()
-    table.sort(combs, function(a, b) return (tonumber(a.Name) or 0) > (tonumber(b.Name) or 0) end)
+    table.sort(combs, function(a, b) return (hiveSlot(a) or 0) > (hiveSlot(b) or 0) end)
     for _, m in ipairs(combs) do
         local owner = m:FindFirstChild("Owner", true)
-        local empty = (not owner) or (owner.Value == nil)  -- claimed hives are skipped
-        if empty then
-            local slot = tonumber(m.Name)
-            local part = m:FindFirstChildWhichIsA("BasePart") or (m.PrimaryPart)
+        local slot = hiveSlot(m)
+        if slot and ((not owner) or owner.Value == nil) then
+            local part = m:FindFirstChildWhichIsA("BasePart", true)
             if part then pcall(function() Move.tweenTo(part.Position) end); task.wait(0.5) end
-            pcall(A.claimHive, slot or 1)
+            pcall(A.claimHive, slot)
             task.wait(1.5)
-            if S.hivePosition() then break end
+            if S.hivePosition() then return true end
         end
+    end
+    return false
+end
+task.spawn(function()
+    task.wait(3)
+    if Cfg.autoClaimHive then pcall(claimFreeHive) end
+    while true do
+        task.wait(10)
+        if Cfg.flags.autohive and S.alive() and not S.hivePosition() then pcall(claimFreeHive) end
     end
 end)
 
@@ -635,6 +657,7 @@ task.spawn(function()
             local mins, part = S.balloon()
             local want = Cfg.flags.balloonAt or 0
             if part and (want <= 0 or (mins and mins >= want)) then
+                Core.converting = true
                 pcall(function() Move.tweenTo(part.Position) end); task.wait(0.4)
                 if not S.isMakingHoney() then pcall(A.toggleHoney) end
                 local t0 = os.clock()
@@ -645,6 +668,7 @@ task.spawn(function()
                     if (not cur) or cur == 0 or not still or os.clock() - t0 > 60 then break end
                 end
                 if S.isMakingHoney() then pcall(A.toggleHoney) end
+                Core.converting = false
             end
         end
         task.wait(5)
