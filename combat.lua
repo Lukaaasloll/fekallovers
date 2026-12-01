@@ -4,7 +4,7 @@
 return function(req)
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 local Hive = req("hive")
-local C = { running = false, busy = false }
+local C = { running = false, busy = false, fieldOverride = nil }
 local lastStinger, lastAnt = 0, 0
 
 -- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
@@ -94,7 +94,6 @@ local function attack(mon, maxTime, noLoot)
     local useStinger =
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
-    if f.convertsnail and has(mon.name, "snail") and not S.isMakingHoney() then pcall(A.toggleHoney) end
     local up = Vector3.new(0, reach(mon) + 12, 0)
     local sprinkled = false
     while C.running and alive(mon) and S.alive() do
@@ -210,12 +209,17 @@ function C.run()
             C.antChallenge()
         end
         local list = monsters()
-        local target
+        local target, snail
         local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
         for _, m in ipairs(list) do
             local kind = wanted(m)
-            if kind and (kind ~= "mob" or mobsOk) then target = m; break end
+            if kind and (kind ~= "mob" or mobsOk) then
+                -- Stump Snail sits in its stump: no hovering, just farm Stump Field until it dies
+                if has(m.name, "Stump Snail") then snail = m
+                elseif not target then target = m end
+            end
         end
+        C.fieldOverride = snail and "Stump Field" or nil
         if target and S.alive() then
             C.busy = true
             attack(target)
@@ -232,7 +236,7 @@ function C.run()
 end
 
 function C.start() if not C.running then task.spawn(C.run) end end
-function C.stop() C.running = false; C.busy = false end
+function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil end
 function C.anyEnabled()
     local f = Cfg.flags
     if f.vicious or f.windy or f.stickbug or f.antchallenge then return true end

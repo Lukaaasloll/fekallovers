@@ -280,7 +280,7 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        local fld = Core.questField or Cfg.field
+        local fld = Combat.fieldOverride or Core.questField or Cfg.field
         local center, size = fieldInfo(fld)
         if not center then
             warn("[KittySense] unknown field: " .. tostring(fld)); task.wait(2)
@@ -312,7 +312,9 @@ function Core.run()
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
                     if S.bagFull(Cfg.convertAt) then break end
                 end
-                if Cfg.autoConvert and S.bagFull(Cfg.convertAt) then
+                -- during Stump Snail: only leave to convert if "Convert Honey (When killing Snail)" is on
+                local snailHold = Combat.fieldOverride and not Cfg.flags.convertsnail
+                if Cfg.autoConvert and not snailHold and S.bagFull(Cfg.convertAt) then
                     -- Farm In Field When Full: keep grabbing tokens a few more seconds
                     local extra = tonumber(Cfg.flags.farmWhenFull) or 0
                     local tf = os.clock()
