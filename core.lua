@@ -493,8 +493,10 @@ task.spawn(function()
             if not (Cfg.flags.reconnect and msg and #tostring(msg) > 0) or trying then return end
             trying = true
             task.spawn(function()
+                -- private server: only ever try to get back into THIS server (never fall to a public one)
+                local private = (game.PrivateServerId or "") ~= ""
                 for i = 1, 30 do
-                    if i <= 3 then pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, me) end)
+                    if private or i <= 3 then pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, me) end)
                     else pcall(function() TPS:Teleport(game.PlaceId, me) end) end
                     task.wait(10)
                 end

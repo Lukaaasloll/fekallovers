@@ -123,7 +123,12 @@ local function baseRow(page,h)
     local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-120,1,0),Position=UDim2.fromOffset(12,0),BackgroundTransparency=1,TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},r)
     return r,t
 end
-local function info(page,text) local _,t=baseRow(page); t.Text=text; t.TextColor3=T.sub; return t end
+local function info(page,text)
+    if text=="" then  -- empty info rows were visual gaps; keep a small spacer instead
+        return make("TextLabel",{Size=UDim2.new(1,0,0,2),BackgroundTransparency=1,Text=""},page)
+    end
+    local _,t=baseRow(page); t.Text=text; t.TextColor3=T.sub; return t
+end
 local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page) end
 local function toggle(page,text,default,cb)
     local r,t=baseRow(page); t.Text=text
