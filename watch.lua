@@ -63,10 +63,20 @@ end
 
 -- noisy things we already understand
 local SKIP = { C = true, Bubble = true, Pollen = true }
+-- already logged in the first run (Dec 2026) - keep the file short
+for _, n in ipairs({ "WarningDisk", "Ripple", "Smoke Puff", "Star", "Orb", "BalloonBody", "Part", "Claw",
+    "PetalShuriken", "PetalPart", "The Supreme Saturator", "Bloom", "DustBunnyInstance", "Coconut",
+    "Shockwave", "SignStation", "AreaRing", "Diamond", "HoneyGlob", "Gumdrop", "CloudInstance", "Gust",
+    "TennisBall", "TornadoInstance", "Star Shower Guide", "PartyPopperModel", "PollenHazePlane", "HazeField",
+    "Flm", "Sprout", "Spotlight", "Bean Bug", "Jelly Bean", "Giftbox", "SnowEmitter", "Thorn", "SporeCloud",
+    "Mantis", "Spider", "Ladybug", "Rhino Beetle", "Scorpion", "Werewolf", "King Beetle", "Tunnel Bear",
+    "Stump Snail", "Coconut Crab", "Mondo Chick", "CrabModel", "PuffballMushroomModelCommon",
+    "IntroSound", "WeatherSound" }) do SKIP[n] = true end
 
 local function log(folder, inst)
-    if not W.on or SKIP[inst.Name] then return end
-    local key = folder .. "/" .. inst.Name .. "/" .. inst.ClassName
+    local nm = inst.Name:gsub("%s*%(Lvl %d+%)", ""):gsub("%d+$", "")  -- Flm1..Flm58, "(Lvl 5)"
+    if not W.on or SKIP[nm] then return end
+    local key = folder .. "/" .. nm .. "/" .. inst.ClassName
     if W.seen[key] then return end
     W.seen[key] = true
     task.wait(0.2)  -- let it finish building
@@ -98,7 +108,7 @@ if workspace.CurrentCamera then
     if d then watch("DupedTokens", workspace.CurrentCamera) end
 end
 table.insert(W.conns, workspace.ChildAdded:Connect(function(c)
-    if c:IsA("Model") and Players:GetPlayerFromCharacter(c) then return end
+    if c:IsA("Model") and (Players:GetPlayerFromCharacter(c) or Players:FindFirstChild(c.Name)) then return end
     task.spawn(log, "workspace", c)
 end))
 
@@ -120,33 +130,50 @@ if col then
     end))
 end
 
--- buffs: new modifier sources (field boosts, event buffs) from the player stats every 15 s
-local function srcs(st)
+-- buffs: field boosts etc. show up as entries in stats.Modifiers (e.g. PollenBonus with a
+-- Zone). Every 15 s each modifier entry is flattened to one line; new lines get logged.
+local function flat(t, pre, out, depth)
+    if depth > 4 then return end
+    for k, v in pairs(t) do
+        if type(v) == "table" then flat(v, pre .. tostring(k) .. ".", out, depth + 1)
+        else out[#out + 1] = pre .. tostring(k) .. "=" .. tostring(v) end
+    end
+end
+local function entries(st)
     local out = {}
     local mods = type(st) == "table" and st.Modifiers
     if type(mods) ~= "table" then return out end
     for typ, list in pairs(mods) do
         if type(list) == "table" then
             for _, m in pairs(list) do
-                if type(m) == "table" and m.Src then
-                    local p = ""
-                    if type(m.Params) == "table" then
-                        for k, v in pairs(m.Params) do p = p .. " " .. tostring(k) .. "=" .. tostring(v) end
-                    end
-                    out[tostring(typ) .. " <- " .. tostring(m.Src) .. p] = true
-                end
+                local parts = {}
+                if type(m) == "table" then flat(m, "", parts, 1) else parts[1] = tostring(m) end
+                table.sort(parts)
+                out[tostring(typ) .. ": " .. table.concat(parts, " ")] = true
             end
         end
     end
     return out
 end
 task.spawn(function()
-    local first = true
+    local first, dumped = true, false
     while W.on do
         local ok, st = pcall(function() return RS.Events.RetrievePlayerStats:InvokeServer() end)
-        if ok then
+        if ok and type(st) == "table" then
+            if not dumped and type(st.Modifiers) == "table" then
+                -- one-time shape sample so we know the structure
+                dumped = true
+                add(""); add("MODIFIERS SAMPLE")
+                local n = 0
+                for typ, list in pairs(st.Modifiers) do
+                    n = n + 1; if n > 6 then break end
+                    local parts = {}; flat(type(list) == "table" and list or { list }, "", parts, 1)
+                    add("  " .. tostring(typ) .. " -> " .. table.concat(parts, " "):sub(1, 400))
+                end
+                save()
+            end
             local new = {}
-            for k in pairs(srcs(st)) do
+            for k in pairs(entries(st)) do
                 if not W.seen["buff/" .. k] then
                     W.seen["buff/" .. k] = true
                     if not first then new[#new + 1] = k end
@@ -160,7 +187,7 @@ task.spawn(function()
             end
             if #new > 0 then
                 add(""); add(os.date("%H:%M:%S") .. "  BUFFS")
-                for _, k in ipairs(new) do add("  " .. k) end
+                for _, k in ipairs(new) do add("  " .. k:sub(1, 400)) end
                 save()
             end
             first = false

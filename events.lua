@@ -2,7 +2,8 @@
 -- crosshairs, fuzzy bombs, follow player. Object names from workspace.Particles:
 --   "WarningDisk" = shadow of a falling coconut, "Crosshair" = Precise Bee target
 --   (Lime green / Flint = not usable, Forest green = done), "DustBunnyInstance".Plane = fuzz
--- Unknown events (showers, meteors, leaves, puppy ball) get logged by watch.lua first.
+--   "Star"/"Star Shower Guide" = Star Shower, workspace "TennisBall" = Puppy Ball (Fetch)
+-- (all seen in watch.lua logs). Meteors / leaves / boosted fields still need a log.
 return function(req)
 local S, Cfg = req("state"), req("config")
 local E = {}
@@ -107,6 +108,45 @@ function E.fuzzy(center, size)
     end
 end
 
+-- Star Shower (passive): falling "Star" MeshParts + a "Star Shower Guide"; touch the stars
+function E.showers(center, size)
+    if not Cfg.flags.showers then return end
+    local par = particles(); if not par then return end
+    local p = S.position(); if not p then return end
+    local list, guide = {}, nil
+    for _, o in ipairs(par:GetChildren()) do
+        if o:IsA("BasePart") and allowed(o.Position, p, center, size) then
+            if o.Name == "Star" and o:IsA("MeshPart") then list[#list + 1] = o
+            elseif o.Name == "Star Shower Guide" then guide = o end
+        end
+    end
+    if #list == 0 and guide and Cfg.flags.showerMethod == "Follow" then
+        standOn(guide, nil, 4)
+        return
+    end
+    while #list > 0 and S.alive() do
+        local o = nearest(list, S.position() or p)
+        local g = Vector3.new(o.Position.X, p.Y, o.Position.Z)  -- go under it, it falls onto us
+        local t0 = os.clock()
+        while o.Parent and S.alive() and os.clock() - t0 < 4 do moveTo(g); task.wait(0.1) end
+        local rest = {}
+        for _, x in ipairs(list) do if x ~= o and x.Parent then rest[#rest + 1] = x end end
+        list = rest
+    end
+end
+
+-- Puppy Ball (Fetch): workspace.TennisBall, run into it
+function E.puppyball(center, size)
+    if not Cfg.flags.puppyball then return end
+    local p = S.position(); if not p then return end
+    for _, o in ipairs(workspace:GetChildren()) do
+        if o.Name == "TennisBall" and o:IsA("BasePart") and (o.Position - p).Magnitude <= 60
+            and inField(o.Position, center, size, 10) then
+            standOn(o, nil, 3)
+        end
+    end
+end
+
 -- Follow Player: center the pattern on that player while they are in our field
 function E.followBase(center, size)
     local name = Cfg.flags.followPlayer
@@ -123,6 +163,8 @@ function E.step(center, size)
     pcall(E.coconuts, center, size)
     pcall(E.crosshairs, center, size)
     pcall(E.fuzzy, center, size)
+    pcall(E.showers, center, size)
+    pcall(E.puppyball, center, size)
 end
 
 return E

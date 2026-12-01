@@ -9,6 +9,7 @@ local lastStinger, lastAnt = 0, 0
 -- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
 local function levelOf(m)
     local lv = tonumber(tostring(m.Name):match("[Ll][Vv][Ll]%.?%s*(%d+)"))
+    if not lv then pcall(function() local v = m:FindFirstChild("Level"); lv = v and tonumber(v.Value) end) end
     if not lv then pcall(function() lv = tonumber(m:GetAttribute("Level")) end) end
     return lv
 end
