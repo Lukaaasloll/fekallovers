@@ -232,7 +232,7 @@ task.spawn(function()
     while lUp.Parent do
         lUp.Text="Uptime: "..hms(os.clock()-t0)
         lSrv.Text="Server Uptime: "..hms(workspace.DistributedGameTime)
-        lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(Cfg.field)) or "Stopped")
+        lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(Core.questField or Cfg.field)..(Core.questField and " (quest)" or "")) or "Stopped")
         local h=State.honey()
         if h then
             if not hBase then hBase,hBaseT=h,os.clock() end

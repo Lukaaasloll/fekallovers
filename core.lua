@@ -216,11 +216,12 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        local center, size = fieldInfo(Cfg.field)
+        local fld = Core.questField or Cfg.field
+        local center, size = fieldInfo(fld)
         if not center then
-            warn("[KittySense] unknown field: " .. tostring(Cfg.field)); task.wait(2)
+            warn("[KittySense] unknown field: " .. tostring(fld)); task.wait(2)
         else
-            local cfg = fieldCfg(Cfg.field)
+            local cfg = fieldCfg(fld)
             local p = S.position()
             if p and isInField(p, center, size, 10) then
                 -- center the pattern on an active Sprout/Puffshroom if that farm is enabled
@@ -228,7 +229,7 @@ function Core.run()
                 if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
                 elseif Cfg.flags.puffshrooms then base = bestPuff() or base end
                 -- plant a planter here if this field yields a wanted nectar (throttled)
-                if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(Cfg.field)
+                if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(fld)
                     and os.clock() - (Core._lastPlant or 0) > 1200 then
                     pcall(A.placePlanter, Cfg.flags.planterType)
                     Core._lastPlant = os.clock()
@@ -309,7 +310,7 @@ task.spawn(function()
                 elseif lastPos and (p - lastPos).Magnitude < 1 then
                     stuckT = stuckT + 2
                     if stuckT >= 12 then  -- no movement for 12s while farming
-                        local c = fieldInfo(Cfg.field)
+                        local c = fieldInfo(Core.questField or Cfg.field)
                         if c then pcall(function() Move.tweenTo(c) end) end
                         stuckT = 0
                     end
@@ -483,7 +484,7 @@ task.spawn(function()
     RS.Heartbeat:Connect(function()
         if not (Cfg.flags.facecenter or Cfg.flags.facebubbles or Cfg.flags.facegolden or Cfg.flags.faceflames) then return end
         local _, hrp = S.char(); if not hrp then return end
-        local center, size = fieldInfo(Cfg.field)
+        local center, size = fieldInfo(Core.questField or Cfg.field)
         if not (center and isInField(hrp.Position, center, size, 12)) then return end
         local target
         if Cfg.flags.facecenter then target = center
@@ -661,7 +662,6 @@ end)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
 local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
 local function doQuest(npc)
-    Core.questStatus = npc
     pcall(A.completeQuest, npc)          -- claim if current one is done
     task.wait(0.2)
     pcall(A.npcState, npc, 2, "Start")   -- open dialogue
@@ -688,6 +688,96 @@ task.spawn(function()
             for _, npc in ipairs(REPEAT_NPCS) do doQuest(npc) end -- keep re-accepting repeatables
         end
         task.wait(15)
+    end
+end)
+
+-- ===== Quest tasks: read the open quest's current task and do what it needs =====
+-- (ported from beecon: PlayerGui.ScreenGui.Menus.Children.Quests.Content.Frame; a task
+-- is finished when its TaskBar has a "BarColorChange"; text is in "Description")
+local function questTasks()
+    local ok, frame = pcall(function()
+        return game:GetService("Players").LocalPlayer.PlayerGui.ScreenGui.Menus.Children.Quests.Content.Frame
+    end)
+    local out = {}
+    if not ok or not frame then return out end
+    for _, tb in ipairs(frame:GetDescendants()) do
+        if tb.Name == "TaskBar" then
+            local done, desc = false, nil
+            for _, x in ipairs(tb:GetDescendants()) do
+                if x.Name == "BarColorChange" then done = true end
+                if x.Name == "Description" and x:IsA("TextLabel") then desc = x.Text end
+            end
+            if desc and not done then out[#out + 1] = desc end
+        end
+    end
+    return out
+end
+
+local BIG_HIVE = { blue = "Pine Tree Forest", red = "Pepper Patch", white = "Coconut Field" }
+local function fieldForTask(desc)
+    local zones = workspace:FindFirstChild("FlowerZones")
+    if zones then
+        for _, z in ipairs(zones:GetChildren()) do
+            if desc:find(z.Name, 1, true) then return z.Name end
+        end
+    end
+    local d = desc:lower()
+    if d:find("goo") or d:find("blue") or d:find("blueberr") or d:find("bomb") then
+        return Cfg.flags.bestBlue or BIG_HIVE.blue
+    elseif d:find("red") or d:find("rage") or d:find("strawberr") then
+        return Cfg.flags.bestRed or BIG_HIVE.red
+    elseif d:find("white") then
+        return Cfg.flags.bestWhite or BIG_HIVE.white
+    end
+    return nil
+end
+
+local QUEST_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
+local questOn = {}   -- flags we switched on for a quest (switched back off when not needed)
+local questUsed = {} -- throttle for quest toy/item use
+local function questUse(fn, name)
+    if os.clock() - (questUsed[name] or -1e9) > 60 then questUsed[name] = os.clock(); pcall(fn, name) end
+end
+task.spawn(function()
+    while true do
+        local f = Cfg.flags
+        local want = {}
+        local qField
+        if f.autoquests or f.repeatquests then
+            local tasks = questTasks()
+            Core.questStatus = tasks[1] or "None"
+            for _, desc in ipairs(tasks) do
+                local d = desc:lower()
+                if not qField and (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
+                    and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
+                    qField = fieldForTask(desc)
+                end
+                if f["qtask_Defeat Monsters"] then
+                    for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
+                end
+                if f["qtask_Kill Ants"] and d:find("ant", 1, true) and d:find("defeat", 1, true) then want.antchallenge = true end
+                if f["qtask_Feed Bees"] and d:find("feed", 1, true) then want.feed = true end
+                if f["qtask_Donate To Wind Shrine"] and d:find("wind shrine", 1, true) then want.donatewind = true end
+                if f["qtask_Do Memory Match Quests"] and d:find("memory match", 1, true) then want.memorymatch = true end
+                if f["qtask_Use Toys"] then
+                    for _, t in ipairs(A.TOYS) do if d:find(t:lower(), 1, true) then questUse(A.useToy, t) end end
+                end
+                if f["qtask_Use Items"] then
+                    for _, it in ipairs(A.ACTIVES) do if d:find(it:lower(), 1, true) then questUse(A.useActive, it) end end
+                end
+            end
+        else
+            Core.questStatus = "None"
+        end
+        Core.questField = qField
+        -- switch quest-driven flags on, and off again once the quest no longer needs them
+        for k in pairs(want) do
+            if not f[k] then f[k] = true; questOn[k] = true end
+        end
+        for k in pairs(questOn) do
+            if not want[k] then f[k] = false; questOn[k] = nil end
+        end
+        task.wait(5)
     end
 end)
 
