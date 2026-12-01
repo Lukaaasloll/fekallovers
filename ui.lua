@@ -732,13 +732,16 @@ slider(pSet,"Tween Speed",1,10,Cfg.flags.tweenspeed,function(v) Cfg.flags.tweens
 toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
 -- enforcer: apply slider values only when Speed Hack is on, else normal (walk 16, tween 16)
 task.spawn(function()
+    -- Speed Hack off: leave the game's own walkspeed alone (gear/haste buffs), reset once
+    local was=false
     while true do
         if Cfg.flags.speedhack then
             setWalk(Cfg.flags.walkspeed or 16)
             Move.speed = (Cfg.flags.tweenspeed or 7) * 10
+            was=true
         else
-            setWalk(16)
-            Move.speed = 16
+            if was then setWalk(16); was=false end
+            Move.speed = 70
         end
         Cfg.moveSpeed = Move.speed
         task.wait(1)
