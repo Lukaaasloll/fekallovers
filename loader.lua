@@ -1,7 +1,8 @@
 -- Pollenix | Bee Swarm Simulator macro loader (fetches modules from GitHub)
 -- Run in your executor:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
-local BASE = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+-- getgenv().PollenixBase = ".../fekallovers/<commit>/" loads an exact commit (skips GitHub's 5-min cache)
+local BASE = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
 local Modules, Loaded = {}, {}
 local function req(name)
     if Loaded[name] == nil then
@@ -174,6 +175,7 @@ task.wait(0.55)
 
 getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
 getgenv().KittySense = Core     -- old name still works
+getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixCfg.flags...)
 
 -- menu pops in under the fading splash
 if okUI then

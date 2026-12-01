@@ -8,16 +8,13 @@ local function fire(n, ...) local r = rem(n); if r then return r:FireServer(...)
 local function inv(n, ...) local r = rem(n); if r then return r:InvokeServer(...) end end
 
 -- farming / hive
--- dig with the equipped collector: run the tool's own client swing (collectStart, like a real
--- click: animation + cooldown), fall back to the ToolCollect remote
+-- dig: collectors are Accessories now (no Tool), the game's own click fires ToolCollect() with
+-- no args about every 0.55 s (captured from ClickManager -> Collectors.LocalCollect). Same here,
+-- throttled to the game's own rhythm so it never spams the server.
+local lastDig = 0
 A.collect = function()
-    local plr = game:GetService("Players").LocalPlayer
-    local tool = plr.Character and plr.Character:FindFirstChildOfClass("Tool")
-    local sc = tool and tool:FindFirstChild("ClientScriptMouse")
-    if sc and getsenv then
-        local ok = pcall(function() getsenv(sc).collectStart(plr:GetMouse()) end)
-        if ok then return end
-    end
+    if os.clock() - lastDig < 0.5 then return end
+    lastDig = os.clock()
     fire("ToolCollect")
 end
 A.collectPlanter = function(i) fire("PlanterModelCollect", i or 1) end
