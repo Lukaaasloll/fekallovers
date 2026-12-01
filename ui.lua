@@ -2,6 +2,7 @@
 return function(req)
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
 local RoboBear = req("robobear")
+local Hive = req("hive")
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Tween = game:GetService("TweenService")
@@ -183,7 +184,8 @@ local lSrv=info(pHome,"Server Uptime: 00:00:00")
 local lDaily=info(pHome,"Daily Honey: ?")
 local lHourly=info(pHome,"Hourly Honey: ?")
 section(pHome,"Boss Timers")
-local BOSSES={{"Commando Chick","commando"},{"Coconut Crab","crab"},{"Tunnel Bear","tunnel"},{"Stump Snail","snail"},{"King Beetle","king"}}
+-- {label, spawner key in stats.MonsterTimes, respawn cooldown in seconds}
+local BOSSES={{"Commando Chick","Commando Chick",1800},{"Coconut Crab","CoconutCrab",129600},{"Tunnel Bear","TunnelBear",172800},{"Stump Snail","StumpSnail",345600},{"King Beetle","King Beetle Cave",86400}}
 local lBoss={}
 for _,b in ipairs(BOSSES) do lBoss[b[1]]=info(pHome,b[1]..": \u{2014}") end
 section(pHome,"Debug")
@@ -212,18 +214,26 @@ info(pHome,"\u{2192} Console messages")
 info(pHome,"\u{2192} Config currently in memory")
 info(pHome,"\u{2192} Script State (uptime, etc)")
 local function shortN(n) n=tonumber(n); if not n then return "?" end local u={"","K","M","B","T","Qa"} local i=1 while n>=1000 and i<#u do n=n/1000 i=i+1 end return (i==1 and tostring(math.floor(n)) or string.format("%.2f%s",n,u[i])) end
--- boss timer: TimerLabel under workspace.MonsterSpawners (visible text = countdown, else Ready)
-local function bossTimer(key)
-    local ms=workspace:FindFirstChild("MonsterSpawners"); if not ms then return nil end
-    for _,d in ipairs(ms:GetDescendants()) do
-        if d:IsA("TextLabel") and d.Name=="TimerLabel" then
-            local sp=d
-            while sp.Parent and sp.Parent~=ms do sp=sp.Parent end
-            if sp.Name:lower():gsub("%s",""):find(key,1,true) then
-                if d.Visible and d.Text~="" then return d.Text end
-                return "Ready"
+-- boss timer: last kill time (stats.MonsterTimes) + respawn cooldown; spawner label as fallback
+local function bossTimer(b)
+    local st=Hive.stats(30)
+    local mt=st and st.MonsterTimes
+    local last=mt and tonumber(mt[b[2]])
+    if last then
+        local rem=last+b[3]-os.time()
+        if rem<=0 then return "Ready" end
+        return hms(rem)
+    end
+    local ms=workspace:FindFirstChild("MonsterSpawners")
+    local sp=ms and ms:FindFirstChild(b[2])
+    if sp then
+        for _,d in ipairs(sp:GetDescendants()) do
+            if d:IsA("TextLabel") and d.Name=="TimerLabel" then
+                local t=d.Text:match("(%d+:%d+:%d+)") or d.Text:match("(%d+:%d+)")
+                if d.Visible and t then return t end
             end
         end
+        return "Ready"
     end
 end
 task.spawn(function()
@@ -243,7 +253,7 @@ task.spawn(function()
         if os.clock()-lastStats>60 then
             lastStats=os.clock()
             pcall(function()
-                local st=A.getStats()
+                local st=Hive.stats(60)
                 if type(st)=="table" then
                     for k,v in pairs(st) do
                         local lk=tostring(k):lower()
@@ -255,7 +265,7 @@ task.spawn(function()
         if daily then lDaily.Text="Daily Honey: "..shortN(daily)
         elseif h and hBase then lDaily.Text="Daily Honey: "..shortN(h-hBase) end
         for _,b in ipairs(BOSSES) do
-            local ok,t=pcall(bossTimer,b[2])
+            local ok,t=pcall(bossTimer,b)
             lBoss[b[1]].Text=b[1]..": "..((ok and t) or "\u{2014}")
         end
         task.wait(1)
@@ -398,7 +408,42 @@ local pPl=addTab("Auto Planters","🪴")
 section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
 section(pPl,"Active Planters")
-info(pPl,"1: \u{2014}"); info(pPl,"2: \u{2014}"); info(pPl,"3: \u{2014}")
+local lPlant={info(pPl,"1: \u{2014}"),info(pPl,"2: \u{2014}"),info(pPl,"3: \u{2014}")}
+-- active planters: workspace.Planters (bulbs skipped), field by position, age from PlayerActiveTimes
+local function fieldAt(pos)
+    local z=workspace:FindFirstChild("FlowerZones"); if not z then return "?" end
+    for _,p in ipairs(z:GetChildren()) do
+        if p:IsA("BasePart") and math.abs(pos.X-p.Position.X)<=p.Size.X/2 and math.abs(pos.Z-p.Position.Z)<=p.Size.Z/2 then return p.Name end
+    end
+    return "?"
+end
+task.spawn(function()
+    while lPlant[1].Parent do
+        local list={}
+        local pf=workspace:FindFirstChild("Planters")
+        if pf then
+            for _,m in ipairs(pf:GetChildren()) do
+                if not m.Name:find("Bulb") then
+                    local part=m:IsA("BasePart") and m or m:FindFirstChildWhichIsA("BasePart",true)
+                    if part then list[#list+1]={name=m.Name,field=fieldAt(part.Position)} end
+                end
+            end
+        end
+        local st=Hive.stats(60)
+        local times=st and st.PlayerActiveTimes
+        for i=1,3 do
+            local p=list[i]
+            if p then
+                local placed=times and tonumber(times[p.name])
+                local age=placed and (math.floor((os.time()-placed)/3600).."h "..(math.floor((os.time()-placed)/60)%60).."m") or "?"
+                lPlant[i].Text=("%d: %s | %s | placed %s ago"):format(i,p.name:gsub(" Planter",""),p.field,age)
+            else
+                lPlant[i].Text=i..": \u{2014}"
+            end
+        end
+        task.wait(5)
+    end
+end)
 section(pPl,"Nectar Settings")
 dropdown(pPl,"Presets",{"Default","Red","Blue","White","Mixed"},Cfg.flags.nectarPreset,function(v) Cfg.flags.nectarPreset=v end)
 info(pPl,"")
@@ -490,7 +535,7 @@ for _,it in ipairs({"Gumdrops","Gumdrops When Unlimited","Magic Bean","Festive B
 -- HIVE
 local pHive=addTab("Hive","🍯")
 section(pHive,"Bee Selector")
-info(pHive,"Selected Bee: \u{2014}")
+local lSelBee=info(pHive,"Selected Bee: \u{2014}")
 fi(pHive,"Left \u{2192} Right","1","beeCol")
 fi(pHive,"Down \u{2192} Up","1","beeRow")
 section(pHive,"Auto Royal Jelly")
@@ -511,12 +556,23 @@ button(pHive,"Start Auto Mutations",function() flag("mutations",true) end)
 button(pHive,"Stop Auto Mutations",function() flag("mutations",false) end)
 section(pHive,"Auto Feed")
 local lLikes=info(pHive,"Selected Bee Likes: "..tostring(Cfg.flags.treatType or "Treat"))
-info(pHive,"You have: \u{2014}")
+local lHave=info(pHive,"You have: \u{2014}")
 dropdown(pHive,"Treat",A.TREATS,Cfg.flags.treatType or "Treat",function(v) Cfg.flags.treatType=v; lLikes.Text="Selected Bee Likes: "..v end)
 fs(pHive,"Fruits To Feed",0,5000,500,"fruitsFeed")
 fs(pHive,"Fruits Limit",0,10000,6968,"fruitsLimit")
 button(pHive,"Start Auto Feed",function() flag("feed",true) end)
 button(pHive,"Stop Auto Feed",function() flag("feed",false) end)
+local lHiveStatus=info(pHive,"Status: Idle")
+task.spawn(function()
+    while lSelBee.Parent do
+        pcall(function() lSelBee.Text=Hive.selectedText() end)
+        local item=Cfg.flags.treatType or "Treat"
+        local n=Hive.count(item)
+        lHave.Text="You have: "..(n and (tostring(n).." "..item) or "\u{2014}")
+        lHiveStatus.Text="Status: "..tostring(Hive.status)
+        task.wait(2)
+    end
+end)
 
 -- AMULETS
 local pAm=addTab("Amulets","⭐")

@@ -64,7 +64,7 @@ function A.placeSprinkler() A.useActive("Sprinkler Builder") end
 A.placePlanter = function(name) A.useActive(name) end
 
 -- hive bees (captured): feed a treat/jelly/bitterberry to a hive cell; read bond needed
-A.feedBee     = function(x, y, item, count) fire("ConstructHiveCellFromEgg", x, y, item or "Treat", count or 1, false) end
+A.feedBee     = function(x, y, item, count) fire("ConstructHiveCellFromEgg", x, y, (tostring(item or "Treat"):gsub("%s", "")), count or 1, false) end  -- item keys have no spaces
 A.bondToLevel = function(x, y) return inv("GetBondToLevel", x, y) end
 A.HIVE_COLS, A.HIVE_ROWS = 5, 10   -- standard hive grid (50 cells)
 A.TREATS = { "Treat", "Blueberry", "Strawberry", "Pineapple", "Sunflower Seed", "Royal Jelly", "Star Treat", "Gumdrops", "Bitterberry" }

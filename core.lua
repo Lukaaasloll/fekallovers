@@ -3,6 +3,7 @@ return function(req)
 local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
 local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local Combat = req("combat")
+local Hive = req("hive")
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
 local MAXDIST = 120   -- collect collectibles within this range (beecon uses ~100)
@@ -92,6 +93,23 @@ local function nearestNamed(folderName, sub)
         end
     end
     return best
+end
+
+-- a field balloon / cloud hanging over the current field: farm right under it
+local function overhead(center, size, kind)
+    local root
+    if kind == "balloons" then
+        local b = workspace:FindFirstChild("Balloons"); root = b and b:FindFirstChild("FieldBalloons")
+    else
+        root = workspace:FindFirstChild("Clouds")
+    end
+    if not root then return end
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("BasePart") and math.abs(d.Position.X - center.X) <= size.X / 2
+            and math.abs(d.Position.Z - center.Z) <= size.Z / 2 then
+            return Vector3.new(d.Position.X, center.Y, d.Position.Z)
+        end
+    end
 end
 
 -- best Puffshroom within the Minimum/Maximum Level range, by Level Priority (Highest/Lowest)
@@ -227,7 +245,9 @@ function Core.run()
                 -- center the pattern on an active Sprout/Puffshroom if that farm is enabled
                 local base = center
                 if Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
-                elseif Cfg.flags.puffshrooms then base = bestPuff() or base end
+                elseif Cfg.flags.puffshrooms then base = bestPuff() or base
+                elseif Cfg.flags.underballoons then base = overhead(center, size, "balloons") or base
+                elseif Cfg.flags.underclouds then base = overhead(center, size, "clouds") or base end
                 -- plant a planter here if this field yields a wanted nectar (throttled)
                 if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(fld)
                     and os.clock() - (Core._lastPlant or 0) > 1200 then
@@ -350,6 +370,10 @@ task.spawn(function()
                 pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
                 qualitySet = true
             end
+        end
+        if f.hidefrogs then
+            local fr = workspace:FindFirstChild("Frogs")
+            if fr then hideTree(fr) end
         end
         if f.hidedeco then
             local deco = workspace:FindFirstChild("Decorations")
@@ -616,47 +640,7 @@ task.spawn(function()
     end
 end)
 
--- Auto Royal Jelly: collect from the free dispenser on a cooldown
-task.spawn(function()
-    while true do
-        if Cfg.flags.rj then pcall(A.royalJellyDispenser) end
-        task.wait(300)
-    end
-end)
-
--- Auto Feed Bees: feed the selected treat to cells that still need bond
--- (captured: ConstructHiveCellFromEgg(x, y, item, count, false); GetBondToLevel(x, y))
-task.spawn(function()
-    while true do
-        if Cfg.flags.feed then
-            local treat = Cfg.flags.treatType or "Treat"
-            for x = 1, A.HIVE_COLS do
-                for y = 1, A.HIVE_ROWS do
-                    local ok, need = pcall(A.bondToLevel, x, y)
-                    if ok and type(need) == "number" and need > 0 then
-                        pcall(A.feedBee, x, y, treat, 1); task.wait(0.1)
-                    end
-                end
-            end
-        end
-        task.wait(60)
-    end
-end)
-
--- Auto Mutations: feed Bitterberry to the hive to roll mutations
-task.spawn(function()
-    while true do
-        if Cfg.flags.mutations then
-            local amt = tonumber(Cfg.flags.bitterFeed) or 1
-            for x = 1, A.HIVE_COLS do
-                for y = 1, A.HIVE_ROWS do
-                    pcall(A.feedBee, x, y, "Bitterberry", amt); task.wait(0.1)
-                end
-            end
-        end
-        task.wait(300)
-    end
-end)
+-- (Royal Jelly / Gifted Basic / Mutations / Feed now live in hive.lua)
 
 -- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
@@ -700,14 +684,30 @@ local function questTasks()
     end)
     local out = {}
     if not ok or not frame then return out end
+    local f = Cfg.flags
+    -- only quests from NPCs you enabled ("Black Bear: A Bit Of Both"), or all with Accept All
+    local function questWanted(title)
+        if f.acceptall then return true end
+        for _, npc in ipairs(NPCS) do
+            if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
+        end
+        for _, npc in ipairs({ "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" }) do
+            if f.repeatquests and title:find(npc, 1, true) then return true end
+        end
+        return false
+    end
     for _, tb in ipairs(frame:GetDescendants()) do
-        if tb.Name == "TaskBar" then
-            local done, desc = false, nil
-            for _, x in ipairs(tb:GetDescendants()) do
-                if x.Name == "BarColorChange" then done = true end
-                if x.Name == "Description" and x:IsA("TextLabel") then desc = x.Text end
+        if tb.Name == "TitleBar" and questWanted(tostring(tb.Text)) then
+            for _, bar in ipairs(tb.Parent:GetDescendants()) do
+                if bar.Name == "TaskBar" then
+                    local done, desc = false, nil
+                    for _, x in ipairs(bar:GetDescendants()) do
+                        if x.Name == "BarColorChange" then done = true end
+                        if x.Name == "Description" and x:IsA("TextLabel") then desc = x.Text end
+                    end
+                    if desc and not done then out[#out + 1] = desc end
+                end
             end
-            if desc and not done then out[#out + 1] = desc end
         end
     end
     return out
@@ -749,6 +749,7 @@ task.spawn(function()
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
                 if not qField and (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
+                    and not d:find("planter", 1, true)
                     and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
                     qField = fieldForTask(desc)
                 end
@@ -756,7 +757,11 @@ task.spawn(function()
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                 end
                 if f["qtask_Kill Ants"] and d:find("ant", 1, true) and d:find("defeat", 1, true) then want.antchallenge = true end
-                if f["qtask_Feed Bees"] and d:find("feed", 1, true) then want.feed = true end
+                if f["qtask_Feed Bees"] and d:find("feed", 1, true) then
+                    local n = tonumber((desc:gsub(",", "")):match("(%d+)")) or 1
+                    local x, y = Hive.selected()
+                    questUse(function() A.feedBee(x, y, Hive.key(f.treatType or "Treat"), math.min(n, 100), false) end, "feed")
+                end
                 if f["qtask_Donate To Wind Shrine"] and d:find("wind shrine", 1, true) then want.donatewind = true end
                 if f["qtask_Do Memory Match Quests"] and d:find("memory match", 1, true) then want.memorymatch = true end
                 if f["qtask_Use Toys"] then
