@@ -283,7 +283,7 @@ function Core.run()
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
     local wasDead = false
     while Core.running do
-      if Combat.busy then
+      if Combat.busy or Core.paused then
         task.wait(0.5)  -- combat / Ant Challenge has the character right now
       elseif not S.alive() then
         wasDead = true
@@ -385,7 +385,7 @@ task.spawn(function()
     local lastPos, stuckT = nil, 0
     while true do
         task.wait(2)
-        if Core.running and S.alive() and not Combat.busy and not Core.converting then
+        if Core.running and S.alive() and not Combat.busy and not Core.converting and not Core.paused then
             local p = S.position()
             if p then
                 if p.Y < -50 then
@@ -682,21 +682,21 @@ local RARE = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jell
 task.spawn(function()
     while true do
         task.wait(1)
-        if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting then
+        if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting and not Core.paused then
             local want = Cfg.flags.shopRares or "Any"
             local col = workspace:FindFirstChild("Collectibles")
             for _, o in ipairs(col and col:GetChildren() or {}) do
                 local n = isToken(o) and Tok.name(o)
                 if n and RARE[n] and (want == "Any" or want == n) then
                     local back = S.position()
-                    Combat.busy = true   -- pauses the farm loop while we fetch it
+                    Core.paused = true   -- pauses the farm loop while we fetch it
                     pcall(function()
                         Move.tweenTo(o.Position)
                         local t0 = os.clock()
                         while o.Parent and isToken(o) and os.clock() - t0 < 3 do moveTo(o.Position); task.wait(0.1) end
                         if back then Move.tweenTo(back) end
                     end)
-                    Combat.busy = false
+                    Core.paused = false
                     break
                 end
             end
