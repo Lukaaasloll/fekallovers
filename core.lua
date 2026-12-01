@@ -675,6 +675,35 @@ task.spawn(function()
     end
 end)
 
+-- TP To Rares: jump to a rare token anywhere on the map, grab it, come back (farm pauses)
+local RARE = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jelly"]=1, ["Glitter"]=1, ["Glue"]=1,
+    ["Loaded Dice"]=1, ["Smooth Dice"]=1, ["Ticket"]=1, ["Enzymes"]=1, ["Broken Drive"]=1, ["Cloud Vial"]=1,
+    ["Micro-Converter"]=1, ["Soft Wax"]=1, ["Whirligig"]=1, ["Honeysuckle"]=1, ["Ant Pass"]=1, ["Robo Pass"]=1 }
+task.spawn(function()
+    while true do
+        task.wait(1)
+        if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting then
+            local want = Cfg.flags.shopRares or "Any"
+            local col = workspace:FindFirstChild("Collectibles")
+            for _, o in ipairs(col and col:GetChildren() or {}) do
+                local n = isToken(o) and Tok.name(o)
+                if n and RARE[n] and (want == "Any" or want == n) then
+                    local back = S.position()
+                    Combat.busy = true   -- pauses the farm loop while we fetch it
+                    pcall(function()
+                        Move.tweenTo(o.Position)
+                        local t0 = os.clock()
+                        while o.Parent and isToken(o) and os.clock() - t0 < 3 do moveTo(o.Position); task.wait(0.1) end
+                        if back then Move.tweenTo(back) end
+                    end)
+                    Combat.busy = false
+                    break
+                end
+            end
+        end
+    end
+end)
+
 -- Field Dice: re-roll the current field's type on a long cooldown
 task.spawn(function()
     while true do

@@ -152,27 +152,34 @@ local function slider(page,text,min,max,default,cb)
     return r
 end
 local function dropdown(page,text,values,default,cb)
-    -- header row (38px) stays put; the option list opens UNDER it inside the same row
+    -- values: a list, or a function returning one (re-read every time the list opens)
+    local function getVals() local v=(type(values)=="function") and values() or values; return (type(v)=="table" and #v>0) and v or {"None"} end
     local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
     r.ClipsDescendants=true
-    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text=tostring(default or values[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
+    local first=getVals()
+    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text=tostring(default or first[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
     corner(box,7); stroke(box,T.stroke)
-    local shown=math.min(#values,6)
-    local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,shown*28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
+    local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
         ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y},r)
     corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
-    local open=false
+    local open,shown=false,1
     local function setOpen(v)
         open=v; list.Visible=v
         r.Size=v and UDim2.new(1,0,0,38+shown*28+10) or UDim2.new(1,0,0,38)
     end
-    for i,v in ipairs(values) do
-        local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
-        o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
-        o.MouseLeave:Connect(function() o.TextColor3=(box.Text==tostring(v)) and T.text or T.sub end)
-        o.MouseButton1Click:Connect(function() box.Text=tostring(v); setOpen(false); if cb then task.spawn(cb,v) end end)
+    local function build()
+        for _,c in ipairs(list:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+        local vals=getVals()
+        shown=math.min(#vals,6); list.Size=UDim2.new(1,-16,0,shown*28)
+        for i,v in ipairs(vals) do
+            local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=(box.Text==tostring(v)) and T.text or T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
+            o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
+            o.MouseLeave:Connect(function() o.TextColor3=(box.Text==tostring(v)) and T.text or T.sub end)
+            o.MouseButton1Click:Connect(function() box.Text=tostring(v); setOpen(false); if cb then task.spawn(cb,v) end end)
+        end
     end
-    box.MouseButton1Click:Connect(function() setOpen(not open) end)
+    build()
+    box.MouseButton1Click:Connect(function() if not open then build() end setOpen(not open) end)
     return r
 end
 local function button(page,text,cb)
@@ -389,7 +396,7 @@ dropdown(pFarm,"Farmable Boosted Field",fieldNames,Cfg.flags.boostField,function
 ft(pFarm,"Smart Precise Crosshair","smartcross")
 dropdown(pFarm,"Smart Crosshair Farm",{"Off","Nearest Token","Densest"},Cfg.flags.crosshairMode,function(v) Cfg.flags.crosshairMode=v end)
 ft(pFarm,"Auto Triangulate","triangulate")
-dropdown(pFarm,"Follow Player",(function() local t={"Off"} for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do t[#t+1]=pl.Name end return t end)(),Cfg.flags.followPlayer,function(v) Cfg.flags.followPlayer=v end)
+dropdown(pFarm,"Follow Player",function() local t={"Off"} for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do if pl~=plr then t[#t+1]=pl.Name end end return t end,Cfg.flags.followPlayer,function(v) Cfg.flags.followPlayer=v end)
 section(pFarm,"Farming")
 ft(pFarm,"Farm Fireflies","fireflies")
 section(pFarm,"Badges")
@@ -519,8 +526,14 @@ local pSt=addTab("Stickers","🏷️")
 section(pSt,"Auto Sticker Stack")
 ft(pSt,"Auto Stack","autostack")
 dropdown(pSt,"Stack Method",{"Tickets","Honey","Treats","Royal Jelly","Gumdrops"},Cfg.flags.stackMethod or "Tickets",function(v) Cfg.flags.stackMethod=v end)
-fi(pSt,"Add ignored sticker","","addIgnored")
-dropdown(pSt,"Ignored Stickers",{"None"},Cfg.flags.ignoredSticker,function(v) Cfg.flags.ignoredSticker=v end)
+Cfg.flags.ignoredList=Cfg.flags.ignoredList or {}
+input(pSt,"Add ignored sticker","",function(v)
+    v=tostring(v or ""):gsub("^%s+",""):gsub("%s+$","")
+    if v~="" and not table.find(Cfg.flags.ignoredList,v) then table.insert(Cfg.flags.ignoredList,v) end
+end)
+dropdown(pSt,"Ignored Stickers (click to remove)",function() local t={"None"} for _,n in ipairs(Cfg.flags.ignoredList) do t[#t+1]=n end return t end,"None",function(v)
+    local i=table.find(Cfg.flags.ignoredList,v); if i then table.remove(Cfg.flags.ignoredList,i) end
+end)
 section(pSt,"Auto Sticker Printer")
 ft(pSt,"Auto Print","autoprint")
 dropdown(pSt,"Egg",{"Basic Egg","Silver Egg","Gold Egg","Diamond Egg","Mythic Egg","Star Egg"},Cfg.flags.printEgg or "Basic Egg",function(v) Cfg.flags.printEgg=v end)
@@ -638,7 +651,7 @@ ft(pMisc,"Hide Decoration","hidedeco")
 ft(pMisc,"Hide FX","hidefx")
 section(pMisc,"TP to Rare")
 ft(pMisc,"TP To Rares \u{26A0}\u{FE0F}","tprares")
-dropdown(pMisc,"Rares",{"Any"},Cfg.flags.shopRares,function(v) Cfg.flags.shopRares=v end)
+dropdown(pMisc,"Rares",{"Any","Star Jelly","Diamond Egg","Gold Egg","Royal Jelly","Glitter","Glue","Loaded Dice","Smooth Dice","Ticket","Enzymes","Broken Drive","Cloud Vial","Micro-Converter","Soft Wax","Whirligig","Honeysuckle","Ant Pass","Robo Pass"},Cfg.flags.shopRares or "Any",function(v) Cfg.flags.shopRares=v end)
 section(pMisc,"Auto Donate Windshrine")
 ft(pMisc,"Auto Donate Windshrine","donatewind")
 dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","Sunflower Seed","Royal Jelly","Gumdrops","Ticket"},Cfg.flags.donateItem,function(v) Cfg.flags.donateItem=v end)
@@ -649,7 +662,16 @@ ft(pMisc,"Auto Badge Claim","badgeclaim")
 button(pMisc,"Retro Swarm",function() flag("retroswarm",true) end)
 section(pMisc,"Automation")
 dropdown(pMisc,"Dispensers",A.DISPENSERS,nil,function(v) A.useToy(v) end)
-dropdown(pMisc,"Other Automations",{"None"},Cfg.flags.otherAuto,function(v) Cfg.flags.otherAuto=v end)
+local OTHER={
+    ["Redeem All Codes"]=function() A.redeemAll() end,
+    ["Collect All Planters"]=function() for i=1,8 do A.collectPlanter(i); task.wait(0.2) end end,
+    ["Use All Dispensers"]=function() for _,d in ipairs(A.DISPENSERS) do A.useToy(d); task.wait(1) end end,
+    ["Claim Free Royal Jelly"]=function() A.royalJellyDispenser() end,
+    ["Claim Free Ant Pass"]=function() A.antPassDispenser() end,
+    ["Place Sprinkler"]=function() A.placeSprinkler() end,
+    ["Use Field Dice"]=function() A.fieldDice() end,
+}
+dropdown(pMisc,"Other Automations (run once)",{"Redeem All Codes","Collect All Planters","Use All Dispensers","Claim Free Royal Jelly","Claim Free Ant Pass","Place Sprinkler","Use Field Dice"},"Pick one",function(v) if OTHER[v] then pcall(OTHER[v]) end end)
 ft(pMisc,"Use Honey Wreath When Converting","honeywreath")
 ft(pMisc,"Auto Ant Challenge","antchallenge")
 ft(pMisc,"Buy Ant Passes","buyantpass")
@@ -765,7 +787,7 @@ local function savedConfigs()
     if #t==0 then t={"default"} end
     table.sort(t); return t
 end
-dropdown(pCfg,"Load Config",savedConfigs(),nil,function(v)
+dropdown(pCfg,"Load Config",savedConfigs,nil,function(v)
     if readfile and isfile and isfile("KittySense_"..v..".json") then
         pcall(function()
             local saved = HttpSvc:JSONDecode(readfile("KittySense_"..v..".json"))
