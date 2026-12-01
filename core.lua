@@ -349,7 +349,7 @@ task.spawn(function()
     while true do
         if Cfg.flags.donatewind and Cfg.flags.donateItem then
             pcall(A.windShrineTrigger); task.wait(0.3)
-            pcall(A.windShrineDonate, Cfg.flags.donateItem, tonumber(Cfg.flags.donateCount) or 1)
+            pcall(A.windShrineDonate, Cfg.flags.donateItem, tonumber(Cfg.flags.donateQty) or 1)
         end
         task.wait(30)
     end

@@ -15,7 +15,6 @@ table.sort(fieldNames)
 
 Cfg.flags = Cfg.flags or {}
 local function flag(name, on) Cfg.flags[name] = on end
-local PENDING = { "(pending)" }   -- dropdowns whose options we still need from you
 
 ----------------------------------------------------------------------
 -- THEME
@@ -172,6 +171,7 @@ local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,fun
 local pHome=addTab("Home","🏠")
 section(pHome,"KittySense")
 info(pHome,"made with love \u{2661}")
+info(pHome,"")
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
 toggle(pHome,"Stop Everything",false,function(on) if on then Core.stop(); Combat.stop(); RoboBear.stop(); for k in pairs(Cfg.flags) do if type(Cfg.flags[k])=="boolean" then Cfg.flags[k]=false end end end end)
 info(pHome,"Script version: KittySense v1")
@@ -179,28 +179,84 @@ local lTask=info(pHome,"Current Task: Stopped")
 button(pHome,"Check Windy Favor",function() flag("windyfavor",true) end)
 section(pHome,"Stats Tracker")
 local lUp=info(pHome,"Uptime: 00:00:00")
-local lHoney=info(pHome,"Honey: ?")
-local lPollen=info(pHome,"Pollen: ? / ?")
+local lSrv=info(pHome,"Server Uptime: 00:00:00")
+local lDaily=info(pHome,"Daily Honey: ?")
+local lHourly=info(pHome,"Hourly Honey: ?")
 section(pHome,"Boss Timers")
-info(pHome,"Commando Chick: \u{2014}"); info(pHome,"Coconut Crab: \u{2014}"); info(pHome,"Tunnel Bear: \u{2014}"); info(pHome,"Stump Snail: \u{2014}"); info(pHome,"King Beetle: \u{2014}")
+local BOSSES={{"Commando Chick","commando"},{"Coconut Crab","crab"},{"Tunnel Bear","tunnel"},{"Stump Snail","snail"},{"King Beetle","king"}}
+local lBoss={}
+for _,b in ipairs(BOSSES) do lBoss[b[1]]=info(pHome,b[1]..": \u{2014}") end
 section(pHome,"Debug")
-button(pHome,"Upload Debug Info",function() end)
-info(pHome,"ID: Waiting for upload..")
+local lDbgId
 local t0=os.clock()
+local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
+button(pHome,"Upload Debug Info",function()
+    local out={}
+    local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
+    out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
+    out[#out+1]="Uptime: "..hms(os.clock()-t0).." | Farming: "..tostring(Core.running).." | Field: "..tostring(Cfg.field)
+    pcall(function() out[#out+1]="Config: "..HttpSvc:JSONEncode(Cfg) end)
+    pcall(function()
+        local hist=game:GetService("LogService"):GetLogHistory()
+        out[#out+1]="--- last console messages ---"
+        for i=math.max(1,#hist-30),#hist do out[#out+1]=hist[i].message end
+    end)
+    local txt=table.concat(out,"\n")
+    local f=setclipboard or toclipboard or writeclipboard
+    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
+end)
+lDbgId=info(pHome,"ID: Waiting for upload..")
+info(pHome,"Data Uploaded:")
+info(pHome,"\u{2192} Executor Name")
+info(pHome,"\u{2192} Console messages")
+info(pHome,"\u{2192} Config currently in memory")
+info(pHome,"\u{2192} Script State (uptime, etc)")
 local function shortN(n) n=tonumber(n); if not n then return "?" end local u={"","K","M","B","T","Qa"} local i=1 while n>=1000 and i<#u do n=n/1000 i=i+1 end return (i==1 and tostring(math.floor(n)) or string.format("%.2f%s",n,u[i])) end
+-- boss timer: TimerLabel under workspace.MonsterSpawners (visible text = countdown, else Ready)
+local function bossTimer(key)
+    local ms=workspace:FindFirstChild("MonsterSpawners"); if not ms then return nil end
+    for _,d in ipairs(ms:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Name=="TimerLabel" then
+            local sp=d
+            while sp.Parent and sp.Parent~=ms do sp=sp.Parent end
+            if sp.Name:lower():gsub("%s",""):find(key,1,true) then
+                if d.Visible and d.Text~="" then return d.Text end
+                return "Ready"
+            end
+        end
+    end
+end
 task.spawn(function()
-    local hBaseT,hBase=os.clock(),nil
+    local hBase,hBaseT=nil,os.clock()
+    local daily,lastStats=nil,0
     while lUp.Parent do
-        local s=math.floor(os.clock()-t0)
-        lUp.Text=("Uptime: %02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60)
+        lUp.Text="Uptime: "..hms(os.clock()-t0)
+        lSrv.Text="Server Uptime: "..hms(workspace.DistributedGameTime)
         lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(Cfg.field)) or "Stopped")
-        local c,m=State.pollen(); lPollen.Text=("Pollen: %s / %s"):format(shortN(c),shortN(m))
         local h=State.honey()
         if h then
             if not hBase then hBase,hBaseT=h,os.clock() end
             local dt=os.clock()-hBaseT
-            local rate=(dt>5) and ((h-hBase)/dt*3600) or nil
-            lHoney.Text=rate and ("Honey: %s  (%s/hr)"):format(shortN(h),shortN(rate)) or ("Honey: %s"):format(shortN(h))
+            if dt>5 then lHourly.Text="Hourly Honey: "..shortN((h-hBase)/dt*3600) end
+        end
+        -- daily honey from player stats if present (every 60s), else honey gained this session
+        if os.clock()-lastStats>60 then
+            lastStats=os.clock()
+            pcall(function()
+                local st=A.getStats()
+                if type(st)=="table" then
+                    for k,v in pairs(st) do
+                        local lk=tostring(k):lower()
+                        if lk:find("daily") and lk:find("honey") and tonumber(v) then daily=tonumber(v) end
+                    end
+                end
+            end)
+        end
+        if daily then lDaily.Text="Daily Honey: "..shortN(daily)
+        elseif h and hBase then lDaily.Text="Daily Honey: "..shortN(h-hBase) end
+        for _,b in ipairs(BOSSES) do
+            local ok,t=pcall(bossTimer,b[2])
+            lBoss[b[1]].Text=b[1]..": "..((ok and t) or "\u{2014}")
         end
         task.wait(1)
     end
@@ -227,12 +283,31 @@ local function tpTo(name)
     else pos=best.Position end
     if pos then Move.tweenTo(pos+Vector3.new(0,3,0)) end
 end
-local NPCS_TP={"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Dapper Bear","Gummy Bear","Onett","Stick Bug","Tunnel Bear","King Beetle","Robo Bear"}
-local SHOPS_TP={"Ticket Shop","Royal Jelly Shop","Robo Pass","Ant Pass","Treat Shop","Sticker Shop","Blue Field Booster","Red Field Booster","Wind Shrine","Memory Match","Blender","Honey Converter","Gear Shop","Egg Shop"}
-dropdown(pTp,"Fields",fieldNames,nil,function(v) local f=Map.fields[v]; if f then Cfg.field=v; Move.tweenTo(f.pos) end end)
-dropdown(pTp,"NPCs",NPCS_TP,nil,function(v) tpTo(v) end)
-dropdown(pTp,"Toys",A.TOYS,nil,function(v) A.useToy(v) end)
-dropdown(pTp,"Shops",SHOPS_TP,nil,function(v) tpTo(v) end)
+local NPCS_TP={"Black Bear","Brown Bear","Bucko Bee","Dapper Bear","Gummy Bear","Honey Bee","Mother Bear","Onett","Panda Bear","Polar Bear","Riley Bee","Science Bear","Spirit Bear","Stick Bug"}
+local SHOPS_TP={"Badge Building","Blue HQ","Dapper's Shop","Mountain Top Shop","Noob Shop","Pro Shop","Red HQ","Ticket Shop"}
+-- names straight from the game's own folders (1:1 with what exists), sorted; fallback lists otherwise
+local function folderNames(folder,fallback)
+    local f=workspace:FindFirstChild(folder); local t,seen={},{}
+    if f then for _,c in ipairs(f:GetChildren()) do if not seen[c.Name] then seen[c.Name]=true t[#t+1]=c.Name end end end
+    if #t==0 then return fallback end
+    table.sort(t); return t
+end
+local function tpIn(folder,name)
+    local f=workspace:FindFirstChild(folder)
+    local obj=f and f:FindFirstChild(name)
+    if obj then
+        local pos
+        if obj:IsA("Model") then local ok,cf=pcall(function() return obj:GetPivot() end); pos=ok and cf.Position
+        elseif obj:IsA("BasePart") then pos=obj.Position
+        else local p=obj:FindFirstChildWhichIsA("BasePart",true); pos=p and p.Position end
+        if pos then Move.tweenTo(pos+Vector3.new(0,3,0)) return end
+    end
+    tpTo(name)
+end
+dropdown(pTp,"Fields",folderNames("FlowerZones",fieldNames),nil,function(v) Cfg.field=v; tpIn("FlowerZones",v) end)
+dropdown(pTp,"NPCs",folderNames("NPCs",NPCS_TP),nil,function(v) tpIn("NPCs",v) end)
+dropdown(pTp,"Toys",folderNames("Toys",A.TOYS),nil,function(v) tpIn("Toys",v) end)
+dropdown(pTp,"Shops",folderNames("Shops",SHOPS_TP),nil,function(v) tpIn("Shops",v) end)
 
 -- AUTO PROGRESSION
 local pProg=addTab("Auto Progression","▶️")
@@ -248,8 +323,6 @@ dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end)
 ft(pFarm,"Auto Dig","autodig",true)
 toggle(pFarm,"Auto Sprinkler",Cfg.useSprinkler,function(on) Cfg.useSprinkler=on end)
-dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
-dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 ft(pFarm,"Ignore Honey Token","ignorehoney")
 ft(pFarm,"Farm Bubbles","farmbubbles")
 ft(pFarm,"Farm Fuzzy Bombs","fuzzybombs")
@@ -266,7 +339,7 @@ ft(pFarm,"Allow All Duped Tokens","allduped")
 ft(pFarm,"Farm Sprouts","sprouts")
 ft(pFarm,"Farm Leaves","leaves")
 ft(pFarm,"Farm Boosted Fields","boostedfields")
-dropdown(pFarm,"Farmable Boosted Field",fieldNames,nil,nil)
+dropdown(pFarm,"Farmable Boosted Field",fieldNames,Cfg.flags.boostField,function(v) Cfg.flags.boostField=v end)
 ft(pFarm,"Smart Precise Crosshair","smartcross")
 dropdown(pFarm,"Smart Crosshair Farm",{"Off","Nearest Token","Densest"},Cfg.flags.crosshairMode,function(v) Cfg.flags.crosshairMode=v end)
 ft(pFarm,"Auto Triangulate","triangulate")
@@ -281,8 +354,8 @@ info(pFarm,"Farming Badge: None")
 section(pFarm,"Puffshrooms")
 ft(pFarm,"Farm Puffshrooms","puffshrooms")
 ft(pFarm,"Maintain 100x Blessing","blessing100")
-fi(pFarm,"Minimum Level","1","puffMin")
-fi(pFarm,"Maximum Level","16","puffMax")
+fs(pFarm,"Minimum Level",1,16,1,"puffMin")
+fs(pFarm,"Maximum Level",1,16,16,"puffMax")
 dropdown(pFarm,"Level Priority",{"Highest","Lowest"},Cfg.flags.puffLevelPrio,function(v) Cfg.flags.puffLevelPrio=v end)
 dropdown(pFarm,"Rarity Priority",{"Highest","Lowest"},Cfg.flags.puffRarityPrio,function(v) Cfg.flags.puffRarityPrio=v end)
 section(pFarm,"Auto Face")
@@ -291,17 +364,22 @@ ft(pFarm,"Face Golden Balloons","facegolden")
 ft(pFarm,"Face Balloons During Tidal Surge","facetidal")
 ft(pFarm,"Face Bubbles","facebubbles")
 ft(pFarm,"Face Flames","faceflames")
+section(pFarm,"Pattern")
+dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
+dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 
 -- AUTO QUEST
 local pQ=addTab("Auto Quest","📜")
 section(pQ,"Status")
 info(pQ,"Quest: None")
+info(pQ,"")
 section(pQ,"Auto Quest")
 ft(pQ,"Auto Quests","autoquests")
 ft(pQ,"Auto Repeatable Quests","repeatquests")
 ft(pQ,"Accept All Quests","acceptall")
 ft(pQ,"Only Accept From Enabled NPCs","onlyenablednpc")
 dropdown(pQ,"Quest Type",{"All","NPC Quests","Polar Quests","Robo Quests","Ticket Tent"},Cfg.flags.questType,function(v) Cfg.flags.questType=v end)
+info(pQ,"")
 for _,q in ipairs({"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Dapper Bear","Onett With Stickers"}) do ft(pQ,q.." Quests","quest_"..q) end
 section(pQ,"Auto Quest Priority")
 dropdown(pQ,"NPC",{"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Onett"},Cfg.flags.questNPC,function(v) Cfg.flags.questNPC=v end)
@@ -318,24 +396,25 @@ dropdown(pQ,"Best White Pollen Field",fieldNames,Cfg.flags.bestWhite,function(v)
 local pPl=addTab("Auto Planters","🪴")
 section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
-dropdown(pPl,"Hive Color",{"Blue","Red","White"},Cfg.hiveColor,function(v) Cfg.hiveColor=v end)
 section(pPl,"Active Planters")
 info(pPl,"1: \u{2014}"); info(pPl,"2: \u{2014}"); info(pPl,"3: \u{2014}")
 section(pPl,"Nectar Settings")
 dropdown(pPl,"Presets",{"Default","Red","Blue","White","Mixed"},Cfg.flags.nectarPreset,function(v) Cfg.flags.nectarPreset=v end)
-for _,n in ipairs({{"Satisfying",3,80},{"Comforting",1,70},{"Invigorating",5,40},{"Motivating",2,80},{"Refreshing",4,80}}) do
+info(pPl,"")
+local NECS={{"Satisfying",3,80},{"Comforting",1,70},{"Invigorating",5,40},{"Motivating",2,80},{"Refreshing",4,80}}
+for i,n in ipairs(NECS) do
+    if i>1 then info(pPl,"") end
     ft(pPl,"Farm "..n[1].." Nectar","nectar_"..n[1])
     fs(pPl,n[1].." Priority",1,10,n[2],"prio_"..n[1])
     fs(pPl,n[1].." Min %",0,100,n[3],"min_"..n[1])
 end
 section(pPl,"Other Settings")
-dropdown(pPl,"Planter To Place",A.PLANTERS,Cfg.flags.planterType or A.PLANTERS[1],function(v) Cfg.flags.planterType=v end)
-dropdown(pPl,"Allowed Fields",fieldNames,nil,nil)
+dropdown(pPl,"Allowed Planters",A.PLANTERS,Cfg.flags.planterType or A.PLANTERS[1],function(v) Cfg.flags.planterType=v end)
+dropdown(pPl,"Allowed Fields",fieldNames,Cfg.flags.allowedField,function(v) Cfg.flags.allowedField=v end)
 fs(pPl,"Harvest Every (hours)",0,24,4,"harvestEvery")
 fs(pPl,"Harvest At (%)",0,100,95,"harvestAt")
 info(pPl,"To use harvest at %, set harvest every to 0")
 ft(pPl,"Use Glitter After Planting","glitter")
-button(pPl,"Collect Planters Now",function() for i=1,8 do A.collectPlanter(i) end end)
 
 -- AUTO BLENDER
 local pBl=addTab("Auto Blender","🧪")
@@ -347,7 +426,6 @@ button(pBl,"Blend",function() A.blend(blendMat, Cfg.flags.blendQty or 1) end)
 dropdown(pBl,"Material",A.RECIPES,blendMat,function(v) blendMat=v; Cfg.flags.blendMat=v end)
 fi(pBl,"Material Quantity","1","blendQty")
 info(pBl,"You can increase the quantity by pressing blend more than once.")
-button(pBl,"Speed Up Order",function() A.blendSpeedUp() end)
 section(pBl,"Auto Blender Settings")
 ft(pBl,"Auto Blender","autoblender")
 ft(pBl,"Use Tickets","blendtickets")
@@ -374,6 +452,7 @@ local pCombat=addTab("Combat","⚔️")
 section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
+info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
 dropdown(pCombat,"Stinger Bosses",{"Tunnel Bear","King Beetle","Stump Snail","Commando Chick","Coconut Crab","Werewolf","Mondo Chick"},Cfg.flags.stingerBoss,function(v) Cfg.flags.stingerBoss=v end)
 section(pCombat,"Auto Monsters")
@@ -381,18 +460,18 @@ for _,m in ipairs({"Ladybug","Rhino Beetle","Spider","Mantis","Scorpion","Werewo
 ft(pCombat,"Only Kill When All Available","killallavail")
 section(pCombat,"Auto Vicious")
 ft(pCombat,"Auto Vicious","vicious")
-fi(pCombat,"Minimum Level","1","viciousMin")
-fs(pCombat,"Maximum Level",1,15,12,"viciousMax")
+fs(pCombat,"Minimum Level",1,12,1,"viciousMin")
+fs(pCombat,"Maximum Level",1,12,12,"viciousMax")
 section(pCombat,"Auto Windy")
 ft(pCombat,"Auto Wild Windy","windy")
-fi(pCombat,"Minimum Level","1","windyMin")
-fs(pCombat,"Maximum Level",1,35,31,"windyMax")
+fs(pCombat,"Minimum Level",1,31,1,"windyMin")
+fs(pCombat,"Maximum Level",1,31,31,"windyMax")
 ft(pCombat,"Use Stingers","windystinger")
 section(pCombat,"Auto Stick Bug")
 ft(pCombat,"Auto Stick Bug","stickbug")
 ft(pCombat,"Farm Totems","totems")
-fi(pCombat,"Minimum Level","1","stickMin")
-fs(pCombat,"Maximum Level",1,30,26,"stickMax")
+fs(pCombat,"Minimum Level",1,26,1,"stickMin")
+fs(pCombat,"Maximum Level",1,26,26,"stickMax")
 section(pCombat,"Robo Bear Challenge")
 button(pCombat,"Start Robo Bear (auto)",function() RoboBear.start() end)
 button(pCombat,"Stop Robo Bear",function() RoboBear.stop() end)
@@ -421,7 +500,7 @@ button(pHive,"Start Auto Royal Jelly",function() flag("rj",true) end)
 button(pHive,"Stop Auto Royal Jelly",function() flag("rj",false) end)
 section(pHive,"Auto Gifted Basic Bee")
 fi(pHive,"Basic Eggs to buy","1","basicEggs")
-button(pHive,"Buy Basic Eggs",function() end)
+button(pHive,"Buy Basic Eggs",function() pcall(A.buy,"Basic Egg",tonumber(Cfg.flags.basicEggs) or 1,"Eggs") end)
 button(pHive,"Start Auto Gifted Basic Bee",function() flag("giftedbasic",true) end)
 button(pHive,"Stop Auto Gifted Basic Bee",function() flag("giftedbasic",false) end)
 section(pHive,"Auto Mutations")
@@ -430,8 +509,9 @@ fi(pHive,"Bitterberry Feed Amount","1","bitterFeed")
 button(pHive,"Start Auto Mutations",function() flag("mutations",true) end)
 button(pHive,"Stop Auto Mutations",function() flag("mutations",false) end)
 section(pHive,"Auto Feed")
-info(pHive,"Feed your bees their liked treats")
-dropdown(pHive,"Treat",A.TREATS,Cfg.flags.treatType or "Treat",function(v) Cfg.flags.treatType=v end)
+local lLikes=info(pHive,"Selected Bee Likes: "..tostring(Cfg.flags.treatType or "Treat"))
+info(pHive,"You have: \u{2014}")
+dropdown(pHive,"Treat",A.TREATS,Cfg.flags.treatType or "Treat",function(v) Cfg.flags.treatType=v; lLikes.Text="Selected Bee Likes: "..v end)
 fs(pHive,"Fruits To Feed",0,5000,500,"fruitsFeed")
 fs(pHive,"Fruits Limit",0,10000,6968,"fruitsLimit")
 button(pHive,"Start Auto Feed",function() flag("feed",true) end)
@@ -446,9 +526,10 @@ dropdown(pAm,"Buffs (all required)",{"Any"},Cfg.flags.amuletBuffs,function(v) Cf
 ft(pAm,"Require two passives","amuletTwoPassives")
 ft(pAm,"Roll for 500B (SSA)","amulet500b")
 ft(pAm,"Auto Claim Matching Amulet","amuletAutoClaim")
+info(pAm,"")
 info(pAm,"Status: None")
-button(pAm,"Start Auto Star Amulet",function() flag("amulet",true) end)
-button(pAm,"Stop Auto Star Amulet",function() flag("amulet",false) end)
+button(pAm,"Start Auto Star Amulet",function() flag("amuletRun",true) end)
+button(pAm,"Stop Auto Star Amulet",function() flag("amuletRun",false) end)
 
 -- MISCELLANEOUS
 local pMisc=addTab("Miscellaneous","🧰")
@@ -459,7 +540,7 @@ ft(pMisc,"Hide Frogs","hidefrogs")
 ft(pMisc,"Hide Decoration","hidedeco")
 ft(pMisc,"Hide FX","hidefx")
 section(pMisc,"TP to Rare")
-ft(pMisc,"TP To Rares","tprares")
+ft(pMisc,"TP To Rares \u{26A0}\u{FE0F}","tprares")
 dropdown(pMisc,"Rares",{"Any"},Cfg.flags.shopRares,function(v) Cfg.flags.shopRares=v end)
 section(pMisc,"Auto Donate Windshrine")
 ft(pMisc,"Auto Donate Windshrine","donatewind")
@@ -477,16 +558,14 @@ ft(pMisc,"Auto Ant Challenge","antchallenge")
 ft(pMisc,"Buy Ant Passes","buyantpass")
 ft(pMisc,"Switch to Spark Staff (Ant)","sparkstaff")
 section(pMisc,"Auto Memory Match")
-ft(pMisc,"Auto Memory Match","memorymatch")
-dropdown(pMisc,"Memory Match Type",{"Basic","Silver","Gold","Diamond","Mythic"},Cfg.flags.mmType or "Basic",function(v) Cfg.flags.mmType=v end)
+dropdown(pMisc,"Auto Memory Match",{"Off","Memory Match","Mega Memory Match","Night Memory Match","Extreme Memory Match","All"},Cfg.flags.mmType or "Off",function(v) Cfg.flags.mmType=v; Cfg.flags.memorymatch=(v~="Off") end)
 section(pMisc,"Shop")
 ft(pMisc,"Buy Dapper Beequips","buydapper")
-dropdown(pMisc,"Dapper Bundle",{"Dapper Bundle 1","Dapper Bundle 2","Dapper Bundle 3"},Cfg.flags.dapperBundle or "Dapper Bundle 1",function(v) Cfg.flags.dapperBundle=v end)
+dropdown(pMisc,"Beequips",{"Dapper Bundle 1","Dapper Bundle 2","Dapper Bundle 3"},Cfg.flags.dapperBundle or "Dapper Bundle 1",function(v) Cfg.flags.dapperBundle=v end)
 fi(pMisc,"Minimum Potential","1","minPotential")
-button(pMisc,"Buy Dapper Bundle Now",function() A.buy(Cfg.flags.dapperBundle or "Dapper Bundle 1",1,"Bundle") end)
 section(pMisc,"Auto Field Dice")
 ft(pMisc,"Auto Use Dice","fielddice")
-dropdown(pMisc,"Land in field..",fieldNames,nil,nil)
+dropdown(pMisc,"Land in field..",fieldNames,Cfg.flags.diceField,function(v) Cfg.flags.diceField=v end)
 dropdown(pMisc,"Dice",{"Field Dice","Smooth Dice","Loaded Dice","Precise Dice"},Cfg.flags.diceType or "Field Dice",function(v) Cfg.flags.diceType=v end)
 
 -- SETTINGS
@@ -533,7 +612,8 @@ ft(pSet,"Avoid Mobs When Entering Fields","avoidmobs")
 section(pSet,"Anonymous Mode")
 ft(pSet,"Anonymous Mode","anonmode")
 ft(pSet,"Hide name on Hive","hidename")
-fi(pSet,"Name","","anonname")
+local lCurName=info(pSet,"Current Name: "..tostring((Cfg.flags.anonname and Cfg.flags.anonname~="" and Cfg.flags.anonname) or plr.Name))
+input(pSet,"Name",Cfg.flags.anonname or "",function(v) Cfg.flags.anonname=v; lCurName.Text="Current Name: "..(v~="" and v or plr.Name) end)
 
 -- WEBHOOK
 local pWh=addTab("Webhook","🔗")
@@ -562,24 +642,29 @@ local cfgName="default"
 input(pCfg,"Name","default",function(v) cfgName=v end)
 button(pCfg,"Save Config",function() if writefile then pcall(function() writefile("KittySense_"..cfgName..".json", HttpSvc:JSONEncode(Cfg)) end) end end)
 section(pCfg,"Load Config")
-button(pCfg,"Load Config",function()
-    if readfile and isfile and isfile("KittySense_"..cfgName..".json") then
+local function savedConfigs()
+    local t={}
+    pcall(function() for _,f in ipairs(listfiles("")) do local n=tostring(f):match("KittySense_(.-)%.json$") if n then t[#t+1]=n end end end)
+    if #t==0 then t={"default"} end
+    table.sort(t); return t
+end
+dropdown(pCfg,"Load Config",savedConfigs(),nil,function(v)
+    if readfile and isfile and isfile("KittySense_"..v..".json") then
         pcall(function()
-            local saved = HttpSvc:JSONDecode(readfile("KittySense_"..cfgName..".json"))
-            if type(saved)=="table" then for k,v in pairs(saved) do Cfg[k]=v end end
+            local saved = HttpSvc:JSONDecode(readfile("KittySense_"..v..".json"))
+            if type(saved)=="table" then for k,val in pairs(saved) do Cfg[k]=val end end
         end)
     end
 end)
-info(pCfg,"Save as 'default' to auto-load on next launch. Reload the script to refresh the menu.")
 
 -- SERVER HOP
 local pHop=addTab("Server Hop","☁️")
 section(pHop,"Server Hop")
 button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end) end)
 ft(pHop,"Continuous Hop","continuoushop")
-fs(pHop,"Hop Delay After Finished (seconds)",0,120,15,"hopDelay")
+fs(pHop,"Hop Delay After Finished (If Continuous) (seconds)",0,120,15,"hopDelay")
 dropdown(pHop,"Hop For:",{"Night","Mountain Top Boost","Blue Boost","Red Boost","Any Boost","Ant Challenge","Vicious Bee","Low Player Count"},Cfg.flags.hopFor,function(v) Cfg.flags.hopFor=v end)
-info(pHop,"Server hop re-queues you into a fresh server.")
+info(pHop,"Ensure you have KittySense in your auto exec!")
 
 ----------------------------------------------------------------------
 -- INIT
