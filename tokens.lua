@@ -1,0 +1,109 @@
+-- tokens.lua — token decal id -> name (FrontDecal.Texture of workspace.Collectibles "C")
+-- ids checked against our own scans + the game's decal table (icon names)
+return function(req)
+    local T = {}
+
+    T.ids = {
+        -- items
+        ["1471882621"] = "Royal Jelly",
+        ["2319943273"] = "Star Jelly",
+        ["2028574353"] = "Treat",
+        ["1674871631"] = "Ticket",
+        ["1838129169"] = "Gumdrops",
+        ["2504978518"] = "Glue",
+        ["2542899798"] = "Glitter",
+        ["2584584968"] = "Enzymes",
+        ["8055428094"] = "Loaded Dice",
+        ["8054996680"] = "Smooth Dice",
+        ["1471850677"] = "Diamond Egg",
+        ["1471849394"] = "Gold Egg",
+        ["2060626811"] = "Ant Pass",
+        ["3036899811"] = "Robo Pass",
+        ["13369738621"] = "Broken Drive",
+        ["3030569073"] = "Cloud Vial",
+        ["2863122826"] = "Micro-Converter",
+        ["3012679515"] = "Coconut",
+        ["3080740120"] = "Jelly Beans",
+        ["8058047989"] = "Red Balloon",
+        ["8277901755"] = "Honeysuckle",
+        ["8277778300"] = "Soft Wax",
+        ["8277898895"] = "Whirligig",
+        ["1952682401"] = "Sunflower Seed",
+        ["1952796032"] = "Pineapple",
+        ["1952740625"] = "Strawberry",
+        ["2028453802"] = "Blueberry",
+        ["6087969886"] = "Snowflake",
+        ["1472135114"] = "Honey",
+        -- abilities
+        ["1629547638"] = "Token Link",
+        ["5877939956"] = "Smile",
+        ["1629649299"] = "Focus",
+        ["65867881"]   = "Haste",
+        ["253828517"]  = "Melody",
+        ["2000457501"] = "Inspire",
+        ["1442725244"] = "Bomb",
+        ["1442764904"] = "Bomb+",
+        ["1874692303"] = "Blue Bomb Sync",
+        ["1874704640"] = "Red Bomb Sync",
+        ["1442863423"] = "Blue Boost",
+        ["1442859163"] = "Red Boost",
+        ["1874564120"] = "Pulse / Mark",
+        ["2499514197"] = "Honey Mark",
+        ["2499540966"] = "Pollen Mark",
+        ["8173559749"] = "Precise Mark",
+        ["1442700745"] = "Rage",
+        ["1472256444"] = "Baby Love",
+        ["1104415222"] = "Scratch",
+        ["1753904608"] = "Tabby Love",
+        ["2319083910"] = "Impale",
+        ["2319100769"] = "Fetch",
+        ["177997841"]  = "Glob / Bear Morph",
+        ["1472580249"] = "Panda Bear Morph",
+        ["1472425802"] = "Brown Bear Morph",
+        ["1472491940"] = "Black Bear Morph",
+        ["1472532912"] = "Polar Bear Morph",
+        ["3582519526"] = "Tornado",
+        ["3582501342"] = "Rain Call",
+        ["4528414666"] = "Summon Frog",
+        ["4889322534"] = "Fuzz Bombs",
+        ["4889470194"] = "Pollen Haze",
+        ["4519523935"] = "Triangulate",
+        ["1671281844"] = "Beamstorm",
+        ["5877998606"] = "Mind Hack",
+        ["1839454544"] = "Gummy Storm",
+        ["8083436978"] = "Blue Balloon",
+        ["8083943936"] = "Surprise Party",
+    }
+
+    -- names shown in the Priority / Ignore dropdowns
+    T.names = {}
+    do
+        local seen = {}
+        for _, n in pairs(T.ids) do if not seen[n] then seen[n] = true; T.names[#T.names + 1] = n end end
+        table.sort(T.names)
+        table.insert(T.names, 1, "None")
+    end
+
+    function T.id(o)
+        local d = o and o:FindFirstChild("FrontDecal")
+        local tex = d and d.Texture
+        return tex and tex:match("(%d+)%s*$")
+    end
+
+    function T.name(o)
+        local id = T.id(o)
+        return id and T.ids[id] or nil, id
+    end
+
+    -- list of selected names: flag may be a single name, a table, or "a, b, c"
+    local function set(v)
+        local s = {}
+        if type(v) == "table" then for k, x in pairs(v) do s[type(k) == "string" and k or x] = true end
+        elseif type(v) == "string" then for n in v:gmatch("[^,]+") do s[(n:gsub("^%s+", ""):gsub("%s+$", ""))] = true end end
+        s["None"] = nil
+        return s
+    end
+    T.set = set
+
+    return T
+end

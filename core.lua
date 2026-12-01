@@ -4,6 +4,7 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local Combat = req("combat")
 local Hive = req("hive")
+local Tok = req("tokens")
 req("amulet")  -- starts the Auto Star Amulet worker
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
@@ -42,11 +43,11 @@ local function moveTo(pt)
 end
 
 -- beecon farm(): walk to a collectible until collected (within ~4 studs or it's gone)
-local function farm(o)
+local function farm(o, loose)
     moveTo(o.Position)
     local t0 = os.clock()
     while Core.running do
-        if not (o and o.Parent and isToken(o)) then break end
+        if not (o and o.Parent and (loose or isToken(o))) then break end
         local p = S.position(); if not p then break end
         pcall(A.collect)
         if (o.Position - p).Magnitude <= 4 then break end
@@ -55,14 +56,54 @@ local function farm(o)
     end
 end
 
+-- token order: Priority Tokens first, then nearest; skip Ignore Tokens / honey
+local function tokenOk(o, ign)
+    local n = Tok.name(o)
+    if n and ign[n] then return false end
+    if n == "Honey" and Cfg.flags.ignorehoney then return false end
+    return true
+end
+
+local function sortedTokens(list, p)
+    local prio, ign = Tok.set(Cfg.flags.priorityToken), Tok.set(Cfg.flags.ignoreToken)
+    local out = {}
+    for _, o in ipairs(list) do
+        if tokenOk(o, ign) and (o.Position - p).Magnitude <= MAXDIST then
+            local n = Tok.name(o)
+            out[#out + 1] = { o = o, pr = (n and prio[n]) and 0 or 1, d = (o.Position - p).Magnitude }
+        end
+    end
+    table.sort(out, function(a, b) if a.pr ~= b.pr then return a.pr < b.pr end return a.d < b.d end)
+    return out
+end
+
+-- Camera.DupedTokens: copies of Token Link / Smile tokens; "Allow All" takes every duped token
+local function dupedTokens()
+    if not Cfg.flags.duped then return {} end
+    local cam = workspace.CurrentCamera
+    local f = cam and cam:FindFirstChild("DupedTokens")
+    if not f then return {} end
+    local out = {}
+    for _, o in ipairs(f:GetChildren()) do
+        if o:IsA("BasePart") then
+            local n = Tok.name(o)
+            if Cfg.flags.allduped or n == "Token Link" or n == "Smile" then out[#out + 1] = o end
+        end
+    end
+    return out
+end
+
 -- collect all nearby tokens in the field (beecon collectToken)
 local function collectNearby()
     local col = workspace:FindFirstChild("Collectibles"); if not col then return end
-    for _, o in ipairs(col:GetChildren()) do
+    local p = S.position(); if not p then return end
+    local list = {}
+    for _, o in ipairs(col:GetChildren()) do if isToken(o) then list[#list + 1] = o end end
+    for _, o in ipairs(dupedTokens()) do list[#list + 1] = o end
+    for _, t in ipairs(sortedTokens(list, p)) do
         if not Core.running then return end
-        local p = S.position(); if not p then return end
-        if isToken(o) and (o.Position - p).Magnitude <= MAXDIST then
-            farm(o)
+        if t.o.Parent then
+            farm(t.o, t.o.Name ~= "C")
             if S.bagFull(Cfg.convertAt) then return "full" end
         end
     end
@@ -77,7 +118,7 @@ local function collectBubbles()
     for _, o in ipairs(par:GetChildren()) do
         if not Core.running then return end
         if o:IsA("BasePart") and o.Name:find("Bubble") and (o.Position - p).Magnitude <= MAXDIST and S.alive() then
-            farm(o)
+            farm(o, true)
         end
     end
 end

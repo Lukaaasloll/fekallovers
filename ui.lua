@@ -648,8 +648,9 @@ dropdown(pSet,"Default Mask",{"None","Diamond Mask","Gummy Mask","Demon Mask","B
 dropdown(pSet,"Default Tool",{"Scooper","Rake","Scythe","Spinner","Petal Wand","Dark Scythe","Tide Popper","Gummybearjitsu","Porcelain Petal Wand","Bubble Wand","Golden Rake"},Cfg.flags.defaultTool,function(v) Cfg.flags.defaultTool=v end)
 ft(pSet,"Auto Honey Mask","honeymask")
 section(pSet,"Tokens")
-dropdown(pSet,"Priority Tokens",{"None","Royal Jelly","Treat","Ticket","Gumdrops","Star Jelly","Glue","Glitter","Oil","Enzymes","Field Dice"},Cfg.flags.priorityToken,function(v) Cfg.flags.priorityToken=v end)
-dropdown(pSet,"Ignore Tokens",{"None","Royal Jelly","Treat","Ticket","Gumdrops","Star Jelly","Glue","Glitter","Oil","Enzymes","Field Dice"},Cfg.flags.ignoreToken,function(v) Cfg.flags.ignoreToken=v end)
+local TokNames=req("tokens").names
+dropdown(pSet,"Priority Tokens",TokNames,Cfg.flags.priorityToken,function(v) Cfg.flags.priorityToken=v end)
+dropdown(pSet,"Ignore Tokens",TokNames,Cfg.flags.ignoreToken,function(v) Cfg.flags.ignoreToken=v end)
 section(pSet,"Local Player Settings")
 Cfg.flags.walkspeed=Cfg.flags.walkspeed or 16
 Cfg.flags.tweenspeed=Cfg.flags.tweenspeed or 7
