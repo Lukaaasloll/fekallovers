@@ -75,7 +75,20 @@ return function(req)
         ["8083943936"] = "Surprise Party",
     }
 
-    -- names shown in the Priority / Ignore dropdowns
+    -- worth leaving the pattern for (everything else is picked up by walking the pattern)
+    T.worth = {
+        ["Token Link"] = 100, ["Smile"] = 100, ["Star Jelly"] = 95, ["Diamond Egg"] = 95,
+        ["Gold Egg"] = 90, ["Royal Jelly"] = 90, ["Bomb+"] = 85, ["Blue Bomb Sync"] = 85,
+        ["Red Bomb Sync"] = 85, ["Precise Mark"] = 85, ["Inspire"] = 80, ["Glitter"] = 80,
+        ["Glue"] = 80, ["Loaded Dice"] = 80, ["Smooth Dice"] = 75, ["Ticket"] = 75,
+        ["Enzymes"] = 70, ["Focus"] = 70, ["Melody"] = 70, ["Haste"] = 65,
+        ["Blue Boost"] = 65, ["Red Boost"] = 65, ["Fuzz Bombs"] = 60, ["Pollen Haze"] = 60,
+        ["Triangulate"] = 60, ["Micro-Converter"] = 60, ["Cloud Vial"] = 60, ["Ant Pass"] = 55,
+        ["Robo Pass"] = 55, ["Broken Drive"] = 55, ["Honeysuckle"] = 50, ["Soft Wax"] = 50,
+        ["Whirligig"] = 50, ["Gumdrops"] = 45, ["Treat"] = 40, ["Jelly Beans"] = 40,
+    }
+
+    -- names (sorted)
     T.names = {}
     do
         local seen = {}

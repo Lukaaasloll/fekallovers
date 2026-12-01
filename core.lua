@@ -56,24 +56,27 @@ local function farm(o, loose)
     end
 end
 
--- token order: Priority Tokens first, then nearest; skip Ignore Tokens / honey
-local function tokenOk(o, ign)
-    local n = Tok.name(o)
-    if n and ign[n] then return false end
-    if n == "Honey" and Cfg.flags.ignorehoney then return false end
-    return true
-end
+-- automatic token logic: the Natro pattern picks up ordinary tokens by walking over them,
+-- so mid-pattern we only detour for valuable tokens close by (Tok.worth); when the bag is full
+-- (Farm In Field When Full) everything nearby is fair game
+local DETOUR = 30
 
-local function sortedTokens(list, p)
-    local prio, ign = Tok.set(Cfg.flags.priorityToken), Tok.set(Cfg.flags.ignoreToken)
+local function sortedTokens(list, p, all)
     local out = {}
     for _, o in ipairs(list) do
-        if tokenOk(o, ign) and (o.Position - p).Magnitude <= MAXDIST then
-            local n = Tok.name(o)
-            out[#out + 1] = { o = o, pr = (n and prio[n]) and 0 or 1, d = (o.Position - p).Magnitude }
+        local n = Tok.name(o)
+        local d = (o.Position - p).Magnitude
+        if not (n == "Honey" and Cfg.flags.ignorehoney) then
+            local w = n and Tok.worth[n] or 0
+            if o.Name ~= "C" then w = math.max(w, 50) end  -- duped token (already filtered)
+            if all and d <= MAXDIST then
+                out[#out + 1] = { o = o, w = w, d = d }
+            elseif w > 0 and d <= DETOUR then
+                out[#out + 1] = { o = o, w = w, d = d }
+            end
         end
     end
-    table.sort(out, function(a, b) if a.pr ~= b.pr then return a.pr < b.pr end return a.d < b.d end)
+    table.sort(out, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.d < b.d end)
     return out
 end
 
@@ -94,13 +97,13 @@ local function dupedTokens()
 end
 
 -- collect all nearby tokens in the field (beecon collectToken)
-local function collectNearby()
+local function collectNearby(all)
     local col = workspace:FindFirstChild("Collectibles"); if not col then return end
     local p = S.position(); if not p then return end
     local list = {}
     for _, o in ipairs(col:GetChildren()) do if isToken(o) then list[#list + 1] = o end end
     for _, o in ipairs(dupedTokens()) do list[#list + 1] = o end
-    for _, t in ipairs(sortedTokens(list, p)) do
+    for _, t in ipairs(sortedTokens(list, p, all)) do
         if not Core.running then return end
         if t.o.Parent then
             farm(t.o, t.o.Name ~= "C")
@@ -301,7 +304,7 @@ function Core.run()
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not Core.running then break end
                     walkStep(base + off)
-                    collectNearby()  -- grab tokens that landed nearby
+                    collectNearby()  -- detour only for valuable tokens close by
                     collectBubbles() -- and any bubbles in range
                     if S.bagFull(Cfg.convertAt) then break end
                 end
@@ -310,7 +313,7 @@ function Core.run()
                     local extra = tonumber(Cfg.flags.farmWhenFull) or 0
                     local tf = os.clock()
                     while Core.running and os.clock() - tf < extra do
-                        collectNearby(); collectBubbles(); task.wait(0.3)
+                        collectNearby(true); collectBubbles(); task.wait(0.3)
                     end
                     convert()
                 end
