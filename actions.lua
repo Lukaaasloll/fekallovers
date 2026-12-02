@@ -90,7 +90,7 @@ A.myPlanters = function()
     if not planterListFn then return out end
     local ok, list = pcall(function() return debug.getupvalues(planterListFn)[1] end)
     if not ok or type(list) ~= "table" then return out end
-    for _, e in ipairs(list) do
+    for _, e in pairs(list) do   -- pairs: harvested planters leave holes in the list
         if type(e) == "table" and e.IsMine and e.Active ~= false and e.PotModel and e.PotModel.Parent then
             out[#out + 1] = { type = e.Type, id = e.ActorID, growth = tonumber(e.GrowthPercent) or 0, pos = e.Pos }
         end
