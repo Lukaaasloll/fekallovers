@@ -293,7 +293,7 @@ task.spawn(function()
                 local dt = now - last[2]; if dt <= 0 then return end
                 local vel = (p.Position - last[1]) / dt
                 local spd = vel.Magnitude
-                if spd < 25 or spd > 400 then return end
+                if spd < 15 or spd > 400 then return end
                 local rel = me - p.Position
                 local dist = rel.Magnitude
                 if dist > 45 or dist < 5 then return end
