@@ -835,31 +835,74 @@ local function questFrame()
     return nil
 end
 local questTasksRaw
-local function questTasks()
-    if os.clock() - questCacheAt < 20 and questCache then return questCache end
-    local frame, openedBy = questFrame()
+-- PRIMARY source: the game's own quest module + player stats (no GUI needed, works right
+-- after joining). ReplicatedStorage.Quests:Get(name) = quest definition (Tasks with
+-- Description/Zone/Color/MonsterType), :Progress(name, stats) = {{fraction, have, need}, ...}
+local QuestMod
+local function questWantedName(title)
+    local f = Cfg.flags
+    if f.acceptall then return true end
+    for _, npc in ipairs(NPCS) do
+        if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
+    end
+    for _, npc in ipairs({ "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" }) do
+        if f.repeatquests and title:find(npc, 1, true) then return true end
+    end
+    return false
+end
+local function questTasksData()
+    if not QuestMod then
+        local ok, m = pcall(require, game:GetService("ReplicatedStorage"):WaitForChild("Quests", 5))
+        if not ok or type(m) ~= "table" then return nil end
+        QuestMod = m
+    end
+    local ok, st = pcall(A.getStats)
+    if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
     local out = {}
-    if frame then out = questTasksRaw(frame) end
-    if openedBy then  -- close the menu we opened
-        for _, c in ipairs(getconnections(openedBy.MouseButton1Click)) do pcall(function() c:Fire() end) end
+    for _, act in ipairs(st.Quests.Active or {}) do
+        local name = act.Name
+        local okd, def = pcall(QuestMod.Get, QuestMod, name)
+        if okd and type(def) == "table" and type(def.Tasks) == "table" then
+            local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
+            if questWantedName(title) then
+                local okp, prog = pcall(QuestMod.Progress, QuestMod, name, st)
+                for i, t in ipairs(def.Tasks) do
+                    local p = okp and type(prog) == "table" and prog[i]
+                    local done = p and tonumber(p[1]) and p[1] >= 1
+                    if not done then
+                        local desc = t.Description
+                        if not desc and t.OverrideDesc then
+                            desc = t.OverrideDesc:gsub("%%amount", tostring(p and p[3] or ""))
+                        end
+                        if not desc then
+                            local okt, d = pcall(QuestMod.GetTaskDescription, QuestMod, t)
+                            desc = okt and d or nil
+                        end
+                        if desc then out[#out + 1] = desc end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+local function questTasks()
+    if os.clock() - questCacheAt < 8 and questCache then return questCache end
+    local out = questTasksData()
+    if not out then
+        -- fallback: read the Quests menu (opened for a moment if it's closed)
+        local frame, openedBy = questFrame()
+        out = frame and questTasksRaw(frame) or {}
+        if openedBy then
+            for _, c in ipairs(getconnections(openedBy.MouseButton1Click)) do pcall(function() c:Fire() end) end
+        end
     end
     questCache, questCacheAt = out, os.clock()
     return out
 end
 function questTasksRaw(frame)
     local out = {}
-    local f = Cfg.flags
-    -- only quests from NPCs you enabled ("Black Bear: A Bit Of Both"), or all with Accept All
-    local function questWanted(title)
-        if f.acceptall then return true end
-        for _, npc in ipairs(NPCS) do
-            if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
-        end
-        for _, npc in ipairs({ "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" }) do
-            if f.repeatquests and title:find(npc, 1, true) then return true end
-        end
-        return false
-    end
+    local questWanted = questWantedName
     for _, tb in ipairs(frame:GetDescendants()) do
         if tb.Name == "TitleBar" and questWanted(tostring(tb.Text)) then
             -- QuestBox > TitleBarBG > TitleBar, and QuestBox > TaskBar > FillBar / Description
