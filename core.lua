@@ -373,8 +373,16 @@ function Core.run()
                     minZ, maxZ = math.min(minZ, o.Z), math.max(maxZ, o.Z)
                 end
                 local midX, midZ = (minX + maxX) / 2, (minZ + maxZ) / 2
-                local fit = math.min(1, (size.X - 12) / math.max(1, maxX - minX), (size.Z - 12) / math.max(1, maxZ - minZ))
-                for i, o in ipairs(pts) do pts[i] = V((o.X - midX) * fit, 0, (o.Z - midZ) * fit) end
+                -- "Auto" (per-field preset): stretch the preset on each axis so it covers ~85% of
+                -- the field; a pattern/size you picked yourself is only ever shrunk to fit
+                local fx = (size.X - 12) / math.max(1, maxX - minX)
+                local fz = (size.Z - 12) / math.max(1, maxZ - minZ)
+                if Cfg.pattern and Cfg.pattern ~= "Auto" then
+                    local f1 = math.min(1, fx, fz); fx, fz = f1, f1
+                else
+                    fx, fz = math.min(fx * 0.85, 4), math.min(fz * 0.85, 4)
+                end
+                for i, o in ipairs(pts) do pts[i] = V((o.X - midX) * fx, 0, (o.Z - midZ) * fz) end
                 for _, off in ipairs(pts) do
                     if not live() then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
