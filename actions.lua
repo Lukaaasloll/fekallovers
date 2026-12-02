@@ -4,7 +4,11 @@ local RS = game:GetService("ReplicatedStorage")
 local Events = RS:WaitForChild("Events")
 local A, cache = {}, {}
 local function rem(n) if cache[n] == nil then cache[n] = Events:FindFirstChild(n) end return cache[n] end
-local function fire(n, ...) local r = rem(n); if r then return r:FireServer(...) end end
+local function fire(n, ...)
+    local r = rem(n); if not r then return end
+    if r:IsA("RemoteFunction") then return r:InvokeServer(...) end   -- e.g. BlenderCommand
+    return r:FireServer(...)
+end
 local function inv(n, ...) local r = rem(n); if r then return r:InvokeServer(...) end end
 
 -- farming / hive
@@ -130,6 +134,11 @@ A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
 -- blender (captured: PlaceOrder {Recipe, Count}, SpeedUpOrder)
 A.blend        = function(recipe, count) fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 }) end
 A.blendSpeedUp = function() fire("BlenderCommand", "SpeedUpOrder") end
+A.blendStop    = function() fire("BlenderCommand", "StopOrder") end   -- collects a finished order
+A.recipe = function(name)
+    local ok, r = pcall(function() return require(game:GetService("ReplicatedStorage").BlenderRecipes).Get(name) end)
+    return ok and type(r) == "table" and r or nil
+end
 A.RECIPES = { "RedExtract", "BlueExtract", "Oil", "Enzymes", "Glue", "Gumdrops", "TropicalDrink", "Glitter", "SuperSmoothie", "SoftWax", "HardWax" }
 
 -- NPC dialogue option by string (captured, e.g. "StartRoboBearChallengeRound")

@@ -937,17 +937,47 @@ task.spawn(function()
     if t and t ~= "" then pcall(A.equip, t, "Tool") end
 end)
 
--- Auto Blender: place the selected order and (optionally) speed it up
+-- Auto Blender (BlenderCommand is a RemoteFunction): stats.BlenderState = {Recipe, Count,
+-- StartTime (in playtime)}; time now = PlaytimeAtLoad + (os.time() - LoadTime); an order takes
+-- recipe.Time * Count. Finished -> StopOrder collects it -> place the next one.
+local function blendCount(recipe, st)
+    local method = Cfg.flags.blendQtyMethod or "Fixed"
+    local fixed = math.max(1, tonumber(Cfg.flags.blendQty) or 1)
+    if method == "Fixed" then return fixed end
+    local r = A.recipe(recipe); if not r then return fixed end
+    local eggs = (st and st.Eggs) or {}
+    local n = math.huge
+    for _, ing in ipairs(r.Ingredients or {}) do
+        n = math.min(n, math.floor((tonumber(eggs[ing.Type]) or 0) / math.max(1, ing.Amount or 1)))
+    end
+    if n == math.huge then n = fixed end
+    return math.clamp(n, 0, 1000)
+end
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoblender then
-            local mat = Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract"
-            local qty = tonumber(Cfg.flags.blendQty) or 1
-            pcall(A.blend, mat, qty)
-            task.wait(1)
-            if Cfg.flags.blendtickets then pcall(A.blendSpeedUp) end
+            pcall(function()
+                local st = Hive.stats(5)
+                local b = st and st.BlenderState
+                if b and b.Recipe then
+                    local r = A.recipe(b.Recipe)
+                    local total = ((r and r.Time) or 0) * (tonumber(b.Count) or 1)
+                    local now = (tonumber(st.PlaytimeAtLoad) or 0) + (os.time() - (tonumber(st.LoadTime) or os.time()))
+                    local left = total - (now - (tonumber(b.StartTime) or now))
+                    if left <= 0 then
+                        A.blendStop(); Core.blenderDone = (Core.blenderDone or 0) + 1
+                        Hive.stats(0)
+                    elseif Cfg.flags.blendtickets then
+                        A.blendSpeedUp()
+                    end
+                else
+                    local recipe = Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract"
+                    local n = blendCount(recipe, st)
+                    if n > 0 then A.blend(recipe, n); Hive.stats(0) end
+                end
+            end)
         end
-        task.wait(60)
+        task.wait(30)
     end
 end)
 
