@@ -111,7 +111,8 @@ A.stickerStack = function(method) fire("StickerStackActivate", method) end
 
 -- Robo Bear Challenge flow (all captured)
 A.robo = {
-    start   = function() fire("SelectNPCOption", "StartRoboBearChallengeRound") end,
+    begin   = function() fire("SelectNPCOption", "StartRoboBearChallenge") end,       -- new challenge (1 Robo Pass)
+    start   = function() fire("SelectNPCOption", "StartRoboBearChallengeRound") end,  -- next round
     quest   = function(i) fire("RoboBearQuestSelect", i) end,
     bee     = function(i) fire("RoboBearBeeSelect", i) end,
     upgrade = function(i) fire("RoboBearUpgradeSelect", i) end,

@@ -192,7 +192,7 @@ local function roboBearPos()
     local ok, p = pcall(function() return npc:IsA("Model") and npc:GetPivot().Position or npc.Position end)
     return ok and p or nil
 end
-local function startNextRound()
+local function startNextRound(newChallenge)
     local pos = roboBearPos()
     local core = getgenv and getgenv().Pollenix
     local hrp = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -200,7 +200,7 @@ local function startNextRound()
         if core then core.paused = true end
         pcall(Move.tweenTo, pos + Vector3.new(0, 3, 8))
     end
-    A.robo.start()
+    if newChallenge then A.robo.begin() else A.robo.start() end
     task.wait(2)
     if core then core.paused = false end
 end
@@ -249,7 +249,7 @@ function RB.run()
             -- no challenge: claim the last one's rewards, start a new one if we have a Robo Pass
             if hadChal then pcall(A.robo.claim); hadChal = false end
             noChal += 1
-            if RB.passes() > 0 and noChal % 10 == 1 then startNextRound() end
+            if RB.passes() > 0 and noChal % 10 == 1 then startNextRound(true) end
             if noChal > 40 then break end
             task.wait(1.5)
         elseif RB.inRound(ch) then
