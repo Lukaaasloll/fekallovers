@@ -248,7 +248,7 @@ function RB.run()
         local state = ch and ch.RoundState
         if not ch then
             -- no challenge: claim the last one's rewards, start a new one if we have a Robo Pass
-            if hadChal then pcall(A.robo.claim); hadChal = false end
+            if hadChal or noChal == 0 then pcall(A.robo.claim); hadChal = false end  -- "CLAIM REWARDS!"
             noChal += 1
             if RB.passes() > 0 and noChal % 10 == 1 and not (getgenv and getgenv().PXT_NONEW) then startNextRound(true) end
             if noChal > 40 then break end
