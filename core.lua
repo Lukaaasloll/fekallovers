@@ -382,8 +382,26 @@ local function convert()
         Move.tweenTo(hive); task.wait(0.4)
         if not S.isMakingHoney() then A.toggleHoney() end
         local t0, last, lastDrop = os.clock(), nil, os.clock()
+        local savedBox = Core._fieldBox
+        Core._fieldBox = nil
+        local lastCheck = 0
         while live() and S.alive() do
-            task.wait(1)
+            -- Robo round: enemies follow you to the hive - dodge, hop back on the pad, keep making honey
+            if Core.roboRound then
+                local tEnd = os.clock() + 1
+                while os.clock() < tEnd and live() do
+                    local p = S.position()
+                    local threat = p and ((projDodge and os.clock() < projDodge.untilT and "proj") or threatNear(p))
+                    if threat then
+                        if threat == "proj" then dodgeProjectile(p) else dodge(p, threat) end
+                        Move.tweenTo(hive); task.wait(0.2)
+                        if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                    end
+                    task.wait(0.12)
+                end
+            else
+                task.wait(1)
+            end
             local cur = select(1, S.pollen())
             if (not cur) or cur == 0 then break end
             if not last or cur < last then lastDrop = os.clock() end
@@ -394,6 +412,7 @@ local function convert()
             end
             if os.clock() - t0 > 900 then break end
         end
+        Core._fieldBox = savedBox
         Core.converting = false
     else
         Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2)
