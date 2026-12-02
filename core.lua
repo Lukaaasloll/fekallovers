@@ -8,6 +8,7 @@ local Combat = req("combat")
 local Hive = req("hive")
 local Tok = req("tokens")
 local Ev = req("events")
+local Robo = req("robobear")
 req("amulet")  -- starts the Auto Star Amulet worker
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
@@ -952,7 +953,16 @@ task.spawn(function()
         local f = Cfg.flags
         local want = {}
         local qField
-        if f.autoquests or f.repeatquests then
+        -- a Robo Bear Challenge round in progress takes priority over normal quests
+        local robo = Robo.roundTasks and Robo.roundTasks()
+        if robo and #robo > 0 then
+            Core.questStatus = "Robo: " .. robo[1]
+            for _, desc in ipairs(robo) do
+                local d = desc:lower()
+                if not qField and (d:find("pollen") or d:find("goo")) then qField = fieldForTask(desc) end
+                for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
+            end
+        elseif f.autoquests or f.repeatquests then
             local tasks = questTasks()
             -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
             local shown

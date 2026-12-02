@@ -116,6 +116,7 @@ A.robo = {
     bee     = function(i) fire("RoboBearBeeSelect", i) end,
     upgrade = function(i) fire("RoboBearUpgradeSelect", i) end,
     round   = function() fire("RoboBearRoundStart") end,
+    claim   = function() fire("RoboBearClaimRewards") end,
 }
 
 -- known names (extend freely — remote format is just the string)

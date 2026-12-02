@@ -15,6 +15,62 @@ local function rbOn() return RB.running and (not getgenv or getgenv().PollenixSI
 
 local function digits(s) return tonumber(((tostring(s)):gsub("%D", ""))) end
 
+-- ===== challenge state straight from the game's data (stats.RoboChallenges.ActiveChallenge) =====
+local statsCache, statsAt = nil, -1e9
+function RB.stats(maxAge)
+    if os.clock() - statsAt > (maxAge or 3) then
+        local ok, st = pcall(A.getStats)
+        if ok and type(st) == "table" then statsCache, statsAt = st, os.clock() end
+    end
+    return statsCache
+end
+function RB.challenge()
+    local st = RB.stats()
+    local rc = st and st.RoboChallenges
+    local ch = type(rc) == "table" and rc.ActiveChallenge
+    return (type(ch) == "table" and next(ch) ~= nil) and ch or nil, st
+end
+function RB.passes()
+    local st = RB.stats(30)
+    return st and st.Eggs and tonumber(st.Eggs.RoboPass) or 0
+end
+-- a round is being played: quest picked, round not finished
+function RB.inRound(ch)
+    return ch ~= nil and ch.PickedQuest == true and ch.RoundFinished ~= true and ch.RoundState ~= "Complete"
+end
+-- unfinished tasks of the current round as quest-style descriptions
+-- (progress = stats.Totals.<Pollen|Goo>.Zones[zone] - task.StartValue)
+function RB.roundTasks()
+    local ch, st = RB.challenge()
+    if not RB.inRound(ch) or type(ch.ActiveQuest) ~= "table" then return nil end
+    local tot = (st and st.Totals) or {}
+    local out = {}
+    for _, t in ipairs(ch.ActiveQuest.Tasks or {}) do
+        local have
+        local kind = (t.Type == "Collect Goo") and "Goo" or "Pollen"
+        local bucket = tot[kind]
+        if t.Type == "Collect Pollen" or t.Type == "Collect Goo" then
+            if t.Zone then have = bucket and bucket.Zones and bucket.Zones[t.Zone]
+            elseif t.Color then have = bucket and bucket.Colors and bucket.Colors[t.Color] end
+        end
+        local done = tonumber(have) and tonumber(t.StartValue) and tonumber(t.Amount)
+            and (have - t.StartValue) >= t.Amount
+        if not done then
+            local desc
+            if t.Type == "Collect Pollen" or t.Type == "Collect Goo" then
+                desc = ("Collect %s %s%s%s"):format(tostring(t.Amount or ""), t.Color and (t.Color .. " ") or "",
+                    kind, t.Zone and (" from the " .. t.Zone .. ".") or ".")
+            elseif t.Type == "Defeat Monsters" and t.MonsterType then
+                desc = ("Defeat %s %ss."):format(tostring(t.Amount or ""), t.MonsterType)
+            else
+                desc = tostring(t.Description or t.Type or "?")
+            end
+            out[#out + 1] = desc
+        end
+    end
+    return out
+end
+
 local function findMain()
     for _, sg in ipairs(pg:GetChildren()) do
         if sg:IsA("ScreenGui") then
@@ -127,13 +183,24 @@ end
 
 function RB.run()
     RB.running = true
-    A.robo.start()
-    local idle, lastBuy = 0, 0
+    local lastBuy, noChal, hadChal = 0, 0, false
     while rbOn() do
-        local mf = findMain()
-        if mf then
-            idle = 0
-            local name, s = activeScreen(mf)
+        local ch = RB.challenge()
+        if not ch then
+            -- no challenge: claim rewards of the one that just ended, start a new one if we have a pass
+            if hadChal then pcall(function() A.robo.claim() end); hadChal = false end
+            noChal += 1
+            if RB.passes() > 0 and noChal % 10 == 1 then pcall(A.robo.start) end
+            if noChal > 40 then break end   -- couldn't start (no pass / not allowed)
+            task.wait(1.5)
+        elseif RB.inRound(ch) then
+            hadChal, noChal = true, 0
+            task.wait(2)                    -- the farm/quest loop plays the round (RB.roundTasks)
+        else
+            hadChal, noChal = true, 0
+            local mf = findMain()
+            local name, s = nil, nil
+            if mf then name, s = activeScreen(mf) end
             if name == "QuestSelectScreen" then
                 RB.pickQuest(s); task.wait(1.2)
             elseif name == "BeeSelectScreen" then
@@ -144,12 +211,12 @@ function RB.run()
                 lastBuy = bought and (lastBuy + 1) or 0
                 if lastBuy >= 4 then startRound(s); lastBuy = 0 end -- safety: don't buy forever
             else
-                task.wait(1)
+                -- menu not built/visible: drive it from the data
+                if not ch.PickedQuest then A.robo.quest(1)
+                elseif ch.RoundState == "Complete" then A.robo.round() end
+                task.wait(2)
             end
-        else
-            idle += 1
-            if idle > 20 then break end -- challenge ended / menu gone
-            task.wait(1)
+            RB.stats(0)  -- refresh right after acting
         end
     end
     RB.running = false

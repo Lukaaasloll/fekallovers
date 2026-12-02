@@ -584,6 +584,15 @@ ft(pCombat,"Farm Totems","totems")
 fs(pCombat,"Minimum Level",1,26,1,"stickMin")
 fs(pCombat,"Maximum Level",1,26,26,"stickMax")
 section(pCombat,"Robo Bear Challenge")
+ft(pCombat,"Auto Robo Bear Challenge","robobear")
+task.spawn(function() -- keeps the challenge going while the toggle is on (uses Robo Passes)
+    local sid=getgenv and getgenv().PollenixSID
+    while (not getgenv or getgenv().PollenixSID==sid) do
+        if Cfg.flags.robobear and not RoboBear.running then RoboBear.start() end
+        if not Cfg.flags.robobear and RoboBear.running then RoboBear.stop() end
+        task.wait(5)
+    end
+end)
 button(pCombat,"Start Robo Bear (auto)",function() RoboBear.start() end)
 button(pCombat,"Stop Robo Bear",function() RoboBear.stop() end)
 
