@@ -759,9 +759,22 @@ toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
 task.spawn(function()
     -- Speed Hack off: leave the game's own walkspeed alone (gear/haste buffs), reset once
     local was=false
+    local hookedHum
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.speedhack then
             setWalk(Cfg.flags.walkspeed or 16)
+            -- the game lowers WalkSpeed constantly in some places (Robo Bear upgrades, debuffs):
+            -- put it back the moment it changes, not once a second
+            local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+            if h and h~=hookedHum then
+                hookedHum=h
+                h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+                    if Cfg.flags.speedhack and (not getgenv or getgenv().PollenixSID==SID) then
+                        local want=Cfg.flags.walkspeed or 16
+                        if h.WalkSpeed~=want then h.WalkSpeed=want end
+                    end
+                end)
+            end
             Move.speed = (Cfg.flags.tweenspeed or 7) * 10
             was=true
         else
