@@ -252,6 +252,7 @@ local function threatNear(p)
     return best
 end
 local function dodge(p, mon)
+    Core.mobDodges = (Core.mobDodges or 0) + 1
     local away = V(p.X - mon.Position.X, 0, p.Z - mon.Position.Z)
     if away.Magnitude < 0.1 then away = V(1, 0, 0) end
     local side = V(-away.Z, 0, away.X).Unit * ((math.random() < 0.5) and -1 or 1)
@@ -327,6 +328,7 @@ end)
 local function dodgeProjectile(p)
     local v = projDodge and projDodge.vel; projDodge = nil
     if not v then return end
+    Core.projDodges = (Core.projDodges or 0) + 1
     local flat = V(v.X, 0, v.Z); if flat.Magnitude < 0.1 then flat = V(1, 0, 0) end
     local side = V(-flat.Z, 0, flat.X).Unit
     local box = Core._fieldBox
