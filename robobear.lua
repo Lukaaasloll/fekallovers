@@ -228,8 +228,8 @@ local function questScore(q)
         if ty == "Collect Pollen" or ty == "Collect Goo" then
             local col = t.Color and t.Color:lower()
             if not col and t.Zone and Map.fields[t.Zone] then col = Map.fields[t.Zone].color end
-            if ty == "Collect Goo" then col = col or "blue" end
-            if col == hive then sc = sc + 40
+            if ty == "Collect Goo" then sc = sc - 60       -- goo needs Gummy abilities: avoid
+            elseif col == hive then sc = sc + 40
             elseif col == "white" or col == nil then sc = sc - 10
             else sc = sc - 60 end
         elseif ty ~= "Defeat Monsters" then
