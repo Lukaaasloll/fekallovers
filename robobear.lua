@@ -270,6 +270,8 @@ function RB.run()
             if mf then _, scr = activeScreen(mf) end
             if scr and scr.Name == "BeeSelectScreen" and scr.Visible then RB.pickBee(scr) else A.robo.bee(1) end
             task.wait(1.5)
+        elseif state == "ChoosingUpgrades" and getgenv and getgenv().PXT_HOLDUPG then
+            hadChal = true; task.wait(1)   -- dev: let a human pick (to capture the call)
         elseif state == "ChoosingUpgrades" then
             hadChal = true
             -- buy affordable upgrades (cheapest first, "Credit" = more cogs first), max 4, then start
