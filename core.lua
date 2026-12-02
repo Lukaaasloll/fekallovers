@@ -270,12 +270,86 @@ local function dodge(p, mon)
         task.wait(0.08)
     end
 end
+-- Robo rounds: projectile dodge. Track moving parts (enemy shots/lasers/divers) by position
+-- delta; if one is closing in fast and its path passes near us within ~1.2 s, side-step
+-- perpendicular to its flight. Bee abilities, tokens and our own stuff are ignored.
+local PROJ_SKIP = { Orb = true, Star = true, PetalShuriken = true, Bloom = true, Ripple = true,
+    ["Smoke Puff"] = true, Gem = true, MeshPart = true, Spotlight = true }
+local projLast, projDodge = {}, nil
+task.spawn(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Core.roboRound then
+            local me = S.position()
+            local char = game:GetService("Players").LocalPlayer.Character
+            local now = os.clock()
+            local seen = {}
+            local function check(p)
+                if not (p:IsA("BasePart")) or PROJ_SKIP[p.Name] or (char and p:IsDescendantOf(char)) then return end
+                seen[p] = true
+                local last = projLast[p]
+                projLast[p] = { p.Position, now }
+                if not (last and me) then return end
+                local dt = now - last[2]; if dt <= 0 then return end
+                local vel = (p.Position - last[1]) / dt
+                local spd = vel.Magnitude
+                if spd < 25 or spd > 400 then return end
+                local rel = me - p.Position
+                local dist = rel.Magnitude
+                if dist > 45 or dist < 5 then return end
+                -- closest approach of its straight path to us
+                local tc = rel:Dot(vel) / (spd * spd)
+                if tc < 0 or tc > 1.2 then return end
+                local miss = (p.Position + vel * tc - me).Magnitude
+                if miss < math.max(7, p.Size.Magnitude / 2 + 4) then
+                    projDodge = { vel = vel, untilT = now + 0.6 }
+                end
+            end
+            local fe = workspace:FindFirstChild("FEMonsters")
+            for _, m in ipairs(fe and fe:GetChildren() or {}) do
+                for _, d in ipairs(m:GetChildren()) do check(d) end
+            end
+            for _, d in ipairs(workspace:GetChildren()) do
+                if d:IsA("BasePart") then check(d)
+                elseif d:IsA("Model") and not d:FindFirstChildOfClass("Humanoid") and d.Name ~= "Collectibles" then
+                    local pp = d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart"); if pp then check(pp) end
+                end
+            end
+            local pf = workspace:FindFirstChild("Particles")
+            for _, d in ipairs(pf and pf:GetChildren() or {}) do check(d) end
+            for p in pairs(projLast) do if not seen[p] then projLast[p] = nil end end
+            task.wait(0.05)
+        else
+            if next(projLast) then projLast = {} end
+            task.wait(0.5)
+        end
+    end
+end)
+local function dodgeProjectile(p)
+    local v = projDodge and projDodge.vel; projDodge = nil
+    if not v then return end
+    local flat = V(v.X, 0, v.Z); if flat.Magnitude < 0.1 then flat = V(1, 0, 0) end
+    local side = V(-flat.Z, 0, flat.X).Unit
+    local box = Core._fieldBox
+    local a, b = p + side * 14, p - side * 14
+    local function inside(t) if not box then return true end
+        return math.abs(t.X - box[1].X) < box[2].X / 2 - 4 and math.abs(t.Z - box[1].Z) < box[2].Z / 2 - 4 end
+    local tgt = inside(a) and a or b
+    moveTo(tgt)
+    local t0 = os.clock()
+    while live() and os.clock() - t0 < 0.7 do
+        local q = S.position(); if not q or (V(tgt.X, 0, tgt.Z) - V(q.X, 0, q.Z)).Magnitude <= 3 then break end
+        task.wait(0.05)
+    end
+end
 local function walkStep(pt)
     moveTo(pt)
     local t0 = os.clock()
     local lastThreat = 0
     while live() do
         local p = S.position(); if not p then break end
+        if Core.roboRound and projDodge and os.clock() < projDodge.untilT then
+            dodgeProjectile(p); moveTo(pt); t0 = os.clock()
+        end
         if Core.roboRound and os.clock() - lastThreat > 0.15 then
             lastThreat = os.clock()
             local mon = threatNear(p)
