@@ -6,6 +6,7 @@ local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
+local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
 local lastStinger, lastAnt = 0, 0
 
 -- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
@@ -103,7 +104,7 @@ local function attack(mon, maxTime, noLoot, force)
         local cf = fz and fz:FindFirstChild("Coconut Field")
         if cf then crabSpot = cf.Position + up end
     end
-    while C.running and alive(mon) and S.alive() and (force or wanted(mon)) do
+    while on() and alive(mon) and S.alive() and (force or wanted(mon)) do
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
@@ -125,7 +126,7 @@ local function attack(mon, maxTime, noLoot, force)
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
         Move.tweenTo(mon.root.Position)
-        for _ = 1, 10 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+        for _ = 1, 10 do if not on() then break end pcall(A.collect); task.wait(0.2) end
     end
 end
 
@@ -144,7 +145,7 @@ local function kite(mon, maxTime)
         Move.tweenTo(mon.root.Position + away * (near + 4))
     end
     local side = 1
-    while C.running and alive(mon) and S.alive() and wanted(mon) do
+    while on() and alive(mon) and S.alive() and wanted(mon) do
         local _, r, hum = S.char()
         if not (r and hum) then break end
         local bp = mon.root.Position
@@ -175,7 +176,7 @@ local function kite(mon, maxTime)
     -- grab the loot where it died
     if C.running and S.alive() and mon.root and not alive(mon) then
         Move.tweenTo(mon.root.Position)
-        for _ = 1, 10 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+        for _ = 1, 10 do if not on() then break end pcall(A.collect); task.wait(0.2) end
     end
 end
 local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") end
@@ -274,7 +275,7 @@ local function visitSpawner(list)
                     C.busy = true
                     Move.tweenTo(pos + Vector3.new(0, 4, 0))
                     local t0 = os.clock()
-                    while C.running and os.clock() - t0 < 12 do
+                    while on() and os.clock() - t0 < 12 do
                         for _, m in ipairs(monsters()) do if has(m.name, name) then return true end end
                         task.wait(0.5)
                     end
@@ -298,7 +299,7 @@ function C.antChallenge()
     pcall(A.antChallenge)
     task.wait(18) -- "Spend 1 Ant Pass to Play" countdown, must stay on the pad
     local t0, lastSeen = os.clock(), os.clock()
-    while C.running and os.clock() - t0 < 240 do
+    while on() and os.clock() - t0 < 240 do
         local target
         for _, m in ipairs(monsters()) do if has(m.name, "Ant") then target = m; break end end
         if target then
@@ -316,7 +317,7 @@ end
 
 function C.run()
     C.running = true
-    while C.running do
+    while on() do
         if Cfg.flags.antchallenge and os.clock() - lastAnt > 600 then
             lastAnt = os.clock()
             C.antChallenge()
@@ -360,7 +361,7 @@ function C.run()
     C.busy = false
 end
 
-function C.start() if not C.running then task.spawn(C.run) end end
+function C.start() if not on() then task.spawn(C.run) end end
 function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil end
 function C.anyEnabled()
     local f = Cfg.flags

@@ -6,10 +6,12 @@
 --   MainFrame.Box.UpgradeSelectScreen.ButtonFrame.Button1..3    (TextTitle, TextBuffs, TextCost)
 --   MainFrame.Box.*.StartRoundButton / RerollButton
 return function(req)
+local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local A = req("actions")
 local Players = game:GetService("Players")
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local RB = { running = false }
+local function rbOn() return RB.running and (not getgenv or getgenv().PollenixSID == SID) end
 
 local function digits(s) return tonumber(((tostring(s)):gsub("%D", ""))) end
 
@@ -127,7 +129,7 @@ function RB.run()
     RB.running = true
     A.robo.start()
     local idle, lastBuy = 0, 0
-    while RB.running do
+    while rbOn() do
         local mf = findMain()
         if mf then
             idle = 0
@@ -153,7 +155,7 @@ function RB.run()
     RB.running = false
 end
 
-function RB.start() if not RB.running then task.spawn(RB.run) end end
+function RB.start() if not rbOn() then task.spawn(RB.run) end end
 function RB.stop() RB.running = false end
 
 return RB

@@ -3,6 +3,7 @@ return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
 local Core = { running = false, lastDispenser = 0, questStatus = "None" }
+local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
 local Hive = req("hive")
 local Tok = req("tokens")
@@ -48,7 +49,7 @@ end
 local function farm(o, loose)
     moveTo(o.Position)
     local t0 = os.clock()
-    while Core.running do
+    while live() do
         if not (o and o.Parent and (loose or isToken(o))) then break end
         local p = S.position(); if not p then break end
         pcall(A.collect)
@@ -106,7 +107,7 @@ local function collectNearby(all)
     for _, o in ipairs(col:GetChildren()) do if isToken(o) then list[#list + 1] = o end end
     for _, o in ipairs(dupedTokens()) do list[#list + 1] = o end
     for _, t in ipairs(sortedTokens(list, p, all)) do
-        if not Core.running then return end
+        if not live() then return end
         if t.o.Parent then
             farm(t.o, t.o.Name ~= "C")
             if S.bagFull(Cfg.convertAt) then return "full" end
@@ -121,7 +122,7 @@ local function collectBubbles()
     if not par:FindFirstChild("Bubble") then return end
     local p = S.position(); if not p then return end
     for _, o in ipairs(par:GetChildren()) do
-        if not Core.running then return end
+        if not live() then return end
         if o:IsA("BasePart") and o.Name:find("Bubble") and (o.Position - p).Magnitude <= MAXDIST and S.alive() then
             farm(o, true)
         end
@@ -233,7 +234,7 @@ end
 local function walkStep(pt)
     moveTo(pt)
     local t0 = os.clock()
-    while Core.running do
+    while live() do
         local p = S.position(); if not p then break end
         if Cfg.flags.autodig then pcall(A.collect) end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
@@ -260,7 +261,7 @@ local function convert()
         Move.tweenTo(hive); task.wait(0.4)
         if not S.isMakingHoney() then A.toggleHoney() end
         local t0, last, lastDrop = os.clock(), nil, os.clock()
-        while Core.running and S.alive() do
+        while live() and S.alive() do
             task.wait(1)
             local cur = select(1, S.pollen())
             if (not cur) or cur == 0 then break end
@@ -283,7 +284,7 @@ function Core.run()
     Core.running = true
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
     local wasDead = false
-    while Core.running do
+    while live() do
       if Combat.busy or Core.paused then
         task.wait(0.5)  -- combat / Ant Challenge has the character right now
       elseif not S.alive() then
@@ -319,7 +320,7 @@ function Core.run()
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 for _, off in ipairs(Pat.build(cfg)) do
-                    if not Core.running then break end
+                    if not live() then break end
                     walkStep(base + off)
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles() -- and any bubbles in range
@@ -332,7 +333,7 @@ function Core.run()
                     -- Farm In Field When Full: keep grabbing tokens a few more seconds
                     local extra = tonumber(Cfg.flags.farmWhenFull) or 0
                     local tf = os.clock()
-                    while Core.running and os.clock() - tf < extra do
+                    while live() and os.clock() - tf < extra do
                         collectNearby(true); collectBubbles(); task.wait(0.3)
                     end
                     convert()
@@ -353,7 +354,7 @@ function Core.run()
     end
 end
 
-function Core.start() if not Core.running then task.spawn(Core.run) end end
+function Core.start() if not live() then task.spawn(Core.run) end end
 function Core.stop() Core.running = false end
 function Core.toggle(on) if on then Core.start() else Core.stop() end end
 
