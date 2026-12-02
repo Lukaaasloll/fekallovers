@@ -129,33 +129,48 @@ local function attack(mon, maxTime, noLoot)
     end
 end
 
--- Commando Chick / King Beetle: fight on the ground, circling the boss just outside its reach
--- (dodging instead of hovering over it); the bees stay close enough to keep attacking
+-- Commando Chick / King Beetle: fight on foot like a normal player - stand near the boss just
+-- outside its reach, back off when it walks in, close up when it walks away, and side-step when it
+-- charges/lunges at you. No flying, no circling.
 local function kite(mon, maxTime)
     local t0 = os.clock()
-    local R = reach(mon) + 10
-    local ang = math.random() * math.pi * 2
+    local rr = reach(mon)
+    local near, far = rr + 4, rr + 14
     local _, root = S.char()
-    if root and (root.Position - mon.root.Position).Magnitude > R + 30 then
-        local p = mon.root.Position
-        Move.tweenTo(p + Vector3.new(math.cos(ang) * R, 0, math.sin(ang) * R))
+    if root and (root.Position - mon.root.Position).Magnitude > far + 30 then
+        local away = (root.Position - mon.root.Position)
+        away = Vector3.new(away.X, 0, away.Z)
+        away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
+        Move.tweenTo(mon.root.Position + away * (near + 4))
     end
+    local side = 1
     while C.running and alive(mon) and S.alive() do
         local _, r, hum = S.char()
         if not (r and hum) then break end
         local bp = mon.root.Position
-        local flat = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
-        if flat.Magnitude < reach(mon) + 3 then
-            -- too close: step straight out of reach first
-            local dir = flat.Magnitude > 0.1 and flat.Unit or Vector3.new(1, 0, 0)
-            hum:MoveTo(Vector3.new(bp.X, r.Position.Y, bp.Z) + dir * R)
+        local me = Vector3.new(r.Position.X, 0, r.Position.Z)
+        local flat = me - Vector3.new(bp.X, 0, bp.Z)
+        local d = flat.Magnitude
+        local dir = d > 0.1 and flat.Unit or Vector3.new(1, 0, 0)
+        local v = mon.root.AssemblyLinearVelocity
+        v = Vector3.new(v.X, 0, v.Z)
+        local y = r.Position.Y
+        if v.Magnitude > 18 and v.Unit:Dot(-dir) > 0.6 then
+            -- it's charging at us: step out of its line to the side
+            local perp = Vector3.new(-dir.Z, 0, dir.X) * side
+            side = -side
+            hum:MoveTo(Vector3.new(me.X, y, me.Z) + perp * 14)
+            task.wait(0.6)
+        elseif d < near then
+            hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- too close: back off
+        elseif d > far then
+            hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up
         else
-            ang = ang + 0.35
-            hum:MoveTo(Vector3.new(bp.X + math.cos(ang) * R, r.Position.Y, bp.Z + math.sin(ang) * R))
+            hum:MoveTo(r.Position)                                          -- good spot: stand still
         end
         pcall(A.collect)
         if os.clock() - t0 > (maxTime or 300) then break end
-        task.wait(0.25)
+        task.wait(0.15)
     end
     -- grab the loot where it died
     if C.running and S.alive() and mon.root and not alive(mon) then
