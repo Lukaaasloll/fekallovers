@@ -713,9 +713,12 @@ end)
 -- Wind Shrine: trigger + donate the selected item (captured: WindShrineTrigger / WindShrineDonation)
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.donatewind and Cfg.flags.donateItem then
+        -- once an hour (the shrine's own cooldown); item keys have no spaces ("Sunflower Seed" -> "SunflowerSeed")
+        if Cfg.flags.donatewind and Cfg.flags.donateItem and os.clock() - (Core._lastDonate or -1e9) > 3600 then
+            Core._lastDonate = os.clock()
+            local key = tostring(Cfg.flags.donateItem):gsub("%s+", "")
             pcall(A.windShrineTrigger); task.wait(0.3)
-            pcall(A.windShrineDonate, Cfg.flags.donateItem, tonumber(Cfg.flags.donateQty) or 1)
+            pcall(A.windShrineDonate, key, math.max(1, tonumber(Cfg.flags.donateQty) or 1))
         end
         task.wait(30)
     end
