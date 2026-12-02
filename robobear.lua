@@ -37,7 +37,7 @@ function RB.passes()
 end
 -- a round is being played: quest picked, round not finished
 function RB.inRound(ch)
-    return ch ~= nil and ch.PickedQuest == true and ch.RoundFinished ~= true and ch.RoundState ~= "Complete"
+    return ch ~= nil and (ch.RoundState == "Running" or (ch.PickedQuest == true and ch.RoundFinished == false))
 end
 -- unfinished tasks of the current round as quest-style descriptions
 -- (progress = stats.Totals.<Pollen|Goo>.Zones[zone] - task.StartValue)
