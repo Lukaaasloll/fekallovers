@@ -954,7 +954,14 @@ task.spawn(function()
         local qField
         if f.autoquests or f.repeatquests then
             local tasks = questTasks()
-            Core.questStatus = tasks[1] or "None"
+            -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
+            local shown
+            for _, desc in ipairs(tasks) do
+                local d = desc:lower()
+                if d:find("pollen") or d:find("defeat") or d:find("feed") or d:find("goo")
+                    or d:find("wind shrine") or d:find("memory match") or d:find("use ") then shown = desc break end
+            end
+            Core.questStatus = shown or tasks[1] or "None"
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
                 if not qField and (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
