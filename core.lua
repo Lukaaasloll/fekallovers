@@ -363,26 +363,28 @@ function Core.run()
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 Core._fieldBox = { center, size }
-                -- Natro patterns drift to one side (they assume you start at a corner/sprinkler):
-                -- center the pattern's bounding box on the base point and shrink it to fit the field,
-                -- otherwise it runs in one corner and bounces along the clamped edge
+                -- pattern exactly like the macro: original size and shape, started from the
+                -- sprinkler spot (SprinklerLoc/SprinklerDist). If the run would leave the field it's
+                -- only shifted back inside (never stretched), so it doesn't bounce along the edge.
                 local pts = Pat.build(cfg)
+                local start = Pat.sprinklerOffset and Pat.sprinklerOffset(cfg) or V(0, 0, 0)
                 local minX, maxX, minZ, maxZ = 0, 0, 0, 0
                 for _, o in ipairs(pts) do
                     minX, maxX = math.min(minX, o.X), math.max(maxX, o.X)
                     minZ, maxZ = math.min(minZ, o.Z), math.max(maxZ, o.Z)
                 end
-                local midX, midZ = (minX + maxX) / 2, (minZ + maxZ) / 2
-                -- "Auto" (per-field preset): stretch the preset on each axis so it covers ~85% of
-                -- the field; a pattern/size you picked yourself is only ever shrunk to fit
-                local fx = (size.X - 12) / math.max(1, maxX - minX)
-                local fz = (size.Z - 12) / math.max(1, maxZ - minZ)
-                if Cfg.pattern and Cfg.pattern ~= "Auto" then
-                    local f1 = math.min(1, fx, fz); fx, fz = f1, f1
-                else
-                    fx, fz = math.min(fx * 0.85, 4), math.min(fz * 0.85, 4)
+                local function fitAxis(s0, lo, hi, half)
+                    local m = half - 6
+                    if hi - lo > 2 * m then return -(lo + hi) / 2 end   -- bigger than the field: center it
+                    local a, b = s0 + lo, s0 + hi
+                    if a < -m then return s0 + (-m - a) end
+                    if b > m then return s0 - (b - m) end
+                    return s0
                 end
-                for i, o in ipairs(pts) do pts[i] = V((o.X - midX) * fx, 0, (o.Z - midZ) * fz) end
+                local sx = fitAxis(start.X, minX, maxX, size.X / 2)
+                local sz = fitAxis(start.Z, minZ, maxZ, size.Z / 2)
+                for i, o in ipairs(pts) do pts[i] = V(o.X + sx, 0, o.Z + sz) end
+                table.insert(pts, 1, V(sx, 0, sz))  -- begin at the start spot, like the macro
                 for _, off in ipairs(pts) do
                     if not live() then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
