@@ -318,6 +318,12 @@ end
 function C.run()
     C.running = true
     while on() do
+        -- a Robo Bear Challenge round owns the character: no mob fields / boss fights meanwhile
+        local core = getgenv and getgenv().Pollenix
+        if core and core.roboRound then
+            C.fieldOverride, C.busy = nil, false
+            task.wait(1)
+        else
         if Cfg.flags.antchallenge and os.clock() - lastAnt > 600 then
             lastAnt = os.clock()
             C.antChallenge()
@@ -356,6 +362,7 @@ function C.run()
             C.busy = false
             task.wait(1)
         end
+        end -- not in a Robo round
         task.wait(0.2)
     end
     C.busy = false

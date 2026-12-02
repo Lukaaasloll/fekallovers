@@ -416,7 +416,7 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        local fld = Combat.fieldOverride or Core.questField or Cfg.field
+        local fld = (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Cfg.field
         local center, size = fieldInfo(fld)
         if not center then
             warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
