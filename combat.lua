@@ -129,6 +129,97 @@ local function attack(mon, maxTime, noLoot)
     end
 end
 
+-- Commando Chick / King Beetle: fight on the ground, circling the boss just outside its reach
+-- (dodging instead of hovering over it); the bees stay close enough to keep attacking
+local function kite(mon, maxTime)
+    local t0 = os.clock()
+    local R = reach(mon) + 10
+    local ang = math.random() * math.pi * 2
+    local _, root = S.char()
+    if root and (root.Position - mon.root.Position).Magnitude > R + 30 then
+        local p = mon.root.Position
+        Move.tweenTo(p + Vector3.new(math.cos(ang) * R, 0, math.sin(ang) * R))
+    end
+    while C.running and alive(mon) and S.alive() do
+        local _, r, hum = S.char()
+        if not (r and hum) then break end
+        local bp = mon.root.Position
+        local flat = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
+        if flat.Magnitude < reach(mon) + 3 then
+            -- too close: step straight out of reach first
+            local dir = flat.Magnitude > 0.1 and flat.Unit or Vector3.new(1, 0, 0)
+            hum:MoveTo(Vector3.new(bp.X, r.Position.Y, bp.Z) + dir * R)
+        else
+            ang = ang + 0.35
+            hum:MoveTo(Vector3.new(bp.X + math.cos(ang) * R, r.Position.Y, bp.Z + math.sin(ang) * R))
+        end
+        pcall(A.collect)
+        if os.clock() - t0 > (maxTime or 300) then break end
+        task.wait(0.25)
+    end
+    -- grab the loot where it died
+    if C.running and S.alive() and mon.root and not alive(mon) then
+        Move.tweenTo(mon.root.Position)
+        for _ = 1, 10 do if not C.running then break end pcall(A.collect); task.wait(0.2) end
+    end
+end
+local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") end
+
+-- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
+-- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
+-- field of a READY spawner (its TimerLabel is hidden while ready).
+local MOB_SPAWNERS = {
+    Ladybug = { "Ladybug", "Mushroom" }, ["Rhino Beetle"] = { "Rhino", "PineappleBeetle" },
+    Spider = { "Spider" }, Mantis = { "Mantis" }, Scorpion = { "RoseBush" }, Werewolf = { "Werewolf" },
+}
+local function fieldOf(pos)
+    local fz = workspace:FindFirstChild("FlowerZones"); if not fz then return nil end
+    local best, bd
+    for _, f in ipairs(fz:GetChildren()) do
+        if f:IsA("BasePart") then
+            if math.abs(pos.X - f.Position.X) <= f.Size.X / 2 and math.abs(pos.Z - f.Position.Z) <= f.Size.Z / 2 then
+                return f.Name
+            end
+            local d = (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(f.Position.X, 0, f.Position.Z)).Magnitude
+            if not bd or d < bd then best, bd = f.Name, d end
+        end
+    end
+    return best
+end
+local spawnerSkip, mobVisit = {}, {}
+local function readySpawner(names)
+    local ms = workspace:FindFirstChild("MonsterSpawners"); if not ms then return end
+    for _, sp in ipairs(ms:GetChildren()) do
+        for _, n in ipairs(names) do
+            if sp.Name:find(n, 1, true) and os.clock() >= (spawnerSkip[sp] or 0) then
+                local tl = sp:FindFirstChild("TimerLabel", true)
+                if tl and not tl.Visible then
+                    local ok, pos = pcall(function() return sp:IsA("BasePart") and sp.Position or sp:GetPivot().Position end)
+                    if ok and pos then return sp, pos end
+                end
+            end
+        end
+    end
+end
+local function mobField(list, mobsOk)
+    if not mobsOk then return nil end
+    for _, m in ipairs(list) do
+        if wanted(m) == "mob" then return fieldOf(m.root.Position) end
+    end
+    for name, pats in pairs(MOB_SPAWNERS) do
+        if Cfg.flags["mob_" .. name] then
+            local sp, pos = readySpawner(pats)
+            if sp then
+                -- went there and nothing spawned for 45 s? leave that spawner alone for 10 min
+                mobVisit[sp] = mobVisit[sp] or os.clock()
+                if os.clock() - mobVisit[sp] > 45 then spawnerSkip[sp] = os.clock() + 600; mobVisit[sp] = nil
+                else return fieldOf(pos) end
+            end
+        end
+    end
+    return nil
+end
+
 -- bosses only spawn when you come to their spawner: when the timer is up, fly there and wait
 -- {menu name, MonsterTimes / MonsterSpawners key, respawn cooldown s}
 local SPAWNERS = {
@@ -221,13 +312,14 @@ function C.run()
         for _, m in ipairs(list) do
             local kind = wanted(m)
             local base = m.name:gsub("%s*%(.*$", "")   -- "Commando Chick (Lvl 14)" -> "Commando Chick"
-            if kind and (kind ~= "mob" or mobsOk) and os.clock() >= (C.skipUntil[base] or 0) then
+            if kind and kind ~= "mob" and os.clock() >= (C.skipUntil[base] or 0) then
                 -- Stump Snail sits in its stump: no hovering, just farm Stump Field until it dies
                 if has(m.name, "Stump Snail") then snail = m
                 elseif not target then target = m end
             end
         end
-        C.fieldOverride = snail and "Stump Field" or nil
+        C.snail = snail ~= nil
+        C.fieldOverride = (snail and "Stump Field") or mobField(list, mobsOk)
         if target and S.alive() then
             C.busy = true
             -- a long boss fight (Commando Chick blocks a lot at higher levels) shouldn't stall the
@@ -235,7 +327,7 @@ function C.run()
             -- (boss HP is saved, so nothing is lost)
             local base = target.name:gsub("%s*%(.*$", "")
             if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
-            attack(target)
+            if dodges(target) then kite(target) else attack(target) end
             if alive(target) and os.clock() - C.fightStart > 720 then
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil

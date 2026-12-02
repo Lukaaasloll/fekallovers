@@ -327,7 +327,7 @@ function Core.run()
                     if S.bagFull(Cfg.convertAt) then break end
                 end
                 -- during Stump Snail: only leave to convert if "Convert Honey (When killing Snail)" is on
-                local snailHold = Combat.fieldOverride and not Cfg.flags.convertsnail
+                local snailHold = Combat.snail and not Cfg.flags.convertsnail
                 if Cfg.autoConvert and not snailHold and S.bagFull(Cfg.convertAt) then
                     -- Farm In Field When Full: keep grabbing tokens a few more seconds
                     local extra = tonumber(Cfg.flags.farmWhenFull) or 0
