@@ -755,13 +755,35 @@ end)
 -- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
 local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
 local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
+-- quests are turned in / taken per POOL, not per NPC: "Black Bear" (story) and "Black Bear 2"
+-- (repeatable after the story), "Polar Bear", "Bucko Bee", ... (captured: CompleteQuestFromPool
+-- ("Black Bear 2") / GiveQuestFromPool("Black Bear 2"); works from anywhere, no dialogue needed).
+-- The pool names come from stats.Quests.PoolTimers / PoolLastQuests.
+local function poolsFor(npc)
+    local out, seen = {}, {}
+    local st = Hive.stats(60)
+    local q = st and st.Quests
+    for _, t in ipairs({ q and q.PoolTimers, q and q.PoolLastQuests }) do
+        if type(t) == "table" then
+            for name in pairs(t) do
+                name = tostring(name)
+                if (name == npc or name:sub(1, #npc + 1) == npc .. " ") and not seen[name] then
+                    seen[name] = true; out[#out + 1] = name
+                end
+            end
+        end
+    end
+    if #out == 0 then out[1] = npc end
+    table.sort(out, function(a, b) return #a > #b end)   -- "Black Bear 2" before "Black Bear"
+    return out
+end
 local function doQuest(npc)
-    pcall(A.completeQuest, npc)          -- claim if current one is done
-    task.wait(0.2)
-    pcall(A.npcState, npc, 2, "Start")   -- open dialogue
-    task.wait(0.2)
-    pcall(A.getQuest, npc)               -- GiveQuestFromPool(npc) = accept
-    task.wait(0.3)
+    for _, pool in ipairs(poolsFor(npc)) do
+        pcall(A.completeQuest, pool)     -- turn in if the current one is done
+        task.wait(0.3)
+        pcall(A.getQuest, pool)          -- take the next one
+        task.wait(0.3)
+    end
 end
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
