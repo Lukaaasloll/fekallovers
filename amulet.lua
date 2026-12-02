@@ -6,6 +6,7 @@
 -- Never accepts unless "Auto Claim Matching Amulet" is on; with it off a match stops the
 -- loop and leaves the offer for you to decide.
 return function(req)
+local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local A, Cfg = req("actions"), req("config")
 local Hive = req("hive")
 local plr = game:GetService("Players").LocalPlayer
@@ -103,7 +104,7 @@ local function waitCleared(timeout)
 end
 
 task.spawn(function()
-    while true do
+    while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.amuletRun and Cfg.flags.amulet500b then
             -- the 500B guaranteed-double-passive roll is a separate option we haven't captured
             M.status = "Roll for 500B isn't captured yet - turn it off to roll normally"

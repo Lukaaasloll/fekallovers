@@ -1,5 +1,6 @@
 -- ui.lua — KittySense menu (single draggable window), Macroware-style layout 1:1 <3
 return function(req)
+local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
 local RoboBear = req("robobear")
 local Hive = req("hive")
@@ -739,7 +740,7 @@ toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
 task.spawn(function()
     -- Speed Hack off: leave the game's own walkspeed alone (gear/haste buffs), reset once
     local was=false
-    while true do
+    while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.speedhack then
             setWalk(Cfg.flags.walkspeed or 16)
             Move.speed = (Cfg.flags.tweenspeed or 7) * 10

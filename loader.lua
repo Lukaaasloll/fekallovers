@@ -3,6 +3,17 @@
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
 -- getgenv().PollenixBase = ".../fekallovers/<commit>/" loads an exact commit (skips GitHub's 5-min cache)
 local BASE = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+-- re-inject safety: stop the previous copy (its loops check PollenixSID) and remove its GUI
+pcall(function()
+    local old = getgenv().Pollenix
+    if old and old.stop then old.stop() end
+    local root = (gethui and gethui()) or game:GetService("CoreGui")
+    for _, n in ipairs({ "KittySense", "PollenixSplash" }) do
+        local g = root:FindFirstChild(n); if g then g:Destroy() end
+        local pg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild(n); if pg then pg:Destroy() end
+    end
+end)
+getgenv().PollenixSID = tostring(os.clock()) .. "-" .. tostring(math.random(1, 1e9))
 local Modules, Loaded = {}, {}
 local function req(name)
     if Loaded[name] == nil then

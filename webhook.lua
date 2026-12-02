@@ -1,5 +1,6 @@
 -- webhook.lua — Discord webhook: periodic stats + test, driven by the Webhook tab flags
 return function(req)
+local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local S, A, Cfg = req("state"), req("actions"), req("config")
 local HttpService = game:GetService("HttpService")
 local plr = game:GetService("Players").LocalPlayer
@@ -80,7 +81,7 @@ end
 
 -- periodic stats sender
 task.spawn(function()
-    while true do
+    while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.wh_send then W.send() end
         local mins = tonumber(Cfg.flags.wh_freq) or 30
         task.wait(math.max(60, mins * 60))
@@ -89,7 +90,7 @@ end)
 
 -- test button (UI sets wh_test = true)
 task.spawn(function()
-    while true do
+    while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.wh_test then
             Cfg.flags.wh_test = false
             W.send("Pollenix — Test Webhook", { "Webhook is working." })

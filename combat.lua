@@ -2,6 +2,7 @@
 -- Self-starting: a supervisor runs the loop whenever any combat toggle is on.
 -- While fighting, C.busy = true so the farm loop pauses (no fighting over movement).
 return function(req)
+local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
@@ -263,7 +264,7 @@ end
 
 -- supervisor: run the combat loop exactly while some combat toggle is on
 task.spawn(function()
-    while true do
+    while (not getgenv or getgenv().PollenixSID == SID) do
         if C.anyEnabled() then C.start() elseif C.running then C.stop() end
         task.wait(1)
     end
