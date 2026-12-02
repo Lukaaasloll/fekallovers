@@ -274,13 +274,22 @@ function RB.run()
             hadChal = true; task.wait(1)   -- dev: let a human pick (to capture the call)
         elseif state == "ChoosingUpgrades" then
             hadChal = true
-            -- buy affordable upgrades (cheapest first, "Credit" = more cogs first), max 4, then start
+            -- buy the best affordable upgrade: Overfit of your hive color > pollen > cogs > rest;
+            -- Overfit of another color is skipped (it boosts the wrong pollen)
             local cogs = tonumber(ch.TotalCogs) or 0
-            local pick, pickCost
+            local hive = RB.hiveColor()
+            local pick, pickSc
             for i, o in ipairs(ch.ActiveUpgradeOptions or {}) do
                 if type(o) == "table" and o[3] ~= true and tonumber(o[2]) and o[2] <= cogs then
-                    local c = o[2] - ((tostring(o[1]):find("Credit") and 100) or 0)
-                    if not pickCost or c < pickCost then pick, pickCost = i, c end
+                    local n = tostring(o[1]):lower()
+                    local sc
+                    if n:find("overfit") then sc = n:find(hive, 1, true) and 100 or nil
+                    elseif n:find("iterate") then sc = 80
+                    elseif n:find("credit") then sc = 70
+                    elseif n:find("bandwidth") or n:find("defragment") then sc = 50
+                    else sc = 30 end
+                    if sc then sc = sc - o[2] * 0.5 end
+                    if sc and (not pickSc or sc > pickSc) then pick, pickSc = i, sc end
                 end
             end
             if pick and bought < 4 then
