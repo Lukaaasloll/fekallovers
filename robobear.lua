@@ -229,10 +229,11 @@ local function questScore(q)
         if ty == "Collect Pollen" or ty == "Collect Goo" then
             local col = t.Color and t.Color:lower()
             if not col and t.Zone and Map.fields[t.Zone] then col = Map.fields[t.Zone].color end
-            if ty == "Collect Goo" then sc = sc - 10       -- goo comes only from Gummy abilities
-            elseif col == hive then sc = sc + 40
-            elseif col == "white" or col == nil then sc = sc - 10
-            else sc = sc - 60 end
+            local amt = (tonumber(t.Amount) or 0) / 100000   -- bigger amounts take longer
+            if ty == "Collect Goo" then sc = sc - 10 - amt * 3   -- goo comes only from Gummy abilities
+            elseif col == hive then sc = sc + 40 - amt * 2
+            elseif col == "white" or col == nil then sc = sc - 10 - amt * 4
+            else sc = sc - 60 - amt * 6 end
         elseif ty ~= "Defeat Monsters" then
             sc = sc - 100
         end
