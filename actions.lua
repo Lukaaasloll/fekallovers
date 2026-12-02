@@ -71,6 +71,35 @@ function A.placeSprinkler() A.useActive("Sprinkler Builder") end
 -- planters are placed via PlayerActivesCommand with the planter's name (captured)
 A.placePlanter = function(name) A.useActive(name) end
 
+-- my active planters, read from the game's own planter list (ReplicatedStorage.LocalPlanters
+-- keeps {Type, ActorID, GrowthPercent, Pos, IsMine, Active, PotModel} per planter; the
+-- PlanterModelCollect remote takes the ActorID and works from anywhere)
+local planterListFn
+A.myPlanters = function()
+    if not planterListFn and getgc then
+        for _, f in ipairs(getgc()) do
+            if type(f) == "function" and islclosure and islclosure(f) then
+                local ok, c = pcall(debug.getconstants, f)
+                if ok and table.find(c, "PlanterModelCollect") and tostring(debug.info(f, "s")):find("LocalPlanters") then
+                    planterListFn = f; break
+                end
+            end
+        end
+    end
+    local out = {}
+    if not planterListFn then return out end
+    local ok, list = pcall(function() return debug.getupvalues(planterListFn)[1] end)
+    if not ok or type(list) ~= "table" then return out end
+    for _, e in ipairs(list) do
+        if type(e) == "table" and e.IsMine and e.Active ~= false and e.PotModel and e.PotModel.Parent then
+            out[#out + 1] = { type = e.Type, id = e.ActorID, growth = tonumber(e.GrowthPercent) or 0, pos = e.Pos }
+        end
+    end
+    return out
+end
+-- how many of a planter you own: stats.Eggs["Blue ClayPlanter"] for "Blue Clay Planter"
+A.planterKey = function(name) return (tostring(name):gsub(" Planter$", "")) .. "Planter" end
+
 -- hive bees (captured): feed a treat/jelly/bitterberry to a hive cell; read bond needed
 A.feedBee     = function(x, y, item, count) fire("ConstructHiveCellFromEgg", x, y, (tostring(item or "Treat"):gsub("%s", "")), count or 1, false) end  -- item keys have no spaces
 A.bondToLevel = function(x, y) return inv("GetBondToLevel", x, y) end

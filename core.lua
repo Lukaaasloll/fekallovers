@@ -224,6 +224,9 @@ local NECTAR_FIELDS = {
     Invigorating = { "Cactus Field", "Pine Tree Forest", "Mountain Top Field", "Coconut Field", "Pepper Patch", "Spider Field" },
 }
 local function nectarWanted(field)
+    local any = false
+    for n in pairs(NECTAR_FIELDS) do if Cfg.flags["nectar_" .. n] then any = true end end
+    if not any then return true end   -- no nectar picked: plant wherever we farm
     for n, fields in pairs(NECTAR_FIELDS) do
         if Cfg.flags["nectar_" .. n] then
             for _, fn in ipairs(fields) do if fn == field then return true end end
@@ -452,11 +455,30 @@ function Core.run()
                 elseif Cfg.flags.underballoons then base = overhead(center, size, "balloons") or base
                 elseif Cfg.flags.underclouds then base = overhead(center, size, "clouds") or base end
                 -- plant a planter here if this field yields a wanted nectar (throttled)
-                if Cfg.flags.autoplanters and Cfg.flags.planterType and nectarWanted(fld)
-                    and os.clock() - (Core._lastPlant or 0) > 1200 then
-                    pcall(A.placePlanter, Cfg.flags.planterType)
+                if Cfg.flags.autoplanters and not Core.roboRound and nectarWanted(fld)
+                    and os.clock() - (Core._lastPlant or -1e9) > 60 then
                     Core._lastPlant = os.clock()
-                    if Cfg.flags.glitter then pcall(A.useActive, "Glitter") end
+                    pcall(function()
+                        local mine = A.myPlanters()
+                        if #mine >= 3 then return end
+                        local here = false
+                        for _, pl in ipairs(mine) do
+                            if pl.pos and isInField(pl.pos, center, size, 0) then here = true end
+                        end
+                        if here then return end
+                        -- the chosen planter if you have one that isn't already out, else any other
+                        local st = Hive.stats and Hive.stats(60)
+                        local eggs = (st and st.Eggs) or {}
+                        local used = {}
+                        for _, pl in ipairs(mine) do used[tostring(pl.type) .. " Planter"] = true end
+                        local function ok(n) return n and not used[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 end
+                        local pick = ok(Cfg.flags.planterType) and Cfg.flags.planterType
+                        if not pick then for _, n in ipairs(A.PLANTERS) do if ok(n) then pick = n break end end end
+                        if pick then
+                            A.placePlanter(pick)
+                            if Cfg.flags.glitter then task.wait(1); pcall(A.useActive, "Glitter") end
+                        end
+                    end)
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 Core._fieldBox = { center, size }
@@ -783,9 +805,19 @@ end)
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoplanters and not Core.roboRound then  -- planters are locked during Robo rounds
-            for i = 1, 8 do pcall(A.collectPlanter, i); task.wait(0.2) end
+            -- harvest only grown planters (growth 0..1; "Harvest At" % if set, default 100 %)
+            -- or once it's been out "Harvest Every" hours (placed time = stats.PlayerActiveTimes)
+            local want = (tonumber(Cfg.flags.harvestAt) or 100) / 100
+            local every = (tonumber(Cfg.flags.harvestEvery) or 0) * 3600
+            local st = Hive.stats(60)
+            local times = st and st.PlayerActiveTimes
+            for _, pl in ipairs(A.myPlanters()) do
+                local placed = times and tonumber(times[tostring(pl.type) .. " Planter"])
+                local old = every > 0 and placed and (os.time() - placed) >= every
+                if pl.id and (pl.growth >= want or old) then pcall(A.collectPlanter, pl.id); task.wait(0.5) end
+            end
         end
-        task.wait(Cfg.flags.harvestEvery and Cfg.flags.harvestEvery * 3600 or 1800)
+        task.wait(30)
     end
 end)
 
