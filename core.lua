@@ -817,12 +817,37 @@ end)
 -- ===== Quest tasks: read the open quest's current task and do what it needs =====
 -- (ported from beecon: PlayerGui.ScreenGui.Menus.Children.Quests.Content.Frame; a task
 -- is finished when its TaskBar has a "BarColorChange"; text is in "Description")
+-- the quest list only exists while the Quests menu is open: if it's closed, open it for a moment
+-- (fire the "Quests Tab" button like a click), read it, close it again; cached for 20 s
+local questCache, questCacheAt = nil, -1e9
+local function questFrame()
+    local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+    local ok, frame = pcall(function() return sg.Menus.Children.Quests.Content.Frame end)
+    if ok and frame then return frame, false end
+    local tab = sg and sg:FindFirstChild("Menus") and sg.Menus:FindFirstChild("ChildTabs") and sg.Menus.ChildTabs:FindFirstChild("Quests Tab")
+    if not (tab and getconnections) then return nil end
+    for _, c in ipairs(getconnections(tab.MouseButton1Click)) do pcall(function() c:Fire() end) end
+    for _ = 1, 15 do
+        task.wait(0.1)
+        ok, frame = pcall(function() return sg.Menus.Children.Quests.Content.Frame end)
+        if ok and frame then return frame, tab end
+    end
+    return nil
+end
+local questTasksRaw
 local function questTasks()
-    local ok, frame = pcall(function()
-        return game:GetService("Players").LocalPlayer.PlayerGui.ScreenGui.Menus.Children.Quests.Content.Frame
-    end)
+    if os.clock() - questCacheAt < 20 and questCache then return questCache end
+    local frame, openedBy = questFrame()
     local out = {}
-    if not ok or not frame then return out end
+    if frame then out = questTasksRaw(frame) end
+    if openedBy then  -- close the menu we opened
+        for _, c in ipairs(getconnections(openedBy.MouseButton1Click)) do pcall(function() c:Fire() end) end
+    end
+    questCache, questCacheAt = out, os.clock()
+    return out
+end
+function questTasksRaw(frame)
+    local out = {}
     local f = Cfg.flags
     -- only quests from NPCs you enabled ("Black Bear: A Bit Of Both"), or all with Accept All
     local function questWanted(title)
