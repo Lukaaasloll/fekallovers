@@ -116,14 +116,15 @@ local function collectNearby(all)
 end
 
 -- collect bubbles in range (beecon collectBubble: workspace.Particles children named "Bubble")
-local function collectBubbles()
+local function collectBubbles(center, size)
     if not Cfg.flags.farmbubbles then return end
     local par = workspace:FindFirstChild("Particles"); if not par then return end
     if not par:FindFirstChild("Bubble") then return end
     local p = S.position(); if not p then return end
     for _, o in ipairs(par:GetChildren()) do
         if not live() then return end
-        if o:IsA("BasePart") and o.Name:find("Bubble") and (o.Position - p).Magnitude <= MAXDIST and S.alive() then
+        if o:IsA("BasePart") and o.Name:find("Bubble") and (o.Position - p).Magnitude <= MAXDIST and S.alive()
+            and (not center or isInField(o.Position, center, size, 0)) then
             farm(o, true)
         end
     end
@@ -321,9 +322,14 @@ function Core.run()
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not live() then break end
-                    walkStep(base + off)
+                    -- keep every pattern point inside the field (sprinkler-offset presets and
+                    -- bigger sizes could push the path past the edge)
+                    local pt = base + off
+                    local mx, mz = size.X / 2 - 6, size.Z / 2 - 6
+                    pt = V(math.clamp(pt.X, center.X - mx, center.X + mx), pt.Y, math.clamp(pt.Z, center.Z - mz, center.Z + mz))
+                    walkStep(pt)
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
-                    collectBubbles() -- and any bubbles in range
+                    collectBubbles(center, size) -- bubbles inside this field only
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
                     if S.bagFull(Cfg.convertAt) then break end
                 end
