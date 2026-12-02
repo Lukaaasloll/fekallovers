@@ -236,9 +236,10 @@ end
 -- Robo Bear Challenge: dodge the robot enemies (Mechsquitos, ...) while farming the round —
 -- step away + sideways from the closest one in reach, staying inside the field
 local function threatNear(p)
-    local mons = workspace:FindFirstChild("Monsters"); if not mons then return nil end
     local best, bd
-    for _, m in ipairs(mons:GetChildren()) do
+    for _, folderName in ipairs({ "FEMonsters", "Monsters" }) do   -- Robo enemies live in FEMonsters
+    local mons = workspace:FindFirstChild(folderName)
+    for _, m in ipairs(mons and mons:GetChildren() or {}) do
         local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
         if part then
             local r = 14
@@ -246,6 +247,7 @@ local function threatNear(p)
             local d = (V(part.Position.X, 0, part.Position.Z) - V(p.X, 0, p.Z)).Magnitude
             if d < r and (not bd or d < bd) then best, bd = part, d end
         end
+    end
     end
     return best
 end
