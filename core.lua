@@ -363,7 +363,19 @@ function Core.run()
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 Core._fieldBox = { center, size }
-                for _, off in ipairs(Pat.build(cfg)) do
+                -- Natro patterns drift to one side (they assume you start at a corner/sprinkler):
+                -- center the pattern's bounding box on the base point and shrink it to fit the field,
+                -- otherwise it runs in one corner and bounces along the clamped edge
+                local pts = Pat.build(cfg)
+                local minX, maxX, minZ, maxZ = 0, 0, 0, 0
+                for _, o in ipairs(pts) do
+                    minX, maxX = math.min(minX, o.X), math.max(maxX, o.X)
+                    minZ, maxZ = math.min(minZ, o.Z), math.max(maxZ, o.Z)
+                end
+                local midX, midZ = (minX + maxX) / 2, (minZ + maxZ) / 2
+                local fit = math.min(1, (size.X - 12) / math.max(1, maxX - minX), (size.Z - 12) / math.max(1, maxZ - minZ))
+                for i, o in ipairs(pts) do pts[i] = V((o.X - midX) * fit, 0, (o.Z - midZ) * fit) end
+                for _, off in ipairs(pts) do
                     if not live() then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
                     -- bigger sizes could push the path past the edge)
