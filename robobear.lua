@@ -54,7 +54,8 @@ function RB.roundTasks()
         local bucket = tot[kind]
         if t.Type == "Collect Pollen" or t.Type == "Collect Goo" then
             if t.Zone then have = bucket and bucket.Zones and bucket.Zones[t.Zone]
-            elseif t.Color then have = bucket and bucket.Colors and bucket.Colors[t.Color] end
+            elseif t.Color then have = bucket and bucket.Colors and bucket.Colors[t.Color]
+            else have = bucket and bucket.All end
         end
         local done = tonumber(have) and tonumber(t.StartValue) and tonumber(t.Amount)
             and (have - t.StartValue) >= t.Amount
@@ -228,7 +229,7 @@ local function questScore(q)
         if ty == "Collect Pollen" or ty == "Collect Goo" then
             local col = t.Color and t.Color:lower()
             if not col and t.Zone and Map.fields[t.Zone] then col = Map.fields[t.Zone].color end
-            if ty == "Collect Goo" then sc = sc - 60       -- goo needs Gummy abilities: avoid
+            if ty == "Collect Goo" then sc = sc - 10       -- goo comes only from Gummy abilities
             elseif col == hive then sc = sc + 40
             elseif col == "white" or col == nil then sc = sc - 10
             else sc = sc - 60 end
