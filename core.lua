@@ -233,11 +233,52 @@ local function nectarWanted(field)
 end
 
 -- walk to a path point while auto-digging (collects tokens we pass)
+-- Robo Bear Challenge: dodge the robot enemies (Mechsquitos, ...) while farming the round —
+-- step away + sideways from the closest one in reach, staying inside the field
+local function threatNear(p)
+    local mons = workspace:FindFirstChild("Monsters"); if not mons then return nil end
+    local best, bd
+    for _, m in ipairs(mons:GetChildren()) do
+        local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+        if part then
+            local r = 14
+            pcall(function() r = m.Config.AttackRadius.Value + 8 end)
+            local d = (V(part.Position.X, 0, part.Position.Z) - V(p.X, 0, p.Z)).Magnitude
+            if d < r and (not bd or d < bd) then best, bd = part, d end
+        end
+    end
+    return best
+end
+local function dodge(p, mon)
+    local away = V(p.X - mon.Position.X, 0, p.Z - mon.Position.Z)
+    if away.Magnitude < 0.1 then away = V(1, 0, 0) end
+    local side = V(-away.Z, 0, away.X).Unit * ((math.random() < 0.5) and -1 or 1)
+    local tgt = p + (away.Unit * 0.8 + side * 0.6).Unit * 16
+    local box = Core._fieldBox
+    if box then
+        local c, sz = box[1], box[2]
+        tgt = V(math.clamp(tgt.X, c.X - sz.X / 2 + 4, c.X + sz.X / 2 - 4), p.Y, math.clamp(tgt.Z, c.Z - sz.Z / 2 + 4, c.Z + sz.Z / 2 - 4))
+    end
+    moveTo(tgt)
+    local t0 = os.clock()
+    while live() and os.clock() - t0 < 1.2 do
+        local q = S.position(); if not q then break end
+        if (V(tgt.X, 0, tgt.Z) - V(q.X, 0, q.Z)).Magnitude <= 3 then break end
+        if Cfg.flags.autodig then pcall(A.collect) end
+        task.wait(0.08)
+    end
+end
 local function walkStep(pt)
     moveTo(pt)
     local t0 = os.clock()
+    local lastThreat = 0
     while live() do
         local p = S.position(); if not p then break end
+        if Core.roboRound and os.clock() - lastThreat > 0.15 then
+            lastThreat = os.clock()
+            local mon = threatNear(p)
+            if mon then dodge(p, mon); moveTo(pt); t0 = os.clock() end
+        end
         if Cfg.flags.autodig then pcall(A.collect) end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
         if os.clock() - t0 > 8 then break end
@@ -321,6 +362,7 @@ function Core.run()
                     if Cfg.flags.glitter then pcall(A.useActive, "Glitter") end
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
+                Core._fieldBox = { center, size }
                 for _, off in ipairs(Pat.build(cfg)) do
                     if not live() then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
@@ -955,6 +997,7 @@ task.spawn(function()
         local qField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
+        Core.roboRound = (robo and #robo > 0) or false
         if robo and #robo > 0 then
             Core.questStatus = "Robo: " .. robo[1]
             for _, desc in ipairs(robo) do

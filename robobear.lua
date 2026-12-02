@@ -9,6 +9,8 @@ return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local A = req("actions")
 local Move = req("movement")
+local Map = req("map")
+local Cfg = req("config")
 local Players = game:GetService("Players")
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local RB = { running = false }
@@ -202,13 +204,37 @@ local function startNextRound()
     task.wait(2)
     if core then core.paused = false end
 end
--- quest: highest cog reward; tasks the macro can't do cost a lot
+-- hive color: the color you've collected the most pollen of (stats.Totals.Pollen.Colors),
+-- falls back to the Hive Color setting
+function RB.hiveColor()
+    local st = RB.stats(60)
+    local c = st and st.Totals and st.Totals.Pollen and st.Totals.Pollen.Colors
+    local best, bv
+    if type(c) == "table" then
+        for _, col in ipairs({ "Blue", "Red", "White" }) do
+            local v = tonumber(c[col]) or 0
+            if not bv or v > bv then best, bv = col, v end
+        end
+    end
+    return (best or Cfg.hiveColor or "Blue"):lower()
+end
+-- quest: matches your hive color first, then the cog reward; tasks the macro can't do cost a lot
 local function questScore(q)
     if type(q) ~= "table" then return -1e9 end
+    local hive = RB.hiveColor()
     local sc = tonumber(q.Reward) or 0
     for _, t in ipairs(q.Tasks or {}) do
         local ty = t.Type
-        if ty ~= "Collect Pollen" and ty ~= "Collect Goo" and ty ~= "Defeat Monsters" then sc = sc - 100 end
+        if ty == "Collect Pollen" or ty == "Collect Goo" then
+            local col = t.Color and t.Color:lower()
+            if not col and t.Zone and Map.fields[t.Zone] then col = Map.fields[t.Zone].color end
+            if ty == "Collect Goo" then col = col or "blue" end
+            if col == hive then sc = sc + 40
+            elseif col == "white" or col == nil then sc = sc - 10
+            else sc = sc - 60 end
+        elseif ty ~= "Defeat Monsters" then
+            sc = sc - 100
+        end
     end
     return sc
 end
