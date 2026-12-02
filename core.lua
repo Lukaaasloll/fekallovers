@@ -685,7 +685,7 @@ end)
 -- Planters: auto-collect ready planters (slots 1..8)
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.autoplanters then
+        if Cfg.flags.autoplanters and not Core.roboRound then  -- planters are locked during Robo rounds
             for i = 1, 8 do pcall(A.collectPlanter, i); task.wait(0.2) end
         end
         task.wait(Cfg.flags.harvestEvery and Cfg.flags.harvestEvery * 3600 or 1800)
