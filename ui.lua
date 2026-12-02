@@ -217,7 +217,17 @@ section(pHome,"Pollenix")
 info(pHome,"made with love \u{2661}")
 info(pHome,"")
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
-toggle(pHome,"Stop Everything",false,function(on) if on then Core.stop(); Combat.stop(); RoboBear.stop(); for k in pairs(Cfg.flags) do if type(Cfg.flags[k])=="boolean" then Cfg.flags[k]=false end end end end)
+toggle(pHome,"Stop Everything",false,function(on)
+    if not on then return end
+    -- flags off FIRST (so nothing restarts), then stop every loop and drop any hover hold
+    for k in pairs(Cfg.flags) do if type(Cfg.flags[k])=="boolean" then Cfg.flags[k]=false end end
+    Core.stop(); Combat.stop(); RoboBear.stop()
+    pcall(function()
+        local c=plr.Character; local r=c and c:FindFirstChild("HumanoidRootPart")
+        local h=r and r:FindFirstChild("KSHold"); if h then h:Destroy() end
+        local hum=c and c:FindFirstChildOfClass("Humanoid"); if hum and r then hum:MoveTo(r.Position) end
+    end)
+end)
 info(pHome,"Script version: Pollenix v1")
 local lTask=info(pHome,"Current Task: Stopped")
 local bFavor

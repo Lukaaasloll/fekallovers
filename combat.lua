@@ -89,7 +89,7 @@ local function hold(root, on)
 end
 
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
-local function attack(mon, maxTime, noLoot)
+local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
     local useStinger =
@@ -103,7 +103,7 @@ local function attack(mon, maxTime, noLoot)
         local cf = fz and fz:FindFirstChild("Coconut Field")
         if cf then crabSpot = cf.Position + up end
     end
-    while C.running and alive(mon) and S.alive() do
+    while C.running and alive(mon) and S.alive() and (force or wanted(mon)) do
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
@@ -144,7 +144,7 @@ local function kite(mon, maxTime)
         Move.tweenTo(mon.root.Position + away * (near + 4))
     end
     local side = 1
-    while C.running and alive(mon) and S.alive() do
+    while C.running and alive(mon) and S.alive() and wanted(mon) do
         local _, r, hum = S.char()
         if not (r and hum) then break end
         local bp = mon.root.Position
@@ -303,7 +303,7 @@ function C.antChallenge()
         for _, m in ipairs(monsters()) do if has(m.name, "Ant") then target = m; break end end
         if target then
             lastSeen = os.clock()
-            attack(target, 10, true)
+            attack(target, 10, true, true)
         else
             pcall(A.collect)
             if os.clock() - lastSeen > 15 then break end
