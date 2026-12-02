@@ -8,6 +8,7 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local A = req("actions")
+local Move = req("movement")
 local Players = game:GetService("Players")
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local RB = { running = false }
@@ -181,43 +182,92 @@ function RB.handleUpgrade(mf, s)
     end
 end
 
+-- Robo Bear NPC: the next round is started through its dialogue, which needs you next to it
+local function roboBearPos()
+    local npcs = workspace:FindFirstChild("NPCs")
+    local npc = npcs and npcs:FindFirstChild("Robo Bear")
+    if not npc then return nil end
+    local ok, p = pcall(function() return npc:IsA("Model") and npc:GetPivot().Position or npc.Position end)
+    return ok and p or nil
+end
+local function startNextRound()
+    local pos = roboBearPos()
+    local core = getgenv and getgenv().Pollenix
+    local hrp = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if pos and hrp and (hrp.Position - pos).Magnitude > 25 then
+        if core then core.paused = true end
+        pcall(Move.tweenTo, pos + Vector3.new(0, 3, 8))
+    end
+    A.robo.start()
+    task.wait(2)
+    if core then core.paused = false end
+end
+-- quest: highest cog reward; tasks the macro can't do cost a lot
+local function questScore(q)
+    if type(q) ~= "table" then return -1e9 end
+    local sc = tonumber(q.Reward) or 0
+    for _, t in ipairs(q.Tasks or {}) do
+        local ty = t.Type
+        if ty ~= "Collect Pollen" and ty ~= "Collect Goo" and ty ~= "Defeat Monsters" then sc = sc - 100 end
+    end
+    return sc
+end
+
 function RB.run()
     RB.running = true
-    local lastBuy, noChal, hadChal = 0, 0, false
+    local noChal, hadChal, bought = 0, false, 0
     while rbOn() do
         local ch = RB.challenge()
+        local state = ch and ch.RoundState
         if not ch then
-            -- no challenge: claim rewards of the one that just ended, start a new one if we have a pass
-            if hadChal then pcall(function() A.robo.claim() end); hadChal = false end
+            -- no challenge: claim the last one's rewards, start a new one if we have a Robo Pass
+            if hadChal then pcall(A.robo.claim); hadChal = false end
             noChal += 1
-            if RB.passes() > 0 and noChal % 10 == 1 then pcall(A.robo.start) end
-            if noChal > 40 then break end   -- couldn't start (no pass / not allowed)
+            if RB.passes() > 0 and noChal % 10 == 1 then startNextRound() end
+            if noChal > 40 then break end
             task.wait(1.5)
         elseif RB.inRound(ch) then
-            hadChal, noChal = true, 0
+            hadChal, noChal, bought = true, 0, 0
             task.wait(2)                    -- the farm/quest loop plays the round (RB.roundTasks)
-        else
-            hadChal, noChal = true, 0
-            local mf = findMain()
-            local name, s = nil, nil
-            if mf then name, s = activeScreen(mf) end
-            if name == "QuestSelectScreen" then
-                RB.pickQuest(s); task.wait(1.2)
-            elseif name == "BeeSelectScreen" then
-                RB.pickBee(s); task.wait(1.2)
-            elseif name == "UpgradeSelectScreen" then
-                local bought = RB.handleUpgrade(mf, s)
-                task.wait(bought and 0.8 or 1.5)
-                lastBuy = bought and (lastBuy + 1) or 0
-                if lastBuy >= 4 then startRound(s); lastBuy = 0 end -- safety: don't buy forever
-            else
-                -- menu not built/visible: drive it from the data
-                if not ch.PickedQuest then A.robo.quest(1)
-                elseif ch.RoundState == "Complete" then A.robo.round() end
-                task.wait(2)
+        elseif state == "ChoosingQuest" then
+            hadChal = true
+            local best, bestSc = 1, -1e9
+            for i, q in ipairs(ch.ActiveQuestOptions or {}) do
+                local sc = questScore(q)
+                if sc > bestSc then best, bestSc = i, sc end
             end
-            RB.stats(0)  -- refresh right after acting
+            A.robo.quest(best); task.wait(1.5)
+        elseif state == "ChoosingBees" then
+            hadChal = true
+            local mf = findMain()
+            local _, scr = nil, nil
+            if mf then _, scr = activeScreen(mf) end
+            if scr and scr.Name == "BeeSelectScreen" and scr.Visible then RB.pickBee(scr) else A.robo.bee(1) end
+            task.wait(1.5)
+        elseif state == "ChoosingUpgrades" then
+            hadChal = true
+            -- buy affordable upgrades (cheapest first, "Credit" = more cogs first), max 4, then start
+            local cogs = tonumber(ch.TotalCogs) or 0
+            local pick, pickCost
+            for i, o in ipairs(ch.ActiveUpgradeOptions or {}) do
+                if type(o) == "table" and o[3] ~= true and tonumber(o[2]) and o[2] <= cogs then
+                    local c = o[2] - ((tostring(o[1]):find("Credit") and 100) or 0)
+                    if not pickCost or c < pickCost then pick, pickCost = i, c end
+                end
+            end
+            if pick and bought < 4 then
+                A.robo.upgrade(pick); bought += 1
+            else
+                A.robo.round(); bought = 0
+            end
+            task.wait(1.5)
+        else
+            -- "Complete" (round done) or anything else: go talk to Robo Bear for the next round
+            hadChal, noChal = true, 0
+            startNextRound()
+            task.wait(3)
         end
+        RB.stats(0)  -- refresh right after acting
     end
     RB.running = false
 end
