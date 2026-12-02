@@ -4,7 +4,7 @@
 return function(req)
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 local Hive = req("hive")
-local C = { running = false, busy = false, fieldOverride = nil }
+local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local lastStinger, lastAnt = 0, 0
 
 -- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
@@ -219,7 +219,8 @@ function C.run()
         local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
         for _, m in ipairs(list) do
             local kind = wanted(m)
-            if kind and (kind ~= "mob" or mobsOk) then
+            local base = m.name:gsub("%s*%(.*$", "")   -- "Commando Chick (Lvl 14)" -> "Commando Chick"
+            if kind and (kind ~= "mob" or mobsOk) and os.clock() >= (C.skipUntil[base] or 0) then
                 -- Stump Snail sits in its stump: no hovering, just farm Stump Field until it dies
                 if has(m.name, "Stump Snail") then snail = m
                 elseif not target then target = m end
@@ -228,7 +229,17 @@ function C.run()
         C.fieldOverride = snail and "Stump Field" or nil
         if target and S.alive() then
             C.busy = true
+            -- a long boss fight (Commando Chick blocks a lot at higher levels) shouldn't stall the
+            -- farm for half an hour: after 12 min on one monster, farm 10 min and come back
+            -- (boss HP is saved, so nothing is lost)
+            local base = target.name:gsub("%s*%(.*$", "")
+            if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
             attack(target)
+            if alive(target) and os.clock() - C.fightStart > 720 then
+                C.skipUntil[base] = os.clock() + 600
+                C.fightName = nil
+            end
+            if not alive(target) then C.fightName = nil end
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             -- boss spawned at its spawner; next loop picks it up as target
