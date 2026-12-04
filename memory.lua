@@ -68,9 +68,15 @@ local function tryReadAll(ts)
         if f and f ~= "" then faceOf[slot] = f; distinct[f] = (distinct[f] or 0) + 1 end
     end
     if not next(distinct) then return false end
-    local multi = 0
-    for _, cnt in pairs(distinct) do if cnt >= 2 then multi = multi + 1 end end
-    if multi == 0 then return false end   -- faces not readable (all different)
+    local multi, most = 0, 0
+    for _, cnt in pairs(distinct) do
+        if cnt >= 2 then multi = multi + 1 end
+        if cnt > most then most = cnt end
+    end
+    if multi == 0 then return false end
+    -- face-down tiles showing the card back (one image on most tiles) = faces hidden:
+    -- never "pair" those, flip-and-remember instead (Extreme hides faces, verified)
+    if most > #ts / 2 then return false end
     -- faces are readable face-down: click every same-face pair (a face can appear 2, 4, ... times)
     local groups = {}
     for _, slot in ipairs(ts) do
