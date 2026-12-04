@@ -100,6 +100,15 @@ end
 -- roll the selected cell with an item until a stop condition is met
 local function roll(flagName, item, stop, label)
     local x, y = H.selected()
+    -- safety: only roll a cell you picked yourself, and never reroll a bee that already
+    -- matches what you're rolling for
+    if not (Cfg.flags.beeCol or Cfg.flags.beeRow) then
+        H.status = label .. ": pick a bee in the Bee Selector first"; Cfg.flags[flagName] = false; return
+    end
+    local first = H.cellInfo(x, y)
+    if first and first.name ~= "Empty" and stop(first) then
+        H.status = label .. ": already " .. (first.gifted and "gifted " or "") .. first.name; Cfg.flags[flagName] = false; return
+    end
     while Cfg.flags[flagName] do
         local have = H.count(item)
         if have ~= nil and have <= 0 then H.status = "Out of " .. item; break end
@@ -132,15 +141,30 @@ end)
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.mutations then
+            -- a mutated bee's level number turns colored: feed until that happens, then stop
             local x, y = H.selected()
-            local have = H.count("Bitterberry")
-            if have ~= nil and have <= 0 then
-                H.status = "Out of Bitterberry"; Cfg.flags.mutations = false
-            else
-                local amt = math.max(1, tonumber(Cfg.flags.bitterFeed) or 1)
-                pcall(A.feedBee, x, y, "Bitterberry", amt, false)
-                H.status = "Mutations: fed " .. amt .. " Bitterberry"
+            local function levelColor()
+                local c, col = H.cell(x, y), nil
+                pcall(function() col = c.LevelPart.SurfaceGui.TextLabel.TextColor3 end)
+                return col
             end
+            if not (Cfg.flags.beeCol or Cfg.flags.beeRow) then
+                H.status = "Mutations: pick a bee in the Bee Selector first"; Cfg.flags.mutations = false
+            else
+                H._mutStart = H._mutStart or levelColor()
+                local now = levelColor()
+                local have = H.count("Bitterberry")
+                if now and H._mutStart and now ~= H._mutStart then
+                    H.status = "Mutations: got a mutation!"; Cfg.flags.mutations = false
+                elseif have ~= nil and have <= 0 then
+                    H.status = "Out of Bitterberry"; Cfg.flags.mutations = false
+                else
+                    local amt = math.max(1, tonumber(Cfg.flags.bitterFeed) or 1)
+                    pcall(A.feedBee, x, y, "Bitterberry", amt, false)
+                    H.status = "Mutations: fed " .. amt .. " Bitterberry"
+                end
+            end
+            if not Cfg.flags.mutations then H._mutStart = nil end
             task.wait(2)
         else
             task.wait(1)
