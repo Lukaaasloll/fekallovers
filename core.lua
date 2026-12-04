@@ -284,6 +284,7 @@ end
 local PROJ_SKIP = { Orb = true, Star = true, PetalShuriken = true, Bloom = true, Ripple = true,
     ["Smoke Puff"] = true, Gem = true, MeshPart = true, Spotlight = true }
 local projLast, projDodge = {}, nil
+local aimState = {}
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Core.roboRound then
@@ -315,7 +316,28 @@ task.spawn(function()
             local fe = workspace:FindFirstChild("FEMonsters")
             for _, m in ipairs(fe and fe:GetChildren() or {}) do
                 for _, d in ipairs(m:GetChildren()) do check(d) end
+                -- Mechsquitos stop, aim at where you stand (AimingPeriod ~2.9 s) and then fire an
+                -- exploding shot (damage + Mechsquito Toxin = less pollen & speed, stacks x10).
+                -- They aim at your CURRENT spot, so side-step just before the shot leaves.
+                local r = m:FindFirstChild("HumanoidRootPart")
+                if r and me and tostring(m.Name):find("Mechsquito") then
+                    local a = aimState[m]
+                    if not a then a = { pos = r.Position, still = now, fired = false }; aimState[m] = a end
+                    if (r.Position - a.pos).Magnitude > 0.6 then
+                        a.pos, a.still, a.fired = r.Position, now, false
+                    else
+                        local aimT = 2.9
+                        pcall(function() aimT = m.Config.AimingPeriod.Value end)
+                        local d = (me - r.Position).Magnitude
+                        if not a.fired and d < 70 and now - a.still >= math.max(0.5, aimT - 0.45) then
+                            a.fired = true
+                            projDodge = { vel = me - r.Position, untilT = now + 0.8 }
+                            Core.aimDodges = (Core.aimDodges or 0) + 1
+                        end
+                    end
+                end
             end
+            for m in pairs(aimState) do if not m.Parent then aimState[m] = nil end end
             for _, d in ipairs(workspace:GetChildren()) do
                 if d:IsA("BasePart") then check(d)
                 elseif d:IsA("Model") and not d:FindFirstChildOfClass("Humanoid") and d.Name ~= "Collectibles" then
@@ -707,35 +729,6 @@ task.spawn(function()
         end)
     end)
 end)
-
--- Anti-stun (Robo rounds): Mechsquito hits knock you down / freeze you. Get straight back up:
--- cancel PlatformStand / ragdoll-type states and un-anchor, so farming and dodging go on.
-do
-    local HS = Enum.HumanoidStateType
-    local STUN = { [HS.PlatformStanding] = true, [HS.Ragdoll] = true, [HS.FallingDown] = true, [HS.Physics] = true }
-    task.spawn(function()
-        while (not getgenv or getgenv().PollenixSID == SID) do
-            if Core.roboRound or Cfg.flags.antistun then
-                local ch = game:GetService("Players").LocalPlayer.Character
-                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-                local root = ch and ch:FindFirstChild("HumanoidRootPart")
-                if hum and hum.Health > 0 then
-                    local st = hum:GetState()
-                    if hum.PlatformStand or STUN[st] then
-                        hum.PlatformStand = false
-                        pcall(function() hum:ChangeState(HS.GettingUp) end)
-                        Core.unstuns = (Core.unstuns or 0) + 1
-                    end
-                    if root and root.Anchored and not Core.converting then root.Anchored = false end
-                    if hum.WalkSpeed < 1 and Cfg.flags.speedhack then hum.WalkSpeed = Cfg.flags.walkspeed or 16 end
-                end
-                task.wait(0.05)
-            else
-                task.wait(0.5)
-            end
-        end
-    end)
-end
 
 -- ===== live toggled workers (independent of the main farm loop) =====
 
