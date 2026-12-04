@@ -994,7 +994,20 @@ local function playMemoryMatch(name)
     Core.paused = true
     pcall(function()
         Move.tweenTo(pad.Position + Vector3.new(0, 1, 0)); task.wait(1.2)  -- stand on the pad
-        A.useToy(name)
+        -- press the game's own "Spend X Honey to Play ..." button (ScreenGui.ActivateButton): its
+        -- client script opens the board; firing ToyEvent directly only charges honey
+        local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+        local btn = sg and sg:FindFirstChild("ActivateButton")
+        local t0 = os.clock()
+        while btn and not btn.Visible and os.clock() - t0 < 3 do task.wait(0.2) end
+        if btn and btn.Visible and getconnections then
+            for _, sig in ipairs({ "MouseButton1Click", "Activated", "MouseButton1Down" }) do
+                local ok, cons = pcall(getconnections, btn[sig])
+                if ok then for _, c in ipairs(cons) do pcall(function() c:Fire() end) end end
+                if boardOpen() then break end
+                task.wait(0.3)
+            end
+        end
         local t0 = os.clock()
         while os.clock() - t0 < 8 and not boardOpen() do task.wait(0.25) end
         if boardOpen() then
