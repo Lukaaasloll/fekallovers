@@ -576,7 +576,20 @@ end
 
 function Core.start() if not live() then task.spawn(Core.run) end end
 function Core.stop() Core.running = false end
-function Core.toggle(on) if on then Core.start() else Core.stop() end end
+function Core.toggle(on) Core.farmOn = on; if on then Core.start() else Core.stop() end end
+-- Robo Bear rounds are played by the farm loop even with Auto Farm OFF: start it for the
+-- round, stop it again afterwards (unless you have Auto Farm on yourself)
+task.spawn(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Core.roboRound and not live() then
+            Core._roboStarted = true; Core.start()
+        elseif not Core.roboRound and Core._roboStarted then
+            Core._roboStarted = false
+            if not Core.farmOn then Core.stop() end
+        end
+        task.wait(1)
+    end
+end)
 
 -- best fields for the player's hive color (from the map's per-field colors)
 local COLOR = { Blue = "blue", Red = "red", White = "white" }
