@@ -1168,7 +1168,14 @@ local function fieldForTask(desc)
     local zones = workspace:FindFirstChild("FlowerZones")
     if zones then
         for _, z in ipairs(zones:GetChildren()) do
-            if desc:find(z.Name, 1, true) then return z.Name end
+            if desc:find(z.Name, 1, true) then
+                -- Hive Hub fields (Red/Blue/White/Mixed Brick, Hub Field) sit ~47,000 studs away in
+                -- the Hive Hub: not reachable by flying, so that task is skipped
+                if z:IsA("BasePart") and (math.abs(z.Position.X) > 5000 or math.abs(z.Position.Z) > 5000) then
+                    return nil, "unreachable"
+                end
+                return z.Name
+            end
         end
     end
     local d = desc:lower()
