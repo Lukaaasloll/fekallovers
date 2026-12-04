@@ -708,6 +708,35 @@ task.spawn(function()
     end)
 end)
 
+-- Anti-stun (Robo rounds): Mechsquito hits knock you down / freeze you. Get straight back up:
+-- cancel PlatformStand / ragdoll-type states and un-anchor, so farming and dodging go on.
+do
+    local HS = Enum.HumanoidStateType
+    local STUN = { [HS.PlatformStanding] = true, [HS.Ragdoll] = true, [HS.FallingDown] = true, [HS.Physics] = true }
+    task.spawn(function()
+        while (not getgenv or getgenv().PollenixSID == SID) do
+            if Core.roboRound or Cfg.flags.antistun then
+                local ch = game:GetService("Players").LocalPlayer.Character
+                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                local root = ch and ch:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 then
+                    local st = hum:GetState()
+                    if hum.PlatformStand or STUN[st] then
+                        hum.PlatformStand = false
+                        pcall(function() hum:ChangeState(HS.GettingUp) end)
+                        Core.unstuns = (Core.unstuns or 0) + 1
+                    end
+                    if root and root.Anchored and not Core.converting then root.Anchored = false end
+                    if hum.WalkSpeed < 1 and Cfg.flags.speedhack then hum.WalkSpeed = Cfg.flags.walkspeed or 16 end
+                end
+                task.wait(0.05)
+            else
+                task.wait(0.5)
+            end
+        end
+    end)
+end
+
 -- ===== live toggled workers (independent of the main farm loop) =====
 
 -- Auto Dig: constant ToolCollect (only while alive, to avoid collector errors off-field)
