@@ -20,10 +20,18 @@ local function visible(gui)
     return true
 end
 
+-- an old board can stay "visible" but parked off-screen after a game ends: take the one on screen
 local function findBoard()
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1e5, 1e5)
+    local best
     for _, d in ipairs(plr.PlayerGui:GetDescendants()) do
-        if d.Name == "MemoryMatchFrame" and visible(d) then return d end
+        if d.Name == "MemoryMatchFrame" and d:IsA("GuiObject") and visible(d) then
+            local c = d.AbsolutePosition + d.AbsoluteSize / 2
+            if c.X >= 0 and c.Y >= 0 and c.X <= vp.X and c.Y <= vp.Y then best = d end
+        end
     end
+    return best
 end
 
 local function tiles(board)
