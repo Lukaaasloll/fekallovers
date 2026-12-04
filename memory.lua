@@ -96,6 +96,17 @@ end
 -- flip-and-remember: learn faces as we flip, match pairs as soon as we know them
 local function flipRemember(ts)
     local known, matched = {}, {}
+    -- the card back = the image most tiles show right now; a face read as the back isn't known yet
+    local cnt, back, bestN = {}, nil, 0
+    for _, s in ipairs(ts) do local f = faceImage(s); if f then cnt[f] = (cnt[f] or 0) + 1 end end
+    for f, n in pairs(cnt) do if n > bestN then back, bestN = f, n end end
+    local rawFace = faceImage
+    local function faceImage(slot)
+        local f = rawFace(slot)
+        if f == back then task.wait(0.3); f = rawFace(slot) end
+        if f == back then return nil end
+        return f
+    end
     local function firstUnknown(skip)
         for _, s in ipairs(ts) do if not matched[s] and s ~= skip then return s end end
     end
