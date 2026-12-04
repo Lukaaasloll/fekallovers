@@ -105,65 +105,83 @@ end
 
 -- flip-and-remember: learn faces as we flip, match pairs as soon as we know them
 local function flipRemember(ts)
-    local known, matched = {}, {}
-    -- the card back = the image most tiles show right now; a face read as the back isn't known yet
+    -- card back = the image most tiles show now
     local cnt, back, bestN = {}, nil, 0
     for _, s in ipairs(ts) do local f = faceImage(s); if f then cnt[f] = (cnt[f] or 0) + 1 end end
     for f, n in pairs(cnt) do if n > bestN then back, bestN = f, n end end
-    local rawFace = faceImage
-    local function faceImage(slot)
-        local f = rawFace(slot)
-        if f == back then task.wait(0.3); f = rawFace(slot) end
-        if f == back then return nil end
-        return f
+
+    -- read a tile's face by flipping it: whichever image inside the slot changed and isn't the
+    -- back is the face (the game may show it on a different label than the face-down one)
+    local function snap(slot)
+        local m = {}
+        for _, x in ipairs(slot:GetDescendants()) do
+            if x:IsA("ImageLabel") or x:IsA("ImageButton") then m[x] = x.Image end
+        end
+        return m
     end
-    local function firstUnknown(skip)
-        for _, s in ipairs(ts) do if not matched[s] and s ~= skip then return s end end
+    local function flipRead(slot)
+        local before = snap(slot)
+        clickSlot(slot)
+        for _ = 1, 8 do
+            task.wait(0.12)
+            for x, img in pairs(before) do
+                local now = x.Image
+                if now ~= img and now ~= back and now ~= "" then return now end
+            end
+            local f = faceImage(slot)
+            if f and f ~= back then return f end
+        end
+        return nil
     end
-    local pending = #ts
-    local guard = 0
-    while pending > 0 and guard < #ts * 3 do
-        guard += 1
-        -- 1) if we already know a full pair, match it
-        local did = false
-        local seen = {}
-        for img, s in pairs(known) do
-            if not matched[s] then
-                if seen[img] and not matched[seen[img]] then
-                    clickSlot(seen[img]); task.wait(0.3)
-                    clickSlot(s); task.wait(0.5)
-                    matched[seen[img]] = true; matched[s] = true
-                    pending -= 2; did = true; break
-                end
-                seen[img] = s
+
+    local known, matched, unreadable = {}, {}, 0
+    local function nextUnknown(skip)
+        for _, s in ipairs(ts) do
+            if not matched[s] and s ~= skip then
+                local seen = false
+                for _, k in pairs(known) do if k == s then seen = true end end
+                if not seen then return s end
             end
         end
-        if not did then
-            -- 2) flip an unknown tile and learn it
-            local a = firstUnknown()
-            if not a then break end
-            clickSlot(a); task.wait(0.35)
-            local ia = faceImage(a)
-            if ia and ia ~= "" and known[ia] and not matched[known[ia]] and known[ia] ~= a then
-                clickSlot(known[ia]); task.wait(0.5)
-                matched[a] = true; matched[known[ia]] = true
-                pending -= 2
-            else
-                if ia and ia ~= "" then known[ia] = a end
-                -- flip a second unknown to not waste the turn
-                local b = firstUnknown(a)
-                if b then
-                    clickSlot(b); task.wait(0.35)
-                    local ib = faceImage(b)
-                    if ib and ib ~= "" then
-                        if ib == ia then
-                            matched[a] = true; matched[b] = true; pending -= 2
-                        else
-                            known[ib] = b
-                        end
+    end
+    local guard = 0
+    while findBoard() and guard < #ts do
+        guard += 1
+        -- a known pair? take it
+        local pairDone = false
+        local byFace = {}
+        for f, s in pairs(known) do if not matched[s] then byFace[f] = s end end
+        -- (known holds one slot per face; pairs are completed below as soon as a 2nd shows up)
+        local a = nextUnknown()
+        if not a then break end
+        local fa = flipRead(a)
+        if not fa then
+            unreadable += 1
+            if unreadable >= 2 then M.gaveUpOn = findBoard(); return end   -- can't read faces: stop, don't burn chances
+        end
+        if fa and byFace[fa] then
+            clickSlot(byFace[fa]); task.wait(0.6)
+            matched[a] = true; matched[byFace[fa]] = true; known[fa] = nil
+            pairDone = true
+        else
+            local b = nextUnknown(a)
+            if fa then known[fa] = a end
+            if b then
+                local fb = flipRead(b)
+                if fb and fa and fb == fa then
+                    matched[a] = true; matched[b] = true; known[fa] = nil
+                elseif fb then
+                    if known[fb] and known[fb] ~= b then
+                        -- b matches an earlier tile: remember, pair it next turn
+                        local other = known[fb]
+                        task.wait(0.8)
+                        clickSlot(b); task.wait(0.35); clickSlot(other); task.wait(0.6)
+                        matched[b] = true; matched[other] = true; known[fb] = nil
+                    else
+                        known[fb] = b
                     end
-                    task.wait(0.4)  -- let the non-match flip back
                 end
+                task.wait(0.8)   -- let a miss flip back
             end
         end
     end
@@ -174,10 +192,12 @@ function M.isOpen() return findBoard() ~= nil end
 function M.solve()
     local board = findBoard()
     if not board then return false end
+    if board == M.gaveUpOn or board == M.doneOn then return false end
     local ts = tiles(board)
     if #ts == 0 then return false end
-    if tryReadAll(ts) then return true end
+    if tryReadAll(ts) then M.doneOn = board; return true end
     flipRemember(ts)
+    M.doneOn = board   -- one full pass per board; never loop over the same board again
     return true
 end
 
