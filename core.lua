@@ -979,12 +979,7 @@ local function mmReady(name)
     if os.time() - (mmTried[name] or 0) < 600 then return false end      -- one attempt per 10 min
     return not last or os.time() - last >= (MM_CD[name] or 7200) + 30
 end
-local function boardOpen()
-    for _, d in ipairs(game:GetService("Players").LocalPlayer.PlayerGui:GetDescendants()) do
-        if d.Name == "MemoryMatchFrame" and d:IsA("GuiObject") and d.Visible then return true end
-    end
-    return false
-end
+local function boardOpen() return Mem.isOpen() end  -- visible incl. all parents
 local function playMemoryMatch(name)
     local toys = workspace:FindFirstChild("Toys")
     local toy = toys and toys:FindFirstChild(name)

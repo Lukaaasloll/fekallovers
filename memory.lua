@@ -133,6 +133,8 @@ local function flipRemember(ts)
     end
 end
 
+function M.isOpen() return findBoard() ~= nil end
+
 function M.solve()
     local board = findBoard()
     if not board then return false end
