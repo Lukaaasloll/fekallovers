@@ -39,29 +39,25 @@ end
 local function liveTile(slot) return slot:FindFirstChild("GuiTile", true) or slot end
 local function faceImage(slot)
     local t = liveTile(slot)
-    local content = t:FindFirstChild("ObjContent")
-    local img = (content and content:FindFirstChild("ObjImage")) or t:FindFirstChild("ObjImage", true)
+    local content = t:FindFirstChild("ObjContent", true)
+    local img = (content and content:FindFirstChild("ObjImage", true)) or t:FindFirstChild("ObjImage", true)
     return img and img.Image or nil
 end
 
+-- click the tile like a player: a real mouse click on the tile's centre (VirtualInputManager)
+local GuiService = game:GetService("GuiService")
 local function clickSlot(slot)
     local t = liveTile(slot)
-    if not getconnections then return end
-    for _, bname in ipairs({ "ObjButton", "ObjCard" }) do
-        local btn = t:FindFirstChild(bname, true)
-        if btn then
-            for _, name in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down" }) do
-                local ok, sig = pcall(function() return btn[name] end)
-                if ok and sig then
-                    local ok2, conns = pcall(getconnections, sig)
-                    if ok2 and conns and #conns > 0 then
-                        for _, c in ipairs(conns) do pcall(function() c:Fire() end) end
-                        return
-                    end
-                end
-            end
-        end
-    end
+    local btn = t:FindFirstChild("ObjButton", true) or t:FindFirstChild("ObjCard", true) or t
+    if not btn:IsA("GuiObject") then return end
+    local inset = GuiService:GetGuiInset()
+    local p = btn.AbsolutePosition + btn.AbsoluteSize / 2 + inset
+    local vim = game:GetService("VirtualInputManager")
+    pcall(function()
+        vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+        task.wait(0.05)
+        vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+    end)
 end
 
 -- try to solve the whole board at once (faces already readable)
