@@ -47,8 +47,8 @@ end
 -- click the tile like a player: a real mouse click on the tile's centre (VirtualInputManager)
 local GuiService = game:GetService("GuiService")
 local function clickSlot(slot)
-    local t = liveTile(slot)
-    local btn = t:FindFirstChild("ObjButton", true) or t:FindFirstChild("ObjCard", true) or t
+    -- the slot frame itself (ObjButton is hidden until hover) - real click at its centre
+    local btn = slot
     if not btn:IsA("GuiObject") then return end
     local inset = GuiService:GetGuiInset()
     local p = btn.AbsolutePosition + btn.AbsoluteSize / 2 + inset
@@ -68,12 +68,21 @@ local function tryReadAll(ts)
         if f and f ~= "" then faceOf[slot] = f; distinct[f] = (distinct[f] or 0) + 1 end
     end
     if not next(distinct) then return false end
-    for _, cnt in pairs(distinct) do if cnt ~= 2 then return false end end  -- not a clean pairing
+    local multi = 0
+    for _, cnt in pairs(distinct) do if cnt >= 2 then multi = multi + 1 end end
+    if multi == 0 then return false end   -- faces not readable (all different)
+    -- faces are readable face-down: click every same-face pair (a face can appear 2, 4, ... times)
     local groups = {}
-    for slot, f in pairs(faceOf) do groups[f] = groups[f] or {}; table.insert(groups[f], slot) end
+    for _, slot in ipairs(ts) do
+        local f = faceOf[slot]
+        if f then groups[f] = groups[f] or {}; table.insert(groups[f], slot) end
+    end
     for _, g in pairs(groups) do
-        clickSlot(g[1]); task.wait(0.3)
-        clickSlot(g[2]); task.wait(0.45)
+        for i = 1, #g - 1, 2 do
+            if not findBoard() then return true end
+            clickSlot(g[i]); task.wait(0.35)
+            clickSlot(g[i + 1]); task.wait(0.6)
+        end
     end
     return true
 end
