@@ -90,6 +90,33 @@ local function hold(root, on)
 end
 
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
+-- boss loot: walk over every token that dropped around where it died (tokens are picked up on
+-- touch), nearest first, until none are left within reach or ~20 s passed
+local function grabLoot(pos)
+    if not pos then return end
+    local t0, visited = os.clock(), {}
+    while on() and S.alive() and os.clock() - t0 < 20 do
+        local col = workspace:FindFirstChild("Collectibles")
+        local _, root = S.char()
+        if not (col and root) then break end
+        local best, bd
+        for _, c in ipairs(col:GetChildren()) do
+            local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
+            if part and not visited[c] and (part.Position - pos).Magnitude < 60 then
+                local d = (part.Position - root.Position).Magnitude
+                if not bd or d < bd then best, bd = c, d end
+            end
+        end
+        if not best then break end
+        visited[best] = true
+        local part = best:IsA("BasePart") and best or best:FindFirstChildWhichIsA("BasePart")
+        if part then
+            pcall(Move.tweenTo, Vector3.new(part.Position.X, root.Position.Y, part.Position.Z))
+            task.wait(0.08)
+        end
+    end
+end
+
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -125,8 +152,10 @@ local function attack(mon, maxTime, noLoot, force)
     if root then hold(root, false) end
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
-        Move.tweenTo(mon.root.Position)
-        for _ = 1, 10 do if not on() then break end pcall(A.collect); task.wait(0.2) end
+        local pos = mon.root.Position
+        Move.tweenTo(pos)
+        task.wait(0.8)            -- tokens pop out a moment after the kill
+        grabLoot(pos)
     end
 end
 
@@ -175,8 +204,10 @@ local function kite(mon, maxTime)
     end
     -- grab the loot where it died
     if C.running and S.alive() and mon.root and not alive(mon) then
-        Move.tweenTo(mon.root.Position)
-        for _ = 1, 10 do if not on() then break end pcall(A.collect); task.wait(0.2) end
+        local pos = mon.root.Position
+        Move.tweenTo(pos)
+        task.wait(0.8)
+        grabLoot(pos)
     end
 end
 local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") end
