@@ -9,6 +9,10 @@ local Hive = req("hive")
 local Tok = req("tokens")
 local Ev = req("events")
 local Robo = req("robobear")
+local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
+local function hookEvent(flag, text)
+    if Hook and Hook.event and Cfg.flags["whs_" .. flag] then pcall(Hook.event, text) end
+end
 req("amulet")  -- starts the Auto Star Amulet worker
 
 -- ===== autofarm (ported from beecon's logic, rebuilt cleanly) =====
@@ -969,6 +973,7 @@ task.spawn(function()
                     local left = total - (now - (tonumber(b.StartTime) or now))
                     if left <= 0 then
                         A.blendStop(); Core.blenderDone = (Core.blenderDone or 0) + 1
+                        hookEvent("Send on Auto Blender Complete", ("Blender finished: %sx %s"):format(tostring(b.Count), tostring(b.Recipe)))
                         Hive.stats(0)
                     elseif Cfg.flags.blendtickets then
                         A.blendSpeedUp()
@@ -1086,6 +1091,15 @@ local function questTasksData()
     local ok, st = pcall(A.getStats)
     if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
     local out = {}
+    -- quest turned in = it left the Active list (webhook "Send on quest complete")
+    local nowActive = {}
+    for _, act in ipairs(st.Quests.Active or {}) do nowActive[act.Name] = true end
+    if Core._prevActive then
+        for name in pairs(Core._prevActive) do
+            if not nowActive[name] then hookEvent("Send on quest complete", "Quest completed: " .. tostring(name)) end
+        end
+    end
+    Core._prevActive = nowActive
     for _, act in ipairs(st.Quests.Active or {}) do
         local name = act.Name
         local okd, def = pcall(QuestMod.Get, QuestMod, name)
