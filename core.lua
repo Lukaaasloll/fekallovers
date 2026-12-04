@@ -442,7 +442,8 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        local fld = (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Cfg.field
+        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Cfg.field end
+        local fld = wantField()
         local center, size = fieldInfo(fld)
         if not center then
             warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
@@ -510,6 +511,9 @@ function Core.run()
                 table.insert(pts, 1, V(sx, 0, sz))  -- begin at the start spot, like the macro
                 for _, off in ipairs(pts) do
                     if not live() then break end
+                    -- the target field changed (next quest task / Robo round): go there now,
+                    -- don't finish the whole pattern in the old field first
+                    if wantField() ~= fld then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
                     -- bigger sizes could push the path past the edge)
                     local pt = base + off
