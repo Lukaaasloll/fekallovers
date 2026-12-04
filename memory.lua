@@ -24,11 +24,13 @@ end
 local function findBoard()
     local cam = workspace.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(1e5, 1e5)
-    local best
+    local best, bestD
     for _, d in ipairs(plr.PlayerGui:GetDescendants()) do
         if d.Name == "MemoryMatchFrame" and d:IsA("GuiObject") and visible(d) then
+            -- the live board sits in the middle of the screen; take the one closest to the centre
             local c = d.AbsolutePosition + d.AbsoluteSize / 2
-            if c.X >= 0 and c.Y >= 0 and c.X <= vp.X and c.Y <= vp.Y then best = d end
+            local dist = (c - vp / 2).Magnitude
+            if dist < vp.Magnitude * 0.3 and (not bestD or dist < bestD) then best, bestD = d, dist end
         end
     end
     return best
