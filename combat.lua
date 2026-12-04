@@ -282,6 +282,11 @@ local function spawnerPos(key)
     local ms = workspace:FindFirstChild("MonsterSpawners")
     local sp = ms and ms:FindFirstChild(key)
     if not sp then return end
+    -- the boss spawns when you enter its Territory (e.g. Coconut Crab: the Coconut Field), not at the
+    -- spawner marker (that one sits outside the field) - verified in game
+    local terr = sp:FindFirstChild("Territory")
+    local tv = terr and terr.Value
+    if tv and tv:IsA("BasePart") then return tv.Position end
     local ok, pos = pcall(function() return sp:IsA("BasePart") and sp.Position or sp:GetPivot().Position end)
     return ok and pos or nil
 end
