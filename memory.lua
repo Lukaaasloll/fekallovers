@@ -34,20 +34,31 @@ local function tiles(board)
     return t
 end
 
+-- each slot holds a template set and the live tile ("GuiTile"): GuiTile > ObjContent > ObjImage
+-- is the face (readable even while face-down), GuiTile > ObjButton takes the click (Activated)
+local function liveTile(slot) return slot:FindFirstChild("GuiTile", true) or slot end
 local function faceImage(slot)
-    local img = slot:FindFirstChild("ObjImage", true)
+    local t = liveTile(slot)
+    local content = t:FindFirstChild("ObjContent")
+    local img = (content and content:FindFirstChild("ObjImage")) or t:FindFirstChild("ObjImage", true)
     return img and img.Image or nil
 end
 
 local function clickSlot(slot)
-    local btn = slot:FindFirstChild("ObjCard", true)
-    if not btn or not getconnections then return end
-    for _, name in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down" }) do
-        local ok, sig = pcall(function() return btn[name] end)
-        if ok and sig then
-            local ok2, conns = pcall(getconnections, sig)
-            if ok2 and conns then
-                for _, c in ipairs(conns) do pcall(function() c:Fire() end) end
+    local t = liveTile(slot)
+    if not getconnections then return end
+    for _, bname in ipairs({ "ObjButton", "ObjCard" }) do
+        local btn = t:FindFirstChild(bname, true)
+        if btn then
+            for _, name in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down" }) do
+                local ok, sig = pcall(function() return btn[name] end)
+                if ok and sig then
+                    local ok2, conns = pcall(getconnections, sig)
+                    if ok2 and conns and #conns > 0 then
+                        for _, c in ipairs(conns) do pcall(function() c:Fire() end) end
+                        return
+                    end
+                end
             end
         end
     end
