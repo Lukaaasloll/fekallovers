@@ -1005,8 +1005,16 @@ local function playMemoryMatch(name)
         while os.clock() - t0 < 8 and not boardOpen() do task.wait(0.25) end
         if boardOpen() then
             Core.mmPlayed = (Core.mmPlayed or 0) + 1
+            -- our menu must not cover the board (the solver clicks the tiles with the mouse)
+            local hidden = {}
+            for _, root in ipairs({ gethui and gethui() or game:GetService("CoreGui"), game:GetService("Players").LocalPlayer.PlayerGui }) do
+                for _, g in ipairs(root:GetChildren()) do
+                    if g.Name == "KittySense" and g:IsA("ScreenGui") and g.Enabled then g.Enabled = false; hidden[#hidden + 1] = g end
+                end
+            end
             local t1 = os.clock()
-            while boardOpen() and os.clock() - t1 < 90 do pcall(Mem.solve); task.wait(1) end
+            while boardOpen() and os.clock() - t1 < 240 do pcall(Mem.solve); task.wait(1) end
+            for _, g in ipairs(hidden) do g.Enabled = true end
         end
     end)
     Core.paused = false
