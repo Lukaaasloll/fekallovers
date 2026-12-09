@@ -17,7 +17,7 @@ game:GetService("LogService").MessageOut:Connect(function(m, t)
         table.insert(errs, 1, os.date("%H:%M:%S") .. " " .. m:sub(1, 200)); if #errs > 14 then table.remove(errs) end
     end
 end)
-local gui = root:FindFirstChild("KittySense")
+local gui = (root:FindFirstChild("Pollenix") or root:FindFirstChild("KittySense"))
 function PXT.log(s) table.insert(errs, 1, os.date("%H:%M:%S") .. " " .. s) if #errs > 14 then table.remove(errs) end end
 function PXT.click(b) for _, c in ipairs(getconnections(b.MouseButton1Click)) do c:Fire() end end
 function PXT.row(label)

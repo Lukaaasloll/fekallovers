@@ -131,11 +131,17 @@ local function attack(mon, maxTime, noLoot, force)
         local cf = fz and fz:FindFirstChild("Coconut Field")
         if cf then crabSpot = cf.Position + up end
     end
+    -- Coconut Crab throws coconuts at where you are: keep circling over the field so they miss
+    -- (verified: hovering still got the player killed in ~30 s and the crab reset to full health)
+    local CIRCLE_R, CIRCLE_SPEED = 20, 22          -- studs, studs per second
     while on() and alive(mon) and S.alive() and (force or wanted(mon)) do
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
-        if crabSpot then goal = crabSpot end
+        if crabSpot then
+            local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
+            goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
+        end
         if (root.Position - goal).Magnitude > 8 then
             hold(root, false)
             Move.tweenTo(goal)
@@ -146,7 +152,7 @@ local function attack(mon, maxTime, noLoot, force)
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
         if os.clock() - t0 > (maxTime or 300) then break end
-        task.wait(0.2)
+        task.wait(crabSpot and 0.05 or 0.2)
     end
     local _, root = S.char()
     if root then hold(root, false) end

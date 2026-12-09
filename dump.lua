@@ -37,7 +37,7 @@ end
 function KSDUMP.gui(filter)
     local out = { "===== KittySense GUI dump =====" }
     for _, screen in ipairs(pg:GetChildren()) do
-        if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "KittySense" then
+        if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "Pollenix" and screen.Name ~= "KittySense" then
             local sub = {}
             walk(screen, 1, filter and filter:lower() or nil, sub)
             if #sub > 0 then

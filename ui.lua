@@ -54,7 +54,7 @@ local function make(class,props,parent) local x=Instance.new(class); for k,v in 
 ----------------------------------------------------------------------
 -- ROOT
 ----------------------------------------------------------------------
-local gui = make("ScreenGui",{Name="KittySense",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
+local gui = make("ScreenGui",{Name="Pollenix",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 

@@ -8,7 +8,7 @@ pcall(function()
     local old = getgenv().Pollenix
     if old and old.stop then old.stop() end
     local root = (gethui and gethui()) or game:GetService("CoreGui")
-    for _, n in ipairs({ "KittySense", "PollenixSplash" }) do
+    for _, n in ipairs({ "Pollenix", "KittySense", "PollenixSplash" }) do
         local g = root:FindFirstChild(n); if g then g:Destroy() end
         local pg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild(n); if pg then pg:Destroy() end
     end
@@ -192,7 +192,7 @@ getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixC
 if okUI then
     pcall(function()
         local root = (gethui and gethui()) or game:GetService("CoreGui")
-        local gui = root:FindFirstChild("KittySense") or plr.PlayerGui:FindFirstChild("KittySense")
+        local gui = root:FindFirstChild("Pollenix") or plr.PlayerGui:FindFirstChild("Pollenix")
         local win = gui and gui:FindFirstChildWhichIsA("Frame")
         if win then
             local s = make("UIScale", { Scale = 0.9 }, win)
