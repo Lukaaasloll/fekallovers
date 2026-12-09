@@ -97,6 +97,23 @@ end
 
 local function flatDist(a, b) local dx, dz = a.X - b.X, a.Z - b.Z return math.sqrt(dx * dx + dz * dz) end
 
+-- our towers as the server sees them (workspace.Towers, Owner = our UserId, TowerReplicator attributes)
+local function ownedTowers()
+    local list = {}
+    local folder = workspace:FindFirstChild("Towers")
+    if not folder then return list end
+    for _, m in ipairs(folder:GetChildren()) do
+        local o = m:FindFirstChild("Owner")
+        if o and o.Value == plr.UserId then list[#list + 1] = m end
+    end
+    return list
+end
+local function repAttr(m, key)
+    local r = m:FindFirstChild("TowerReplicator")
+    return r and r:GetAttribute(key)
+end
+local function modelPos(m) local ok, cf = pcall(function() return m:GetPivot() end) return ok and cf.Position or nil end
+
 -- candidate build spots on the Ground / Cliff surfaces
 local function buildSpots(kind, samples)
     local root = workspace:FindFirstChild(kind)
@@ -263,23 +280,42 @@ function Auto:rankSpots(name, n)
     return out
 end
 
+function Auto:isTracked(m)
+    for _, t in ipairs(self.towers) do if t.model == m then return true end end
+    return false
+end
+
 function Auto:place(name)
+    local st = self.stats[name]
     local ranked = self:rankSpots(name)
     for i = 1, math.min(8, #ranked) do
         local r = ranked[i]
         local res = self.invoke("Troops", "Place", { Position = r.sp.pos, Rotation = CFrame.new() }, name)
-        if typeof(res) == "Instance" then
-            local st = self.stats[name]
-            if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
-            self.towers[#self.towers + 1] = { model = res, name = name, level = 0, spent = st.price, role = st.role, pos = r.sp.pos,
-                hidden = st.hidden, flying = st.flying }
-            self.counts[name] = (self.counts[name] or 0) + 1
-            return true
+        if type(res) == "string" then
+            local msg = res:lower()
+            if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
+            if msg:find("limit") or msg:find("maximum") then self.counts[name] = 999 return false end
+            self.badSpot[r.key] = true
+        else
+            -- success returns the model, but it may not have reached us yet: look for it in workspace.Towers
+            local model = typeof(res) == "Instance" and res or nil
+            local deadline = os.clock() + 2.5
+            while not model and os.clock() < deadline do
+                for _, m in ipairs(ownedTowers()) do
+                    local p = modelPos(m)
+                    if p and not self:isTracked(m) and flatDist(p, r.sp.pos) < 4 then model = m break end
+                end
+                if not model then task.wait(0.15) end
+            end
+            if model then
+                if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
+                self.towers[#self.towers + 1] = { model = model, name = name, level = 0, spent = st.price, role = st.role,
+                    pos = r.sp.pos, hidden = st.hidden, flying = st.flying }
+                self.counts[name] = (self.counts[name] or 0) + 1
+                return true
+            end
+            self.badSpot[r.key] = true
         end
-        local msg = tostring(res):lower()
-        if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
-        if msg:find("limit") then self.counts[name] = 999 return false end
-        self.badSpot[r.key] = true
     end
     return false
 end
@@ -288,15 +324,51 @@ function Auto:upgrade(t)
     local st = self.stats[t.name]
     local up = st.upgrades[t.level + 1]
     if not up then return false end
+    local before = repAttr(t.model, "Upgrade") or t.level
     local ok = self.invoke("Troops", "Upgrade", "Set", { Troop = t.model, Path = 1 })
-    if ok then
-        t.level = t.level + 1
-        t.spent = t.spent + up.cost
+    local deadline = os.clock() + 1.5
+    local now = repAttr(t.model, "Upgrade") or before
+    while now <= before and os.clock() < deadline do task.wait(0.1) now = repAttr(t.model, "Upgrade") or before end
+    if now > before or (ok and not repAttr(t.model, "Upgrade")) then
+        t.level = math.max(t.level + 1, now)
+        t.spent = repAttr(t.model, "TotalSpent") or (t.spent + up.cost)
         if up.hidden then t.hidden = true end
         if up.flying then t.flying = true end
         return true
     end
     return false
+end
+
+-- keep our list in sync with the server: drop sold/destroyed towers, adopt towers we lost track of
+function Auto:sync()
+    local alive = {}
+    for _, t in ipairs(self.towers) do
+        if t.model and t.model.Parent then
+            t.level = repAttr(t.model, "Upgrade") or t.level
+            t.spent = repAttr(t.model, "TotalSpent") or t.spent
+            alive[#alive + 1] = t
+        else
+            self.counts[t.name] = math.max(0, (self.counts[t.name] or 1) - 1)
+        end
+    end
+    self.towers = alive
+    for _, m in ipairs(ownedTowers()) do
+        if not self:isTracked(m) then
+            -- unknown tower: guess its type by base range among our loadout
+            local range = repAttr(m, "Range") or 0
+            local best, bestD
+            for _, n in ipairs(self.loadout) do
+                local d = math.abs((self.stats[n].range or 0) - range)
+                if not bestD or d < bestD then best, bestD = n, d end
+            end
+            if best then
+                local st = self.stats[best]
+                self.towers[#self.towers + 1] = { model = m, name = best, level = repAttr(m, "Upgrade") or 0,
+                    spent = repAttr(m, "TotalSpent") or st.price, role = st.role, pos = modelPos(m), hidden = st.hidden, flying = st.flying }
+                self.counts[best] = (self.counts[best] or 0) + 1
+            end
+        end
+    end
 end
 
 function Auto:defenseValue()
@@ -357,6 +429,7 @@ function Auto:actions()
 end
 
 function Auto:step()
+    self:sync()
     local w, money = wave(), cash()
     -- adapt to leaks: base lost health -> more defense
     local hp = GameState and GameState.Health or self.lastHealth
