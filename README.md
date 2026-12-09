@@ -43,6 +43,13 @@ Records every FireServer / InvokeServer the game makes (plus server -> client ev
 and the calling script. Live log in `workspace/Pollenix_dumps/capture_<PlaceId>.txt`.
 Console: `PXCAP.mark("text")`, `PXCAP.summary()`, `PXCAP.clear()`, `PXCAP.pause()`, `PXCAP.resume()`, `PXCAP.stop()`.
 
+## Client-code dump (any game)
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/universal_decompile.lua"))()
+```
+Decompiles the game's LocalScripts / ModuleScripts into `workspace/Pollenix_dumps/src_<PlaceId>/`, with `_index.txt`
+(all scripts) and `_remotes.txt` (every line that fires a remote, grouped by script).
+
 ## Inject watcher (any game)
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/inject_watch.lua"))()
