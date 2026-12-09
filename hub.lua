@@ -23,6 +23,13 @@ local GAMES = {
         places = { 1537690962 },
         script = "loader.lua",          -- the full Pollenix macro
     },
+    {
+        id = "spts",
+        name = "Super Power Training Simulator",
+        universes = { 767752328 },
+        places = { 2202352383 },
+        script = "games/spts.lua",
+    },
     -- { id = "mygame", name = "My Game", universes = { 123 }, places = { 456 }, script = "games/mygame.lua" },
 }
 local UNIVERSAL = { id = "universal", name = "Universal", script = "games/universal.lua" }

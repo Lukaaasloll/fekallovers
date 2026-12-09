@@ -19,10 +19,11 @@ getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallov
 | Game | id | Script |
 |---|---|---|
 | Bee Swarm Simulator | `bss` | `loader.lua` — the full Pollenix macro |
+| Super Power Training Simulator | `spts` | `games/spts.lua` — auto train all 5 stats in the best zone (the game's own guide), stat cycle, AFK speed/jump pads, live stats with gain per minute |
 | Any other game | `universal` | `games/universal.lua` — game scan, copy IDs, walk speed, jump power, infinite jump, noclip, anti AFK, rejoin |
 
 ### Adding a game
-1. Put its script in `games/<id>.lua`.
+1. Put its script in `games/<id>.lua` (the shared menu is `games/lib_ui.lua`).
 2. Add an entry to `GAMES` in `hub.lua` with its `universes` (GameId — covers every place of the game) and/or `places` (PlaceId).
 3. The **Copy IDs** button in the universal menu gives you both numbers.
 
