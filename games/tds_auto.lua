@@ -177,11 +177,11 @@ local function pathSamples()
             local steps = math.max(1, math.floor(len / 2))
             for s = 0, steps - 1 do
                 local p = a:Lerp(b, s / steps)
-                samples[#samples + 1] = { pos = p, d = dist + len * s / steps }
+                samples[#samples + 1] = { pos = p, d = dist + len * s / steps, path = folder.Name }
             end
             dist = dist + len
         end
-        if #pts > 0 then samples[#samples + 1] = { pos = pts[#pts].pos, d = dist } end
+        if #pts > 0 then samples[#samples + 1] = { pos = pts[#pts].pos, d = dist, path = folder.Name } end
         -- enemies spawn at waypoint 1: path near the spawn is worth more (they die early, far from the base)
         for k = firstIndex, #samples do
             local progress = dist > 0 and samples[k].d / dist or 0
@@ -780,6 +780,123 @@ function Auto:sellFarms()
     self:setStatus("Final wave — farms sold for defense")
 end
 
+-- place a tower exactly here (validated with the game's check), track it; returns the tower record or nil
+function Auto:placeAt(name, pos)
+    local st = self.stats[name]
+    local ok, exact = self:check(name, pos)
+    if not ok then return nil end
+    local res = self.invoke("Troops", "Place", { Position = exact, Rotation = CFrame.new() }, name)
+    if type(res) == "string" then self.lastError = res return nil end
+    local model = typeof(res) == "Instance" and res or nil
+    local deadline = os.clock() + 2.5
+    while not model and os.clock() < deadline do
+        for _, m in ipairs(ownedTowers()) do
+            local p = modelPos(m)
+            if p and not self:isTracked(m) and flatDist(p, exact) < 4 then model = m break end
+        end
+        if not model then task.wait(0.15) end
+    end
+    if not model then return nil end
+    self.placedCount = (self.placedCount or 0) + 1
+    local t = { model = model, name = name, level = 0, spent = st.price, role = st.role, pos = exact,
+        hidden = st.hidden, flying = st.flying, idx = self.placedCount }
+    self.towers[#self.towers + 1] = t
+    self.counts[name] = (self.counts[name] or 0) + 1
+    self:afterPlaced(t)
+    return t
+end
+
+-- enemies on the map with their progress along the path
+function Auto:enemyList()
+    local list = {}
+    local reps = RS:FindFirstChild("StateReplicators")
+    if not reps then return list end
+    for _, f in ipairs(reps:GetChildren()) do
+        if f.Name == "NPCReplicator" and f:GetAttribute("Type") == "Enemies" and f:GetAttribute("Team") ~= self.team then
+            local hp = tonumber(f:GetAttribute("Health")) or 0
+            if hp > 0 then
+                list[#list + 1] = { name = tostring(f:GetAttribute("ModelName") or f:GetAttribute("Name") or ""),
+                    d = tonumber(f:GetAttribute("PathDistance")) or 0, path = tostring(f:GetAttribute("PathName") or "1"),
+                    hp = hp, maxHp = tonumber(f:GetAttribute("MaxHealth")) or hp }
+            end
+        end
+    end
+    return list
+end
+
+-- boss (or the last enemies): towers that cannot reach the path ahead of it are sold and placed in front of it
+function Auto:bossReposition()
+    if (self.nextMove or 0) > os.clock() then return end
+    local enemies = self:enemyList()
+    if #enemies == 0 then return end
+    local lead
+    for _, e in ipairs(enemies) do
+        if e.name:lower():find("boss") or e.maxHp >= 2000 then
+            if not lead or e.d > lead.d then lead = e end
+        end
+    end
+    if not lead and #enemies <= 2 and wave() >= 3 then
+        for _, e in ipairs(enemies) do if not lead or e.d > lead.d then lead = e end end
+    end
+    if not lead then return end
+    local ahead = {}
+    for _, smp in ipairs(self.samples) do
+        if (smp.path or "1") == lead.path and smp.d >= lead.d and smp.d <= lead.d + 45 then ahead[#ahead + 1] = smp end
+    end
+    if #ahead == 0 then return end
+    local function cover(pos, range)
+        local c = 0
+        for _, smp in ipairs(ahead) do if flatDist(smp.pos, pos) <= range * 0.95 then c = c + 1 end end
+        return c
+    end
+    for _, t in ipairs(self.towers) do
+        local st = self.stats[t.name]
+        if t.model and t.model.Parent and t.role ~= "Farm" and t.role ~= "Support" and not st.remote and t.pos
+            and os.clock() - (t.movedAt or -1e9) > 15 then
+            local lv = self:pathData(t)
+            local L = lv[t.level or 0] or lv[0]
+            if cover(t.pos, L.range) == 0 then
+                local worth = tonumber(repAttr(t.model, "Worth")) or 0
+                local price = st.price * priceScale()
+                -- cheap towers always move; upgraded ones only when selling returns most of what they cost
+                if (t.level or 0) <= 1 or worth >= (t.spent or 0) * 0.6 then
+                    local base = lv[0]
+                    local best, bestScore
+                    for _, kind in ipairs(st.kinds or { "Ground" }) do
+                        for _, sp in ipairs(self.spots[kind] or {}) do
+                            if self:freeSpot(sp.pos) then
+                                local sc = cover(sp.pos, base.range)
+                                if sc > 0 and (not bestScore or sc > bestScore) then best, bestScore = sp, sc end
+                            end
+                        end
+                    end
+                    if best and cash() + worth >= price then
+                        local level, path = t.level or 0, t.path
+                        self.invoke("Troops", "Sell", { Troop = t.model })
+                        task.wait(0.4)
+                        self:sync()
+                        local nt = self:placeAt(t.name, best.pos)
+                        if nt then
+                            nt.movedAt = os.clock()
+                            for _ = 1, level do
+                                local _, ups = self:pathData(nt, path)
+                                local up = ups[nt.level + 1]
+                                if not up or cash() < up.cost * priceScale() then break end
+                                self:upgrade(nt, path)
+                            end
+                        end
+                        self:setStatus(("Wave %d — %s: moved %s in front of %s %s"):format(wave(), lead.name ~= "" and "boss" or "last enemy",
+                            t.name, lead.name, nt and "✓" or "(could not re-place)"))
+                        self.nextMove = os.clock() + 3
+                        return
+                    end
+                end
+            end
+        end
+    end
+    self.nextMove = os.clock() + 2
+end
+
 -- keep our list in sync with the server: drop sold/destroyed towers, adopt towers we lost track of
 function Auto:sync()
     local alive = {}
@@ -1011,6 +1128,8 @@ function Auto:step()
     self:scanEnemies()
     pcall(function() self:useAbilities() end)
     pcall(function() self:sellFarms() end)
+    local okMove, errMove = pcall(function() self:bossReposition() end)
+    if not okMove then self:setStatus("Boss move error: " .. tostring(errMove)) end
     if self.plan then
         local hp = GameState and GameState.Health or self.lastHealth
         local w0 = wave()

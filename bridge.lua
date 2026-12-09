@@ -19,7 +19,10 @@ if env.PollenixBridge and env.PollenixBridge.stop then pcall(env.PollenixBridge.
 
 local B = { running = true }
 env.PollenixBridge = B
-function B.stop() B.running = false end
+function B.stop()
+    B.running = false
+    pcall(function() delfile(DIR .. "/enabled.txt") end)
+end
 
 if not isfolder(DIR) then makefolder(DIR) end
 
@@ -40,9 +43,11 @@ pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo
 writefile(DIR .. "/status.txt", ("running | %s | PlaceId %d | JobId %s | %s"):format(gameName, game.PlaceId, game.JobId, os.date("%Y-%m-%d %H:%M:%S")))
 log(("bridge started in %s (PlaceId %d)"):format(gameName, game.PlaceId))
 
+-- after a teleport boot.lua restarts the bridge (this file marks it as enabled) and the hub
+pcall(function() writefile(DIR .. "/enabled.txt", "1") end)
 pcall(function()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport)
-    if q then q(('loadstring(game:HttpGet("%s"))()'):format(SELF_URL)) end
+    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
 end)
 
 task.spawn(function()

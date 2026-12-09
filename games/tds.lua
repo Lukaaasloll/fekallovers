@@ -561,7 +561,7 @@ end)
 -- reload after teleport (new match / lobby)
 pcall(function()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport)
-    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()') end
+    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
 end)
 
 conn(plr.Idled:Connect(function()
