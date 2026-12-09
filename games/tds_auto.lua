@@ -782,12 +782,21 @@ end
 function Auto:step()
     self:sync()
     if self.plan then
-        -- keep track of leaks while replaying too
         local hp = GameState and GameState.Health or self.lastHealth
-        self.lastHealth = hp
-        if wave() > self.lastWaveSeen then self.lastWaveSeen = wave() end
-        if self:replayStep() then return end
-        if self.plan then return end   -- waiting for the next recorded wave: save money for it
+        local w0 = wave()
+        local need0 = (150 + 18 * w0 * w0) * self.mult
+        -- the learned run is not holding this time: stop replaying and play automatically
+        if hp < self.lastHealth or (w0 >= 3 and self:defenseValue() < need0 * 0.7) then
+            self:setStatus(("Wave %d — learned run is not holding (%s), switching to automatic"):format(w0,
+                hp < self.lastHealth and "enemies reached the base" or "defense too low"))
+            self.plan = nil
+            self.replayAborted = true
+        else
+            self.lastHealth = hp
+            if w0 > self.lastWaveSeen then self.lastWaveSeen = w0 end
+            if self:replayStep() then return end
+            if self.plan then return end   -- waiting for the next recorded wave: save money for it
+        end
     end
     local w, money = wave(), cash()
     -- adapt to leaks: base lost health -> more defense
@@ -917,6 +926,7 @@ function Auto:choosePlan()
     for _, n in ipairs(self.loadout) do set[n] = true end
     local best = Auto.bestRun(self.learn, set)
     self.plan, self.planIndex, self.planMap = nil, 1, {}
+    self.replayAborted = nil
     self.actionsLog, self.placedCount = {}, 0
     local explore = self.learnMode == "Explore" or (self.learnMode ~= "Best only" and math.random() < 0.2)
     if best and not explore then
@@ -951,6 +961,7 @@ function Auto:finishRun(reason)
     local run = {
         date = os.date("%Y-%m-%d %H:%M"), win = win, hp = hp, waves = self.lastWaveSeen, totalWaves = total,
         minutes = math.floor(minutes * 10) / 10, params = self.params, replayed = self.plan ~= nil or nil,
+        replayAborted = self.replayAborted or nil,
         loadout = self.loadout, actions = self.actionsLog, coinsStart = self.coinsStart,
     }
     table.insert(self.learn.runs, run)

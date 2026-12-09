@@ -13,7 +13,16 @@
 --   places    = PlaceId list (use when a single place needs its own script)
 
 local env = (getgenv and getgenv()) or _G
-local BASE = env.PollenixBase or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+local BASE = env.PollenixBase
+if not BASE then
+    -- load every file from the same commit (raw "main" is cached for minutes and files could mix versions)
+    pcall(function()
+        local body = game:HttpGet("https://api.github.com/repos/Lukaaasloll/fekallovers/commits/main")
+        local sha = body:match('"sha"%s*:%s*"(%x+)"')
+        if sha then BASE = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/" .. sha .. "/" end
+    end)
+    BASE = BASE or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+end
 
 local GAMES = {
     {

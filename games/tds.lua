@@ -379,6 +379,7 @@ task.spawn(function()
     if LOBBY then return end
     local votedFor
     while alive() do
+        local okLoop, errLoop = pcall(function()
         if F.autoReady and GameState and GameState.VotingForMap then
             if not votedFor then
                 local options = {}
@@ -389,7 +390,7 @@ task.spawn(function()
                 if #options > 0 then
                     local bestOpt, bestScore
                     if Auto and F.source == "Auto" then
-                        local myLoadout = Auto.equipped(invoke)
+                        local myLoadout = Auto.equipped and Auto.equipped(invoke) or {}
                         for _, o in ipairs(options) do
                             local data = Auto.loadLearn(o.map, F.difficulty, myLoadout)
                             for _, r in ipairs(data.runs) do
@@ -429,6 +430,8 @@ task.spawn(function()
         elseif GameState and not GameState.VotingForMap then
             votedFor = nil
         end
+        end)
+        if not okLoop then status = "Map vote error: " .. tostring(errLoop) task.wait(3) end
         task.wait(1)
     end
 end)
@@ -457,7 +460,7 @@ end)
 -- reload after teleport (new match / lobby)
 pcall(function()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport)
-    if q then q(('loadstring(game:HttpGet("%shub.lua"))()'):format(BASE)) end
+    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()') end
 end)
 
 conn(plr.Idled:Connect(function()
