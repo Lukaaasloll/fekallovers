@@ -89,8 +89,16 @@ local function towerStats(name)
         upgrades[i] = { cost = u.Cost or 0, hidden = levels[i].hidden and not levels[i - 1].hidden,
             flying = levels[i].flying and not levels[i - 1].flying }
     end
+    -- towers whose damage comes from units they send (Military Base, Mercenary Base...)
+    local spawner = false
+    for k, v in pairs(d.Attributes or {}) do
+        if k == "UnitToSend" or tostring(k):find("SpawnTime$") or tostring(k):find("Cap$") then spawner = true end
+    end
+    spawner = spawner and levels[0].dps <= 0
     return {
         name = name, class = class, kinds = kinds,
+        spawner = spawner,
+        remote = spawner and (tonumber(d.Range) or 0) <= 0,   -- range 0: units drive the path on their own, the tower can stand anywhere
         price = d.Price or 0, range = levels[0].range, income = levels[0].income, limit = d.Limit or 99,
         hidden = levels[0].hidden, flying = levels[0].flying,
         levels = levels, upgrades = upgrades,
@@ -217,7 +225,7 @@ function Auto:prepare()
     for _, n in ipairs(equippedTowers(self.invoke)) do
         local st = towerStats(n)
         if st then
-            st.role = (n == "Farm" or st.income > 0) and "Farm" or (self.role[n] or "Offense")
+            st.role = (n == "Farm" or st.income > 0) and "Farm" or (st.spawner and "Spawner") or (self.role[n] or "Offense")
             self.stats[n] = st
             self.loadout[#self.loadout + 1] = n
         end
@@ -360,10 +368,10 @@ function Auto:refine(name, sp)
                 local ok, exact = self:check(name, hit.Position)
                 if ok then
                     local score
-                    if st.role == "Farm" then
+                    if st.role == "Farm" or st.remote then
                         score = -self:coverage({ pos = exact }, 12)
                     else
-                        score = self:coverage({ pos = exact }, st.range)
+                        score = self:coverage({ pos = exact }, math.max(st.range, 4))
                     end
                     score = score - (dx * dx + dz * dz) * 0.01   -- ties: stay near the centre of the spot
                     if not bestScore or score > bestScore then bestPos, bestScore = exact, score end
@@ -386,14 +394,15 @@ function Auto:sortedSpots(name)
     local list = {}
     for _, kind in ipairs(kinds) do
         for _, sp in ipairs(self.spots[kind] or {}) do
-            local score = st.role == "Farm" and -self:coverage(sp, 12) or self:coverage(sp, st.range)
+            local away = st.role == "Farm" or st.remote
+            local score = away and -self:coverage(sp, 12) or self:coverage(sp, math.max(st.range, 4))
             list[#list + 1] = { sp = sp, score = score, key = spotKey(name, sp) }
         end
     end
     table.sort(list, function(a, b) return a.score > b.score end)
     self.sorted[kindKey] = list
     self.maxCov = self.maxCov or {}
-    if st.role ~= "Farm" and list[1] then self.maxCov[name] = math.max(self.maxCov[name] or 0, list[1].score) end
+    if st.role ~= "Farm" and not st.remote and list[1] then self.maxCov[name] = math.max(self.maxCov[name] or 0, list[1].score) end
     return list
 end
 
@@ -579,6 +588,8 @@ function Auto:actions()
                 elseif t.role == "Support" then
                     a.kind, a.ratio = "def", nil       -- filled in below relative to damage towers
                     a.support = true
+                elseif t.role == "Spawner" then
+                    a.kind, a.relative = "def", 0.8     -- more / stronger units: about as good as a solid damage upgrade
                 else
                     local gain = self:power(t.name, t.level + 1, t.sp) - self:power(t.name, t.level, t.sp)
                     a.kind, a.ratio = "def", math.max(0, gain) / up.cost
@@ -605,6 +616,14 @@ function Auto:actions()
                     a.kind, a.support = "def", true
                     list[#list + 1] = a
                 end
+            elseif st.role == "Spawner" then
+                local best = self:rankSpots(n, 1)[1]
+                if best then
+                    a.kind = "def"
+                    a.relative = count == 0 and 1.5 or 0.7 / (1 + 0.3 * count)
+                    if count == 0 then a.firstCopy = true end
+                    list[#list + 1] = a
+                end
             else
                 local best = self:rankSpots(n, 1)[1]
                 if best then
@@ -623,6 +642,7 @@ function Auto:actions()
     -- supports buff the damage towers: worth about as much as the best damage buy, more when many towers are in reach
     for _, a in ipairs(list) do
         if a.support then a.ratio = (a.ratio or 0) + bestRatio * (0.6 + 0.15 * dpsCount) end
+        if a.relative then a.ratio = bestRatio * a.relative end
     end
     return list
 end
