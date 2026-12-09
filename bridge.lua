@@ -1,0 +1,77 @@
+-- bridge.lua — Pollenix file bridge
+-- Runs any .lua file that appears in workspace/Pollenix_bridge/ (then deletes it) and logs the result
+-- to workspace/Pollenix_bridge/log.txt. Lets Pollenix tooling run scripts in the game by writing files.
+-- Survives teleports (lobby -> match) through queue_on_teleport.
+--
+--   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"))()
+--
+-- Only files inside your executor's workspace/Pollenix_bridge are run. Stop: getgenv().PollenixBridge.stop()
+
+local env = (getgenv and getgenv()) or _G
+local DIR = "Pollenix_bridge"
+local SELF_URL = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"
+
+if not (readfile and writefile and listfiles and isfolder and makefolder and delfile) then
+    warn("[Pollenix bridge] executor lacks file functions")
+    return
+end
+if env.PollenixBridge and env.PollenixBridge.stop then pcall(env.PollenixBridge.stop) end
+
+local B = { running = true }
+env.PollenixBridge = B
+function B.stop() B.running = false end
+
+if not isfolder(DIR) then makefolder(DIR) end
+
+local function log(line)
+    local text = os.date("%H:%M:%S") .. "  " .. line .. "\n"
+    pcall(function()
+        if appendfile and isfile and isfile(DIR .. "/log.txt") then appendfile(DIR .. "/log.txt", text)
+        else
+            local old = ""
+            pcall(function() old = readfile(DIR .. "/log.txt") end)
+            writefile(DIR .. "/log.txt", old .. text)
+        end
+    end)
+end
+
+local gameName = tostring(game.PlaceId)
+pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name end)
+writefile(DIR .. "/status.txt", ("running | %s | PlaceId %d | JobId %s | %s"):format(gameName, game.PlaceId, game.JobId, os.date("%Y-%m-%d %H:%M:%S")))
+log(("bridge started in %s (PlaceId %d)"):format(gameName, game.PlaceId))
+
+pcall(function()
+    local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+    if q then q(('loadstring(game:HttpGet("%s"))()'):format(SELF_URL)) end
+end)
+
+task.spawn(function()
+    while B.running and env.PollenixBridge == B do
+        local ok, files = pcall(listfiles, DIR)
+        if ok then
+            table.sort(files)
+            for _, path in ipairs(files) do
+                local name = path:match("([^/\\]+)$") or path
+                if name:sub(-4) == ".lua" then
+                    local src
+                    pcall(function() src = readfile(DIR .. "/" .. name) end)
+                    pcall(delfile, DIR .. "/" .. name)
+                    if src then
+                        local fn, err = loadstring(src, "=" .. name)
+                        if not fn then
+                            log(name .. "  COMPILE ERROR: " .. tostring(err))
+                        else
+                            log(name .. "  started")
+                            task.spawn(function()
+                                local okRun, e = pcall(fn)
+                                log(name .. (okRun and "  finished" or ("  ERROR: " .. tostring(e))))
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(1)
+    end
+    log("bridge stopped")
+end)
