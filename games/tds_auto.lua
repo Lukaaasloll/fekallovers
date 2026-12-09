@@ -792,7 +792,7 @@ function Auto:step()
     local w, money = wave(), cash()
     -- adapt to leaks: base lost health -> more defense
     local hp = GameState and GameState.Health or self.lastHealth
-    if hp < self.lastHealth then self.mult = self.mult * 1.25 end
+    if hp < self.lastHealth then self.mult = self.mult * 1.25 self.leakClock = os.clock() end
     self.lastHealth = hp
     if w > self.lastWaveSeen then
         self.lastWaveSeen = w
@@ -859,6 +859,40 @@ function Auto:step()
     for _, a in ipairs(acts) do
         if a.firstCopy and a.kind == wantKind and a.cost <= math.max(money, pick.cost) and (a.ratio or 0) >= (pick.ratio or 0) * 0.5 then pick = a break end
     end
+    -- income per second from the last ~30 s (only increases count, spending is ignored)
+    self.cashHist = self.cashHist or {}
+    local nowT = os.clock()
+    local hist = self.cashHist
+    hist[#hist + 1] = { nowT, money }
+    while #hist > 2 and nowT - hist[1][1] > 30 do table.remove(hist, 1) end
+    local gained = 0
+    for i = 2, #hist do
+        local d = hist[i][2] - hist[i - 1][2]
+        if d > 0 then gained = gained + d end
+    end
+    local span = #hist > 1 and (hist[#hist][1] - hist[1][1]) or 0
+    local income = span > 5 and gained / span or 0
+
+    -- can't afford the best buy yet: decide between saving for it and buying something affordable now
+    if money < pick.cost then
+        local eta = income > 0 and (pick.cost - money) / income or math.huge
+        local recentLeak = self.leakClock and (nowT - self.leakClock) < 45
+        local underDefended = def < need
+        if underDefended or recentLeak or eta > 40 then
+            local alt
+            for _, a in ipairs(acts) do
+                if a.kind == "def" and a.cost <= money and (not alt or (a.ratio or 0) > (alt.ratio or 0)) then alt = a end
+            end
+            if alt then
+                local ok = alt.run()
+                self:setStatus(("Wave %d — %s %s while saving for %s ($%d / $%d, ~%ds)%s"):format(w, alt.label, ok and "✓" or "failed",
+                    pick.label, money, pick.cost, eta == math.huge and 0 or math.floor(eta),
+                    recentLeak and " · enemies reached the base" or (underDefended and " · defense low" or "")))
+                return
+            end
+        end
+    end
+
     if money >= pick.cost then
         local ok = pick.run()
         self:setStatus(("Wave %d — %s %s (defense %d / %d)"):format(w, pick.label, ok and "✓" or ("failed: " .. tostring(self.lastError)), def, need))
