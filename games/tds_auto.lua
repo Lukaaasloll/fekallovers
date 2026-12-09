@@ -23,6 +23,8 @@ local DIFFICULTY_FACTOR = { Easy = 0.75, Casual = 1.0, Intermediate = 1.4, Molte
 ---------------------------------------------------------------- game data
 local function safeRequire(m) local ok, r = pcall(require, m) return ok and r or nil end
 local GameState = safeRequire(RS.Shared.Modules.GameState)
+local SGF = safeRequire(RS.Shared.Modules.SharedGameFunctions)   -- the game's own placement check
+local Enum2 = safeRequire(RS.Shared.Modules.Enum)
 
 local function categories()
     local c = safeRequire(RS.Content.TowerCategories) or {}
@@ -37,7 +39,15 @@ local function towerStats(name)
     local s = m and m.Stats and m.Stats.Default
     if not s then return nil end
     local d = s.Defaults or {}
+    local class = m.Properties and m.Properties.Class
+    local kinds = { "Ground" }
+    pcall(function()
+        local TT = Enum2.TowerType
+        if class == TT.Cliff then kinds = { "Cliff" }
+        elseif class == TT.Both then kinds = { "Ground", "Cliff" } end
+    end)
     local info = {
+        class = class, kinds = kinds,
         name = name, price = d.Price or 0, range = d.Range or 10, income = d.Income or 0, limit = d.Limit or 99,
         paths = s.Paths or 0,
         hidden = d.Detections and d.Detections.HiddenDetection or false,
@@ -126,7 +136,7 @@ local function buildSpots(kind, samples)
     for _, part in ipairs(root:GetDescendants()) do
         if part:IsA("BasePart") then
             local cf, size = part.CFrame, part.Size
-            local step = 3
+            local step = 2
             for x = -size.X / 2 + 1.5, size.X / 2 - 1.5, step do
                 for z = -size.Z / 2 + 1.5, size.Z / 2 - 1.5, step do
                     local world = cf:PointToWorldSpace(Vector3.new(x, 0, z))
@@ -174,6 +184,12 @@ function Auto:prepare()
             self.loadout[#self.loadout + 1] = n
         end
     end
+    self.team = nil
+    pcall(function()
+        for _, f in ipairs(RS.StateReplicators:GetChildren()) do
+            if f:GetAttribute("UserId") == plr.UserId then self.team = f:GetAttribute("Team") end
+        end
+    end)
     self.samples = pathSamples()
     self.spots = { Ground = buildSpots("Ground", self.samples), Cliff = buildSpots("Cliff", self.samples) }
     self.badSpot = {}
@@ -229,6 +245,47 @@ function Auto:freeSpot(pos)
     return true
 end
 
+-- the game's own validity test: returns ok and the exact position the game would use
+function Auto:check(name, pos)
+    if not SGF or not SGF.CheckTowerCollisions then return true, pos end
+    local ok, valid, res = pcall(SGF.CheckTowerCollisions, name, pos, self.team)
+    if not ok then return true, pos end
+    if not valid then return false end
+    local exact = (typeof(res) == "CFrame" and res.Position) or (typeof(res) == "Vector3" and res)
+        or (type(res) == "table" and typeof(res.Position) == "Vector3" and res.Position) or pos
+    return true, exact
+end
+
+-- pixel-perfect: search a 0.5-stud grid around a spot for the valid position with the most path in range
+function Auto:refine(name, sp)
+    local st = self.stats[name]
+    local root = workspace:FindFirstChild(sp.kind)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances = { root }
+    local bestPos, bestScore
+    for dx = -2, 2, 0.5 do
+        for dz = -2, 2, 0.5 do
+            local probe = sp.pos + Vector3.new(dx, 0, dz)
+            local hit = workspace:Raycast(probe + Vector3.new(0, 25, 0), Vector3.new(0, -60, 0), params)
+            if hit and self:freeSpot(hit.Position) then
+                local ok, exact = self:check(name, hit.Position)
+                if ok then
+                    local score
+                    if st.role == "Farm" then
+                        score = -self:coverage({ pos = exact }, 12)
+                    else
+                        score = self:coverage({ pos = exact }, st.range)
+                    end
+                    score = score - (dx * dx + dz * dz) * 0.01   -- ties: stay near the centre of the spot
+                    if not bestScore or score > bestScore then bestPos, bestScore = exact, score end
+                end
+            end
+        end
+    end
+    return bestPos
+end
+
 local function spotKey(name, sp) return name .. "|" .. sp.kind .. "|" .. math.floor(sp.pos.X) .. "," .. math.floor(sp.pos.Z) end
 
 -- spots sorted once per tower by their fixed score (coverage); filtered for free / known-bad spots when used
@@ -237,10 +294,10 @@ function Auto:sortedSpots(name)
     local kindKey = name .. "|" .. (self.kindFor[name] or "any")
     if self.sorted[kindKey] then return self.sorted[kindKey] end
     local st = self.stats[name]
-    local kinds = self.kindFor[name] and { self.kindFor[name] } or { "Ground", "Cliff" }
+    local kinds = st.kinds or { "Ground", "Cliff" }
     local list = {}
     for _, kind in ipairs(kinds) do
-        for _, sp in ipairs(self.spots[kind]) do
+        for _, sp in ipairs(self.spots[kind] or {}) do
             local score = st.role == "Farm" and -self:coverage(sp, 12) or self:coverage(sp, st.range)
             list[#list + 1] = { sp = sp, score = score, key = spotKey(name, sp) }
         end
@@ -259,7 +316,7 @@ function Auto:rankSpots(name, n)
         -- supports go where they reach the most of our damage towers
         local list = {}
         for _, e in ipairs(self:sortedSpots(name)) do
-            if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) then
+            if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) and self:check(name, e.sp.pos) then
                 local near = 0
                 for _, t in ipairs(self.towers) do
                     if t.role ~= "Farm" and t.role ~= "Support" and t.model and t.model.Parent and flatDist(t.pos, e.sp.pos) <= st.range then near = near + 1 end
@@ -273,8 +330,12 @@ function Auto:rankSpots(name, n)
     end
     for _, e in ipairs(self:sortedSpots(name)) do
         if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) then
-            out[#out + 1] = e
-            if #out >= n then break end
+            if self:check(name, e.sp.pos) then
+                out[#out + 1] = e
+                if #out >= n then break end
+            else
+                self.badSpot[e.key] = true
+            end
         end
     end
     return out
@@ -290,7 +351,8 @@ function Auto:place(name)
     local ranked = self:rankSpots(name)
     for i = 1, math.min(8, #ranked) do
         local r = ranked[i]
-        local res = self.invoke("Troops", "Place", { Position = r.sp.pos, Rotation = CFrame.new() }, name)
+        local pos = self:refine(name, r.sp) or r.sp.pos
+        local res = self.invoke("Troops", "Place", { Position = pos, Rotation = CFrame.new() }, name)
         if type(res) == "string" then
             self.lastError = res
             local msg = res:lower()
@@ -304,14 +366,14 @@ function Auto:place(name)
             while not model and os.clock() < deadline do
                 for _, m in ipairs(ownedTowers()) do
                     local p = modelPos(m)
-                    if p and not self:isTracked(m) and flatDist(p, r.sp.pos) < 4 then model = m break end
+                    if p and not self:isTracked(m) and flatDist(p, pos) < 4 then model = m break end
                 end
                 if not model then task.wait(0.15) end
             end
             if model then
                 if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
                 self.towers[#self.towers + 1] = { model = model, name = name, level = 0, spent = st.price, role = st.role,
-                    pos = r.sp.pos, hidden = st.hidden, flying = st.flying }
+                    pos = pos, hidden = st.hidden, flying = st.flying }
                 self.counts[name] = (self.counts[name] or 0) + 1
                 return true
             end
