@@ -389,8 +389,9 @@ task.spawn(function()
                 if #options > 0 then
                     local bestOpt, bestScore
                     if Auto and F.source == "Auto" then
+                        local myLoadout = Auto.equipped(invoke)
                         for _, o in ipairs(options) do
-                            local data = Auto.loadLearn(o.map, F.difficulty)
+                            local data = Auto.loadLearn(o.map, F.difficulty, myLoadout)
                             for _, r in ipairs(data.runs) do
                                 if r.win then
                                     local sc = Auto.runScore(r)
@@ -569,7 +570,7 @@ task.spawn(function()
                     for _, r in ipairs(data.runs) do
                         if r.win then wins = wins + 1 if not best or (r.coinsPerMin or 0) > (best.coinsPerMin or 0) then best = r end end
                     end
-                    learned[#learned + 1] = ("%s (%s): %d/%d wins%s"):format(tostring(data.map), tostring(data.difficulty), wins, #data.runs,
+                    learned[#learned + 1] = ("%s (%s) [%s]: %d/%d wins%s"):format(tostring(data.map), tostring(data.difficulty), tostring(data.loadout or "?"), wins, #data.runs,
                         best and best.coinsPerMin and (", best " .. best.coinsPerMin .. " coins/min") or "")
                 end
             end

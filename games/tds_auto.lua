@@ -114,6 +114,8 @@ local function equippedTowers(invoke)
     return names
 end
 
+function Auto.equipped(invoke) return equippedTowers(invoke) end
+
 ---------------------------------------------------------------- map geometry
 local function pathSamples()
     local samples = {}
@@ -277,14 +279,30 @@ pcall(function()
     if not isfolder("Pollenix_tds") then makefolder("Pollenix_tds") end
     if not isfolder(LEARN_DIR) then makefolder(LEARN_DIR) end
 end)
-local function learnFile(map, diff) return LEARN_DIR .. "/" .. (tostring(map) .. "_" .. tostring(diff)):gsub("[^%w%-_]", "_") .. ".json" end
-function Auto.loadLearn(map, diff)
-    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(learnFile(map, diff))) end)
+-- learning is kept per map + difficulty + exact set of equipped towers (order does not matter)
+function Auto.loadoutKey(names)
+    local list = {}
+    for _, n in ipairs(names or {}) do list[#list + 1] = n end
+    table.sort(list)
+    return table.concat(list, "+")
+end
+local function learnFile(map, diff, key)
+    local name = (tostring(map) .. "_" .. tostring(diff) .. "_" .. tostring(key)):gsub("[^%w%-_+]", "_")
+    if #name > 120 then
+        local h = 0
+        for i = 1, #name do h = (h * 31 + name:byte(i)) % 2147483647 end
+        name = name:sub(1, 100) .. "_" .. h
+    end
+    return LEARN_DIR .. "/" .. name .. ".json"
+end
+function Auto.loadLearn(map, diff, loadout)
+    local key = type(loadout) == "table" and Auto.loadoutKey(loadout) or tostring(loadout or "")
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(learnFile(map, diff, key))) end)
     if ok and type(data) == "table" and type(data.runs) == "table" then return data end
-    return { map = map, difficulty = diff, runs = {} }
+    return { map = map, difficulty = diff, loadout = key, runs = {} }
 end
 local function saveLearn(data)
-    pcall(function() writefile(learnFile(data.map, data.difficulty), HttpService:JSONEncode(data)) end)
+    pcall(function() writefile(learnFile(data.map, data.difficulty, data.loadout), HttpService:JSONEncode(data)) end)
 end
 local function runScore(r)
     if r.win then return 1000 + (r.hp or 0) * 3 + (r.coinsPerMin or 0) * 0.5 - (r.minutes or 0) end
@@ -808,7 +826,7 @@ end
 -- pick what to do this game: replay the best learned run, or explore with new settings
 function Auto:choosePlan()
     self.map = GameState and GameState.MapName or "unknown"
-    self.learn = Auto.loadLearn(self.map, self.difficulty)
+    self.learn = Auto.loadLearn(self.map, self.difficulty, self.loadout)
     local set = {}
     for _, n in ipairs(self.loadout) do set[n] = true end
     local best = Auto.bestRun(self.learn, set)
@@ -818,7 +836,7 @@ function Auto:choosePlan()
     if best and not explore then
         self.plan = best
         self.params = best.params or { opening = self.opening, mult = 1 }
-        self:setStatus(("Learned: replaying best run on %s (%d wins stored)"):format(self.map, #self.learn.runs))
+        self:setStatus(("Learned: replaying best run on %s with %s (%d runs stored)"):format(self.map, self.learn.loadout, #self.learn.runs))
     else
         -- exploration: vary the opening size and the defense margin
         local openings = { 3, 4, 5, 6 }
@@ -831,7 +849,7 @@ function Auto:choosePlan()
         end
         self.opening = self.params.opening
         self.mult = self.mult * self.params.mult
-        self:setStatus(("Learning on %s: opening %d, defense x%.2f (%d runs stored)"):format(self.map, self.params.opening, self.params.mult, #self.learn.runs))
+        self:setStatus(("Learning on %s with %s: opening %d, defense x%.2f (%d runs stored)"):format(self.map, self.learn.loadout, self.params.opening, self.params.mult, #self.learn.runs))
     end
     self.coinsStart = coins()
     self.startClock = os.clock()
