@@ -113,6 +113,7 @@ local function pathSamples()
     local paths = map and map:FindFirstChild("Paths")
     if not paths then return samples end
     for _, folder in ipairs(paths:GetChildren()) do
+        local firstIndex = #samples + 1
         local pts = {}
         for _, p in ipairs(folder:GetChildren()) do
             local i = tonumber(p.Name)
@@ -131,6 +132,11 @@ local function pathSamples()
             dist = dist + len
         end
         if #pts > 0 then samples[#samples + 1] = { pos = pts[#pts].pos, d = dist } end
+        -- enemies spawn at waypoint 1: path near the spawn is worth more (they die early, far from the base)
+        for k = firstIndex, #samples do
+            local progress = dist > 0 and samples[k].d / dist or 0
+            samples[k].w = 0.6 + 1.4 * (1 - progress)
+        end
     end
     return samples
 end
@@ -314,7 +320,7 @@ function Auto:coverage(sp, range)
     if c then return c end
     c = 0
     for _, s in ipairs(self.samples) do
-        if flatDist(s.pos, sp.pos) <= range * 0.95 then c = c + 1 end
+        if flatDist(s.pos, sp.pos) <= range * 0.95 then c = c + (s.w or 1) end
     end
     sp.cov[key] = c
     return c
