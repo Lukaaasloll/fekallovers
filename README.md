@@ -34,6 +34,14 @@ Dumps game info, every remote, ProximityPrompts / ClickDetectors / touch parts, 
 workspace class counts and the trees of all main services. Saved to `workspace/Pollenix_dumps/` and copied to the clipboard.
 Settings: `getgenv().UDUMP = { maxDepth = 6, maxChildren = 40, maxLines = 80000, clipboard = true }`.
 
+## Remote spy (any game)
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/universal_capture.lua"))()
+```
+Records every FireServer / InvokeServer the game makes (plus server -> client events), deduplicated with call counts
+and the calling script. Live log in `workspace/Pollenix_dumps/capture_<PlaceId>.txt`.
+Console: `PXCAP.mark("text")`, `PXCAP.summary()`, `PXCAP.clear()`, `PXCAP.pause()`, `PXCAP.resume()`, `PXCAP.stop()`.
+
 Bee Swarm-specific dumps: `scan.lua` (game data for the macro) and `dump.lua` (`KSDUMP.gui()`, `KSDUMP.find("text")`).
 
 ## Bee Swarm Simulator — Pollenix macro
