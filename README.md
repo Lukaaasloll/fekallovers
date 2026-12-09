@@ -1,29 +1,63 @@
-# KittySense ♡ — Bee Swarm Simulator Macro
+# Pollenix Hub
 
-Your own Bee Swarm Simulator macro — behavior reconstructed and rebuilt from scratch in clean code (no copied obfuscated source).
+One script for every game: the hub detects the game you're in and loads its script.
+Games without their own script get the universal menu.
 
 ## Run it (in your executor)
 ```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()
+```
+Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide or show the menu.
+
+Options (set before running):
+```lua
+getgenv().PollenixGame = "universal"   -- force a script by its id
+getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<commit>/"  -- exact commit, skips GitHub's 5-min cache
+```
+
+## Supported games
+| Game | id | Script |
+|---|---|---|
+| Bee Swarm Simulator | `bss` | `loader.lua` — the full Pollenix macro |
+| Any other game | `universal` | `games/universal.lua` — game scan, copy IDs, walk speed, jump power, infinite jump, noclip, anti AFK, rejoin |
+
+### Adding a game
+1. Put its script in `games/<id>.lua`.
+2. Add an entry to `GAMES` in `hub.lua` with its `universes` (GameId — covers every place of the game) and/or `places` (PlaceId).
+3. The **Copy IDs** button in the universal menu gives you both numbers.
+
+## Game scan (any game)
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/universal_scan.lua"))()
+```
+Dumps game info, every remote, ProximityPrompts / ClickDetectors / touch parts, NPCs and mobs, your player data,
+workspace class counts and the trees of all main services. Saved to `workspace/Pollenix_dumps/` and copied to the clipboard.
+Settings: `getgenv().UDUMP = { maxDepth = 6, maxChildren = 40, maxLines = 80000, clipboard = true }`.
+
+Bee Swarm-specific dumps: `scan.lua` (game data for the macro) and `dump.lua` (`KSDUMP.gui()`, `KSDUMP.find("text")`).
+
+## Bee Swarm Simulator — Pollenix macro
+Behavior reconstructed and rebuilt from scratch in clean code (no copied obfuscated source).
+Can also be started directly:
+```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
 ```
-The **KittySense** menu opens. Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide or show it.
-From the console you can also use `KittySense.start()`, `KittySense.stop()`, `KittySense.testMove()`.
+From the console: `Pollenix.start()`, `Pollenix.stop()`.
 
-## Structure
-- `loader.lua` — fetches and boots the modules (edit a module → it updates for everyone on next run)
+### Modules
+- `loader.lua` — fetches and boots the modules
 - `map.lua` — field, converter and mob-spawner coordinates
-- `movement.lua` — tween/walk/hop (~45 studs/s), noclip only during a tween
+- `movement.lua` — tween/walk/hop, noclip only during a tween
 - `actions.lua` — server remotes (collect, convert, equip, dispensers, codes, quests, memory match)
-- `state.lua` — live state (pollen / capacity → bag-full, hive position, making-honey check)
-- `config.lua` — settings (field, convert %, speed, convert mode…)
-- `core.lua` — main farm loop (field roam + token collect + convert + sprinkler)
-- `combat.lua` — auto-kill monsters / bosses
-- `ui.lua` — the KittySense menu (aesthetic two-panel UI)
+- `state.lua` — live state (pollen / capacity, hive position, making-honey check)
+- `config.lua` — settings
+- `core.lua` — main farm loop (field patterns, tokens, convert, sprinklers, quests, planters, blender)
+- `patterns.lua` — farm patterns
+- `combat.lua` — monsters and bosses
+- `robobear.lua` — Robo Bear Challenge
+- `hive.lua`, `amulet.lua`, `memory.lua`, `events.lua`, `tokens.lua`, `serverhop.lua`, `webhook.lua`
+- `ui.lua` — the Pollenix menu
 
-## Layer status
-- [x] Map, movement, bag-full detection, auto farm + convert, aesthetic menu, combat scaffold
-- [ ] Planter nectar strategy, auto blender, stickers, amulets, royal jelly / feed, server hop, webhook, Robo Bear Challenge
-
-## Notes
-- Features that aren't wired yet are visible in the menu as toggles (stored in `config.flags`) so the layout is complete; we wire them layer by layer.
-- Gaps vs. the reference menu that we don't have data for yet get captured and improved as we go.
+### Status
+- [x] Auto farm + convert, quests, planters, Auto Blender, Wind Shrine, bosses, Robo Bear, Memory Match, hive tools, webhook
+- [ ] Stickers and more
