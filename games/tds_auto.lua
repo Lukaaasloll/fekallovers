@@ -243,6 +243,7 @@ function Auto:prepare()
     self.badSpot = {}
     self.kindFor = {}          -- tower name -> "Ground" / "Cliff" once known
     self.towers = {}           -- { model, name, level, spent, role }
+    self.limitHit = {}
     self.counts = {}
     self.lastHealth = GameState and GameState.Health or 100
     self.lastWaveSeen = 0
@@ -337,6 +338,31 @@ local function isGameOver()
     if GameState.GameOver == true then return true end
     local ok, v = pcall(function() return GameState.Replicator:Get("GameOver") end)
     return ok and v == true
+end
+
+-- how many of this tower may stand: mode/modifier limits from GameState first, then the tower's own Limit
+function Auto:limitFor(name)
+    local st = self.stats[name]
+    local lim = st and st.limit or 99
+    pcall(function()
+        local t = GameState and GameState.TowerLimits
+        if type(t) == "table" and tonumber(t[name]) then lim = tonumber(t[name]) end
+    end)
+    return lim
+end
+function Auto:globalLimit()
+    local g = GameState and tonumber(GameState.TowerLimit)
+    return g or 40
+end
+function Auto:totalTowers()
+    local n = 0
+    for _, t in ipairs(self.towers) do if t.model and t.model.Parent then n = n + 1 end end
+    return n
+end
+function Auto:canPlace(name)
+    if self.limitHit and self.limitHit[name] then return false end
+    if self:totalTowers() >= self:globalLimit() then return false end
+    return (self.counts[name] or 0) < self:limitFor(name)
 end
 
 function Auto:coverage(sp, range)
@@ -464,6 +490,7 @@ function Auto:isTracked(m)
 end
 
 function Auto:place(name)
+    if not self:canPlace(name) then return false end
     local st = self.stats[name]
     local ranked = self:rankSpots(name)
     for i = 1, math.min(8, #ranked) do
@@ -474,7 +501,11 @@ function Auto:place(name)
             self.lastError = res
             local msg = res:lower()
             if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
-            if msg:find("limit") or msg:find("maximum") then self.counts[name] = 999 return false end
+            if msg:find("limit") or msg:find("maximum") or msg:find("max ") or msg:find("too many") then
+                self.limitHit = self.limitHit or {}
+                self.limitHit[name] = true
+                return false
+            end
             self.badSpot[r.key] = true
         else
             -- success returns the model, but it may not have reached us yet: look for it in workspace.Towers
@@ -535,8 +566,6 @@ function Auto:sync()
             t.level = repAttr(t.model, "Upgrade") or t.level
             t.spent = repAttr(t.model, "TotalSpent") or t.spent
             alive[#alive + 1] = t
-        else
-            self.counts[t.name] = math.max(0, (self.counts[t.name] or 1) - 1)
         end
     end
     self.towers = alive
@@ -553,10 +582,12 @@ function Auto:sync()
                 local st = self.stats[best]
                 self.towers[#self.towers + 1] = { model = m, name = best, level = repAttr(m, "Upgrade") or 0,
                     spent = repAttr(m, "TotalSpent") or st.price, role = st.role, pos = modelPos(m), hidden = st.hidden, flying = st.flying }
-                self.counts[best] = (self.counts[best] or 0) + 1
             end
         end
     end
+    -- counts always from what really stands on the map
+    self.counts = {}
+    for _, t in ipairs(self.towers) do self.counts[t.name] = (self.counts[t.name] or 0) + 1 end
 end
 
 function Auto:defenseValue()
@@ -622,7 +653,7 @@ function Auto:actions()
     for _, n in ipairs(self.loadout) do
         local st = self.stats[n]
         local count = self.counts[n] or 0
-        if count < (st.limit or 99) and st.price > 0 then
+        if self:canPlace(n) and st.price > 0 then
             local a = { cost = st.price, run = function() return self:place(n) end, label = "place " .. n }
             if st.role == "Farm" then
                 if w <= total - 6 then
@@ -674,7 +705,7 @@ function Auto:replayStep()
     if w < (a.wave or 0) then return false end      -- not yet: let the normal logic spend nothing meanwhile
     if a.kind == "place" then
         local st = self.stats[a.name]
-        if not st then self.planIndex = self.planIndex + 1 return true end
+        if not st or not self:canPlace(a.name) then self.planIndex = self.planIndex + 1 return true end
         if money < st.price then
             self:setStatus(("Wave %d — replaying best run (%d/%d): saving for %s ($%d / $%d)"):format(w, self.planIndex, #plan.actions, a.name, money, st.price))
             return true
