@@ -147,6 +147,20 @@ function UI.window(title, subtitle, guiName)
         conn(UIS.InputEnded:Connect(function(i) if isPress(i) then held = false end end))
     end
 
+    -- text input on the right of a row; set() is called when the box loses focus
+    function W:input(text, placeholder, get, set)
+        local f = row(40)
+        make("TextLabel", { Text = text, Font = FONT, TextSize = 13, TextColor3 = C.text, BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -170, 1, 0), TextXAlignment = Enum.TextXAlignment.Left }, f)
+        local box = make("TextBox", { Text = get() or "", PlaceholderText = placeholder or "", Font = FONT, TextSize = 13,
+            TextColor3 = C.text, PlaceholderColor3 = C.sub, BackgroundColor3 = C.row2, BorderSizePixel = 0, ClearTextOnFocus = false,
+            Position = UDim2.new(1, -152, 0.5, -13), Size = UDim2.fromOffset(140, 26), TextXAlignment = Enum.TextXAlignment.Left }, f)
+        corner(box, 8)
+        make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, box)
+        conn(box.FocusLost:Connect(function() set(box.Text) end))
+        return box
+    end
+
     -- segmented choice: one row of small pill buttons
     function W:choice(text, options, get, set)
         local f = row(text and 66 or 40)

@@ -30,6 +30,13 @@ local GAMES = {
         places = { 2202352383 },
         script = "games/spts.lua",
     },
+    {
+        id = "tds",
+        name = "Tower Defense Simulator",
+        universes = { 1176784616 },
+        places = { 3260590327, 5591597781 },
+        script = "games/tds.lua",
+    },
     -- { id = "mygame", name = "My Game", universes = { 123 }, places = { 456 }, script = "games/mygame.lua" },
 }
 local UNIVERSAL = { id = "universal", name = "Universal", script = "games/universal.lua" }

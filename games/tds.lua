@@ -1,0 +1,443 @@
+-- games/tds.lua — Pollenix for Tower Defense Simulator (GameId 1176784616; lobby 3260590327, match e.g. 5591597781)
+-- Loaded by hub.lua.
+--   * Strategy recorder: play a match normally while recording; every tower action is saved with its wave.
+--   * Strategy player: repeats the recorded actions (retries until you have the cash).
+--   * Auto difficulty vote + ready, auto skip, after the match: Play Again / back to lobby.
+--   * Reloads itself after teleports, so the loop (match -> rematch -> match) keeps going.
+--
+-- Game API (read from the game's own client code):
+--   Network.Channel("Troops"):InvokeServer("Place", {Position = Vector3, Rotation = CFrame}, towerName) -> model | error text
+--   Troops: "Upgrade","Set",{Troop,Path} | "Sell",{Troop} | "Target","Set",{Troop,Target} | "Abilities","Activate",{Name,Troop,Data}
+--   Network.Channel("Voting"):InvokeServer("Skip")          Network.Channel("Difficulty"):InvokeServer("Vote", name) / ("Ready")
+--   NewNetwork.Channel("GameManager"):fireServer("Rematch")  NewNetwork.Channel("Teleport"):fireServer("backToLobby")
+-- On the wire a Network channel call is ReplicatedStorage.RemoteFunction:InvokeServer(channel, ...).
+
+local env = (getgenv and getgenv()) or _G
+local HUB = env.PollenixHub or {}
+local BASE = HUB.base or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+
+pcall(function() if env.PollenixTDS and env.PollenixTDS.stop then env.PollenixTDS.stop() end end)
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local plr = Players.LocalPlayer
+local LOBBY = game.PlaceId == 3260590327
+
+local UI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
+
+local T = { running = true, conns = {} }
+env.PollenixTDS = T
+local function conn(c) T.conns[#T.conns + 1] = c return c end
+local function alive() return T.running and env.PollenixTDS == T end
+
+---------------------------------------------------------------- settings (persist across matches)
+local DIR = "Pollenix_tds"
+pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
+local SETTINGS_FILE = DIR .. "/settings.json"
+local F = { strategy = "", autoPlay = false, difficulty = "Easy", autoDifficulty = false, autoSkip = false,
+    skipFrom = 1, afterGame = "Nothing", antiAfk = true }
+pcall(function()
+    local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
+    for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
+end)
+local function saveSettings() pcall(function() writefile(SETTINGS_FILE, HttpService:JSONEncode(F)) end) end
+
+---------------------------------------------------------------- network
+local Network, NewNetwork
+pcall(function() Network = require(RS.Shared.Modules.Network) end)
+pcall(function() NewNetwork = require(RS.Shared.Modules.NewNetwork) end)
+local RF, RE = RS:FindFirstChild("RemoteFunction"), RS:FindFirstChild("RemoteEvent")
+
+local function invoke(channel, ...)
+    local args = { ... }
+    local ok, a, b = pcall(function()
+        if Network then return Network.Channel(channel):InvokeServer(table.unpack(args)) end
+        return RF:InvokeServer(channel, table.unpack(args))
+    end)
+    if not ok then return nil, a end
+    return a, b
+end
+local function newFire(channel, ...)
+    local args = { ... }
+    return pcall(function()
+        if NewNetwork then NewNetwork.Channel(channel):fireServer(table.unpack(args)) return end
+        RE:FireServer(channel, table.unpack(args))
+    end)
+end
+
+---------------------------------------------------------------- game state helpers
+local function cash()
+    local c = plr:FindFirstChild("Cash")
+    return c and c.Value or 0
+end
+
+local waveLabel
+local GameState
+pcall(function() GameState = require(RS.Shared.Modules.GameState) end)
+local function wave()
+    if GameState then
+        if type(GameState.Wave) == "number" then return GameState.Wave end
+        for _, getter in ipairs({ "Get", "GetState" }) do
+            local ok, v = pcall(function() return GameState[getter](GameState, "Wave") end)
+            if ok and type(v) == "number" then return v end
+            ok, v = pcall(function() return GameState[getter]("Wave") end)
+            if ok and type(v) == "number" then return v end
+        end
+    end
+    -- UI fallback: the "N / M" text next to "Wave:"
+    if waveLabel and waveLabel.Parent then
+        local n = tonumber(waveLabel.Text:match("^%s*(%d+)"))
+        if n then return n end
+    end
+    local pg = plr:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        for _, d in ipairs(pg:GetDescendants()) do
+            if d:IsA("TextLabel") and d.Text == "Wave:" then
+                for _, s in ipairs(d.Parent:GetDescendants()) do
+                    if s:IsA("TextLabel") and s.Text:match("^%s*%d+%s*/%s*%d+") then
+                        waveLabel = s
+                        return tonumber(s.Text:match("^%s*(%d+)"))
+                    end
+                end
+            end
+        end
+    end
+    return 0
+end
+
+local function towersFolder() return workspace:FindFirstChild("Towers") end
+local function pivot(m) local ok, cf = pcall(function() return m:GetPivot() end) return ok and cf.Position or nil end
+
+local function visibleButton(text)
+    local pg = plr:FindFirstChildOfClass("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text == text then
+            local ok, vis = pcall(function()
+                local cur = d
+                while cur and cur:IsA("GuiObject") do
+                    if not cur.Visible then return false end
+                    cur = cur.Parent
+                end
+                return true
+            end)
+            if ok and vis then return d end
+        end
+    end
+    return nil
+end
+
+---------------------------------------------------------------- (de)serialising call arguments
+local towerIndex = {}   -- model -> index (recording and playback)
+local towerByIndex = {} -- index -> model (playback)
+
+local function ser(v)
+    local t = typeof(v)
+    if t == "Vector3" then return { __v3 = { v.X, v.Y, v.Z } }
+    elseif t == "CFrame" then return { __cf = { v:GetComponents() } }
+    elseif t == "EnumItem" then return { __enum = tostring(v) }
+    elseif t == "Instance" then
+        if towerIndex[v] then return { __troop = towerIndex[v] } end
+        local ok, n = pcall(function() return v:GetFullName() end)
+        return { __inst = ok and n or v.Name }
+    elseif t == "table" then
+        local o = {}
+        for k, x in pairs(v) do o[tostring(k)] = ser(x) end
+        if #v > 0 then o.__array = #v end
+        return o
+    end
+    return v
+end
+local function resolvePath(path)
+    local cur = game
+    for name in path:gmatch("[^%.]+") do
+        if cur == game and name == "Workspace" then cur = workspace
+        else cur = cur and cur:FindFirstChild(name) end
+    end
+    return cur
+end
+local function deser(v)
+    if type(v) ~= "table" then return v end
+    if v.__v3 then return Vector3.new(table.unpack(v.__v3)) end
+    if v.__cf then return CFrame.new(table.unpack(v.__cf)) end
+    if v.__troop then return towerByIndex[v.__troop] end
+    if v.__inst then return resolvePath(v.__inst) end
+    if v.__enum then
+        local ok, e = pcall(function()
+            local _, enumName, item = v.__enum:match("^(Enum)%.([^%.]+)%.(.+)$")
+            return Enum[enumName][item]
+        end)
+        return ok and e or nil
+    end
+    local o = {}
+    if v.__array then
+        for i = 1, v.__array do o[i] = deser(v[tostring(i)]) end
+    else
+        for k, x in pairs(v) do o[k] = deser(x) end
+    end
+    return o
+end
+
+---------------------------------------------------------------- recorder
+local REC = { on = false, steps = {}, nextIdx = 0, t0 = 0 }
+local status = "Idle"
+
+local function bindPlacedTower(idx, pos)
+    -- the server returns the model to the game; we find it ourselves: the new tower nearest to the placement
+    local folder = towersFolder()
+    if not folder then return end
+    local deadline = os.clock() + 6
+    while os.clock() < deadline do
+        local best, bestD
+        for _, m in ipairs(folder:GetChildren()) do
+            if not towerIndex[m] then
+                local p = pivot(m)
+                local d = p and (Vector3.new(p.X, 0, p.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
+                if d and d < 6 and (not bestD or d < bestD) then best, bestD = m, d end
+            end
+        end
+        if best then towerIndex[best] = idx return end
+        task.wait(0.1)
+    end
+end
+
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+    if REC.on and self == RF and getnamecallmethod() == "InvokeServer" and not checkcaller() then
+        local channel, action = ...
+        if channel == "Troops" then
+            local args = { select(2, ...) }
+            pcall(function()
+                local step = { wave = wave(), t = math.floor((os.clock() - REC.t0) * 10) / 10, cash = cash() }
+                if action == "Place" then
+                    REC.nextIdx = REC.nextIdx + 1
+                    step.idx = REC.nextIdx
+                    local info = args[2]
+                    if type(info) == "table" and typeof(info.Position) == "Vector3" then
+                        local pos, idx = info.Position, REC.nextIdx
+                        task.spawn(bindPlacedTower, idx, pos)
+                    end
+                end
+                step.args = ser(args)
+                step.args.__array = #args
+                REC.steps[#REC.steps + 1] = step
+                status = ("Recording — %d actions (last: %s, wave %d)"):format(#REC.steps, tostring(action), step.wave)
+            end)
+        end
+    end
+    return oldNamecall(self, ...)
+end))
+
+local function stratFile(name) return DIR .. "/" .. name:gsub("[^%w%-_ ]", "") .. ".json" end
+
+local function startRecording()
+    REC.on, REC.steps, REC.nextIdx, REC.t0 = true, {}, 0, os.clock()
+    towerIndex = {}
+    status = "Recording — play normally, every tower action is saved"
+end
+local function stopRecording()
+    REC.on = false
+    local name = F.strategy ~= "" and F.strategy or ("strategy_" .. os.date("%m%d_%H%M"))
+    F.strategy = name
+    saveSettings()
+    local map = "?"
+    pcall(function() map = GameState and GameState.MapName or map end)
+    local data = { version = 1, created = os.date("%Y-%m-%d %H:%M"), placeId = game.PlaceId, map = map, steps = REC.steps }
+    local ok = pcall(function() writefile(stratFile(name), HttpService:JSONEncode(data)) end)
+    status = ok and ("Saved '%s' — %d actions"):format(name, #REC.steps) or "Could not save the strategy"
+end
+
+---------------------------------------------------------------- player
+local PLAY = { on = false, session = 0 }
+
+local function describe(step)
+    local a = step.args
+    return tostring(a["1"]) .. (type(a["2"]) == "string" and (" " .. a["2"]) or "")
+end
+
+local function playStrategy()
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(stratFile(F.strategy))) end)
+    if not ok or type(data) ~= "table" or type(data.steps) ~= "table" then
+        status = "Strategy '" .. F.strategy .. "' not found"
+        PLAY.on = false
+        return
+    end
+    PLAY.session = PLAY.session + 1
+    local my = PLAY.session
+    towerByIndex, towerIndex = {}, {}
+    local function still() return alive() and PLAY.on and PLAY.session == my end
+    for i, step in ipairs(data.steps) do
+        if not still() then return end
+        -- wait for the recorded wave
+        while still() and wave() < (step.wave or 0) do
+            status = ("Step %d/%d (%s) — waiting for wave %d (now %d)"):format(i, #data.steps, describe(step), step.wave, wave())
+            task.wait(0.5)
+        end
+        local args = deser(step.args)
+        local action = args[1]
+        local tries = 0
+        while still() do
+            tries = tries + 1
+            -- actions on a tower ("Troop" in the 2nd or 3rd argument) need that tower to exist
+            local ref
+            for _, k in ipairs({ "2", "3" }) do
+                local a = step.args[k]
+                if type(a) == "table" and type(a.Troop) == "table" and a.Troop.__troop then ref = a.Troop.__troop end
+            end
+            if ref and not (towerByIndex[ref] and towerByIndex[ref].Parent) then
+                status = ("Step %d: tower #%d is missing, skipping"):format(i, ref)
+                break
+            end
+            local res, err = invoke("Troops", table.unpack(args))
+            if action == "Place" then
+                if typeof(res) == "Instance" then
+                    towerByIndex[step.idx] = res
+                    towerIndex[res] = step.idx
+                    break
+                end
+            elseif res then
+                break
+            elseif action ~= "Upgrade" then
+                break -- sell / target / ability: one try is enough
+            end
+            status = ("Step %d/%d (%s) — waiting for cash (%s)"):format(i, #data.steps, describe(step), tostring(type(res) == "string" and res or err or cash()))
+            task.wait(tries < 5 and 0.5 or 1)
+        end
+        status = ("Step %d/%d done: %s"):format(i, #data.steps, describe(step))
+        task.wait(0.25)
+    end
+    if still() then status = "Strategy finished — " .. #data.steps .. " actions" end
+end
+
+---------------------------------------------------------------- automation loops
+-- difficulty vote at match start
+task.spawn(function()
+    if LOBBY then return end
+    local start = os.clock()
+    while alive() and os.clock() - start < 60 do
+        if F.autoDifficulty then
+            local res = invoke("Difficulty", "Vote", F.difficulty)
+            invoke("Difficulty", "Ready")
+            if res ~= nil then break end
+        end
+        task.wait(2)
+    end
+end)
+
+-- auto skip
+task.spawn(function()
+    while alive() do
+        if F.autoSkip and not LOBBY and wave() >= F.skipFrom then invoke("Voting", "Skip") end
+        task.wait(2)
+    end
+end)
+
+-- after the match
+task.spawn(function()
+    local done = false
+    while alive() do
+        if not LOBBY and F.afterGame ~= "Nothing" and not done then
+            local over = GameState and GameState.GameOver == true
+            if over or visibleButton("Play Again") or visibleButton("Return to Lobby") then
+                task.wait(3)
+                if F.afterGame == "Play again" then
+                    status = "Match over — Play Again"
+                    newFire("GameManager", "Rematch")
+                else
+                    status = "Match over — back to lobby"
+                    plr:SetAttribute("Teleporting", true)
+                    newFire("Teleport", "backToLobby")
+                end
+                done = true
+            end
+        end
+        task.wait(2)
+    end
+end)
+
+-- reload after teleport (new match / lobby)
+pcall(function()
+    local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+    if q then q(('loadstring(game:HttpGet("%shub.lua"))()'):format(BASE)) end
+end)
+
+conn(plr.Idled:Connect(function()
+    if not F.antiAfk then return end
+    local VU = game:GetService("VirtualUser")
+    VU:CaptureController()
+    VU:ClickButton2(Vector2.new())
+end))
+
+---------------------------------------------------------------- menu
+local w = UI.window("Pollenix", "Tower Defense Simulator" .. (LOBBY and " · lobby" or " · match"), "PollenixTDS")
+local statusLbl
+
+w:section("Strategy")
+w:input("Name", "my strategy", function() return F.strategy end, function(v) F.strategy = v saveSettings() end)
+local recBtn
+recBtn = w:button("Start recording", function(b)
+    if LOBBY then status = "Recording works in a match" return end
+    if REC.on then stopRecording() b.Text = "Start recording" else startRecording() b.Text = "Stop recording and save" end
+end)
+w:button("Play strategy now", function()
+    if LOBBY then status = "Strategies play in a match" return end
+    PLAY.on = true
+    task.spawn(playStrategy)
+end)
+w:button("Stop playing", function() PLAY.on = false PLAY.session = PLAY.session + 1 status = "Stopped" end)
+w:toggle("Play it automatically every match", function() return F.autoPlay end, function(v) F.autoPlay = v saveSettings() end)
+statusLbl = w:info("Idle")
+local listLbl = w:info("")
+
+w:section("Match")
+w:toggle("Auto vote difficulty", function() return F.autoDifficulty end, function(v) F.autoDifficulty = v saveSettings() end)
+w:choice(nil, { "Easy", "Casual", "Intermediate", "Molten", "Fallen" }, function() return F.difficulty end, function(v) F.difficulty = v saveSettings() end)
+w:toggle("Auto skip waves", function() return F.autoSkip end, function(v) F.autoSkip = v saveSettings() end)
+w:slider("Skip from wave", 1, 40, function() return F.skipFrom end, function(v) F.skipFrom = v saveSettings() end)
+w:choice("After the match", { "Nothing", "Play again", "Lobby" }, function() return F.afterGame end, function(v) F.afterGame = v saveSettings() end)
+
+w:section("Other")
+w:toggle("Anti AFK", function() return F.antiAfk end, function(v) F.antiAfk = v saveSettings() end)
+w:button("Scan this game", function(b)
+    b.Text = "Scanning..."
+    local ok = pcall(function() loadstring(game:HttpGet(BASE .. "universal_scan.lua"), "=universal_scan")() end)
+    b.Text = ok and "Scan done — saved to Pollenix_dumps" or "Scan failed (F9)"
+    task.wait(4)
+    b.Text = "Scan this game"
+end)
+
+task.spawn(function()
+    while alive() do
+        local names = {}
+        pcall(function()
+            for _, p in ipairs(listfiles(DIR)) do
+                local n = p:match("([^/\\]+)%.json$")
+                if n and n ~= "settings" then names[#names + 1] = n end
+            end
+        end)
+        listLbl.Text = #names > 0 and ("Saved: " .. table.concat(names, ", ")) or "No saved strategies yet"
+        statusLbl.Text = ("%s\n<font color=\"#8F988F\">wave %d · cash %d</font>"):format(status, LOBBY and 0 or wave(), cash())
+        task.wait(1)
+    end
+end)
+
+-- auto play at match start
+if F.autoPlay and not LOBBY and F.strategy ~= "" then
+    task.spawn(function()
+        task.wait(3)
+        PLAY.on = true
+        playStrategy()
+    end)
+end
+
+function T.stop()
+    T.running = false
+    REC.on = false
+    PLAY.on = false
+    for _, c in ipairs(T.conns) do pcall(function() c:Disconnect() end) end
+    pcall(function() w:destroy() end)
+end
+w.onClose = function() if T.running then T.stop() end end
+
+UI.notify("Tower Defense Simulator loaded" .. (LOBBY and " (lobby)" or ""))
