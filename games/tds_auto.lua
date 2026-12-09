@@ -878,7 +878,8 @@ function Auto:step()
         local eta = income > 0 and (pick.cost - money) / income or math.huge
         local recentLeak = self.leakClock and (nowT - self.leakClock) < 45
         local underDefended = def < need
-        if underDefended or recentLeak or eta > 40 then
+        -- a long wait only matters while defense is not comfortably ahead; otherwise keep saving for the better tower
+        if underDefended or recentLeak or (eta > 40 and def < need * 1.5) then
             local alt
             for _, a in ipairs(acts) do
                 if a.kind == "def" and a.cost <= money and (not alt or (a.ratio or 0) > (alt.ratio or 0)) then alt = a end
