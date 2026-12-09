@@ -25,6 +25,7 @@ local plr = Players.LocalPlayer
 local LOBBY = game.PlaceId == 3260590327
 
 local UI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
+local Auto -- automatic strategy module, loaded further down
 
 local T = { running = true, conns = {} }
 env.PollenixTDS = T
@@ -36,7 +37,7 @@ local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
 local F = { strategy = "", source = "Off", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
-    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4 }
+    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4, learnMode = "Learn" }
 pcall(function()
     local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
     for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
@@ -349,6 +350,11 @@ end)
 task.spawn(function()
     local done = false
     while alive() do
+        -- a new game started in the same server (rematch): allow the next after-match action
+        if done and not (GameState and GameState.GameOver == true) and wave() <= 2
+            and not visibleButton("Play Again") and not visibleButton("Return to Lobby") then
+            done = false
+        end
         if not LOBBY and F.afterGame ~= "Nothing" and not done then
             local over = GameState and GameState.GameOver == true
             if over or visibleButton("Play Again") or visibleButton("Return to Lobby") then
@@ -368,13 +374,59 @@ task.spawn(function()
     end
 end)
 
--- intermission: Ready so the map vote starts
+-- intermission: vote a map (a learned map we win on, otherwise random) and press Ready
 task.spawn(function()
     if LOBBY then return end
+    local votedFor
     while alive() do
         if F.autoReady and GameState and GameState.VotingForMap then
+            if not votedFor then
+                local options = {}
+                for i = 1, 4 do
+                    local m = workspace:GetAttribute("Map" .. i)
+                    if type(m) == "string" and m ~= "" then options[#options + 1] = { i = i, map = m } end
+                end
+                if #options > 0 then
+                    local bestOpt, bestScore
+                    if Auto and F.source == "Auto" then
+                        for _, o in ipairs(options) do
+                            local data = Auto.loadLearn(o.map, F.difficulty)
+                            for _, r in ipairs(data.runs) do
+                                if r.win then
+                                    local sc = Auto.runScore(r)
+                                    if not bestScore or sc > bestScore then bestOpt, bestScore = o, sc end
+                                end
+                            end
+                        end
+                    end
+                    local exploit = bestOpt and (F.learnMode == "Best only" or (F.learnMode == "Learn" and math.random() < 0.75))
+                    local choice = exploit and bestOpt or options[math.random(#options)]
+                    local board
+                    local lobbyModel = workspace:FindFirstChild("IntermissionLobby")
+                    local boards = lobbyModel and lobbyModel:FindFirstChild("Boards")
+                    if boards then
+                        for _, b in ipairs(boards:GetChildren()) do
+                            if tonumber(b.Name:match("%d+")) == choice.i then board = b end
+                        end
+                    end
+                    local plat = board and board:FindFirstChild("Hitboxes") and board.Hitboxes:FindFirstChild("VotePlatform")
+                    local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                    if plat and root then
+                        root.CFrame = plat.CFrame + Vector3.new(0, 3, 0)
+                        task.wait(0.5)
+                    end
+                    pcall(function()
+                        Network.Channel("LobbyVoting"):FireServer("Vote", choice.map, (plat and plat.Position) or (root and root.Position))
+                    end)
+                    votedFor = choice.map
+                    status = "Map vote: " .. choice.map .. (exploit and " (best learned map)" or " (random, learning)")
+                    task.wait(1)
+                end
+            end
             pcall(function() Network.Channel("LobbyVoting"):FireServer("Ready") end)
             task.wait(4)
+        elseif GameState and not GameState.VotingForMap then
+            votedFor = nil
         end
         task.wait(1)
     end
@@ -415,7 +467,6 @@ conn(plr.Idled:Connect(function()
 end))
 
 ---------------------------------------------------------------- automatic strategy
-local Auto
 pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")() end)
 local bot
 local startSource
@@ -427,7 +478,7 @@ function startSource()
     if LOBBY then return end
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
-        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, log = function(t) status = t end })
+        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, learnMode = F.learnMode, log = function(t) status = t end })
         T.bot = bot
         bot:start()
     elseif F.source == "Recorded" and F.strategy ~= "" then
@@ -466,8 +517,14 @@ w:slider("Auto: towers to place first", 1, 10, function() return F.opening end, 
     saveSettings()
     if bot then bot.opening = v end
 end)
+w:choice("Auto: learning", { "Learn", "Best only", "Explore" }, function() return F.learnMode end, function(v)
+    F.learnMode = v
+    saveSettings()
+    if bot then bot.learnMode = v end
+end)
 statusLbl = w:info("Idle")
 local listLbl = w:info("")
+local learnLbl = w:info("")
 
 w:section("Match")
 w:toggle("Auto join from lobby (solo)", function() return F.autoJoin end, function(v) F.autoJoin = v saveSettings() end)
@@ -477,7 +534,11 @@ w:toggle("Auto vote difficulty", function() return F.autoDifficulty end, functio
 w:choice(nil, { "Easy", "Casual", "Intermediate", "Molten", "Fallen" }, function() return F.difficulty end, function(v) F.difficulty = v saveSettings() end)
 w:toggle("Auto skip waves", function() return F.autoSkip end, function(v) F.autoSkip = v saveSettings() end)
 w:slider("Skip from wave", 1, 40, function() return F.skipFrom end, function(v) F.skipFrom = v saveSettings() end)
-w:choice("After the match", { "Nothing", "Play again", "Lobby" }, function() return F.afterGame end, function(v) F.afterGame = v saveSettings() end)
+w:choice("After the match", { "Nothing", "Play again", "New map" }, function() return F.afterGame end, function(v)
+    F.afterGame = v
+    if v == "New map" then F.autoJoin = true F.autoReady = true end
+    saveSettings()
+end)
 
 w:section("Other")
 w:toggle("Anti AFK", function() return F.antiAfk end, function(v) F.antiAfk = v saveSettings() end)
@@ -499,6 +560,21 @@ task.spawn(function()
             end
         end)
         listLbl.Text = #names > 0 and ("Saved: " .. table.concat(names, ", ")) or "No saved strategies yet"
+        local learned = {}
+        pcall(function()
+            for _, p in ipairs(listfiles(DIR .. "/learn")) do
+                local ok, data = pcall(function() return HttpService:JSONDecode(readfile(p)) end)
+                if ok and type(data) == "table" and type(data.runs) == "table" then
+                    local wins, best = 0, nil
+                    for _, r in ipairs(data.runs) do
+                        if r.win then wins = wins + 1 if not best or (r.coinsPerMin or 0) > (best.coinsPerMin or 0) then best = r end end
+                    end
+                    learned[#learned + 1] = ("%s (%s): %d/%d wins%s"):format(tostring(data.map), tostring(data.difficulty), wins, #data.runs,
+                        best and best.coinsPerMin and (", best " .. best.coinsPerMin .. " coins/min") or "")
+                end
+            end
+        end)
+        learnLbl.Text = #learned > 0 and ("Learned maps:\n" .. table.concat(learned, "\n")) or "Learned maps: none yet"
         statusLbl.Text = ("%s\n<font color=\"#8F988F\">wave %d · cash %d</font>"):format(status, LOBBY and 0 or wave(), cash())
         task.wait(1)
     end

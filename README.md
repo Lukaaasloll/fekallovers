@@ -20,7 +20,7 @@ getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallov
 |---|---|---|
 | Bee Swarm Simulator | `bss` | `loader.lua` — the full Pollenix macro |
 | Super Power Training Simulator | `spts` | `games/spts.lua` — auto train all 5 stats in the best zone (the game's own guide), stat cycle, AFK speed/jump pads, live stats with gain per minute |
-| Tower Defense Simulator | `tds` | `games/tds.lua` — automatic strategy for any equipped towers (reads tower data, enemy path and build areas from the game), strategy recorder + player (place / upgrade / sell / target / abilities by wave), auto join from lobby, auto ready on the map vote, auto difficulty vote, auto skip, Play Again / lobby after the match, reloads itself after teleports |
+| Tower Defense Simulator | `tds` | `games/tds.lua` — automatic strategy for any equipped towers (damage per coin with splash, pixel-perfect placement via the game's own collision check) that learns per map: stores every game, replays its best winning run, keeps exploring variants and votes for maps it wins on, strategy recorder + player (place / upgrade / sell / target / abilities by wave), auto join from lobby, auto ready on the map vote, auto difficulty vote, auto skip, Play Again / lobby after the match, reloads itself after teleports |
 | Any other game | `universal` | `games/universal.lua` — game scan, copy IDs, walk speed, jump power, infinite jump, noclip, anti AFK, rejoin |
 
 ### Adding a game

@@ -196,6 +196,7 @@ function Auto.new(ctx)
     self.invoke = ctx.invoke
     self.difficulty = ctx.difficulty or "Easy"
     self.opening = ctx.opening or 4          -- damage towers to place before upgrading / farming
+    self.learnMode = ctx.learnMode or "Learn" -- "Learn" (best run + 20% exploring), "Best only", "Explore"
     self.log = ctx.log or function() end
     self.status = "Idle"
     self.running = false
@@ -227,7 +228,6 @@ function Auto:prepare()
     self.kindFor = {}          -- tower name -> "Ground" / "Cliff" once known
     self.towers = {}           -- { model, name, level, spent, role }
     self.counts = {}
-    self.mult = DIFFICULTY_FACTOR[self.difficulty] or 1
     self.lastHealth = GameState and GameState.Health or 100
     self.lastWaveSeen = 0
     local names = {}
@@ -256,6 +256,57 @@ end
 local function wave() return GameState and tonumber(GameState.Wave) or 0 end
 
 -- path samples within a tower's range, cached per spot and range
+---------------------------------------------------------------- learning (per map + difficulty)
+local HttpService = game:GetService("HttpService")
+local LEARN_DIR = "Pollenix_tds/learn"
+pcall(function()
+    if not isfolder("Pollenix_tds") then makefolder("Pollenix_tds") end
+    if not isfolder(LEARN_DIR) then makefolder(LEARN_DIR) end
+end)
+local function learnFile(map, diff) return LEARN_DIR .. "/" .. (tostring(map) .. "_" .. tostring(diff)):gsub("[^%w%-_]", "_") .. ".json" end
+function Auto.loadLearn(map, diff)
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(learnFile(map, diff))) end)
+    if ok and type(data) == "table" and type(data.runs) == "table" then return data end
+    return { map = map, difficulty = diff, runs = {} }
+end
+local function saveLearn(data)
+    pcall(function() writefile(learnFile(data.map, data.difficulty), HttpService:JSONEncode(data)) end)
+end
+local function runScore(r)
+    if r.win then return 1000 + (r.hp or 0) * 3 + (r.coinsPerMin or 0) * 0.5 - (r.minutes or 0) end
+    return (r.waves or 0) * 10 + (r.hp or 0) * 0.1
+end
+Auto.runScore = runScore
+
+-- best winning run for this map/difficulty that our current towers can replay
+function Auto.bestRun(data, loadoutSet)
+    local best, bestScore
+    for _, r in ipairs(data.runs) do
+        local usable = r.win and type(r.actions) == "table" and #r.actions > 0
+        if usable then
+            for _, a in ipairs(r.actions) do
+                if a.kind == "place" and not loadoutSet[a.name] then usable = false break end
+            end
+        end
+        if usable then
+            local sc = runScore(r)
+            if not bestScore or sc > bestScore then best, bestScore = r, sc end
+        end
+    end
+    return best
+end
+
+local function coins()
+    local c = plr:FindFirstChild("Coins")
+    return c and c.Value or 0
+end
+local function isGameOver()
+    if not GameState then return false end
+    if GameState.GameOver == true then return true end
+    local ok, v = pcall(function() return GameState.Replicator:Get("GameOver") end)
+    return ok and v == true
+end
+
 function Auto:coverage(sp, range)
     sp.cov = sp.cov or {}
     local key = math.floor(range * 2)
@@ -405,9 +456,13 @@ function Auto:place(name)
             end
             if model then
                 if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
+                self.placedCount = (self.placedCount or 0) + 1
                 self.towers[#self.towers + 1] = { model = model, name = name, level = 0, spent = st.price, role = st.role,
-                    pos = pos, hidden = st.hidden, flying = st.flying }
+                    pos = pos, hidden = st.hidden, flying = st.flying, idx = self.placedCount }
                 self.counts[name] = (self.counts[name] or 0) + 1
+                self.actionsLog = self.actionsLog or {}
+                self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = name, wave = wave(), idx = self.placedCount,
+                    x = pos.X, y = pos.Y, z = pos.Z }
                 return true
             end
             self.badSpot[r.key] = true
@@ -430,6 +485,10 @@ function Auto:upgrade(t)
         t.spent = repAttr(t.model, "TotalSpent") or (t.spent + up.cost)
         if up.hidden then t.hidden = true end
         if up.flying then t.flying = true end
+        if t.idx then
+            self.actionsLog = self.actionsLog or {}
+            self.actionsLog[#self.actionsLog + 1] = { kind = "upgrade", idx = t.idx, wave = wave() }
+        end
         return true
     end
     return false
@@ -562,8 +621,79 @@ function Auto:actions()
     return list
 end
 
+-- replay a learned winning run: same towers on the same exact spots, same upgrades, by wave
+function Auto:replayStep()
+    local plan = self.plan
+    local a = plan and plan.actions[self.planIndex]
+    if not a then self.plan = nil return false end
+    local w, money = wave(), cash()
+    if w < (a.wave or 0) then return false end      -- not yet: let the normal logic spend nothing meanwhile
+    if a.kind == "place" then
+        local st = self.stats[a.name]
+        if not st then self.planIndex = self.planIndex + 1 return true end
+        if money < st.price then
+            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for %s ($%d / $%d)"):format(w, self.planIndex, #plan.actions, a.name, money, st.price))
+            return true
+        end
+        local pos = Vector3.new(a.x, a.y, a.z)
+        local okSpot = self:check(a.name, pos)
+        local placed = false
+        if okSpot then
+            local res = self.invoke("Troops", "Place", { Position = pos, Rotation = CFrame.new() }, a.name)
+            local model = typeof(res) == "Instance" and res or nil
+            local deadline = os.clock() + 2.5
+            while not model and type(res) ~= "string" and os.clock() < deadline do
+                for _, m in ipairs(ownedTowers()) do
+                    local p = modelPos(m)
+                    if p and not self:isTracked(m) and flatDist(p, pos) < 4 then model = m break end
+                end
+                if not model then task.wait(0.15) end
+            end
+            if model then
+                self.placedCount = (self.placedCount or 0) + 1
+                self.towers[#self.towers + 1] = { model = model, name = a.name, level = 0, spent = st.price, role = st.role,
+                    pos = pos, hidden = st.hidden, flying = st.flying, idx = self.placedCount }
+                self.counts[a.name] = (self.counts[a.name] or 0) + 1
+                self.planMap[a.idx] = self.towers[#self.towers]
+                self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = a.name, wave = w, idx = self.placedCount, x = pos.X, y = pos.Y, z = pos.Z }
+                placed = true
+            end
+        end
+        if not placed then
+            -- spot unusable this time: put the same tower on the best free spot instead
+            local before = self.placedCount or 0
+            if self:place(a.name) and (self.placedCount or 0) > before then self.planMap[a.idx] = self.towers[#self.towers] placed = true end
+        end
+        self.planIndex = self.planIndex + 1
+        self:setStatus(("Wave %d — replaying best run (%d/%d): place %s %s"):format(w, self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
+        return true
+    elseif a.kind == "upgrade" then
+        local t = self.planMap[a.idx]
+        if not (t and t.model and t.model.Parent) then self.planIndex = self.planIndex + 1 return true end
+        local up = self.stats[t.name].upgrades[t.level + 1]
+        if not up then self.planIndex = self.planIndex + 1 return true end
+        if money < up.cost then
+            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for upgrade %s to %d ($%d / $%d)"):format(w, self.planIndex, #plan.actions, t.name, t.level + 1, money, up.cost))
+            return true
+        end
+        self:upgrade(t)
+        self.planIndex = self.planIndex + 1
+        return true
+    end
+    self.planIndex = self.planIndex + 1
+    return true
+end
+
 function Auto:step()
     self:sync()
+    if self.plan then
+        -- keep track of leaks while replaying too
+        local hp = GameState and GameState.Health or self.lastHealth
+        self.lastHealth = hp
+        if wave() > self.lastWaveSeen then self.lastWaveSeen = wave() end
+        if self:replayStep() then return end
+        if self.plan then return end   -- waiting for the next recorded wave: save money for it
+    end
     local w, money = wave(), cash()
     -- adapt to leaks: base lost health -> more defense
     local hp = GameState and GameState.Health or self.lastHealth
@@ -649,24 +779,101 @@ function Auto:step()
     end
 end
 
+-- pick what to do this game: replay the best learned run, or explore with new settings
+function Auto:choosePlan()
+    self.map = GameState and GameState.MapName or "unknown"
+    self.learn = Auto.loadLearn(self.map, self.difficulty)
+    local set = {}
+    for _, n in ipairs(self.loadout) do set[n] = true end
+    local best = Auto.bestRun(self.learn, set)
+    self.plan, self.planIndex, self.planMap = nil, 1, {}
+    self.actionsLog, self.placedCount = {}, 0
+    local explore = self.learnMode == "Explore" or (self.learnMode ~= "Best only" and math.random() < 0.2)
+    if best and not explore then
+        self.plan = best
+        self.params = best.params or { opening = self.opening, mult = 1 }
+        self:setStatus(("Learned: replaying best run on %s (%d wins stored)"):format(self.map, #self.learn.runs))
+    else
+        -- exploration: vary the opening size and the defense margin
+        local openings = { 3, 4, 5, 6 }
+        local margins = { 0.7, 0.85, 1.0, 1.25 }
+        if best and best.params then
+            self.params = { opening = math.clamp((best.params.opening or 4) + math.random(-1, 1), 2, 8),
+                mult = math.clamp((best.params.mult or 1) * (0.85 + math.random() * 0.3), 0.5, 2) }
+        else
+            self.params = { opening = openings[math.random(#openings)], mult = margins[math.random(#margins)] }
+        end
+        self.opening = self.params.opening
+        self.mult = self.mult * self.params.mult
+        self:setStatus(("Learning on %s: opening %d, defense x%.2f (%d runs stored)"):format(self.map, self.params.opening, self.params.mult, #self.learn.runs))
+    end
+    self.coinsStart = coins()
+    self.startClock = os.clock()
+end
+
+function Auto:finishRun(reason)
+    if not self.learn or self.finished then return end
+    self.finished = true
+    local total = GameState and tonumber(GameState.TotalWaves) or 0
+    local hp = self.lastHealth or 0
+    local win = hp > 0 and self.lastWaveSeen >= math.max(1, total - 0)
+    local minutes = (os.clock() - (self.startClock or os.clock())) / 60
+    local run = {
+        date = os.date("%Y-%m-%d %H:%M"), win = win, hp = hp, waves = self.lastWaveSeen, totalWaves = total,
+        minutes = math.floor(minutes * 10) / 10, params = self.params, replayed = self.plan ~= nil or nil,
+        loadout = self.loadout, actions = self.actionsLog, coinsStart = self.coinsStart,
+    }
+    table.insert(self.learn.runs, run)
+    -- keep the store small: the 8 best runs
+    table.sort(self.learn.runs, function(a, b) return runScore(a) > runScore(b) end)
+    while #self.learn.runs > 8 do table.remove(self.learn.runs) end
+    saveLearn(self.learn)
+    self.lastRun = run
+    self:setStatus(("Game over on %s (%s): %s, wave %d, base %d hp — saved"):format(self.map, reason, win and "WIN" or "loss", self.lastWaveSeen, hp))
+    -- coins are paid a moment later: add them to the stored run
+    local learn = self.learn
+    task.delay(12, function()
+        run.coins = coins() - (run.coinsStart or coins())
+        run.coinsPerMin = run.minutes > 0 and math.floor(run.coins / run.minutes) or 0
+        table.sort(learn.runs, function(a, b) return runScore(a) > runScore(b) end)
+        saveLearn(learn)
+    end)
+end
+
 function Auto:start()
     if self.running then return end
     self.running = true
     task.spawn(function()
-        -- wait for the match to be ready
-        while self.running and not (workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Paths")) do
-            self:setStatus("Auto: waiting for the map...")
-            task.wait(1)
-        end
-        if not self.running then return end
-        if not self:prepare() then self:setStatus("Auto: no towers or no path found") self.running = false return end
         while self.running do
-            if GameState and GameState.GameOver then self:setStatus("Auto: match over") break end
-            local ok, err = pcall(function() self:step() end)
-            if not ok then self:setStatus("Auto error: " .. tostring(err)) end
-            task.wait(0.4)
+            -- wait for a map
+            while self.running and not (workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Paths") and GameState and GameState.MapName) do
+                self:setStatus("Auto: waiting for the map...")
+                task.wait(1)
+            end
+            if not self.running then return end
+            self.finished = false
+            self.mult = DIFFICULTY_FACTOR[self.difficulty] or 1
+            if not self:prepare() then self:setStatus("Auto: no towers or no path found") task.wait(3)
+            else
+                self:choosePlan()
+                local map = GameState.MapName
+                while self.running do
+                    local w = wave()
+                    local reason
+                    if isGameOver() then reason = "game over"
+                    elseif GameState.MapName ~= map then reason = "map changed"
+                    elseif self.lastWaveSeen >= 2 and w < self.lastWaveSeen - 1 then reason = "restarted" end
+                    if GameState.Health and GameState.Health <= 0 then reason = "base destroyed" end
+                    if reason then self:finishRun(reason) break end
+                    local ok, err = pcall(function() self:step() end)
+                    if not ok then self:setStatus("Auto error: " .. tostring(err)) end
+                    task.wait(0.4)
+                end
+                -- wait until the next game really starts (wave back at the beginning)
+                while self.running and (isGameOver() or wave() > 1) and (GameState.MapName == map) do task.wait(1) end
+                task.wait(2)
+            end
         end
-        self.running = false
     end)
 end
 
