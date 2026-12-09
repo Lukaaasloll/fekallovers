@@ -173,7 +173,22 @@ function Auto:prepare()
     return #self.loadout > 0 and #self.samples > 0
 end
 
-local function cash() local c = plr:FindFirstChild("Cash") return c and c.Value or 0 end
+local myRep
+local function cash()
+    if not (myRep and myRep.Parent) then
+        myRep = nil
+        local reps = game:GetService("ReplicatedStorage"):FindFirstChild("StateReplicators")
+        if reps then
+            for _, f in ipairs(reps:GetChildren()) do
+                if f:GetAttribute("UserId") == game:GetService("Players").LocalPlayer.UserId then myRep = f break end
+            end
+        end
+    end
+    local v = myRep and myRep:GetAttribute("Cash")
+    if type(v) == "number" then return v end
+    local c = game:GetService("Players").LocalPlayer:FindFirstChild("Cash")
+    return c and c.Value or 0
+end
 local function wave() return GameState and tonumber(GameState.Wave) or 0 end
 
 -- path samples within a tower's range, cached per spot and range

@@ -67,8 +67,20 @@ local function newFire(channel, ...)
 end
 
 ---------------------------------------------------------------- game state helpers
+local myRep
 local function cash()
-    local c = plr:FindFirstChild("Cash")
+    if not (myRep and myRep.Parent) then
+        myRep = nil
+        local reps = game:GetService("ReplicatedStorage"):FindFirstChild("StateReplicators")
+        if reps then
+            for _, f in ipairs(reps:GetChildren()) do
+                if f:GetAttribute("UserId") == game:GetService("Players").LocalPlayer.UserId then myRep = f break end
+            end
+        end
+    end
+    local v = myRep and myRep:GetAttribute("Cash")
+    if type(v) == "number" then return v end
+    local c = game:GetService("Players").LocalPlayer:FindFirstChild("Cash")
     return c and c.Value or 0
 end
 
