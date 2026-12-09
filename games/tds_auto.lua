@@ -340,7 +340,21 @@ local function isGameOver()
     return ok and v == true
 end
 
--- how many of this tower may stand: mode/modifier limits from GameState first, then the tower's own Limit
+-- limits the server told us about (refused placements), remembered across games, per game mode
+local LIMITS_FILE = "Pollenix_tds/limits.json"
+local learnedLimits = {}
+pcall(function() learnedLimits = HttpService:JSONDecode(readfile(LIMITS_FILE)) or {} end)
+local function limitKey(name) return tostring(GameState and GameState.GameMode or "?") .. "|" .. name end
+local function saveLimits() pcall(function() writefile(LIMITS_FILE, HttpService:JSONEncode(learnedLimits)) end) end
+function Auto:rememberLimit(name, count)
+    learnedLimits[limitKey(name)] = count
+    saveLimits()
+end
+function Auto:forgetLimit(name)
+    if learnedLimits[limitKey(name)] then learnedLimits[limitKey(name)] = nil saveLimits() end
+end
+
+-- how many of this tower may stand: mode/modifier limits from GameState, the tower's own Limit, and limits we hit before
 function Auto:limitFor(name)
     local st = self.stats[name]
     local lim = st and st.limit or 99
@@ -348,6 +362,8 @@ function Auto:limitFor(name)
         local t = GameState and GameState.TowerLimits
         if type(t) == "table" and tonumber(t[name]) then lim = tonumber(t[name]) end
     end)
+    local learned = tonumber(learnedLimits[limitKey(name)])
+    if learned and learned < lim then lim = learned end
     return lim
 end
 function Auto:globalLimit()
@@ -504,6 +520,8 @@ function Auto:place(name)
             if msg:find("limit") or msg:find("maximum") or msg:find("max ") or msg:find("too many") then
                 self.limitHit = self.limitHit or {}
                 self.limitHit[name] = true
+                self:rememberLimit(name, self.counts[name] or 0)
+                self:setStatus(("Limit for %s reached at %d — remembered"):format(name, self.counts[name] or 0))
                 return false
             end
             self.badSpot[r.key] = true
@@ -524,6 +542,8 @@ function Auto:place(name)
                 self.towers[#self.towers + 1] = { model = model, name = name, level = 0, spent = st.price, role = st.role,
                     pos = pos, hidden = st.hidden, flying = st.flying, idx = self.placedCount }
                 self.counts[name] = (self.counts[name] or 0) + 1
+                local learned = tonumber(learnedLimits[limitKey(name)])
+                if learned and self.counts[name] > learned then self:forgetLimit(name) end
                 self.actionsLog = self.actionsLog or {}
                 self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = name, wave = wave(), idx = self.placedCount,
                     x = pos.X, y = pos.Y, z = pos.Z }
