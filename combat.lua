@@ -139,8 +139,19 @@ local function attack(mon, maxTime, noLoot, force)
         if not root then break end
         local goal = mon.root.Position + up
         if crabSpot then
-            local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
-            goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
+            -- its hits take ~68% health about every 20 s, moving does not dodge them: below 70% back off
+            -- out of the field, heal to 95%, come back (two hits in a row killed the player and reset the crab)
+            local _, _, hum = S.char()
+            if hum then
+                local frac = hum.Health / math.max(1, hum.MaxHealth)
+                if frac < 0.7 then C.crabRetreat = true elseif frac >= 0.95 then C.crabRetreat = false end
+            end
+            if C.crabRetreat then
+                goal = crabSpot + Vector3.new(85, 25, 0)
+            else
+                local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
+                goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
+            end
         end
         if (root.Position - goal).Magnitude > 8 then
             hold(root, false)
