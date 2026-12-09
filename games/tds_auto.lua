@@ -1,0 +1,401 @@
+-- games/tds_auto.lua — Pollenix automatic strategy for Tower Defense Simulator
+-- Works with ANY equipped towers: everything is read from the game's own data.
+--   tower roles   ReplicatedStorage.Content.TowerCategories (Offense / Defense / Support)
+--   tower stats   ReplicatedStorage.Content.Tower.<Name>.Stats  (Price, Range, Upgrades[i].Cost, Income, Limit, Detections)
+--   enemy path    workspace.Map.Paths.<n>.<i>                   (numbered waypoint parts)
+--   build areas   workspace.Ground / workspace.Cliff            (the surfaces towers may stand on)
+-- Economy plan (common farming advice): enough defense for the wave, the rest into farms early,
+-- no new farms in the last waves, more defense whenever enemies reach the base.
+--
+-- local Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"))()
+-- local bot = Auto.new({ invoke = invoke, difficulty = "Easy", log = function(text) end })
+-- bot:start()  bot:stop()  bot.status
+
+local RS = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local plr = Players.LocalPlayer
+
+local Auto = {}
+Auto.__index = Auto
+
+local DIFFICULTY_FACTOR = { Easy = 0.75, Casual = 1.0, Intermediate = 1.4, Molten = 2.0, Fallen = 3.0, Hardcore = 4.5 }
+
+---------------------------------------------------------------- game data
+local function safeRequire(m) local ok, r = pcall(require, m) return ok and r or nil end
+local GameState = safeRequire(RS.Shared.Modules.GameState)
+
+local function categories()
+    local c = safeRequire(RS.Content.TowerCategories) or {}
+    local role = {}
+    for cat, list in pairs(c) do for _, n in ipairs(list) do role[n] = cat end end
+    return role
+end
+
+local function towerStats(name)
+    local folder = RS.Content.Tower:FindFirstChild(name)
+    local m = folder and folder:FindFirstChild("Stats") and safeRequire(folder.Stats)
+    local s = m and m.Stats and m.Stats.Default
+    if not s then return nil end
+    local d = s.Defaults or {}
+    local info = {
+        name = name, price = d.Price or 0, range = d.Range or 10, income = d.Income or 0, limit = d.Limit or 99,
+        paths = s.Paths or 0,
+        hidden = d.Detections and d.Detections.HiddenDetection or false,
+        flying = d.Detections and d.Detections.FlyingDetection or false,
+        upgrades = {},
+    }
+    for i, u in ipairs(s.Upgrades or {}) do
+        local st = u.Stats or {}
+        info.upgrades[i] = {
+            cost = u.Cost or 0,
+            range = st.Range,
+            income = st.Income,
+            hidden = st.Detections and st.Detections.HiddenDetection or nil,
+            flying = st.Detections and st.Detections.FlyingDetection or nil,
+        }
+    end
+    return info
+end
+
+local function equippedTowers(invoke)
+    local names = {}
+    local res = invoke("Session", "Search", "Equipped")
+    if type(res) == "table" and type(res.Troops) == "table" then
+        for _, n in ipairs(res.Troops) do if type(n) == "string" and n ~= "" then names[#names + 1] = n end end
+    end
+    return names
+end
+
+---------------------------------------------------------------- map geometry
+local function pathSamples()
+    local samples = {}
+    local map = workspace:FindFirstChild("Map")
+    local paths = map and map:FindFirstChild("Paths")
+    if not paths then return samples end
+    for _, folder in ipairs(paths:GetChildren()) do
+        local pts = {}
+        for _, p in ipairs(folder:GetChildren()) do
+            local i = tonumber(p.Name)
+            if i and p:IsA("BasePart") then pts[#pts + 1] = { i = i, pos = p.Position } end
+        end
+        table.sort(pts, function(a, b) return a.i < b.i end)
+        local dist = 0
+        for k = 1, #pts - 1 do
+            local a, b = pts[k].pos, pts[k + 1].pos
+            local len = (b - a).Magnitude
+            local steps = math.max(1, math.floor(len / 2))
+            for s = 0, steps - 1 do
+                local p = a:Lerp(b, s / steps)
+                samples[#samples + 1] = { pos = p, d = dist + len * s / steps }
+            end
+            dist = dist + len
+        end
+        if #pts > 0 then samples[#samples + 1] = { pos = pts[#pts].pos, d = dist } end
+    end
+    return samples
+end
+
+local function flatDist(a, b) local dx, dz = a.X - b.X, a.Z - b.Z return math.sqrt(dx * dx + dz * dz) end
+
+-- candidate build spots on the Ground / Cliff surfaces
+local function buildSpots(kind, samples)
+    local root = workspace:FindFirstChild(kind)
+    local spots = {}
+    if not root then return spots end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances = { root }
+    local seen = {}
+    for _, part in ipairs(root:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local cf, size = part.CFrame, part.Size
+            local step = 3
+            for x = -size.X / 2 + 1.5, size.X / 2 - 1.5, step do
+                for z = -size.Z / 2 + 1.5, size.Z / 2 - 1.5, step do
+                    local world = cf:PointToWorldSpace(Vector3.new(x, 0, z))
+                    local key = math.floor(world.X / 2.5) .. "," .. math.floor(world.Z / 2.5)
+                    if not seen[key] then
+                        seen[key] = true
+                        local hit = workspace:Raycast(Vector3.new(world.X, cf.Position.Y + size.Y + 30, world.Z), Vector3.new(0, -(size.Y + 80), 0), params)
+                        if hit then
+                            local ok = true
+                            for _, s in ipairs(samples) do
+                                if flatDist(s.pos, hit.Position) < 3.5 then ok = false break end
+                            end
+                            if ok then spots[#spots + 1] = { pos = hit.Position, kind = kind } end
+                        end
+                    end
+                    if #spots > 2500 then return spots end
+                end
+            end
+        end
+    end
+    return spots
+end
+
+---------------------------------------------------------------- bot
+function Auto.new(ctx)
+    local self = setmetatable({}, Auto)
+    self.invoke = ctx.invoke
+    self.difficulty = ctx.difficulty or "Easy"
+    self.log = ctx.log or function() end
+    self.status = "Idle"
+    self.running = false
+    return self
+end
+
+function Auto:setStatus(t) self.status = t self.log(t) end
+
+function Auto:prepare()
+    self.role = categories()
+    self.loadout, self.stats = {}, {}
+    for _, n in ipairs(equippedTowers(self.invoke)) do
+        local st = towerStats(n)
+        if st then
+            st.role = (n == "Farm" or st.income > 0) and "Farm" or (self.role[n] or "Offense")
+            self.stats[n] = st
+            self.loadout[#self.loadout + 1] = n
+        end
+    end
+    self.samples = pathSamples()
+    self.spots = { Ground = buildSpots("Ground", self.samples), Cliff = buildSpots("Cliff", self.samples) }
+    self.badSpot = {}
+    self.kindFor = {}          -- tower name -> "Ground" / "Cliff" once known
+    self.towers = {}           -- { model, name, level, spent, role }
+    self.counts = {}
+    self.mult = DIFFICULTY_FACTOR[self.difficulty] or 1
+    self.lastHealth = GameState and GameState.Health or 100
+    self.lastWaveSeen = 0
+    local names = {}
+    for _, n in ipairs(self.loadout) do names[#names + 1] = n .. " (" .. self.stats[n].role .. ")" end
+    self:setStatus(("Auto: %s | path %d pts | spots %d ground, %d cliff"):format(
+        table.concat(names, ", "), #self.samples, #self.spots.Ground, #self.spots.Cliff))
+    return #self.loadout > 0 and #self.samples > 0
+end
+
+local function cash() local c = plr:FindFirstChild("Cash") return c and c.Value or 0 end
+local function wave() return GameState and tonumber(GameState.Wave) or 0 end
+
+-- path samples within a tower's range, cached per spot and range
+function Auto:coverage(sp, range)
+    sp.cov = sp.cov or {}
+    local key = math.floor(range * 2)
+    local c = sp.cov[key]
+    if c then return c end
+    c = 0
+    for _, s in ipairs(self.samples) do
+        if flatDist(s.pos, sp.pos) <= range * 0.95 then c = c + 1 end
+    end
+    sp.cov[key] = c
+    return c
+end
+
+function Auto:freeSpot(pos)
+    for _, t in ipairs(self.towers) do
+        if t.pos and flatDist(t.pos, pos) < 3.2 then return false end
+    end
+    return true
+end
+
+local function spotKey(name, sp) return name .. "|" .. sp.kind .. "|" .. math.floor(sp.pos.X) .. "," .. math.floor(sp.pos.Z) end
+
+-- spots sorted once per tower by their fixed score (coverage); filtered for free / known-bad spots when used
+function Auto:sortedSpots(name)
+    self.sorted = self.sorted or {}
+    local kindKey = name .. "|" .. (self.kindFor[name] or "any")
+    if self.sorted[kindKey] then return self.sorted[kindKey] end
+    local st = self.stats[name]
+    local kinds = self.kindFor[name] and { self.kindFor[name] } or { "Ground", "Cliff" }
+    local list = {}
+    for _, kind in ipairs(kinds) do
+        for _, sp in ipairs(self.spots[kind]) do
+            local score = st.role == "Farm" and -self:coverage(sp, 12) or self:coverage(sp, st.range)
+            list[#list + 1] = { sp = sp, score = score, key = spotKey(name, sp) }
+        end
+    end
+    table.sort(list, function(a, b) return a.score > b.score end)
+    self.sorted[kindKey] = list
+    return list
+end
+
+-- best usable spots for a tower, best first (at most n)
+function Auto:rankSpots(name, n)
+    n = n or 8
+    local st = self.stats[name]
+    local out = {}
+    if st.role == "Support" then
+        -- supports go where they reach the most of our damage towers
+        local list = {}
+        for _, e in ipairs(self:sortedSpots(name)) do
+            if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) then
+                local near = 0
+                for _, t in ipairs(self.towers) do
+                    if t.role ~= "Farm" and t.role ~= "Support" and t.model and t.model.Parent and flatDist(t.pos, e.sp.pos) <= st.range then near = near + 1 end
+                end
+                list[#list + 1] = { sp = e.sp, key = e.key, score = near * 1000 + e.score }
+            end
+        end
+        table.sort(list, function(a, b) return a.score > b.score end)
+        for i = 1, math.min(n, #list) do out[i] = list[i] end
+        return out
+    end
+    for _, e in ipairs(self:sortedSpots(name)) do
+        if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) then
+            out[#out + 1] = e
+            if #out >= n then break end
+        end
+    end
+    return out
+end
+
+function Auto:place(name)
+    local ranked = self:rankSpots(name)
+    for i = 1, math.min(8, #ranked) do
+        local r = ranked[i]
+        local res = self.invoke("Troops", "Place", { Position = r.sp.pos, Rotation = CFrame.new() }, name)
+        if typeof(res) == "Instance" then
+            local st = self.stats[name]
+            if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
+            self.towers[#self.towers + 1] = { model = res, name = name, level = 0, spent = st.price, role = st.role, pos = r.sp.pos,
+                hidden = st.hidden, flying = st.flying }
+            self.counts[name] = (self.counts[name] or 0) + 1
+            return true
+        end
+        local msg = tostring(res):lower()
+        if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
+        if msg:find("limit") then self.counts[name] = 999 return false end
+        self.badSpot[r.key] = true
+    end
+    return false
+end
+
+function Auto:upgrade(t)
+    local st = self.stats[t.name]
+    local up = st.upgrades[t.level + 1]
+    if not up then return false end
+    local ok = self.invoke("Troops", "Upgrade", "Set", { Troop = t.model, Path = 1 })
+    if ok then
+        t.level = t.level + 1
+        t.spent = t.spent + up.cost
+        if up.hidden then t.hidden = true end
+        if up.flying then t.flying = true end
+        return true
+    end
+    return false
+end
+
+function Auto:defenseValue()
+    local v = 0
+    for _, t in ipairs(self.towers) do
+        if t.model and t.model.Parent and t.role ~= "Farm" then
+            v = v + t.spent * (t.role == "Support" and 0.6 or 1)
+        end
+    end
+    return v
+end
+
+function Auto:hasDetection(field)
+    for _, t in ipairs(self.towers) do if t[field] and t.model and t.model.Parent then return true end end
+    return false
+end
+
+-- every possible purchase right now, with its cost and kind
+function Auto:actions()
+    local list = {}
+    local w = wave()
+    local total = GameState and tonumber(GameState.TotalWaves) or 40
+    local dpsCount, supportCount = 0, 0
+    for _, t in ipairs(self.towers) do
+        if t.model and t.model.Parent then
+            if t.role == "Support" then supportCount = supportCount + 1 elseif t.role ~= "Farm" then dpsCount = dpsCount + 1 end
+            local up = self.stats[t.name].upgrades[t.level + 1]
+            if up then
+                local kind = t.role == "Farm" and "eco" or "def"
+                local value = up.cost * (t.role == "Farm" and 1 or 1.15)
+                if (up.hidden and not self:hasDetection("hidden") and w >= 6) or (up.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
+                list[#list + 1] = { kind = kind, cost = up.cost, value = value, run = function() return self:upgrade(t) end,
+                    label = ("upgrade %s to %d"):format(t.name, t.level + 1) }
+            end
+        end
+    end
+    for _, n in ipairs(self.loadout) do
+        local st = self.stats[n]
+        if (self.counts[n] or 0) < (st.limit or 99) then
+            if st.role == "Farm" then
+                if w <= total - 6 then
+                    list[#list + 1] = { kind = "eco", cost = st.price, value = st.price * 1.1, run = function() return self:place(n) end, label = "place " .. n }
+                end
+            elseif st.role == "Support" then
+                if dpsCount >= 3 and supportCount < 2 then
+                    list[#list + 1] = { kind = "def", cost = st.price, value = st.price * 0.9, run = function() return self:place(n) end, label = "place " .. n }
+                end
+            else
+                local best = self:rankSpots(n, 1)[1]
+                local cov = best and best.score or 0
+                local value = st.price * math.clamp(cov / 25, 0.3, 1.3)
+                if (st.hidden and not self:hasDetection("hidden") and w >= 6) or (st.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
+                list[#list + 1] = { kind = "def", cost = st.price, value = value, run = function() return self:place(n) end, label = "place " .. n }
+            end
+        end
+    end
+    return list
+end
+
+function Auto:step()
+    local w, money = wave(), cash()
+    -- adapt to leaks: base lost health -> more defense
+    local hp = GameState and GameState.Health or self.lastHealth
+    if hp < self.lastHealth then self.mult = self.mult * 1.25 end
+    self.lastHealth = hp
+    if w > self.lastWaveSeen then
+        self.lastWaveSeen = w
+        self.mult = math.max(0.5, self.mult * 0.98)
+    end
+
+    local need = (150 + 18 * w * w) * self.mult
+    local def = self:defenseValue()
+    local acts = self:actions()
+    if #acts == 0 then self:setStatus(("Wave %d — everything bought"):format(w)) return end
+
+    local wantKind = (def < need or not self.stats.Farm) and "def" or "eco"
+    local pick
+    for _, a in ipairs(acts) do
+        if a.kind == wantKind and (not pick or a.value / a.cost > pick.value / pick.cost or (a.value / a.cost == pick.value / pick.cost and a.cost < pick.cost)) then pick = a end
+    end
+    pick = pick or acts[1]
+    -- no damage tower yet: always buy the cheapest one first
+    if def == 0 then
+        for _, a in ipairs(acts) do if a.kind == "def" and a.label:find("^place") and (pick.kind ~= "def" or a.cost < pick.cost) then pick = a end end
+    end
+    if money >= pick.cost then
+        local ok = pick.run()
+        self:setStatus(("Wave %d — %s %s (defense %d / %d)"):format(w, pick.label, ok and "✓" or "failed", def, need))
+    else
+        self:setStatus(("Wave %d — saving for %s ($%d / $%d) · defense %d / %d"):format(w, pick.label, money, pick.cost, def, need))
+    end
+end
+
+function Auto:start()
+    if self.running then return end
+    self.running = true
+    task.spawn(function()
+        -- wait for the match to be ready
+        while self.running and not (workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Paths")) do
+            self:setStatus("Auto: waiting for the map...")
+            task.wait(1)
+        end
+        if not self.running then return end
+        if not self:prepare() then self:setStatus("Auto: no towers or no path found") self.running = false return end
+        while self.running do
+            if GameState and GameState.GameOver then self:setStatus("Auto: match over") break end
+            local ok, err = pcall(function() self:step() end)
+            if not ok then self:setStatus("Auto error: " .. tostring(err)) end
+            task.wait(0.4)
+        end
+        self.running = false
+    end)
+end
+
+function Auto:stop() self.running = false self:setStatus("Auto: stopped") end
+
+return Auto

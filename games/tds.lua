@@ -35,8 +35,8 @@ local function alive() return T.running and env.PollenixTDS == T end
 local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
-local F = { strategy = "", autoPlay = false, difficulty = "Easy", autoDifficulty = false, autoSkip = false,
-    skipFrom = 1, afterGame = "Nothing", antiAfk = true }
+local F = { strategy = "", source = "Off", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
+    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false }
 pcall(function()
     local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
     for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
@@ -356,6 +356,39 @@ task.spawn(function()
     end
 end)
 
+-- intermission: Ready so the map vote starts
+task.spawn(function()
+    if LOBBY then return end
+    while alive() do
+        if F.autoReady and GameState and GameState.VotingForMap then
+            pcall(function() Network.Channel("LobbyVoting"):FireServer("Ready") end)
+            task.wait(4)
+        end
+        task.wait(1)
+    end
+end)
+
+-- lobby: start a solo match
+task.spawn(function()
+    if not LOBBY then return end
+    task.wait(6)
+    while alive() do
+        if F.autoJoin then
+            local ok, a, b = pcall(function()
+                local MC = require(RS.Client.Interfaces.LegacyInterface.Controllers.MatchmakingController)
+                pcall(function() MC:init() end)
+                local Store = require(RS.Client.Interfaces.Stores.Lobby.MatchmakingStore)
+                if not Store.getIsInParty() then MC:createParty(true) end
+                pcall(function() MC:setCount(1) end)
+                return MC:startMatchmaking(F.joinMode, 1)
+            end)
+            status = ok and (a and ("Matchmaking: " .. F.joinMode .. " solo...") or ("Matchmaking failed: " .. tostring(b))) or ("Matchmaking error: " .. tostring(a))
+            task.wait(20)
+        end
+        task.wait(1)
+    end
+end)
+
 -- reload after teleport (new match / lobby)
 pcall(function()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport)
@@ -368,6 +401,30 @@ conn(plr.Idled:Connect(function()
     VU:CaptureController()
     VU:ClickButton2(Vector2.new())
 end))
+
+---------------------------------------------------------------- automatic strategy
+local Auto
+pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")() end)
+local bot
+local startSource
+
+function startSource()
+    if bot then bot:stop() bot = nil end
+    PLAY.on = false
+    PLAY.session = PLAY.session + 1
+    if LOBBY then return end
+    if F.source == "Auto" then
+        if not Auto then status = "Auto strategy failed to load" return end
+        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, log = function(t) status = t end })
+        bot:start()
+    elseif F.source == "Recorded" and F.strategy ~= "" then
+        task.spawn(function()
+            task.wait(3)
+            PLAY.on = true
+            playStrategy()
+        end)
+    end
+end
 
 ---------------------------------------------------------------- menu
 local w = UI.window("Pollenix", "Tower Defense Simulator" .. (LOBBY and " · lobby" or " · match"), "PollenixTDS")
@@ -386,11 +443,18 @@ w:button("Play strategy now", function()
     task.spawn(playStrategy)
 end)
 w:button("Stop playing", function() PLAY.on = false PLAY.session = PLAY.session + 1 status = "Stopped" end)
-w:toggle("Play it automatically every match", function() return F.autoPlay end, function(v) F.autoPlay = v saveSettings() end)
+w:choice("Every match play", { "Off", "Auto", "Recorded" }, function() return F.source end, function(v)
+    F.source = v
+    saveSettings()
+    startSource()
+end)
 statusLbl = w:info("Idle")
 local listLbl = w:info("")
 
 w:section("Match")
+w:toggle("Auto join from lobby (solo)", function() return F.autoJoin end, function(v) F.autoJoin = v saveSettings() end)
+w:choice(nil, { "survival", "hardcore" }, function() return F.joinMode end, function(v) F.joinMode = v saveSettings() end)
+w:toggle("Auto ready on map vote", function() return F.autoReady end, function(v) F.autoReady = v saveSettings() end)
 w:toggle("Auto vote difficulty", function() return F.autoDifficulty end, function(v) F.autoDifficulty = v saveSettings() end)
 w:choice(nil, { "Easy", "Casual", "Intermediate", "Molten", "Fallen" }, function() return F.difficulty end, function(v) F.difficulty = v saveSettings() end)
 w:toggle("Auto skip waves", function() return F.autoSkip end, function(v) F.autoSkip = v saveSettings() end)
@@ -422,19 +486,14 @@ task.spawn(function()
     end
 end)
 
--- auto play at match start
-if F.autoPlay and not LOBBY and F.strategy ~= "" then
-    task.spawn(function()
-        task.wait(3)
-        PLAY.on = true
-        playStrategy()
-    end)
-end
+-- strategy source at match start
+startSource()
 
 function T.stop()
     T.running = false
     REC.on = false
     PLAY.on = false
+    if bot then bot:stop() end
     for _, c in ipairs(T.conns) do pcall(function() c:Disconnect() end) end
     pcall(function() w:destroy() end)
 end
