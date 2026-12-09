@@ -428,6 +428,7 @@ function startSource()
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
         bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, log = function(t) status = t end })
+        T.bot = bot
         bot:start()
     elseif F.source == "Recorded" and F.strategy ~= "" then
         task.spawn(function()

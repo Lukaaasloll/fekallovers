@@ -304,6 +304,8 @@ function Auto:sortedSpots(name)
     end
     table.sort(list, function(a, b) return a.score > b.score end)
     self.sorted[kindKey] = list
+    self.maxCov = self.maxCov or {}
+    if st.role ~= "Farm" and list[1] then self.maxCov[name] = math.max(self.maxCov[name] or 0, list[1].score) end
     return list
 end
 
@@ -482,9 +484,15 @@ function Auto:actions()
             else
                 local best = self:rankSpots(n, 1)[1]
                 local cov = best and best.score or 0
-                local value = st.price * math.clamp(cov / 25, 0.3, 1.3) / (1 + 0.3 * (self.counts[n] or 0))
+                -- coverage compared with the best spot this tower could ever get (short-range towers are not punished)
+                local rel = cov / math.max(1, (self.maxCov and self.maxCov[n]) or cov)
+                local count = self.counts[n] or 0
+                local value = st.price * (0.5 + 0.8 * rel) * (count == 0 and 1.5 or 1 / (1 + 0.3 * count))
+                if not best then value = 0 end
                 if (st.hidden and not self:hasDetection("hidden") and w >= 6) or (st.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
-                list[#list + 1] = { kind = "def", cost = st.price, value = value, run = function() return self:place(n) end, label = "place " .. n }
+                if value > 0 then
+                    list[#list + 1] = { kind = "def", cost = st.price, value = value, run = function() return self:place(n) end, label = "place " .. n }
+                end
             end
         end
     end
