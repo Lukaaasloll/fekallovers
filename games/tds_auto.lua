@@ -33,6 +33,38 @@ local function categories()
     return role
 end
 
+local function deepMerge(base, delta)
+    local o = {}
+    for k, v in pairs(base or {}) do o[k] = type(v) == "table" and deepMerge(v, nil) or v end
+    for k, v in pairs(delta or {}) do
+        if type(v) == "table" and type(o[k]) == "table" then o[k] = deepMerge(o[k], v) else o[k] = v end
+    end
+    return o
+end
+
+-- expected number of enemies hit per shot for a given explosion radius
+local function splashFactor(radius)
+    if not radius or radius <= 0 then return 1 end
+    return 1 + radius / 2.5
+end
+
+local function levelInfo(st)
+    local det = st.Detections or {}
+    local attrs = st.Attributes or {}
+    local dmg = tonumber(st.Damage) or 0
+    local cd = math.max(0.05, tonumber(st.Cooldown) or 1)
+    local splash = splashFactor(tonumber(attrs.ExplosionRadius) or tonumber(st.ExplosionRadius) or tonumber(attrs.SplashRadius))
+    return {
+        range = tonumber(st.Range) or 10,
+        dps = dmg / cd * splash,
+        splash = splash,
+        income = tonumber(st.Income) or 0,
+        hidden = det.HiddenDetection == true,
+        flying = det.FlyingDetection == true,
+        lead = det.LeadDetection == true,
+    }
+end
+
 local function towerStats(name)
     local folder = RS.Content.Tower:FindFirstChild(name)
     local m = folder and folder:FindFirstChild("Stats") and safeRequire(folder.Stats)
@@ -46,25 +78,23 @@ local function towerStats(name)
         if class == TT.Cliff then kinds = { "Cliff" }
         elseif class == TT.Both then kinds = { "Ground", "Cliff" } end
     end)
-    local info = {
-        class = class, kinds = kinds,
-        name = name, price = d.Price or 0, range = d.Range or 10, income = d.Income or 0, limit = d.Limit or 99,
-        paths = s.Paths or 0,
-        hidden = d.Detections and d.Detections.HiddenDetection or false,
-        flying = d.Detections and d.Detections.FlyingDetection or false,
-        upgrades = {},
-    }
+    -- stats of every level: defaults merged with each upgrade in turn
+    local levels = {}
+    local cur = deepMerge(d, nil)
+    levels[0] = levelInfo(cur)
+    local upgrades = {}
     for i, u in ipairs(s.Upgrades or {}) do
-        local st = u.Stats or {}
-        info.upgrades[i] = {
-            cost = u.Cost or 0,
-            range = st.Range,
-            income = st.Income,
-            hidden = st.Detections and st.Detections.HiddenDetection or nil,
-            flying = st.Detections and st.Detections.FlyingDetection or nil,
-        }
+        cur = deepMerge(cur, u.Stats or {})
+        levels[i] = levelInfo(cur)
+        upgrades[i] = { cost = u.Cost or 0, hidden = levels[i].hidden and not levels[i - 1].hidden,
+            flying = levels[i].flying and not levels[i - 1].flying }
     end
-    return info
+    return {
+        name = name, class = class, kinds = kinds,
+        price = d.Price or 0, range = levels[0].range, income = levels[0].income, limit = d.Limit or 99,
+        hidden = levels[0].hidden, flying = levels[0].flying,
+        levels = levels, upgrades = upgrades,
+    }
 end
 
 local function equippedTowers(invoke)
@@ -451,50 +481,82 @@ function Auto:hasDetection(field)
     return false
 end
 
--- every possible purchase right now, with its cost and kind
+-- damage value of a tower of this type at this level standing at this spot: DPS x how much path it covers
+function Auto:power(name, level, sp)
+    local L = self.stats[name].levels[level]
+    if not L then return 0 end
+    return L.dps * self:coverage(sp, L.range)
+end
+
+-- every possible purchase right now: cost, kind ("def" / "eco") and value per coin (ratio)
 function Auto:actions()
     local list = {}
     local w = wave()
     local total = GameState and tonumber(GameState.TotalWaves) or 40
+    local needHidden = w >= 6 and not self:hasDetection("hidden")
+    local needFlying = w >= 8 and not self:hasDetection("flying")
     local dpsCount, supportCount = 0, 0
+    local bestRatio = 0.0001
+
+    -- upgrades
     for _, t in ipairs(self.towers) do
         if t.model and t.model.Parent then
+            local st = self.stats[t.name]
             if t.role == "Support" then supportCount = supportCount + 1 elseif t.role ~= "Farm" then dpsCount = dpsCount + 1 end
-            local up = self.stats[t.name].upgrades[t.level + 1]
-            if up then
-                local kind = t.role == "Farm" and "eco" or "def"
-                local value = up.cost * (t.role == "Farm" and 1 or 1.15)
-                if (up.hidden and not self:hasDetection("hidden") and w >= 6) or (up.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
-                list[#list + 1] = { kind = kind, cost = up.cost, value = value, run = function() return self:upgrade(t) end,
-                    label = ("upgrade %s to %d"):format(t.name, t.level + 1) }
+            local up = st.upgrades[t.level + 1]
+            if up and up.cost > 0 then
+                t.sp = t.sp or { pos = t.pos }
+                local a = { cost = up.cost, run = function() return self:upgrade(t) end, label = ("upgrade %s to %d"):format(t.name, t.level + 1) }
+                if t.role == "Farm" then
+                    local gain = (st.levels[t.level + 1].income - st.levels[t.level].income)
+                    a.kind, a.ratio = "eco", math.max(gain, up.cost * 0.05) / up.cost
+                elseif t.role == "Support" then
+                    a.kind, a.ratio = "def", nil       -- filled in below relative to damage towers
+                    a.support = true
+                else
+                    local gain = self:power(t.name, t.level + 1, t.sp) - self:power(t.name, t.level, t.sp)
+                    a.kind, a.ratio = "def", math.max(0, gain) / up.cost
+                end
+                if (up.hidden and needHidden) or (up.flying and needFlying) then a.ratio = (a.ratio or 0) * 4 + 0.01 a.detect = true end
+                list[#list + 1] = a
             end
         end
     end
+
+    -- new towers
     for _, n in ipairs(self.loadout) do
         local st = self.stats[n]
-        if (self.counts[n] or 0) < (st.limit or 99) then
+        local count = self.counts[n] or 0
+        if count < (st.limit or 99) and st.price > 0 then
+            local a = { cost = st.price, run = function() return self:place(n) end, label = "place " .. n }
             if st.role == "Farm" then
                 if w <= total - 6 then
-                    list[#list + 1] = { kind = "eco", cost = st.price, value = st.price * 1.1, run = function() return self:place(n) end, label = "place " .. n }
+                    a.kind, a.ratio = "eco", math.max(st.income, st.price * 0.05) / st.price
+                    list[#list + 1] = a
                 end
             elseif st.role == "Support" then
-                if dpsCount >= 3 and supportCount < 2 then
-                    list[#list + 1] = { kind = "def", cost = st.price, value = st.price * 0.9, run = function() return self:place(n) end, label = "place " .. n }
+                if dpsCount >= 2 and supportCount < 2 then
+                    a.kind, a.support = "def", true
+                    list[#list + 1] = a
                 end
             else
                 local best = self:rankSpots(n, 1)[1]
-                local cov = best and best.score or 0
-                -- coverage compared with the best spot this tower could ever get (short-range towers are not punished)
-                local rel = cov / math.max(1, (self.maxCov and self.maxCov[n]) or cov)
-                local count = self.counts[n] or 0
-                local value = st.price * (0.5 + 0.8 * rel) * (count == 0 and 1.5 or 1 / (1 + 0.3 * count))
-                if not best then value = 0 end
-                if (st.hidden and not self:hasDetection("hidden") and w >= 6) or (st.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
-                if value > 0 then
-                    list[#list + 1] = { kind = "def", cost = st.price, value = value, run = function() return self:place(n) end, label = "place " .. n }
+                if best then
+                    a.kind = "def"
+                    a.ratio = self:power(n, 0, best.sp) / st.price
+                    -- every equipped tower gets used: a type that is not on the map yet goes first
+                    if count == 0 then a.ratio = a.ratio * 3 + 0.001 a.firstCopy = true end
+                    if (st.hidden and needHidden) or (st.flying and needFlying) then a.ratio = a.ratio * 4 + 0.01 a.detect = true end
+                    list[#list + 1] = a
                 end
             end
         end
+    end
+
+    for _, a in ipairs(list) do if a.kind == "def" and a.ratio and a.ratio > bestRatio then bestRatio = a.ratio end end
+    -- supports buff the damage towers: worth about as much as the best damage buy, more when many towers are in reach
+    for _, a in ipairs(list) do
+        if a.support then a.ratio = (a.ratio or 0) + bestRatio * (0.6 + 0.15 * dpsCount) end
     end
     return list
 end
@@ -522,15 +584,23 @@ function Auto:step()
         if not (self.blocked and self.blocked[a.label] and self.blocked[a.label] > now) then filtered[#filtered + 1] = a end
     end
     acts = #filtered > 0 and filtered or acts
-    local wantKind = (def < need or not self.stats.Farm) and "def" or "eco"
+    local hasEco = false
+    for _, a in ipairs(acts) do if a.kind == "eco" then hasEco = true break end end
+    local wantKind = (def < need or not hasEco) and "def" or "eco"
     local pick
     for _, a in ipairs(acts) do
-        if a.kind == wantKind and (not pick or a.value / a.cost > pick.value / pick.cost or (a.value / a.cost == pick.value / pick.cost and a.cost < pick.cost)) then pick = a end
+        if a.kind == wantKind and (not pick or (a.ratio or 0) > (pick.ratio or 0)) then pick = a end
     end
     pick = pick or acts[1]
-    -- no damage tower yet: always buy the cheapest one first
+    -- no damage tower yet: buy the cheapest damage tower first so wave 1 is covered
     if def == 0 then
-        for _, a in ipairs(acts) do if a.kind == "def" and a.label:find("^place") and (pick.kind ~= "def" or a.cost < pick.cost) then pick = a end end
+        for _, a in ipairs(acts) do
+            if a.kind == "def" and not a.support and a.label:find("^place") and (pick.kind ~= "def" or pick.support or a.cost < pick.cost) then pick = a end
+        end
+    end
+    -- a type that is not on the map yet and costs at most what we earn in about a wave: get it now
+    for _, a in ipairs(acts) do
+        if a.firstCopy and a.kind == wantKind and a.cost <= math.max(money, pick.cost) and (a.ratio or 0) >= (pick.ratio or 0) * 0.5 then pick = a break end
     end
     if money >= pick.cost then
         local ok = pick.run()
