@@ -43,6 +43,15 @@ Records every FireServer / InvokeServer the game makes (plus server -> client ev
 and the calling script. Live log in `workspace/Pollenix_dumps/capture_<PlaceId>.txt`.
 Console: `PXCAP.mark("text")`, `PXCAP.summary()`, `PXCAP.clear()`, `PXCAP.pause()`, `PXCAP.resume()`, `PXCAP.stop()`.
 
+## Inject watcher (any game)
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/inject_watch.lua"))()
+```
+Run it first, then inject another script and use its features. Logs what that script does: remotes it fires
+(separate from the game's own), URLs it calls, simulated input, property writes (speed, CFrame, gravity...),
+Humanoid / tween calls with travel speed, menus it creates with their feature names, new globals and a
+movement summary. Log: `workspace/Pollenix_dumps/watch_<PlaceId>.txt`. Console: `WATCH.mark("text")`, `WATCH.summary()`, `WATCH.stop()`.
+
 Bee Swarm-specific dumps: `scan.lua` (game data for the macro) and `dump.lua` (`KSDUMP.gui()`, `KSDUMP.find("text")`).
 
 ## Bee Swarm Simulator — Pollenix macro
