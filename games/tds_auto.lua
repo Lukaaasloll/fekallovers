@@ -251,7 +251,7 @@ function Auto:check(name, pos)
     local ok, valid, res = pcall(SGF.CheckTowerCollisions, name, pos, self.team)
     if not ok then return true, pos end
     if not valid then return false end
-    local exact = (typeof(res) == "CFrame" and res.Position) or (typeof(res) == "Vector3" and res)
+    local exact = ((typeof(res) == "RaycastResult" or typeof(res) == "CFrame") and res.Position) or (typeof(res) == "Vector3" and res)
         or (type(res) == "table" and typeof(res.Position) == "Vector3" and res.Position) or pos
     return true, exact
 end
