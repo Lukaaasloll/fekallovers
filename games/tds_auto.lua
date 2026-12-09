@@ -54,9 +54,11 @@ local function levelInfo(st)
     local dmg = tonumber(st.Damage) or 0
     local cd = math.max(0.05, tonumber(st.Cooldown) or 1)
     local splash = splashFactor(tonumber(attrs.ExplosionRadius) or tonumber(st.ExplosionRadius) or tonumber(attrs.SplashRadius))
+    local shots = tonumber(attrs.ProjectileCount) or 1
     return {
         range = tonumber(st.Range) or 10,
-        dps = dmg / cd * splash,
+        damage = dmg,
+        dps = dmg / cd * splash * math.max(1, shots * 0.6),
         splash = splash,
         income = tonumber(st.Income) or 0,
         hidden = det.HiddenDetection == true,
@@ -65,12 +67,68 @@ local function levelInfo(st)
     }
 end
 
+-- levels/upgrades of one stat variant along one upgrade path (towers with Paths = 2 branch at some level: U[i][1] / U[i][2])
+local function buildPath(s, path)
+    local d = s.Defaults or {}
+    local levels, upgrades = {}, {}
+    local cur = deepMerge(d, nil)
+    levels[0] = levelInfo(cur)
+    local branchAt
+    for i, u in ipairs(s.Upgrades or {}) do
+        local uu = u
+        if u.Cost == nil and type(u[1]) == "table" then
+            branchAt = branchAt or i
+            uu = u[path] or u[1]
+        end
+        cur = deepMerge(cur, uu.Stats or {})
+        levels[i] = levelInfo(cur)
+        upgrades[i] = { cost = uu.Cost or 0, title = uu.Title,
+            hidden = levels[i].hidden and not levels[i - 1].hidden,
+            flying = levels[i].flying and not levels[i - 1].flying }
+    end
+    return levels, upgrades, branchAt
+end
+
+local function buildVariant(s)
+    local d = s.Defaults or {}
+    local levels, upgrades, branchAt = buildPath(s, 1)
+    local v = { price = d.Price or 0, limit = d.Limit, levels = levels, upgrades = upgrades, branchAt = branchAt,
+        abilities = {}, defaults = d }
+    if branchAt then
+        local l2, u2 = buildPath(s, 2)
+        v.byPath = { [1] = { levels = levels, upgrades = upgrades }, [2] = { levels = l2, upgrades = u2 } }
+    end
+    for _, ab in ipairs(d.Abilities or {}) do
+        v.abilities[#v.abilities + 1] = { name = ab.Name, level = tonumber(ab.Level) or 0, cooldown = tonumber(ab.Debounce) or 30,
+            price = tonumber(ab.Price) or 0 }
+    end
+    -- towers whose damage comes from units they send (Military Base, Mercenary Base...)
+    local spawner = false
+    for k in pairs(d.Attributes or {}) do
+        if k == "UnitToSend" or tostring(k):find("SpawnTime$") or tostring(k):find("Cap$") then spawner = true end
+    end
+    v.spawner = spawner and levels[0].dps <= 0
+    v.remote = v.spawner and (tonumber(d.Range) or 0) <= 0   -- range 0: units drive the path on their own
+    return v
+end
+
+local VARIANT_FIELDS = { "price", "levels", "upgrades", "branchAt", "byPath", "abilities", "spawner", "remote" }
+local function applyVariant(st, vname)
+    local v = st.variants[vname]
+    if not v then return end
+    for _, f in ipairs(VARIANT_FIELDS) do st[f] = v[f] end
+    st.limit = v.limit or 99
+    st.range = v.levels[0].range
+    st.income = v.levels[0].income
+    st.hidden = v.levels[0].hidden
+    st.flying = v.levels[0].flying
+    st.variant = vname
+end
+
 local function towerStats(name)
     local folder = RS.Content.Tower:FindFirstChild(name)
     local m = folder and folder:FindFirstChild("Stats") and safeRequire(folder.Stats)
-    local s = m and m.Stats and m.Stats.Default
-    if not s then return nil end
-    local d = s.Defaults or {}
+    if not (m and m.Stats and m.Stats.Default) then return nil end
     local class = m.Properties and m.Properties.Class
     local kinds = { "Ground" }
     pcall(function()
@@ -78,32 +136,14 @@ local function towerStats(name)
         if class == TT.Cliff then kinds = { "Cliff" }
         elseif class == TT.Both then kinds = { "Ground", "Cliff" } end
     end)
-    -- stats of every level: defaults merged with each upgrade in turn
-    local levels = {}
-    local cur = deepMerge(d, nil)
-    levels[0] = levelInfo(cur)
-    local upgrades = {}
-    for i, u in ipairs(s.Upgrades or {}) do
-        cur = deepMerge(cur, u.Stats or {})
-        levels[i] = levelInfo(cur)
-        upgrades[i] = { cost = u.Cost or 0, hidden = levels[i].hidden and not levels[i - 1].hidden,
-            flying = levels[i].flying and not levels[i - 1].flying }
+    local st = { name = name, class = class, kinds = kinds, variants = {} }
+    for vname, s in pairs(m.Stats) do
+        if type(s) == "table" and type(s.Defaults) == "table" then st.variants[vname] = buildVariant(s) end
     end
-    -- towers whose damage comes from units they send (Military Base, Mercenary Base...)
-    local spawner = false
-    for k, v in pairs(d.Attributes or {}) do
-        if k == "UnitToSend" or tostring(k):find("SpawnTime$") or tostring(k):find("Cap$") then spawner = true end
-    end
-    spawner = spawner and levels[0].dps <= 0
-    return {
-        name = name, class = class, kinds = kinds,
-        spawner = spawner,
-        remote = spawner and (tonumber(d.Range) or 0) <= 0,   -- range 0: units drive the path on their own, the tower can stand anywhere
-        price = d.Price or 0, range = levels[0].range, income = levels[0].income, limit = d.Limit or 99,
-        hidden = levels[0].hidden, flying = levels[0].flying,
-        levels = levels, upgrades = upgrades,
-    }
+    applyVariant(st, "Default")
+    return st
 end
+Auto.applyVariant = applyVariant
 
 local function equippedTowers(invoke)
     local names = {}
@@ -214,6 +254,7 @@ function Auto.new(ctx)
     self.opening = ctx.opening or 4          -- damage towers to place before upgrading / farming
     self.learnMode = ctx.learnMode or "Learn" -- "Learn" (best run + 20% exploring), "Best only", "Explore"
     self.log = ctx.log or function() end
+    self.onResult = ctx.onResult
     self.status = "Idle"
     self.running = false
     return self
@@ -238,6 +279,26 @@ function Auto:prepare()
             if f:GetAttribute("UserId") == plr.UserId then self.team = f:GetAttribute("Team") end
         end
     end)
+    -- golden towers: the hotbar shows the real price of each equipped tower
+    pcall(function()
+        local hb = plr.PlayerGui:FindFirstChild("ReactUniversalHotbar")
+        local troops = hb and hb:FindFirstChild("troops", true)
+        if troops then
+            for i, n in ipairs(self.loadout) do
+                local slot = troops:FindFirstChild(tostring(i))
+                local lbl = slot and slot:FindFirstChild("Cost", true)
+                local shown = lbl and tonumber((lbl.Text:gsub("[^%d]", "")))
+                local st = self.stats[n]
+                local g = st and st.variants.Golden
+                local sc = Auto.priceScale and Auto.priceScale() or 1
+                if shown and g and math.abs(shown - g.price * sc) < math.abs(shown - st.variants.Default.price * sc) then
+                    applyVariant(st, "Golden")
+                    st.variantChecked = true
+                end
+            end
+        end
+    end)
+    self.seenHidden, self.seenFlying, self.farmsSold, self.firstLeakWave = nil, nil, false, nil
     self.samples = pathSamples()
     self.spots = { Ground = buildSpots("Ground", self.samples), Cliff = buildSpots("Cliff", self.samples) }
     self.badSpot = {}
@@ -544,6 +605,7 @@ function Auto:place(name)
                 self.counts[name] = (self.counts[name] or 0) + 1
                 local learned = tonumber(learnedLimits[limitKey(name)])
                 if learned and self.counts[name] > learned then self:forgetLimit(name) end
+                self:afterPlaced(self.towers[#self.towers])
                 self.actionsLog = self.actionsLog or {}
                 self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = name, wave = wave(), idx = self.placedCount,
                     x = pos.X, y = pos.Y, z = pos.Z }
@@ -555,12 +617,67 @@ function Auto:place(name)
     return false
 end
 
-function Auto:upgrade(t)
+-- levels / upgrades of the path this tower is on (towers with two paths branch at st.branchAt)
+function Auto:pathData(t, path)
     local st = self.stats[t.name]
-    local up = st.upgrades[t.level + 1]
+    path = path or t.path
+    if st.byPath and path and st.byPath[path] then return st.byPath[path].levels, st.byPath[path].upgrades end
+    return st.levels, st.upgrades
+end
+
+-- prices scale with the difficulty (ReplicatedStorage.State.PriceScale)
+local function priceScale()
+    local v = RS:FindFirstChild("State") and RS.State:FindFirstChild("PriceScale")
+    return v and tonumber(v.Value) or 1
+end
+Auto.priceScale = priceScale
+
+-- enemies on the map: hidden ones (enemy stats Hidden / HiddenModePerc) and how many there are
+local enemyInfoCache = {}
+local function enemyInfo(modelName)
+    local c = enemyInfoCache[modelName]
+    if c then return c end
+    c = { hidden = false, flying = false }
+    pcall(function()
+        local e = RS.Content.NewEnemies:FindFirstChild(modelName) or RS.Content.Enemies:FindFirstChild(modelName)
+        local m = e and e:FindFirstChild("Stats") and require(e.Stats)
+        if type(m) == "table" then
+            c.hidden = m.Hidden == true or tonumber(m.HiddenModePerc) ~= nil or tonumber(m.HiddenTriggerPerc) ~= nil
+            local a = type(m.Attributes) == "table" and m.Attributes or {}
+            c.flying = m.Flying == true or m.IsFlying == true or a.Flying == true or a.IsFlying == true
+        end
+    end)
+    enemyInfoCache[modelName] = c
+    return c
+end
+function Auto:scanEnemies()
+    local count, hidden, flying = 0, false, false
+    local reps = RS:FindFirstChild("StateReplicators")
+    if reps then
+        for _, f in ipairs(reps:GetChildren()) do
+            if f.Name == "NPCReplicator" and f:GetAttribute("Type") == "Enemies" and f:GetAttribute("Team") ~= self.team then
+                count = count + 1
+                local info = enemyInfo(tostring(f:GetAttribute("ModelName") or f:GetAttribute("Name")))
+                if info.hidden then hidden = true end
+                if info.flying then flying = true end
+            end
+        end
+    end
+    local w = wave()
+    if hidden and not self.seenHidden then self.seenHidden = w end
+    if flying and not self.seenFlying then self.seenFlying = w end
+    self.enemyCount = count
+    return count
+end
+
+function Auto:upgrade(t, path)
+    local st = self.stats[t.name]
+    if path then t.path = path end
+    local _, ups = self:pathData(t)
+    local up = ups[t.level + 1]
     if not up then return false end
     local before = repAttr(t.model, "Upgrade") or t.level
-    local ok = self.invoke("Troops", "Upgrade", "Set", { Troop = t.model, Path = 1 })
+    local ok = self.invoke("Troops", "Upgrade", "Set", { Troop = t.model, Path = t.path or 1 })
     local deadline = os.clock() + 1.5
     local now = repAttr(t.model, "Upgrade") or before
     while now <= before and os.clock() < deadline do task.wait(0.1) now = repAttr(t.model, "Upgrade") or before end
@@ -571,11 +688,96 @@ function Auto:upgrade(t)
         if up.flying then t.flying = true end
         if t.idx then
             self.actionsLog = self.actionsLog or {}
-            self.actionsLog[#self.actionsLog + 1] = { kind = "upgrade", idx = t.idx, wave = wave() }
+            self.actionsLog[#self.actionsLog + 1] = { kind = "upgrade", idx = t.idx, wave = wave(), path = t.path }
         end
         return true
     end
     return false
+end
+
+-- after a tower is placed: confirm golden vs default stats from the live tower, set its targeting
+function Auto:afterPlaced(t)
+    local st = self.stats[t.name]
+    task.spawn(function()
+        task.wait(0.6)
+        if not (t.model and t.model.Parent) then return end
+        if st.variants and st.variants.Golden and not st.variantChecked then
+            st.variantChecked = true
+            local dmg, rng = tonumber(repAttr(t.model, "Damage")), tonumber(repAttr(t.model, "Range"))
+            local g, d = st.variants.Golden.levels[0], st.variants.Default.levels[0]
+            if dmg and rng and math.abs(dmg - g.damage) + math.abs(rng - g.range) < math.abs(dmg - d.damage) + math.abs(rng - d.range) then
+                applyVariant(st, "Golden")
+                self.sorted = nil
+                self:setStatus(t.name .. ": golden stats detected")
+            end
+        end
+        self:setTargeting(t)
+    end)
+end
+
+-- targeting by role: long range picks the strongest, splash and short range hit the first in line
+function Auto:setTargeting(t)
+    local st = self.stats[t.name]
+    if t.role == "Farm" or t.role == "Support" or t.role == "Spawner" then return end
+    local L = st.levels[t.level or 0] or st.levels[0]
+    local mode = "First"
+    if L.range >= 22 and L.splash <= 1.2 then mode = "Strongest" end
+    if t.target == mode then return end
+    local ok = self.invoke("Troops", "Target", "Set", { Troop = t.model, Target = mode })
+    if ok ~= nil then t.target = mode end
+end
+
+-- use tower abilities that need no aiming, whenever enemies are on the map
+local TowerReplicatorMod
+pcall(function() TowerReplicatorMod = require(RS.Client.Modules.Replicators.TowerReplicator) end)
+local ABILITY_SKIP = { "toggle", "reposition", "fps", "equip", "patrol", "hologram" }
+function Auto:useAbilities()
+    if (self.enemyCount or 0) == 0 then return end
+    local money, w = cash(), wave()
+    local now = os.clock()
+    for _, t in ipairs(self.towers) do
+        local st = self.stats[t.name]
+        if t.model and t.model.Parent and st.abilities and #st.abilities > 0 then
+            t.abilityUsed = t.abilityUsed or {}
+            for _, ab in ipairs(st.abilities) do
+                local skip = false
+                for _, word in ipairs(ABILITY_SKIP) do if tostring(ab.name):lower():find(word) then skip = true end end
+                if not skip and (t.level or 0) >= ab.level and now - (t.abilityUsed[ab.name] or -1e9) > ab.cooldown + 1 then
+                    -- abilities that make the game ask for a target are left to the player
+                    local needsAim = false
+                    pcall(function()
+                        local tw = TowerReplicatorMod and TowerReplicatorMod.getTowerByModel(t.model)
+                        if tw and tw.AbilityCallbacks and tw.AbilityCallbacks[ab.name] then needsAim = true end
+                    end)
+                    local price = (ab.price or 0) * priceScale()
+                    local affordable = price <= 0 or (w >= 5 and money >= price * 3)
+                    if not needsAim and affordable then
+                        t.abilityUsed[ab.name] = now
+                        task.spawn(function()
+                            self.invoke("Troops", "Abilities", "Activate", { Name = ab.name, Troop = t.model, Data = {} })
+                        end)
+                    elseif needsAim then
+                        t.abilityUsed[ab.name] = now + 1e6   -- never retry
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- last wave: farms will not pay back any more, sell them and spend the money on defense
+function Auto:sellFarms()
+    local total = GameState and tonumber(GameState.TotalWaves)
+    if not total or self.farmsSold then return end
+    if not (wave() >= total or (GameState and GameState.FinalWave)) then return end
+    self.farmsSold = true
+    for _, t in ipairs(self.towers) do
+        if t.role == "Farm" and t.model and t.model.Parent then
+            self.invoke("Troops", "Sell", { Troop = t.model })
+            self.actionsLog[#self.actionsLog + 1] = { kind = "sell", idx = t.idx, wave = wave() }
+        end
+    end
+    self:setStatus("Final wave — farms sold for defense")
 end
 
 -- keep our list in sync with the server: drop sold/destroyed towers, adopt towers we lost track of
@@ -585,6 +787,8 @@ function Auto:sync()
         if t.model and t.model.Parent then
             t.level = repAttr(t.model, "Upgrade") or t.level
             t.spent = repAttr(t.model, "TotalSpent") or t.spent
+            local rp = tonumber(repAttr(t.model, "Path"))
+            if rp and rp > 0 then t.path = rp end
             alive[#alive + 1] = t
         end
     end
@@ -626,8 +830,8 @@ function Auto:hasDetection(field)
 end
 
 -- damage value of a tower of this type at this level standing at this spot: DPS x how much path it covers
-function Auto:power(name, level, sp)
-    local L = self.stats[name].levels[level]
+function Auto:power(name, level, sp, levels)
+    local L = (levels or self.stats[name].levels)[level]
     if not L then return 0 end
     return L.dps * self:coverage(sp, L.range)
 end
@@ -637,8 +841,13 @@ function Auto:actions()
     local list = {}
     local w = wave()
     local total = GameState and tonumber(GameState.TotalWaves) or 40
-    local needHidden = w >= 6 and not self:hasDetection("hidden")
-    local needFlying = w >= 8 and not self:hasDetection("flying")
+    local scale = priceScale()
+    local lh = self.learn and tonumber(self.learn.firstHidden)
+    local lf = self.learn and tonumber(self.learn.firstFlying)
+    -- hidden: seen on the map now / learned for this map one wave early / late-game fallback
+    local needHidden = not self:hasDetection("hidden") and (self.seenHidden ~= nil or (lh and w >= lh - 1) or w >= 10)
+    local needFlying = not self:hasDetection("flying") and (self.seenFlying ~= nil or (lf and w >= lf - 1) or w >= 12)
+    self.needHidden, self.needFlying = needHidden, needFlying
     local dpsCount, supportCount = 0, 0
     local bestRatio = 0.0001
 
@@ -647,24 +856,32 @@ function Auto:actions()
         if t.model and t.model.Parent then
             local st = self.stats[t.name]
             if t.role == "Support" then supportCount = supportCount + 1 elseif t.role ~= "Farm" then dpsCount = dpsCount + 1 end
-            local up = st.upgrades[t.level + 1]
-            if up and up.cost > 0 then
-                t.sp = t.sp or { pos = t.pos }
-                local a = { cost = up.cost, run = function() return self:upgrade(t) end, label = ("upgrade %s to %d"):format(t.name, t.level + 1) }
-                if t.role == "Farm" then
-                    local gain = (st.levels[t.level + 1].income - st.levels[t.level].income)
-                    a.kind, a.ratio = "eco", math.max(gain, up.cost * 0.05) / up.cost
-                elseif t.role == "Support" then
-                    a.kind, a.ratio = "def", nil       -- filled in below relative to damage towers
-                    a.support = true
-                elseif t.role == "Spawner" then
-                    a.kind, a.relative = "def", 0.8     -- more / stronger units: about as good as a solid damage upgrade
-                else
-                    local gain = self:power(t.name, t.level + 1, t.sp) - self:power(t.name, t.level, t.sp)
-                    a.kind, a.ratio = "def", math.max(0, gain) / up.cost
+            -- towers with two paths: before the branch both choices are offered, after it the chosen one
+            local paths = { t.path }
+            if st.byPath and not t.path and st.branchAt and t.level + 1 >= st.branchAt then paths = { 1, 2 } end
+            for _, path in ipairs(paths) do
+                local lv, ups = self:pathData(t, path)
+                local up = ups[t.level + 1]
+                if up and up.cost > 0 then
+                    t.sp = t.sp or { pos = t.pos }
+                    local cost = math.floor(up.cost * scale + 0.5)
+                    local a = { cost = cost, run = function() return self:upgrade(t, path) end,
+                        label = ("upgrade %s to %d%s"):format(t.name, t.level + 1, path and (" (path " .. path .. ")") or "") }
+                    if t.role == "Farm" then
+                        local gain = (lv[t.level + 1].income - lv[t.level].income)
+                        a.kind, a.ratio = "eco", math.max(gain, cost * 0.05) / cost
+                    elseif t.role == "Support" then
+                        a.kind, a.ratio = "def", nil       -- filled in below relative to damage towers
+                        a.support = true
+                    elseif t.role == "Spawner" then
+                        a.kind, a.relative = "def", 0.8     -- more / stronger units: about as good as a solid damage upgrade
+                    else
+                        local gain = self:power(t.name, t.level + 1, t.sp, lv) - self:power(t.name, t.level, t.sp, lv)
+                        a.kind, a.ratio = "def", math.max(0, gain) / cost
+                    end
+                    if (up.hidden and needHidden) or (up.flying and needFlying) then a.ratio = (a.ratio or 0) * 4 + 0.01 a.detect = true end
+                    list[#list + 1] = a
                 end
-                if (up.hidden and needHidden) or (up.flying and needFlying) then a.ratio = (a.ratio or 0) * 4 + 0.01 a.detect = true end
-                list[#list + 1] = a
             end
         end
     end
@@ -674,10 +891,11 @@ function Auto:actions()
         local st = self.stats[n]
         local count = self.counts[n] or 0
         if self:canPlace(n) and st.price > 0 then
-            local a = { cost = st.price, run = function() return self:place(n) end, label = "place " .. n }
+            local price = math.floor(st.price * scale + 0.5)
+            local a = { cost = price, run = function() return self:place(n) end, label = "place " .. n }
             if st.role == "Farm" then
                 if w <= total - 6 then
-                    a.kind, a.ratio = "eco", math.max(st.income, st.price * 0.05) / st.price
+                    a.kind, a.ratio = "eco", math.max(st.income, price * 0.05) / price
                     list[#list + 1] = a
                 end
             elseif st.role == "Support" then
@@ -697,7 +915,7 @@ function Auto:actions()
                 local best = self:rankSpots(n, 1)[1]
                 if best then
                     a.kind = "def"
-                    a.ratio = self:power(n, 0, best.sp) / st.price
+                    a.ratio = self:power(n, 0, best.sp) / price
                     -- every equipped tower gets used: a type that is not on the map yet goes first
                     if count == 0 then a.ratio = a.ratio * 3 + 0.001 a.firstCopy = true end
                     if (st.hidden and needHidden) or (st.flying and needFlying) then a.ratio = a.ratio * 4 + 0.01 a.detect = true end
@@ -726,8 +944,9 @@ function Auto:replayStep()
     if a.kind == "place" then
         local st = self.stats[a.name]
         if not st or not self:canPlace(a.name) then self.planIndex = self.planIndex + 1 return true end
-        if money < st.price then
-            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for %s ($%d / $%d)"):format(w, self.planIndex, #plan.actions, a.name, money, st.price))
+        local price = math.floor(st.price * priceScale() + 0.5)
+        if money < price then
+            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for %s ($%d / $%d)"):format(w, self.planIndex, #plan.actions, a.name, money, price))
             return true
         end
         local pos = Vector3.new(a.x, a.y, a.z)
@@ -751,6 +970,7 @@ function Auto:replayStep()
                 self.counts[a.name] = (self.counts[a.name] or 0) + 1
                 self.planMap[a.idx] = self.towers[#self.towers]
                 self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = a.name, wave = w, idx = self.placedCount, x = pos.X, y = pos.Y, z = pos.Z }
+                self:afterPlaced(self.towers[#self.towers])
                 placed = true
             end
         end
@@ -762,16 +982,23 @@ function Auto:replayStep()
         self.planIndex = self.planIndex + 1
         self:setStatus(("Wave %d — replaying best run (%d/%d): place %s %s"):format(w, self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
         return true
+    elseif a.kind == "sell" then
+        local t = self.planMap[a.idx]
+        if t and t.model and t.model.Parent then self.invoke("Troops", "Sell", { Troop = t.model }) end
+        self.planIndex = self.planIndex + 1
+        return true
     elseif a.kind == "upgrade" then
         local t = self.planMap[a.idx]
         if not (t and t.model and t.model.Parent) then self.planIndex = self.planIndex + 1 return true end
-        local up = self.stats[t.name].upgrades[t.level + 1]
+        local _, ups = self:pathData(t, a.path)
+        local up = ups[t.level + 1]
         if not up then self.planIndex = self.planIndex + 1 return true end
-        if money < up.cost then
-            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for upgrade %s to %d ($%d / $%d)"):format(w, self.planIndex, #plan.actions, t.name, t.level + 1, money, up.cost))
+        local cost = math.floor(up.cost * priceScale() + 0.5)
+        if money < cost then
+            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for upgrade %s to %d ($%d / $%d)"):format(w, self.planIndex, #plan.actions, t.name, t.level + 1, money, cost))
             return true
         end
-        self:upgrade(t)
+        self:upgrade(t, a.path)
         self.planIndex = self.planIndex + 1
         return true
     end
@@ -781,6 +1008,9 @@ end
 
 function Auto:step()
     self:sync()
+    self:scanEnemies()
+    pcall(function() self:useAbilities() end)
+    pcall(function() self:sellFarms() end)
     if self.plan then
         local hp = GameState and GameState.Health or self.lastHealth
         local w0 = wave()
@@ -801,7 +1031,11 @@ function Auto:step()
     local w, money = wave(), cash()
     -- adapt to leaks: base lost health -> more defense
     local hp = GameState and GameState.Health or self.lastHealth
-    if hp < self.lastHealth then self.mult = self.mult * 1.25 self.leakClock = os.clock() end
+    if hp < self.lastHealth then
+        self.mult = self.mult * 1.25
+        self.leakClock = os.clock()
+        self.firstLeakWave = self.firstLeakWave or wave()
+    end
     self.lastHealth = hp
     if w > self.lastWaveSeen then
         self.lastWaveSeen = w
@@ -921,6 +1155,12 @@ end
 -- pick what to do this game: replay the best learned run, or explore with new settings
 function Auto:choosePlan()
     self.map = GameState and GameState.MapName or "unknown"
+    -- the difficulty that was really voted (the menu setting is only what we vote for)
+    local real = GameState and (GameState.Difficulty or GameState.DifficultyDisplayName)
+    if type(real) == "string" and real ~= "" then
+        self.difficulty = real
+        self.mult = (DIFFICULTY_FACTOR[real] or 1) * (self.multAdj or 1)
+    end
     self.learn = Auto.loadLearn(self.map, self.difficulty, self.loadout)
     local set = {}
     for _, n in ipairs(self.loadout) do set[n] = true end
@@ -964,6 +1204,12 @@ function Auto:finishRun(reason)
         replayAborted = self.replayAborted or nil,
         loadout = self.loadout, actions = self.actionsLog, coinsStart = self.coinsStart,
     }
+    run.difficulty = self.difficulty
+    if self.seenHidden and (not self.learn.firstHidden or self.seenHidden < self.learn.firstHidden) then self.learn.firstHidden = self.seenHidden end
+    if self.firstLeakWave and not self:hasDetection("flying") then
+        self.learn.leakWaves = self.learn.leakWaves or {}
+        table.insert(self.learn.leakWaves, self.firstLeakWave)
+    end
     table.insert(self.learn.runs, run)
     -- keep the store small: the 8 best runs
     table.sort(self.learn.runs, function(a, b) return runScore(a) > runScore(b) end)
@@ -978,6 +1224,7 @@ function Auto:finishRun(reason)
         run.coinsPerMin = run.minutes > 0 and math.floor(run.coins / run.minutes) or 0
         table.sort(learn.runs, function(a, b) return runScore(a) > runScore(b) end)
         saveLearn(learn)
+        if self.onResult then pcall(self.onResult, run, self.map, self.difficulty) end
     end)
 end
 

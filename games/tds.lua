@@ -37,7 +37,8 @@ local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
 local F = { strategy = "", source = "Off", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
-    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4, learnMode = "Learn" }
+    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4, learnMode = "Learn",
+    maxSpeed = true, webhook = "", autoClaim = true }
 pcall(function()
     local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
     for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
@@ -457,6 +458,106 @@ task.spawn(function()
     end
 end)
 
+---------------------------------------------------------------- session statistics (kept across teleports)
+local SESSION_FILE = DIR .. "/session.json"
+local function playerValue(name) local v = plr:FindFirstChild(name) return v and v.Value or 0 end
+local S
+pcall(function() S = HttpService:JSONDecode(readfile(SESSION_FILE)) end)
+if type(S) ~= "table" or not S.start or os.time() - (S.last or 0) > 3 * 3600 then
+    S = { start = os.time(), coins0 = playerValue("Coins"), level0 = playerValue("Level"), wins = 0, losses = 0, matches = 0, coinsGained = 0 }
+end
+S.last = os.time()
+local function saveSession() S.last = os.time() pcall(function() writefile(SESSION_FILE, HttpService:JSONEncode(S)) end) end
+saveSession()
+local function resetSession()
+    S = { start = os.time(), coins0 = playerValue("Coins"), level0 = playerValue("Level"), wins = 0, losses = 0, matches = 0, coinsGained = 0 }
+    saveSession()
+end
+local function sessionText()
+    local secs = math.max(1, os.time() - S.start)
+    local coins = playerValue("Coins") - (S.coins0 or playerValue("Coins"))
+    local perHour = math.floor(coins / secs * 3600)
+    return ("Session %dh %02dm · coins %+d (%d/h) · W %d / L %d · level %d → %d"):format(math.floor(secs / 3600), math.floor((secs % 3600) / 60),
+        coins, perHour, S.wins or 0, S.losses or 0, S.level0 or 0, playerValue("Level"))
+end
+
+---------------------------------------------------------------- Discord webhook
+local function httpRequest(opts)
+    local fn = (syn and syn.request) or http_request or request or (http and http.request) or (fluxus and fluxus.request)
+    if not fn then return false end
+    return pcall(fn, opts)
+end
+local function sendWebhook(title, fields, color)
+    if type(F.webhook) ~= "string" or not F.webhook:find("^https://") then return end
+    local list = {}
+    for _, f in ipairs(fields) do list[#list + 1] = { name = f[1], value = tostring(f[2]), inline = f[3] ~= false } end
+    local body = HttpService:JSONEncode({ username = "Pollenix", embeds = { {
+        title = title, color = color or 0x9CC3A5, fields = list,
+        footer = { text = "Pollenix · Tower Defense Simulator" }, timestamp = DateTime.now():ToIsoDate() } } })
+    httpRequest({ Url = F.webhook, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
+end
+
+-- called by the automatic strategy when a match is over (coins are known by then)
+local function onMatchResult(run, map, difficulty)
+    S.matches = (S.matches or 0) + 1
+    if run.win then S.wins = (S.wins or 0) + 1 else S.losses = (S.losses or 0) + 1 end
+    S.coinsGained = (S.coinsGained or 0) + (run.coins or 0)
+    saveSession()
+    sendWebhook((run.win and "Victory" or "Defeat") .. " — " .. tostring(map), {
+        { "Difficulty", difficulty }, { "Waves", ("%d / %d"):format(run.waves or 0, run.totalWaves or 0) },
+        { "Base health", run.hp or 0 }, { "Time", ("%.1f min"):format(run.minutes or 0) },
+        { "Coins", ("+%d (%d/min)"):format(run.coins or 0, run.coinsPerMin or 0) },
+        { "Session", sessionText(), false },
+    }, run.win and 0x9CC3A5 or 0xD9776A)
+end
+
+---------------------------------------------------------------- game speed (only when the time scale is already unlocked)
+task.spawn(function()
+    if LOBBY then return end
+    local tries = 0
+    while alive() do
+        if F.maxSpeed and GameState and GameState.GameStarted and not GameState.TimeScaleLocked and not GameState.TimeScaleDisabled then
+            local ts = tonumber(GameState.TimeScale) or 1
+            if ts < 2 and tries < 4 then
+                tries = tries + 1
+                pcall(function() Network.Channel("TicketsManager"):FireServer("CycleTimeScale") end)
+            elseif ts >= 2 then
+                tries = 0
+            end
+        end
+        task.wait(5)
+    end
+end)
+
+---------------------------------------------------------------- free rewards: playtime chests, achievements
+task.spawn(function()
+    task.wait(10)
+    local claimedAchievements = false
+    while alive() do
+        if F.autoClaim then
+            pcall(function()
+                local ch = NewNetwork.Channel("PlaytimeRewards")
+                for i = 1, 6 do pcall(function() ch:invokeServer("ClaimReward", i) end) task.wait(0.3) end
+            end)
+            if LOBBY and not claimedAchievements then
+                claimedAchievements = true
+                pcall(function()
+                    local ch = NewNetwork.Channel("Achievements")
+                    local n = 0
+                    for _, m in ipairs(RS.Content.Achievement:GetDescendants()) do
+                        if m:IsA("ModuleScript") and n < 400 then
+                            n = n + 1
+                            pcall(function() ch:invokeServer("Claim", m.Name) end)
+                            task.wait(0.1)
+                        end
+                    end
+                end)
+            end
+        end
+        task.wait(180)
+    end
+end)
+
 -- reload after teleport (new match / lobby)
 pcall(function()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport)
@@ -482,7 +583,8 @@ function startSource()
     if LOBBY then return end
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
-        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, learnMode = F.learnMode, log = function(t) status = t end })
+        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, learnMode = F.learnMode,
+            log = function(t) status = t end, onResult = onMatchResult })
         T.bot = bot
         bot:start()
     elseif F.source == "Recorded" and F.strategy ~= "" then
@@ -544,7 +646,21 @@ w:choice("After the match", { "Nothing", "Play again", "New map" }, function() r
     saveSettings()
 end)
 
+w:toggle("Max game speed (if time scale is unlocked)", function() return F.maxSpeed end, function(v) F.maxSpeed = v saveSettings() end)
+
+w:section("Session")
+local sessionLbl = w:info("")
+w:button("Reset session stats", function() resetSession() end)
+w:input("Discord webhook", "https://discord.com/api/webhooks/...", function() return F.webhook end, function(v) F.webhook = v saveSettings() end)
+w:button("Send test message", function(b)
+    sendWebhook("Pollenix test", { { "Status", "Webhook works" }, { "Session", sessionText(), false } })
+    b.Text = "Sent (check Discord)"
+    task.wait(2)
+    b.Text = "Send test message"
+end)
+
 w:section("Other")
+w:toggle("Auto claim playtime rewards and achievements", function() return F.autoClaim end, function(v) F.autoClaim = v saveSettings() end)
 w:toggle("Anti AFK", function() return F.antiAfk end, function(v) F.antiAfk = v saveSettings() end)
 w:button("Scan this game", function(b)
     b.Text = "Scanning..."
@@ -580,6 +696,7 @@ task.spawn(function()
         end)
         learnLbl.Text = #learned > 0 and ("Learned maps:\n" .. table.concat(learned, "\n")) or "Learned maps: none yet"
         statusLbl.Text = ("%s\n<font color=\"#8F988F\">wave %d · cash %d</font>"):format(status, LOBBY and 0 or wave(), cash())
+        sessionLbl.Text = sessionText()
         task.wait(1)
     end
 end)
