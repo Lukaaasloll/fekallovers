@@ -113,7 +113,8 @@ oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
     if PXCAP.running and not PXCAP.paused then
         local method = getnamecallmethod()
         if method == "FireServer" or method == "InvokeServer" then
-            local ok = pcall(function()
+            local n, args = select("#", ...), { ... }
+            pcall(function()
                 local cls = self.ClassName
                 if (cls == "RemoteEvent" or cls == "RemoteFunction" or cls == "UnreliableRemoteEvent")
                     and not IGNORE[self.Name] and not (checkcaller and checkcaller()) then
@@ -122,11 +123,9 @@ oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
                         local s = getcallingscript()
                         scriptName = s and s:GetFullName() or nil
                     end
-                    local n = select("#", ...)
-                    record("OUT", self, method, { ... }, n, scriptName)
+                    record("OUT", self, method, args, n, scriptName)
                 end
             end)
-            local _ = ok
         end
     end
     return oldNamecall(self, ...)
