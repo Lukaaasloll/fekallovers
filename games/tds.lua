@@ -36,7 +36,7 @@ local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
 local F = { strategy = "", source = "Off", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
-    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false }
+    skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4 }
 pcall(function()
     local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
     for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
@@ -427,7 +427,7 @@ function startSource()
     if LOBBY then return end
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
-        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, log = function(t) status = t end })
+        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, log = function(t) status = t end })
         T.bot = bot
         bot:start()
     elseif F.source == "Recorded" and F.strategy ~= "" then
@@ -460,6 +460,11 @@ w:choice("Every match play", { "Off", "Auto", "Recorded" }, function() return F.
     F.source = v
     saveSettings()
     startSource()
+end)
+w:slider("Auto: towers to place first", 1, 10, function() return F.opening end, function(v)
+    F.opening = v
+    saveSettings()
+    if bot then bot.opening = v end
 end)
 statusLbl = w:info("Idle")
 local listLbl = w:info("")

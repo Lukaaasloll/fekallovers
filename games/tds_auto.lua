@@ -195,6 +195,7 @@ function Auto.new(ctx)
     local self = setmetatable({}, Auto)
     self.invoke = ctx.invoke
     self.difficulty = ctx.difficulty or "Easy"
+    self.opening = ctx.opening or 4          -- damage towers to place before upgrading / farming
     self.log = ctx.log or function() end
     self.status = "Idle"
     self.running = false
@@ -584,6 +585,37 @@ function Auto:step()
         if not (self.blocked and self.blocked[a.label] and self.blocked[a.label] > now) then filtered[#filtered + 1] = a end
     end
     acts = #filtered > 0 and filtered or acts
+    -- opening: spread out several damage towers first so the early waves are safe
+    local dmgTowers = 0
+    for _, t in ipairs(self.towers) do
+        if t.model and t.model.Parent and t.role ~= "Farm" and t.role ~= "Support" then dmgTowers = dmgTowers + 1 end
+    end
+    if dmgTowers < self.opening then
+        local places, affordable = {}, {}
+        for _, a in ipairs(acts) do
+            if a.kind == "def" and not a.support and a.label:find("^place") then
+                places[#places + 1] = a
+                if a.cost <= money then affordable[#affordable + 1] = a end
+            end
+        end
+        if #places > 0 then
+            local pool = #affordable > 0 and affordable or places
+            local pickOpen
+            for _, a in ipairs(pool) do
+                if not pickOpen
+                    or (#affordable > 0 and (a.ratio or 0) > (pickOpen.ratio or 0))
+                    or (#affordable == 0 and a.cost < pickOpen.cost) then pickOpen = a end
+            end
+            if money >= pickOpen.cost then
+                local ok = pickOpen.run()
+                self:setStatus(("Wave %d — opening %d/%d: %s %s"):format(w, dmgTowers + (ok and 1 or 0), self.opening, pickOpen.label, ok and "✓" or ("failed: " .. tostring(self.lastError))))
+            else
+                self:setStatus(("Wave %d — opening %d/%d: saving for %s ($%d / $%d)"):format(w, dmgTowers, self.opening, pickOpen.label, money, pickOpen.cost))
+            end
+            return
+        end
+    end
+
     local hasEco = false
     for _, a in ipairs(acts) do if a.kind == "eco" then hasEco = true break end end
     local wantKind = (def < need or not hasEco) and "def" or "eco"
