@@ -1,0 +1,47 @@
+# Pollenix — work plan (Bee Swarm Simulator first)
+
+Owner of this list: Claude (autonomous run, 2026-12-10 03:02 Prague). The user is away; the PC, Roblox and the
+file bridge are available. Work top to bottom, push to `main` after each finished item, keep the menu/repo English.
+
+## How to work without the user
+- Bridge: write `.lua` jobs into `workspace/Pollenix_bridge/` (device_commit_files); results go to files there
+  (`log.txt` shows started/finished/ERROR, `status.txt` shows the server). Jobs write their own output files.
+- Load exact versions: `getgenv().PollenixBase = ".../fekallovers/<sha>/"` before loading, raw `main` is cached ~5 min.
+- After a teleport `boot.lua` restarts the bridge (if `Pollenix_bridge/enabled.txt` exists) and the hub.
+- If the bridge is dead: full control → F1 in Roblox → "Execute from clipboard" with
+  `loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()`.
+- Never leave one-shot jobs (teleports!) lying in `Pollenix_bridge/` — they run on the next bridge start.
+- Prefer bridge jobs + logs over screenshots; screenshots only to confirm UI.
+
+## 0. Health check (first)
+- [ ] `status.txt` / `log.txt`: bridge alive, which server (Bee Swarm, PlaceId 1537690962).
+- [ ] Pollenix loaded: `getgenv().Pollenix` (or the global the loader sets) exists, menu exists, no errors in a job
+      that requires each module (`loader.lua` list) and reports load errors.
+- [ ] Auto Farm runs: pollen rises, converts at the hive (log pollen/capacity/honey every 10 s for 5 min).
+
+## 1. Test + fix what was built on 12-04 but never verified in game
+- [ ] Bosses (`combat.lua`): which bosses are off cooldown (read the game's timers), fly into the spawner Territory,
+      kill, then walk over every token around the death spot. Log each phase; fix stuck states / wrong territory.
+- [ ] Memory Match (`memory.lua`): flies to the toy pad, starts with a real E press, solves with mouse clicks,
+      remembers flipped faces, hides the menu while solving. Needs full control (real input) — if full control is not
+      approved during the autonomous run, leave it for the user and note it.
+- [ ] Robo Bear (`robobear.lua`) with Auto Farm off: only if a challenge pass is available; otherwise skip.
+- [ ] Planters / Blender / Wind Shrine / quests: one pass each, check logs for errors.
+
+## 2. New: stickers layer
+- [ ] Find the sticker system in the game (decompile with `universal_decompile.lua` if needed: sticker book,
+      sticker stack, hive stickers; remotes for placing/stacking/claiming).
+- [ ] Features: auto-collect sticker drops, auto put stickers on the stack / hive if that is a free action,
+      menu toggles, never spend premium currency.
+
+## 3. Quality
+- [ ] Error resilience: every loop in `core.lua` wrapped so one error never stops the farm (like TDS loops).
+- [ ] Status line in the menu shows the current action + last error.
+- [ ] README: status list matches reality.
+
+## 4. Report
+- [ ] Short summary for the user in Czech: what works (tested), what was fixed, what is left and why.
+
+## Later (other games in the hub)
+- TDS: watch a few auto matches (learning files in `Pollenix_tds/learn/`, boss moves, abilities, webhook).
+- SPTS: never tested in game.
