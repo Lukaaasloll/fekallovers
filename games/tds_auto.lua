@@ -224,7 +224,7 @@ end
 
 function Auto:freeSpot(pos)
     for _, t in ipairs(self.towers) do
-        if t.pos and flatDist(t.pos, pos) < 3.2 then return false end
+        if t.pos and flatDist(t.pos, pos) < 4.5 then return false end
     end
     return true
 end
@@ -292,6 +292,7 @@ function Auto:place(name)
         local r = ranked[i]
         local res = self.invoke("Troops", "Place", { Position = r.sp.pos, Rotation = CFrame.new() }, name)
         if type(res) == "string" then
+            self.lastError = res
             local msg = res:lower()
             if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
             if msg:find("limit") or msg:find("maximum") then self.counts[name] = 999 return false end
@@ -419,7 +420,7 @@ function Auto:actions()
             else
                 local best = self:rankSpots(n, 1)[1]
                 local cov = best and best.score or 0
-                local value = st.price * math.clamp(cov / 25, 0.3, 1.3)
+                local value = st.price * math.clamp(cov / 25, 0.3, 1.3) / (1 + 0.3 * (self.counts[n] or 0))
                 if (st.hidden and not self:hasDetection("hidden") and w >= 6) or (st.flying and not self:hasDetection("flying") and w >= 8) then value = value * 4 end
                 list[#list + 1] = { kind = "def", cost = st.price, value = value, run = function() return self:place(n) end, label = "place " .. n }
             end
@@ -445,6 +446,12 @@ function Auto:step()
     local acts = self:actions()
     if #acts == 0 then self:setStatus(("Wave %d — everything bought"):format(w)) return end
 
+    local now = os.clock()
+    local filtered = {}
+    for _, a in ipairs(acts) do
+        if not (self.blocked and self.blocked[a.label] and self.blocked[a.label] > now) then filtered[#filtered + 1] = a end
+    end
+    acts = #filtered > 0 and filtered or acts
     local wantKind = (def < need or not self.stats.Farm) and "def" or "eco"
     local pick
     for _, a in ipairs(acts) do
@@ -457,7 +464,14 @@ function Auto:step()
     end
     if money >= pick.cost then
         local ok = pick.run()
-        self:setStatus(("Wave %d — %s %s (defense %d / %d)"):format(w, pick.label, ok and "✓" or "failed", def, need))
+        self:setStatus(("Wave %d — %s %s (defense %d / %d)"):format(w, pick.label, ok and "✓" or ("failed: " .. tostring(self.lastError)), def, need))
+        if not ok then self.failStreak = (self.failStreak or 0) + 1 else self.failStreak = 0 end
+        -- the same purchase keeps failing: block it for a while so the money goes elsewhere
+        if (self.failStreak or 0) >= 3 then
+            self.blocked = self.blocked or {}
+            self.blocked[pick.label] = os.clock() + 60
+            self.failStreak = 0
+        end
     else
         self:setStatus(("Wave %d — saving for %s ($%d / $%d) · defense %d / %d"):format(w, pick.label, money, pick.cost, def, need))
     end
