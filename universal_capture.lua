@@ -11,7 +11,9 @@
 --   PXCAP.summary()  -- print + copy the summary to clipboard
 --   PXCAP.mark("text")  -- put a marker in the log (e.g. PXCAP.mark("now push ups"))
 --   PXCAP.clear()  PXCAP.pause()  PXCAP.resume()  PXCAP.stop()
--- Options (before running): getgenv().PXCAP_OPTS = { incoming = true, maxVariants = 25 }
+-- Options (before running): getgenv().PXCAP_OPTS = { incoming = true, tools = true, maxVariants = 60 }
+-- Calls are merged by SHAPE (numbers/positions ignored): one line per kind of call, with a counter
+-- and the latest example. Tool equips/activations are logged too (they reach the server without a remote).
 
 local env = (getgenv and getgenv()) or _G
 if env.PXCAP and env.PXCAP.stop then pcall(env.PXCAP.stop) end
@@ -22,7 +24,8 @@ end
 
 local opts = env.PXCAP_OPTS or {}
 local INCOMING = opts.incoming ~= false
-local MAX_VARIANTS = opts.maxVariants or 25
+local MAX_VARIANTS = opts.maxVariants or 60
+local TOOLS = opts.tools ~= false
 local IGNORE = { CharacterSoundEvent = true }
 
 local Players = game:GetService("Players")
@@ -77,26 +80,58 @@ local function fmtArgs(args, n)
     return table.concat(parts, ", ")
 end
 
+-- "shape" of a call: numbers / vectors / ids are replaced by their type, short strings are kept
+-- (they are usually command names like "Add_MS_Request" or "Left"), so spam with changing values
+-- becomes ONE entry with a counter and the latest example.
+local function shape(v, depth)
+    depth = depth or 0
+    local t = typeof(v)
+    if t == "string" then return #v <= 32 and ("%q"):format(v) or "str"
+    elseif t == "boolean" or t == "nil" then return tostring(v)
+    elseif t == "Instance" then return "<" .. v.ClassName .. ">"
+    elseif t == "table" then
+        if depth >= 2 then return "{..}" end
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        if #keys > 40 then return "{big}" end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local parts = {}
+        for _, k in ipairs(keys) do
+            if type(k) == "number" then parts[#parts + 1] = shape(v[k], depth + 1)
+            else parts[#parts + 1] = tostring(k) .. "=" .. shape(v[k], depth + 1) end
+        end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    return t   -- number, Vector3, CFrame...
+end
+local function shapeArgs(args, n)
+    local parts = {}
+    for i = 1, n do parts[i] = shape(args[i]) end
+    return table.concat(parts, ",")
+end
+
 local function clock() return ("%6.1fs"):format(os.clock() - t0) end
 
 ---------------------------------------------------------------- recording
 local function record(kind, remote, method, args, n, scriptName)
-    local path = remote:GetFullName()
-    local argStr = fmtArgs(args, n)
-    local key = kind .. "|" .. path .. "|" .. argStr
+    local path = typeof(remote) == "Instance" and remote:GetFullName() or tostring(remote)
+    local key = kind .. "|" .. path .. "|" .. shapeArgs(args, n)
     local e = PXCAP.entries[key]
+    local argStr = fmtArgs(args, n)
+    if #argStr > 700 then argStr = argStr:sub(1, 700) .. " ...(cut)" end
     if e then
         e.count = e.count + 1
         e.last = clock()
+        e.args = argStr          -- keep the latest example
         PXCAP.dirty = true
         return
     end
     local pr = PXCAP.perRemote[kind .. path] or 0
     if pr >= MAX_VARIANTS then
-        local capKey = kind .. "|" .. path .. "|<more variants>"
+        local capKey = kind .. "|" .. path .. "|<more shapes>"
         local c = PXCAP.entries[capKey]
-        if c then c.count = c.count + 1 else
-            PXCAP.entries[capKey] = { kind = kind, path = path, method = method, args = "<more variants not stored>", count = 1, first = clock(), last = clock() }
+        if c then c.count = c.count + 1 c.args = argStr else
+            PXCAP.entries[capKey] = { kind = kind, path = path, method = method, args = argStr, count = 1, first = clock(), last = clock(), more = true }
             PXCAP.order[#PXCAP.order + 1] = capKey
         end
         return
@@ -149,6 +184,33 @@ if INCOMING then
     PXCAP.conns[#PXCAP.conns + 1] = RS.DescendantAdded:Connect(watch)
 end
 
+---------------------------------------------------------------- tools (Equipped / Activated replicate without remotes)
+if TOOLS then
+    local hooked = {}
+    local function hookTool(tool)
+        if hooked[tool] or not tool:IsA("Tool") then return end
+        hooked[tool] = true
+        PXCAP.conns[#PXCAP.conns + 1] = tool.Equipped:Connect(function()
+            if PXCAP.running and not PXCAP.paused then record("TOOL", tool.Name, "Equipped", {}, 0) end
+        end)
+        PXCAP.conns[#PXCAP.conns + 1] = tool.Activated:Connect(function()
+            if PXCAP.running and not PXCAP.paused then record("TOOL", tool.Name, "Activated", {}, 0) end
+        end)
+    end
+    local function scan(container)
+        if not container then return end
+        for _, t in ipairs(container:GetChildren()) do hookTool(t) end
+        PXCAP.conns[#PXCAP.conns + 1] = container.ChildAdded:Connect(hookTool)
+    end
+    scan(plr:FindFirstChildOfClass("Backpack"))
+    scan(plr.Character)
+    PXCAP.conns[#PXCAP.conns + 1] = plr.CharacterAdded:Connect(function(ch)
+        scan(ch)
+        task.wait(1)
+        scan(plr:FindFirstChildOfClass("Backpack"))
+    end)
+end
+
 ---------------------------------------------------------------- output
 local marks = {}
 function PXCAP.mark(text)
@@ -166,7 +228,7 @@ pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo
 function PXCAP.text()
     local out = {}
     out[#out + 1] = ("Pollenix remote capture — %s (PlaceId %d) — %s"):format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"))
-    out[#out + 1] = ("%d unique calls. Format: [first seen] xCOUNT  OUT/IN  path:Method(args)  <- calling script"):format(PXCAP.total)
+    out[#out + 1] = ("%d kinds of calls. Format: [first seen] xCOUNT  OUT/IN/TOOL  path:Method(latest example)  <- calling script"):format(PXCAP.total)
     out[#out + 1] = ""
     for _, key in ipairs(PXCAP.order) do
         local e = PXCAP.entries[key]
