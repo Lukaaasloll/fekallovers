@@ -15,12 +15,35 @@
 local env = (getgenv and getgenv()) or _G
 local BASE = env.PollenixBase
 if not BASE then
-    -- load every file from the same commit (raw "main" is cached for minutes and files could mix versions)
+    -- load every file from the same commit (raw "main" is cached for minutes and files could mix versions).
+    -- The GitHub API allows only 60 calls an hour, and every teleport reloads the hub, so: reuse the last commit for
+    -- 3 minutes, fall back to git's own ref list (not rate limited), and only as a last resort to the cached commit.
+    local SHA_FILE = "Pollenix_lastsha.txt"
+    local cached, cachedAt
     pcall(function()
-        local body = game:HttpGet("https://api.github.com/repos/Lukaaasloll/fekallovers/commits/main")
-        local sha = body:match('"sha"%s*:%s*"(%x+)"')
-        if sha then BASE = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/" .. sha .. "/" end
+        if isfile and isfile(SHA_FILE) then cached, cachedAt = readfile(SHA_FILE):match("^(%x+)%s+(%d+)") end
     end)
+    local sha
+    if cached and tonumber(cachedAt) and os.time() - tonumber(cachedAt) < 180 then sha = cached end
+    if not sha then
+        pcall(function()
+            local body = game:HttpGet("https://api.github.com/repos/Lukaaasloll/fekallovers/commits/main")
+            sha = body:match('"sha"%s*:%s*"(%x+)"')
+        end)
+    end
+    if not sha then
+        pcall(function()
+            local refs = game:HttpGet("https://github.com/Lukaaasloll/fekallovers.git/info/refs?service=git-upload-pack")
+            sha = refs:match("(%x+) refs/heads/main")
+        end)
+    end
+    sha = sha or cached
+    if sha and #sha == 40 then
+        BASE = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/" .. sha .. "/"
+        if sha ~= cached or not cachedAt or os.time() - tonumber(cachedAt) >= 180 then
+            pcall(writefile, SHA_FILE, sha .. " " .. os.time())
+        end
+    end
     BASE = BASE or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
 end
 

@@ -521,6 +521,7 @@ local UIS = game:GetService("UserInputService")
 ---------------------------------------------------------------- UI (Pollenix look, organised like Tekkit Hub: Main / Farm / Lobby / Other)
 local LUI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
 local win = LUI.window("Pollenix", "Attack on Titan Revolution", "PollenixAOTR")
+if not win.tab then function win:tab(name) self:section(name) end end  -- older lib_ui without tabs
 local function T(text, key, after)
     return win:toggle(text, function() return F[key] end, function(v) F[key] = v save() if after then task.spawn(after) end end)
 end
