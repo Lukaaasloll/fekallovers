@@ -291,6 +291,47 @@ local function kite(mon, maxTime)
         grabLoot(pos)
     end
 end
+-- Tunnel Bear: 1000 attack (one hit kills), 15 stud reach, walks only 6 studs/s down the 690-stud
+-- TunnelBearTunnel (long axis X, it drops in at the west end x~345). Hovering above it walks right
+-- into it (verified: 9 deaths in a minute), so stay on the tunnel floor ~32 studs east of it - the bees
+-- still reach it - and keep backing off as it walks. Loot drops in a line along the tunnel.
+local function tunnelFight(mon)
+    local terr
+    pcall(function() terr = workspace.MonsterSpawners.TunnelBear.Territory.Value end)
+    local minX, maxX, z = 330, 1005, -47
+    if terr then
+        minX = terr.Position.X - terr.Size.X / 2 + 8
+        maxX = terr.Position.X + terr.Size.X / 2 - 8
+        z = terr.Position.Z
+    end
+    local t0, floorY = os.clock(), nil
+    while on() and alive(mon) and S.alive() and wanted(mon) and os.clock() - t0 < 300 do
+        local _, root = S.char()
+        if not root then break end
+        local bp = mon.root.Position
+        local landed = bp.Y < 40
+        if landed then floorY = bp.Y end
+        local gx = math.clamp(bp.X + (landed and 32 or 60), minX, maxX)
+        if math.abs(gx - bp.X) < 22 then gx = math.clamp(bp.X - 32, minX, maxX) end   -- cornered at the east end
+        local goal = Vector3.new(gx, (floorY or 12) + 2, z)
+        local d = goal - root.Position
+        if d.Magnitude > 90 then
+            hold(root, false); Move.tweenTo(goal)
+        else
+            if d.Magnitude > 3.5 then goal = root.Position + d.Unit * 3.5 end
+            hold(root, true)
+            root.CFrame = CFrame.new(goal) * (root.CFrame - root.CFrame.Position)
+        end
+        task.wait(0.05)
+    end
+    local _, root = S.char()
+    if root then hold(root, false) end
+    if C.running and S.alive() and not alive(mon) and mon.root then
+        task.wait(1)
+        grabLoot(Vector3.new(mon.root.Position.X, (floorY or 12) + 2, z), 90, 35)
+    end
+end
+
 local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
@@ -466,7 +507,9 @@ function C.run()
             -- (boss HP is saved, so nothing is lost)
             local base = target.name:gsub("%s*%(.*$", "")
             if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
-            if dodges(target) then kite(target) else attack(target) end
+            if dodges(target) then kite(target)
+            elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
+            else attack(target) end
             if alive(target) and os.clock() - C.fightStart > 720 then
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil
