@@ -255,6 +255,26 @@ local function kite(mon, maxTime)
         Move.tweenTo(mon.root.Position + away * (near + 4))
     end
     local side = 1
+    local lastPos, stuckT, healing, groundY = nil, os.clock(), false, nil
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    -- an open direction away from the boss (it pinned the player into a corner and killed him: verified)
+    local function escape(r, bp)
+        rp.FilterDescendantsInstances = { r.Parent, workspace:FindFirstChild("Monsters") }
+        local best, bs
+        for k = 0, 15 do
+            local a = k * math.pi / 8
+            local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+            local hit = workspace:Raycast(r.Position, dir * 20, rp)
+            local floor = workspace:Raycast(r.Position + dir * 18 + Vector3.new(0, 3, 0), Vector3.new(0, -12, 0), rp)
+            if not hit and floor then
+                local t = r.Position + dir * 18
+                local sc = (Vector3.new(t.X, 0, t.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude
+                if not bs or sc > bs then best, bs = t, sc end
+            end
+        end
+        return best
+    end
     while on() and alive(mon) and S.alive() and wanted(mon) do
         local _, r, hum = S.char()
         if not (r and hum) then break end
@@ -266,7 +286,23 @@ local function kite(mon, maxTime)
         local v = mon.root.AssemblyLinearVelocity
         v = Vector3.new(v.X, 0, v.Z)
         local y = r.Position.Y
-        if v.Magnitude > 18 and v.Unit:Dot(-dir) > 0.6 then
+        -- low health: float out of its reach above the arena and heal (1 hp/s), then land again
+        local frac = hum.Health / math.max(1, hum.MaxHealth)
+        if frac < 0.45 then healing = true elseif frac > 0.9 then healing = false end
+        if not healing and r:FindFirstChild("KSHold") then hold(r, false) end
+        if healing then
+            groundY = groundY or y
+            local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
+            hold(r, true)
+            r.CFrame = CFrame.new(spot) * (r.CFrame - r.CFrame.Position)
+        elseif d < near and lastPos and (r.Position - lastPos).Magnitude < 1 and os.clock() - stuckT > 0.4 then
+            -- backing off goes nowhere: we're against a wall - take the most open way out
+            local t = escape(r, bp)
+            if t then hum:MoveTo(t) end
+            hum.Jump = true
+            stuckT = os.clock()
+            task.wait(0.4)
+        elseif v.Magnitude > 18 and v.Unit:Dot(-dir) > 0.6 then
             -- it's charging at us: step out of its line to the side
             local perp = Vector3.new(-dir.Z, 0, dir.X) * side
             side = -side
@@ -279,10 +315,14 @@ local function kite(mon, maxTime)
         else
             hum:MoveTo(r.Position)                                          -- good spot: stand still
         end
+        if not lastPos or (r.Position - lastPos).Magnitude >= 1 then stuckT = os.clock() end
+        lastPos = r.Position
         pcall(A.collect)
         if os.clock() - t0 > (maxTime or 300) then break end
         task.wait(0.15)
     end
+    local _, r = S.char()
+    if r then hold(r, false) end
     -- grab the loot where it died
     if C.running and S.alive() and mon.root and not alive(mon) then
         local pos = mon.root.Position
