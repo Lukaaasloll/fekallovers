@@ -66,7 +66,9 @@ local POST = Remotes and Remotes:WaitForChild("POST", 10)
 local function invoke(...) local a = { ... } local ok, r = pcall(function() return GET:InvokeServer(unpack(a)) end) return ok and r end
 local function fire(...) local a = { ... } pcall(function() POST:FireServer(unpack(a)) end) end
 
-local IN_MISSION = workspace:FindFirstChild("Titans") ~= nil
+-- the lobby (Town Central) and the start menu are the only non-mission places; titans load a moment after the map
+local LOBBY_PLACES = { [14916516914] = true, [13379208636] = true }
+local IN_MISSION = not LOBBY_PLACES[game.PlaceId] or workspace:FindFirstChild("Titans") ~= nil
 local MAPS = { "Shiganshina", "Trost", "Forest", "Outskirts", "Utgard", "Docks", "Stohess", "Chapel" }
 local DIFFS = { "Best", "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom" }
 local REAL_DIFFS = { "Freedom", "Aberrant", "Severe", "Hard", "Normal", "Easy" }  -- "Best" tries these top-down
@@ -517,7 +519,7 @@ end
 
 ---------------------------------------------------------------- mission watchers
 local function missionLoop()
-    local tf = titans()
+    local tf = workspace:WaitForChild("Titans", 90)
     if tf then
         conn(tf.ChildAdded:Connect(function(t)
             task.wait(0.2)
