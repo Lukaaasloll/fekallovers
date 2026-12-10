@@ -37,7 +37,7 @@ local S = {
     flags = {
         esp = false, napeVisible = false, extend = false, extendMulti = 1, erenExtend = false,
         escape = true, bladeRefill = true, antiInjury = false, autoRetry = false, antiAfk = true,
-        autoFarm = false, farmSpeed = 150,
+        autoFarm = false, farmSpeed = 150, dashSpeed = 220,
         autoStart = false, map = "Shiganshina", difficulty = "Best", afterMission = "Retry",
     },
 }
@@ -290,7 +290,6 @@ local plr = game:GetService("Players").LocalPlayer
 if plr:GetAttribute("PX_FarmActor") then return end
 plr:SetAttribute("PX_FarmActor", true)
 local RunService = game:GetService("RunService")
-local obj
 local function findObj()
     for _, v in ipairs(getgc(true)) do
         if type(v) == "table" and type(rawget(v, "Modules")) == "table" and type(rawget(v, "Cache")) == "table" and rawget(v, "Loadout") ~= nil then
@@ -298,67 +297,104 @@ local function findObj()
         end
     end
 end
-local target, nape
+local function aliveTitan(t)
+    local h = t and t.Parent and t:FindFirstChildOfClass("Humanoid")
+    return h and h.Health > 0
+end
 local function pick(hrp)
     local best, bd
     local tf = workspace:FindFirstChild("Titans")
     if not tf then return end
     for _, t in ipairs(tf:GetChildren()) do
-        local h = t:FindFirstChildOfClass("Humanoid")
         local hb = t:FindFirstChild("Hitboxes")
         local n = hb and hb:FindFirstChild("Hit") and hb.Hit:FindFirstChild("Nape")
-        if h and h.Health > 0 and n then
+        if n and aliveTitan(t) and not t:GetAttribute("Grabbing") then
             local d = (n.Position - hrp.Position).Magnitude
             if not bd or d < bd then best, bd = t, d end
         end
     end
     return best
 end
+
+-- movement: "approach" flies to a run-up point next to the nape, "dash" passes straight through the nape fast
+-- (the server scales nape damage with your speed, so standing still in the nape does nothing on harder missions)
+local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil }
+local function runUp(hrp)
+    local n = F.nape
+    local away = hrp.Position - n.Position
+    away = Vector3.new(away.X, 0, away.Z)
+    if away.Magnitude < 1 then away = Vector3.new(1, 0, 0) end
+    local dist = plr:GetAttribute("PX_RunUp") or 40
+    return n.Position + away.Unit * dist + Vector3.new(0, 12, 0)
+end
 local mv = RunService.Heartbeat:Connect(function(dt)
-    if not plr:GetAttribute("PX_Farm") or not (target and nape and nape.Parent) then return end
+    if not plr:GetAttribute("PX_Farm") or not (F.nape and F.nape.Parent) then return end
     local c = plr.Character
     local hrp = c and c.PrimaryPart
     if not hrp then return end
     for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
-    -- stand inside the nape box: the blade hitbox then overlaps it on every swing, no circling round the titan
-    local goal = nape.Position + Vector3.new(0, 1, 0)
-    local off = goal - hrp.Position
-    local speed = plr:GetAttribute("PX_FarmSpeed") or 130
-    local step = math.min(off.Magnitude, speed * dt)
-    local pos = off.Magnitude > 0.5 and (hrp.Position + off.Unit * step) or goal
-    hrp.CFrame = CFrame.lookAt(pos, nape.Position)
-    hrp.AssemblyLinearVelocity = Vector3.zero
+    if F.mode == "approach" then
+        F.a = runUp(hrp)
+        local off = F.a - hrp.Position
+        local speed = plr:GetAttribute("PX_FarmSpeed") or 150
+        local step = math.min(off.Magnitude, speed * dt)
+        local pos = off.Magnitude > 0.5 and (hrp.Position + off.Unit * step) or F.a
+        hrp.CFrame = CFrame.lookAt(pos, F.nape.Position)
+        hrp.AssemblyLinearVelocity = off.Magnitude > 0.5 and off.Unit * speed or Vector3.zero
+        if off.Magnitude < 3 then
+            F.dir = (F.nape.Position - hrp.Position).Unit
+            F.b = F.nape.Position + F.dir * 25
+            F.mode = "dash"
+            F.dashStart = os.clock()
+        end
+    elseif F.mode == "dash" then
+        -- keep aiming at the (moving) nape until we are through it
+        local toN = F.nape.Position - hrp.Position
+        if toN:Dot(F.dir) > 0 then F.dir = toN.Unit; F.b = F.nape.Position + F.dir * 25 end
+        local off = F.b - hrp.Position
+        local speed = plr:GetAttribute("PX_DashSpeed") or 220
+        local step = math.min(off.Magnitude, speed * dt)
+        hrp.CFrame = CFrame.lookAt(hrp.Position + off.Unit * step, hrp.Position + off.Unit * (step + 1))
+        hrp.AssemblyLinearVelocity = off.Unit * speed
+        if off.Magnitude < 2 or os.clock() - F.dashStart > 1.5 then F.mode = "approach" end
+    end
 end)
+
+local obj
 while plr:GetAttribute("PX_Farm") do
     local c = plr.Character
     local hrp = c and c.PrimaryPart
     local hum = c and c:FindFirstChildOfClass("Humanoid")
     obj = obj or findObj()
     if hrp and hum and obj then
-        if not (target and target.Parent and nape and nape.Parent and target:FindFirstChildOfClass("Humanoid") and target:FindFirstChildOfClass("Humanoid").Health > 0) then
-            if target and not (target.Parent and target:FindFirstChildOfClass("Humanoid") and target:FindFirstChildOfClass("Humanoid").Health > 0) then
-                plr:SetAttribute("PX_FarmKills", (plr:GetAttribute("PX_FarmKills") or 0) + 1)
-            end
-            target = pick(hrp)
-            nape = target and target.Hitboxes.Hit.Nape
+        plr:SetAttribute("PX_FarmNote", nil)
+        if not aliveTitan(F.target) then
+            if F.target then plr:SetAttribute("PX_FarmKills", (plr:GetAttribute("PX_FarmKills") or 0) + 1) end
+            F.target = pick(hrp)
+            F.nape = F.target and F.target.Hitboxes.Hit.Nape
+            F.mode = "approach"
         end
-        if nape and (nape.Position - hrp.Position).Magnitude < math.max(nape.Size.X, nape.Size.Z) / 2 + 4 then
+        if F.mode == "dash" and F.nape then
+            -- wind up at the start of the pass, release while going through the nape
             plr:SetAttribute("PX_FarmSwings", (plr:GetAttribute("PX_FarmSwings") or 0) + 1)
             local zones = obj.Modules.Zones
             pcall(obj.Modules.ODMG.M1, obj, false)
-            task.wait(0.25)
+            local t0 = os.clock()
+            while F.mode == "dash" and F.nape and F.nape.Parent and (F.nape.Position - hrp.Position).Magnitude > math.max(F.nape.Size.X, F.nape.Size.Z) / 2 + 3 and os.clock() - t0 < 1.2 do
+                RunService.Heartbeat:Wait()
+            end
             pcall(obj.Modules.Input.Slash, obj, hrp, hum)
-            task.wait(0.12)
-            -- the game's own hitbox normally reports the nape; if it did not, report it the same way the client does
+            task.wait(0.06)
             local hitList = zones and zones.Hit or {}
-            if nape.Parent and not table.find(hitList, nape) then
-                table.insert(hitList, nape)
-                pcall(obj.Send, obj, "Hitboxes", "Register", nape, zones and zones.Time_Difference or 0.25)
+            if F.nape and F.nape.Parent and (F.nape.Position - hrp.Position).Magnitude < math.max(F.nape.Size.X, F.nape.Size.Z) + 6 and not table.find(hitList, F.nape) then
+                table.insert(hitList, F.nape)
+                pcall(obj.Send, obj, "Hitboxes", "Register", F.nape, zones and zones.Time_Difference or 0.25)
                 plr:SetAttribute("PX_FarmSent", (plr:GetAttribute("PX_FarmSent") or 0) + 1)
             end
-            task.wait(0.55)
+            while F.mode == "dash" do task.wait() end
+            task.wait(0.15)
         else
-            task.wait(0.1)
+            task.wait(0.05)
         end
     else
         plr:SetAttribute("PX_FarmNote", obj and "no character" or "game client object not found")
@@ -372,6 +408,7 @@ plr:SetAttribute("PX_Farm", nil)
 local function syncFarm()
     plr:SetAttribute("PX_Farm", (IN_MISSION and F.autoFarm) or nil)
     plr:SetAttribute("PX_FarmSpeed", F.farmSpeed)
+    plr:SetAttribute("PX_DashSpeed", F.dashSpeed)
     if not (IN_MISSION and F.autoFarm) then return end
     if plr:GetAttribute("PX_FarmActor") then return end
     if not (run_on_actor and getactors) then UI.notify("Your executor has no run_on_actor - Auto Farm needs it") return end
@@ -456,6 +493,7 @@ T("Anti-Injury", "antiInjury")
 
 w:section("Farm")
 T("Auto Farm (experimental)", "autoFarm", syncFarm)
+w:slider("Dash Speed (damage)", 120, 320, function() return F.dashSpeed end, function(v) F.dashSpeed = v save() plr:SetAttribute("PX_DashSpeed", v) end)
 w:slider("Farm Fly Speed", 60, 200, function() return F.farmSpeed end, function(v) F.farmSpeed = v save() plr:SetAttribute("PX_FarmSpeed", v) end)
 T("Auto Retry", "autoRetry")
 w:choice("After a mission", { "Retry", "Lobby" }, function() return F.afterMission end, function(v) F.afterMission = v save() end)
