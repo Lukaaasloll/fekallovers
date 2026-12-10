@@ -217,6 +217,7 @@ section(pHome,"Pollenix")
 info(pHome,"made with love \u{2661}")
 local lNow=info(pHome,"Now: idle")
 local lErr=info(pHome,"Last error: none")
+local lKills=info(pHome,"Kills this session: none")
 task.spawn(function()
     while lNow.Parent do
         local now="idle"
@@ -230,6 +231,9 @@ task.spawn(function()
         local e=Core.lastError
         if Combat.lastError and (not e or Combat.lastError>e) then e=Combat.lastError end
         lErr.Text="Last error: "..(e and e:sub(1,90) or "none")
+        local ks={}
+        for n,c in pairs(Combat.kills or {}) do ks[#ks+1]=n.." "..c end
+        lKills.Text="Kills this session: "..(#ks>0 and table.concat(ks,", ") or "none")
         task.wait(1)
     end
 end)
@@ -830,7 +834,7 @@ fi(pWh,"Webhook Hex Color","","wh_color")
 ft(pWh,"Ping Discord ID","wh_ping")
 button(pWh,"Test Webhook",function() flag("wh_test",true) end)
 section(pWh,"Webhook Settings")
-for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send on auto badge claim","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update"}) do ft(pWh,w,"whs_"..w) end
+for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send on auto badge claim","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
 
 -- UI
 local pUI=addTab("UI","🖥️")

@@ -8,6 +8,33 @@ local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
 local lastStinger, lastAnt = 0, 0
+local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
+C.kills, C.deaths = {}, {}
+-- deaths during a fight: dying to the same monster twice in 10 min = skip it for 30 min
+-- (before this, Tunnel Bear killed the player 9 times in a minute and the loop kept going back)
+pcall(function()
+    local plr = game:GetService("Players").LocalPlayer
+    local g = getgenv and getgenv() or {}
+    if g.PollenixDeathConn then pcall(function() g.PollenixDeathConn:Disconnect() end) end
+    local function watch(char)
+        local hum = char:WaitForChild("Humanoid", 10)
+        if hum then hum.Died:Connect(function()
+            if C.busy and C.fightName then table.insert(C.deaths, { t = os.clock(), name = C.fightName }) end
+        end) end
+    end
+    if plr.Character then task.spawn(watch, plr.Character) end
+    g.PollenixDeathConn = plr.CharacterAdded:Connect(watch)
+end)
+local function deathGuard(name)
+    local n = 0
+    for _, d in ipairs(C.deaths) do if d.name == name and os.clock() - d.t < 600 then n = n + 1 end end
+    if n >= 2 then
+        C.skipUntil[name] = os.clock() + 1800
+        C.lastError = os.date("%H:%M ") .. "died to " .. name .. " twice - skipping it for 30 min"
+        C.deaths = {}
+        return true
+    end
+end
 
 -- level from the model name ("Vicious Bee (Lvl 9)") or a Level attribute
 local function levelOf(m)
@@ -290,7 +317,12 @@ local function kite(mon, maxTime)
         local frac = hum.Health / math.max(1, hum.MaxHealth)
         if frac < 0.45 then healing = true elseif frac > 0.9 then healing = false end
         if not healing and r:FindFirstChild("KSHold") then hold(r, false) end
-        if healing then
+        if not healing and not safe(r.Position) then
+            -- a warning disk under us: walk out of it first (King Beetle / Vicious spikes / Commando)
+            local t = dodge(r.Position, r.Position)
+            hum:MoveTo(Vector3.new(t.X, y, t.Z))
+            task.wait(0.15)
+        elseif healing then
             groundY = groundY or y
             local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
             hold(r, true)
@@ -459,8 +491,30 @@ local function bossReady(key, cd)
     return (not last) or (last + cd <= os.time())
 end
 
+-- Mondo Chick has no spawner: it lands on Mountain Top Field at the start of every hour (xx:00)
+-- and flies off after ~20 min if it isn't killed
+local function mondoWindow() return tonumber(os.date("%M")) < 18 end
+local function visitMondo(list)
+    if not (Cfg.flags["boss_Mondo Chick"] and mondoWindow() and os.clock() >= (nextTry.Mondo or 0)) then return false end
+    for _, m in ipairs(list) do if has(m.name, "Mondo") then return false end end
+    local fz = workspace:FindFirstChild("FlowerZones")
+    local mt = fz and fz:FindFirstChild("Mountain Top Field")
+    if not mt then return false end
+    nextTry.Mondo = os.clock() + 120
+    C.busy = true
+    Move.tweenTo(mt.Position + Vector3.new(0, 4, 0))
+    local t0 = os.clock()
+    while on() and os.clock() - t0 < 10 do
+        for _, m in ipairs(monsters()) do if has(m.name, "Mondo") then return true end end
+        task.wait(0.5)
+    end
+    C.busy = false
+    return false
+end
+
 -- returns true if it went somewhere (the main loop then looks for the spawned boss)
 local function visitSpawner(list)
+    if visitMondo(list) then return true end
     for _, b in ipairs(SPAWNERS) do
         local name, key, cd = b[1], b[2], b[3]
         if Cfg.flags["boss_" .. name] and os.clock() >= (nextTry[key] or 0) and bossReady(key, cd) then
@@ -527,15 +581,21 @@ function C.run()
             C.antChallenge()
         end
         local list = monsters()
-        local target, snail
+        local target, snail, bestScore
         local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
+        local _, myRoot = S.char()
         for _, m in ipairs(list) do
             local kind = wanted(m)
             local base = m.name:gsub("%s*%(.*$", "")   -- "Commando Chick (Lvl 14)" -> "Commando Chick"
             if kind and kind ~= "mob" and os.clock() >= (C.skipUntil[base] or 0) then
                 -- Stump Snail sits in its stump: no hovering, just farm Stump Field until it dies
                 if has(m.name, "Stump Snail") then snail = m
-                elseif not target then target = m end
+                else
+                    -- bosses before Vicious / Windy / Stick Bug, the nearest first; stay on the current fight
+                    local d = myRoot and (m.root.Position - myRoot.Position).Magnitude or 0
+                    local score = (kind == "boss" and 0 or 10000) + d - (base == C.fightName and 5000 or 0)
+                    if not bestScore or score < bestScore then target, bestScore = m, score end
+                end
             end
         end
         C.snail = snail ~= nil
@@ -554,7 +614,15 @@ function C.run()
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil
             end
-            if not alive(target) then C.fightName = nil end
+            if not alive(target) and S.alive() then
+                C.kills[base] = (C.kills[base] or 0) + 1
+                if Hook and Hook.event and Cfg.flags["whs_Send on boss kill"] then
+                    pcall(Hook.event, ("Killed %s (%d this session)"):format(target.name, C.kills[base]))
+                end
+                C.fightName = nil
+            elseif not S.alive() then
+                deathGuard(base)
+            end
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             -- boss spawned at its spawner; next loop picks it up as target
