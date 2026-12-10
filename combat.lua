@@ -145,17 +145,17 @@ end
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
 -- boss loot: walk over every token that dropped around where it died (tokens are picked up on
 -- touch), nearest first, until none are left within reach or ~20 s passed
-local function grabLoot(pos)
+local function grabLoot(pos, radius, maxTime)
     if not pos then return end
     local t0, visited = os.clock(), {}
-    while on() and S.alive() and os.clock() - t0 < 20 do
+    while on() and S.alive() and os.clock() - t0 < (maxTime or 20) do
         local col = workspace:FindFirstChild("Collectibles")
         local _, root = S.char()
         if not (col and root) then break end
         local best, bd
         for _, c in ipairs(col:GetChildren()) do
             local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
-            if part and not visited[c] and (part.Position - pos).Magnitude < 60 then
+            if part and not visited[c] and (part.Position - pos).Magnitude < (radius or 60) then
                 local d = (part.Position - root.Position).Magnitude
                 if not bd or d < bd then best, bd = c, d end
             end
@@ -204,7 +204,12 @@ local function attack(mon, maxTime, noLoot, force)
         else
             goal = dodge(goal, root.Position)
         end
-        if (root.Position - goal).Magnitude > 8 then
+        if crabSpot and (root.Position - goal).Magnitude < 90 then
+            -- step there in small moves (~70 studs/s) instead of a blocking tween, so a new warning
+            -- disk is seen and dodged on the way (a tween hid one and the player took 81 damage)
+            local d = goal - root.Position
+            if d.Magnitude > 3.5 then goal = root.Position + d.Unit * 3.5 end
+        elseif (root.Position - goal).Magnitude > 8 then
             hold(root, false)
             Move.tweenTo(goal)
         end
@@ -221,9 +226,17 @@ local function attack(mon, maxTime, noLoot, force)
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
         local pos = mon.root.Position
-        Move.tweenTo(pos)
-        task.wait(0.8)            -- tokens pop out a moment after the kill
-        grabLoot(pos)
+        if box and not alive(mon) then
+            -- the crab scatters its loot over the whole field (LootDropType FieldScatter): sweep it all
+            pos = Vector3.new(box[1].X, pos.Y, box[1].Z)
+            Move.tweenTo(pos)
+            task.wait(1.5)
+            grabLoot(pos, 75, 45)
+        else
+            Move.tweenTo(pos)
+            task.wait(0.8)            -- tokens pop out a moment after the kill
+            grabLoot(pos)
+        end
     end
 end
 
