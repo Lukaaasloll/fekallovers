@@ -952,16 +952,47 @@ loop(function()
     end
 end)
 
--- Dispensers: visit each on a long cooldown
+-- Dispensers / field boosters / Wealth Clock: use each one the moment its cooldown is over.
+-- The game keeps the last use per toy in ClientStatCache.ToyTimes (os.time); the cooldown comes
+-- from the toy itself when it carries one, else from this table (seconds).
+local TOY_CD = {
+    ["Blueberry Dispenser"] = 14400, ["Strawberry Dispenser"] = 14400, ["Coconut Dispenser"] = 14400,
+    ["Treat Dispenser"] = 3600, ["Honey Dispenser"] = 3600, ["Wealth Clock"] = 3600,
+    ["Blue Field Booster"] = 2700, ["Red Field Booster"] = 2700, ["Mountain Top Field Booster"] = 2700,
+    ["Free Royal Jelly Dispenser"] = 79200, ["Glue Dispenser"] = 79200, ["Ant Pass Dispenser"] = 7200,
+}
+local toyTried = {}
+local function toyCooldown(name)
+    local toys = workspace:FindFirstChild("Toys")
+    local toy = toys and toys:FindFirstChild(name)
+    if toy then
+        local a = tonumber(toy:GetAttribute("Cooldown"))
+        if a and a > 0 then return a end
+        local v = toy:FindFirstChild("Cooldown")
+        if v and tonumber(v.Value) and v.Value > 0 then return v.Value end
+    end
+    return TOY_CD[name] or 3600
+end
+function Core.toyReadyIn(name)
+    local st = Hive.stats(10)
+    local last = st and st.ToyTimes and tonumber(st.ToyTimes[name])
+    if not last then return 0 end
+    return math.max(0, last + toyCooldown(name) - os.time())
+end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
-        if Cfg.flags.autoDispensers and pick then
-            for _, d in ipairs(A.DISPENSERS) do if pick[d] then pcall(A.useToy, d); task.wait(1) end end
-        elseif Cfg.useDispensers then
-            for _, d in ipairs(A.DISPENSERS) do pcall(A.useToy, d); task.wait(1) end
+        local want = (Cfg.flags.autoDispensers and pick) or (Cfg.useDispensers and true) or nil
+        if want then
+            for _, d in ipairs(A.DISPENSERS) do
+                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300
+                   and (Core.toyReadyIn(d) or 0) <= 0 then
+                    toyTried[d] = os.time()      -- a locked / missing toy is retried every 5 min at most
+                    pcall(A.useToy, d); task.wait(1.5)
+                end
+            end
         end
-        task.wait(Cfg.dispenserEvery or 300)
+        task.wait(15)
     end
 end)
 

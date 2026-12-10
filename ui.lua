@@ -840,6 +840,21 @@ button(pMisc,"Retro Swarm",function() flag("retroswarm",true) end)
 section(pMisc,"Automation")
 multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
 ft(pMisc,"Auto Use Selected Dispensers","autoDispensers")
+info(pMisc,"Uses each one the moment its cooldown ends (reads the game's own toy timers).")
+local dispLbl=label(pMisc,"Timers: …"); dispLbl.Size=UDim2.new(1,0,0,0); dispLbl.AutomaticSize=Enum.AutomaticSize.Y
+task.spawn(function()
+    while dispLbl.Parent do
+        if Core.toyReadyIn and dispLbl.Visible then
+            local pick, out = Cfg.flags.dispensers or {}, {}
+            for _,d in ipairs(A.DISPENSERS) do if pick[d] then
+                local ok,left = pcall(Core.toyReadyIn,d)
+                out[#out+1] = d:gsub(" Dispenser",""):gsub(" Field Booster"," Booster")..": "..((ok and left and left>0) and hms(left) or "ready")
+            end end
+            dispLbl.Text = #out>0 and table.concat(out,"  ·  ") or "Timers: pick dispensers above"
+        end
+        task.wait(5)
+    end
+end)
 button(pMisc,"Use Selected Dispensers Now",function()
     for _,d in ipairs(A.DISPENSERS) do if Cfg.flags.dispensers[d] then pcall(A.useToy,d); task.wait(1) end end
 end)
