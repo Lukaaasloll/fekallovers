@@ -159,7 +159,7 @@ local function toggle(page,text,default,cb,get)
     end
     return r
 end
-local function slider(page,text,min,max,default,cb)
+local function slider(page,text,min,max,default,cb,get)
     local r,t=baseRow(page,48); t.Text=text
     local val=make("TextLabel",{Size=UDim2.fromOffset(60,18),Position=UDim2.new(1,-72,0,6),BackgroundTransparency=1,Text=tostring(default),TextColor3=T.accent,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},r)
     local bar=make("Frame",{Size=UDim2.new(1,-24,0,6),Position=UDim2.new(0,12,1,-14),BackgroundColor3=T.off,BorderSizePixel=0},r); corner(bar,3)
@@ -170,6 +170,17 @@ local function slider(page,text,min,max,default,cb)
     b.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=true; set(i.Position.X) end end)
     b.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=false end end)
     UIS.InputChanged:Connect(function(i) if drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then set(i.Position.X) end end)
+    if get then  -- follow the stored value (presets change it from code)
+        task.spawn(function()
+            while r.Parent do
+                local v=tonumber(get())
+                if v and not drag and val.Text~=tostring(v) then
+                    v=math.clamp(v,min,max); val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
     return r
 end
 local function dropdown(page,text,values,default,cb)
@@ -263,8 +274,14 @@ local function input(page,text,default,cb)
     return r
 end
 -- flag toggle shorthand (stores to Cfg.flags[key])
-local function ft(page,text,key,default) if default then Cfg.flags[key]=(Cfg.flags[key]~=false) end return toggle(page,text,default or Cfg.flags[key] or false,function(on) flag(key,on) end) end
-local function fs(page,text,min,max,def,key) return slider(page,text,min,max,def,function(v) Cfg.flags[key]=v end) end
+-- both follow Cfg.flags live (presets / quests flip flags from code, the switch must show it)
+local function ft(page,text,key,default) if default then Cfg.flags[key]=(Cfg.flags[key]~=false) end return toggle(page,text,default or Cfg.flags[key] or false,function(on) flag(key,on) end,function() return Cfg.flags[key] end) end
+-- the slider's value is stored right away (before, nothing was stored until you dragged it, so the
+-- code used its own fallback instead of the number shown)
+local function fs(page,text,min,max,def,key)
+    if Cfg.flags[key]==nil then Cfg.flags[key]=def end
+    return slider(page,text,min,max,tonumber(Cfg.flags[key]) or def,function(v) Cfg.flags[key]=v end,function() return Cfg.flags[key] end)
+end
 local function fi(page,text,def,key) return input(page,text,def,function(v) Cfg.flags[key]=tonumber(v) or v end) end
 local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,function(v) Cfg.flags[key]=v end) end
 
@@ -595,6 +612,21 @@ task.spawn(function()
         end
         lPlStat.Text="Planters: "..tostring(Core.planterStatus or (Core.nectarMode and Core.nectarMode() and "waiting for a nectar under its Min %" or "tick a nectar below to start the cycle"))
         task.wait(3)
+    end
+end)
+-- presets: the nectars that boost that hive colour (from the nectar buffs in game), best first
+local NECTAR_PRESETS={
+    Red={Invigorating={1,80},Refreshing={2,80},Satisfying={3,60}},     -- x1.5 red pollen, x1.5 red pollen, x2 red bee convert
+    Blue={Comforting={1,80},Motivating={2,80},Refreshing={3,60}},      -- x1.5 blue pollen, x1.5 blue pollen, x2 blue bee convert
+    White={Satisfying={1,80},Comforting={2,60},Motivating={3,50}},     -- x2 white pollen, x2 colorless convert, x1.5 convert
+}
+dropdown(pPl,"Preset",{"Custom","Red","Blue","White"},Cfg.flags.nectarPreset or "Custom",function(v)
+    Cfg.flags.nectarPreset=v
+    local p=NECTAR_PRESETS[v]; if not p then return end
+    for _,n in ipairs({"Comforting","Motivating","Satisfying","Refreshing","Invigorating"}) do
+        local e=p[n]
+        Cfg.flags["nectar_"..n]=e and true or false
+        if e then Cfg.flags["prio_"..n]=e[1]; Cfg.flags["min_"..n]=e[2] end
     end
 end)
 info(pPl,"Lower Priority number = planted first. A nectar is planted when it's under its Min %.")
