@@ -288,11 +288,12 @@ local function attack(mon, maxTime, noLoot, force)
     end
 end
 
--- Commando Chick / King Beetle: fight on foot like a normal player - stand near the boss just
+-- Commando Chick / King Beetle / Mondo Chick: fight on foot like a normal player - stand near the boss just
 -- outside its reach, back off when it walks in, close up when it walks away, and side-step when it
 -- charges/lunges at you. No flying, no circling.
 local function kite(mon, maxTime)
     local t0 = os.clock()
+    local front = has(mon.name, "Mondo")     -- Mondo Chick: walk in front of it instead of flying over it
     local rr = reach(mon)
     local near, far = rr + 4, rr + 14
     local _, root = S.char()
@@ -362,6 +363,13 @@ local function kite(mon, maxTime)
             task.wait(0.6)
         elseif d < near then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- too close: back off
+        elseif front then
+            -- stand in front of it, just outside its reach (where it's looking), walking there
+            local lk = mon.root.CFrame.LookVector
+            lk = Vector3.new(lk.X, 0, lk.Z)
+            lk = lk.Magnitude > 0.1 and lk.Unit or dir
+            local spot = Vector3.new(bp.X, y, bp.Z) + lk * (near + 5)
+            if (Vector3.new(spot.X, 0, spot.Z) - me).Magnitude > 4 then hum:MoveTo(spot) else hum:MoveTo(r.Position) end
         elseif d > far then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up
         else
@@ -421,7 +429,7 @@ local function tunnelFight(mon)
     end
 end
 
-local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") end
+local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") or has(mon.name, "Mondo") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
 -- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
