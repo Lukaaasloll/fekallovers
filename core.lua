@@ -401,6 +401,7 @@ local function walkStep(pt)
             if mon then dodge(p, mon); moveTo(pt); t0 = os.clock() end
         end
         if Cfg.flags.autodig then pcall(A.collect) end
+        if Core.paused or Combat.busy then break end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
         if os.clock() - t0 > 8 then break end
         task.wait(0.08)
@@ -550,6 +551,10 @@ function Core.run()
                     -- the target field changed (next quest task / Robo round): go there now,
                     -- don't finish the whole pattern in the old field first
                     if wantField() ~= fld then break end
+                    -- something else took the character (Memory Match, a boss fight, sticker / rare
+                    -- pickup): stop walking right away (before, the pattern kept walking and even flew
+                    -- off to convert in the middle of a Memory Match - verified)
+                    if Core.paused or Combat.busy then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
                     -- bigger sizes could push the path past the edge)
                     local pt = base + off
@@ -563,7 +568,7 @@ function Core.run()
                 end
                 -- during Stump Snail: only leave to convert if "Convert Honey (When killing Snail)" is on
                 local snailHold = Combat.snail and not Cfg.flags.convertsnail
-                if Cfg.autoConvert and not snailHold and S.bagFull(Cfg.convertAt) then
+                if Cfg.autoConvert and not snailHold and not Core.paused and not Combat.busy and S.bagFull(Cfg.convertAt) then
                     -- Farm In Field When Full: keep grabbing tokens a few more seconds
                     local extra = tonumber(Cfg.flags.farmWhenFull) or 0
                     local tf = os.clock()
