@@ -489,11 +489,16 @@ section(pProg,"Auto Progression")
 ft(pProg,"Auto Progression","autoprog")
 info(pProg,"Farms the best field you have unlocked for your hive colour and keeps the story quests going. Buys nothing.")
 local lProg=info(pProg,"Status: off")
+local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
 task.spawn(function()
     while lProg.Parent do
         lProg.Text="Status: "..tostring(Prog.status)
         local ok,best,color,bees,rank=pcall(Prog.best)
+        if ok and bees then
+            local st=Prog.stage(bees)
+            lGoal.Text="Goal: "..(st and (st.name.." \u{2014} "..st.goal) or "\u{2014}")
+        end
         if ok and rank then
             for i=1,3 do
                 local e=rank[i]

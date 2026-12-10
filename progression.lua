@@ -15,8 +15,26 @@ local ZONES = {
     { 25, { "Mountain Top Field" } },
     { 35, { "Coconut Field", "Pepper Patch" } },
 }
--- story quest givers, in the order the game opens them
-local STORY = { "Black Bear", "Brown Bear", "Mother Bear", "Panda Bear", "Science Bear", "Polar Bear", "Spirit Bear" }
+-- stages by bee count: which quest givers and quest tasks are worth doing there, and the goal
+-- (repeatable givers - Polar, Bucko, Riley, Honey Bee - run through "Auto Repeatable Quests")
+local STAGES = {
+    { bees = 0,  name = "Starter",     goal = "story quests, first bees",
+      quests = { "Black Bear", "Brown Bear", "Mother Bear" }, tasks = { "Collect Pollen", "Defeat Monsters" } },
+    { bees = 5,  name = "5 Bee Zone",  goal = "Panda and Science Bear quests",
+      quests = { "Panda Bear", "Science Bear" }, tasks = { "Collect Goo", "Use Toys" } },
+    { bees = 15, name = "15 Bee Zone", goal = "Polar Bear quests (honey, Royal Jelly)",
+      quests = { "Polar Bear" }, repeatable = true },
+    { bees = 25, name = "25 Bee Zone", goal = "Honey Bee and your colour's Bucko / Riley quests",
+      quests = { "Honey Bee" }, colour = true, repeatable = true },
+    { bees = 35, name = "35 Bee Zone", goal = "Spirit Petals from Spirit Bear quests, blooms",
+      quests = { "Spirit Bear" }, tasks = { "Farm Blooms" } },
+}
+P.STAGES = STAGES
+function P.stage(bees)
+    local cur
+    for _, st in ipairs(STAGES) do if bees >= st.bees then cur = st end end
+    return cur
+end
 
 -- field data lives in Value objects under each FlowerZones part (GeneralMultiplier, Red, Blue, ...)
 local function fval(f, name)
@@ -91,14 +109,22 @@ task.spawn(function()
                     Cfg.field = best
                     msg = msg .. " (switched)"
                 end
-                -- keep the story going: story quest givers + the quest tasks the farm can do
-                for _, npc in ipairs(STORY) do
-                    local k = "quest_" .. npc
-                    if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end
+                -- quests of every stage reached so far (never ones that spend items: feeding, using items)
+                local function on(k) if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end end
+                on("autoquests")
+                local cur
+                for _, st in ipairs(STAGES) do
+                    if bees >= st.bees then
+                        cur = st
+                        for _, npc in ipairs(st.quests or {}) do on("quest_" .. npc) end
+                        for _, t in ipairs(st.tasks or {}) do on("qtask_" .. t) end
+                        if st.repeatable then on("repeatquests") end
+                        if st.colour then
+                            if color == "blue" then on("quest_Bucko Bee") elseif color == "red" then on("quest_Riley Bee") end
+                        end
+                    end
                 end
-                for _, k in ipairs({ "autoquests", "qtask_Collect Pollen", "qtask_Defeat Monsters", "qtask_Collect Goo" }) do
-                    if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end
-                end
+                P.goal = cur and (cur.name .. ": " .. cur.goal) or nil
                 P.status = os.date("%H:%M ") .. msg
             end
         elseif next(turnedOn) then
