@@ -103,6 +103,8 @@ A.myPlanters = function()
 end
 -- how many of a planter you own: stats.Eggs["Blue ClayPlanter"] for "Blue Clay Planter"
 A.planterKey = function(name) return (tostring(name):gsub(" Planter$", "")) .. "Planter" end
+-- one-use planters (used up when harvested): never picked unless you tick them yourself
+A.CONSUMABLE_PLANTERS = { ["Paper Planter"] = true, ["Ticket Planter"] = true, ["Sticker Planter"] = true, ["Festive Planter"] = true }
 
 -- hive bees (captured): feed a treat/jelly/bitterberry to a hive cell; read bond needed
 A.feedBee     = function(x, y, item, count) fire("ConstructHiveCellFromEgg", x, y, (tostring(item or "Treat"):gsub("%s", "")), count or 1, false) end  -- item keys have no spaces
@@ -167,7 +169,7 @@ A.TOYS = {
     "Sticker Stack","Beequip Storage",
 }
 A.ACTIVES = { "Sprinkler Builder","Gumdrops","Glue","Oil","Enzymes","Blue Extract","Red Extract","Super Smoothie","Tropical Drink","Stinger","Magic Bean","Micro-Converter","Glitter" }
-A.PLANTERS = { "Paper Planter","Ticket Planter","Red Clay Planter","Blue Clay Planter","Candy Planter","Blue Clay Planter","Plastic Planter","Tacky Planter","Pesticide Planter","Petal Planter","Planter Of Plenty","Heat-Treated Planter","Hydroponic Planter","Sticker Planter" }
+A.PLANTERS = { "Paper Planter","Ticket Planter","Red Clay Planter","Blue Clay Planter","Candy Planter","Festive Planter","Plastic Planter","Tacky Planter","Pesticide Planter","Petal Planter","Planter Of Plenty","Heat-Treated Planter","Hydroponic Planter","Sticker Planter" }
 
 return A
 end

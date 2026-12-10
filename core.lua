@@ -234,13 +234,39 @@ local function fieldCfg(name)
 end
 
 -- nectar -> fields that produce it (for planter routing)
+-- which nectar each field's planters give (BSS wiki / Natro Planters+; one nectar per field - the old
+-- table listed several per field)
 local NECTAR_FIELDS = {
-    Comforting   = { "Clover Field", "Dandelion Field", "Sunflower Field", "Mushroom Field", "Blue Flower Field", "Bamboo Field", "Pineapple Patch", "Stump Field", "Pine Tree Forest", "Pumpkin Patch", "Rose Field", "Coconut Field" },
-    Refreshing   = { "Blue Flower Field", "Pineapple Patch", "Pumpkin Patch", "Spider Field", "Mountain Top Field", "Pepper Patch", "Coconut Field" },
-    Satisfying   = { "Sunflower Field", "Mushroom Field", "Bamboo Field", "Strawberry Field", "Rose Field", "Mountain Top Field" },
-    Motivating   = { "Strawberry Field", "Spider Field", "Cactus Field", "Pepper Patch", "Rose Field", "Pine Tree Forest" },
-    Invigorating = { "Cactus Field", "Pine Tree Forest", "Mountain Top Field", "Coconut Field", "Pepper Patch", "Spider Field" },
+    Comforting   = { "Dandelion Field", "Bamboo Field", "Pine Tree Forest" },
+    Motivating   = { "Mushroom Field", "Spider Field", "Stump Field", "Rose Field" },
+    Satisfying   = { "Sunflower Field", "Pineapple Patch", "Pumpkin Patch" },
+    Refreshing   = { "Blue Flower Field", "Strawberry Field", "Coconut Field" },
+    Invigorating = { "Clover Field", "Cactus Field", "Mountain Top Field", "Pepper Patch" },
 }
+Core.NECTAR_FIELDS = NECTAR_FIELDS
+-- current nectar level 0..100: the buff tile (top left) of that nectar, its Bar height = time left
+-- out of 24 h (verified: Comforting tile bar 0.94 while active, no tile = 0 %)
+local NECTAR_ICON = { Comforting = "8137322789", Motivating = "8137317537", Satisfying = "8137320184",
+    Refreshing = "8137318809", Invigorating = "8137321630" }
+function Core.nectarLevels()
+    local out = { Comforting = 0, Motivating = 0, Satisfying = 0, Refreshing = 0, Invigorating = 0 }
+    local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+    for _, tg in ipairs(sg and sg:GetChildren() or {}) do
+        if tg.Name == "TileGrid" then
+            for _, t in ipairs(tg:GetChildren()) do
+                local icon = t:FindFirstChild("Icon", true)
+                local id = icon and tostring(icon.Image):match("%d+$")
+                for n, nid in pairs(NECTAR_ICON) do
+                    if id == nid then
+                        local bar = t:FindFirstChild("Bar", true)
+                        out[n] = bar and math.floor(bar.Size.Y.Scale * 100 + 0.5) or 100
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
 local function nectarWanted(field)
     local any = false
     for n in pairs(NECTAR_FIELDS) do if Cfg.flags["nectar_" .. n] then any = true end end
@@ -497,7 +523,7 @@ function Core.run()
                 elseif Cfg.flags.underballoons then base = overhead(center, size, "balloons") or base
                 elseif Cfg.flags.underclouds then base = overhead(center, size, "clouds") or base end
                 -- plant a planter here if this field yields a wanted nectar (throttled)
-                if Cfg.flags.autoplanters and not Core.roboRound and nectarWanted(fld)
+                if Cfg.flags.autoplanters and not Core.roboRound and not Core.nectarMode() and nectarWanted(fld)
                     and os.clock() - (Core._lastPlant or -1e9) > 60 then
                     Core._lastPlant = os.clock()
                     pcall(function()
@@ -883,6 +909,82 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoprint then pcall(A.stickerPrint, Cfg.flags.printEgg or "Basic Egg") end
         task.wait(60)
+    end
+end)
+
+-- ===== Nectar planter cycle (like Natro Planters+) =====
+-- For every nectar you tick, lowest Priority number first: if its level is under its "Min %" and
+-- no planter of yours already grows it, fly to an allowed field that gives it, plant an allowed
+-- planter you own and aren't using, then let the farm carry on. At most 3 planters out.
+local function setOf(v) return type(v) == "table" and next(v) ~= nil and v or nil end
+function Core.nectarMode()
+    for n in pairs(NECTAR_FIELDS) do if Cfg.flags["nectar_" .. n] then return true end end
+    return false
+end
+local function zoneAt(pos)
+    local z = workspace:FindFirstChild("FlowerZones"); if not (z and pos) then return nil end
+    for _, f in ipairs(z:GetChildren()) do
+        if f:IsA("BasePart") and math.abs(pos.X - f.Position.X) <= f.Size.X / 2 and math.abs(pos.Z - f.Position.Z) <= f.Size.Z / 2 then return f.Name end
+    end
+end
+local function plantFor(nectar, mine)
+    local f = Cfg.flags
+    local allowedF = setOf(f.allowedFields)
+    local taken = {}
+    for _, pl in ipairs(mine) do local z = zoneAt(pl.pos); if z then taken[z] = true end end
+    local field
+    for _, fn in ipairs(NECTAR_FIELDS[nectar]) do
+        if (not allowedF or allowedF[fn]) and not taken[fn] then field = fn; break end
+    end
+    if not field then return false, "no allowed free field for " .. nectar end
+    local allowedP = setOf(f.allowedPlanters)
+    local st = Hive.stats(30)
+    local eggs = (st and st.Eggs) or {}
+    local out = {}
+    for _, pl in ipairs(mine) do out[tostring(pl.type) .. " Planter"] = true end
+    local pick
+    for _, n in ipairs(A.PLANTERS) do
+        local ok = (allowedP and allowedP[n]) or (not allowedP and not (A.CONSUMABLE_PLANTERS or {})[n])
+        if ok and not out[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 then pick = n; break end
+    end
+    if not pick then return false, "no allowed planter left" end
+    local center = fieldInfo(field)
+    if not center then return false, "unknown field " .. field end
+    Core.paused = true
+    local okRun = pcall(function()
+        Move.tweenTo(center); task.wait(0.6)
+        A.placePlanter(pick); task.wait(2)
+        if f.glitter then pcall(A.useActive, "Glitter") end
+    end)
+    Core.paused = false
+    local placed = #A.myPlanters() > #mine
+    Core.planterStatus = os.date("%H:%M ") .. (placed and ("planted " .. pick .. " in " .. field .. " for " .. nectar)
+        or ("could not plant " .. pick .. " in " .. field))
+    return placed and okRun
+end
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.autoplanters and Core.nectarMode() and not Core.roboRound and not Combat.busy
+            and not Core.converting and not Core.paused and S.alive() then
+            local lv = Core.nectarLevels()
+            local mine = A.myPlanters()
+            local growing = {}
+            for _, pl in ipairs(mine) do
+                local z = zoneAt(pl.pos)
+                for n, fields in pairs(NECTAR_FIELDS) do for _, fn in ipairs(fields) do if fn == z then growing[n] = true end end end
+            end
+            local want = {}
+            for n in pairs(NECTAR_FIELDS) do
+                local minp = tonumber(Cfg.flags["min_" .. n]) or 80
+                if Cfg.flags["nectar_" .. n] and not growing[n] and (lv[n] or 0) < minp then want[#want + 1] = n end
+            end
+            table.sort(want, function(a, b) return (tonumber(Cfg.flags["prio_" .. a]) or 5) < (tonumber(Cfg.flags["prio_" .. b]) or 5) end)
+            if want[1] and #mine < 3 then
+                local ok, why = plantFor(want[1], mine)
+                if not ok and why then Core.planterStatus = os.date("%H:%M ") .. why end
+            end
+        end
+        task.wait(45)
     end
 end)
 

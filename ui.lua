@@ -585,8 +585,19 @@ task.spawn(function()
     end
 end)
 section(pPl,"Nectar Settings")
-dropdown(pPl,"Presets",{"Default","Red","Blue","White","Mixed"},Cfg.flags.nectarPreset,function(v) Cfg.flags.nectarPreset=v end)
-info(pPl,"")
+local lNect=info(pPl,"Nectar: \u{2014}")
+local lPlStat=info(pPl,"Planters: idle")
+task.spawn(function()
+    while lNect.Parent do
+        local ok,lv=pcall(Core.nectarLevels)
+        if ok and lv then
+            lNect.Text=("Nectar: Comf %d%% | Moti %d%% | Sati %d%% | Refr %d%% | Invi %d%%"):format(lv.Comforting,lv.Motivating,lv.Satisfying,lv.Refreshing,lv.Invigorating)
+        end
+        lPlStat.Text="Planters: "..tostring(Core.planterStatus or (Core.nectarMode and Core.nectarMode() and "waiting for a nectar under its Min %" or "tick a nectar below to start the cycle"))
+        task.wait(3)
+    end
+end)
+info(pPl,"Lower Priority number = planted first. A nectar is planted when it's under its Min %.")
 local NECS={{"Satisfying",3,80},{"Comforting",1,70},{"Invigorating",5,40},{"Motivating",2,80},{"Refreshing",4,80}}
 for i,n in ipairs(NECS) do
     if i>1 then info(pPl,"") end
@@ -595,8 +606,8 @@ for i,n in ipairs(NECS) do
     fs(pPl,n[1].." Min %",0,100,n[3],"min_"..n[1])
 end
 section(pPl,"Other Settings")
-dropdown(pPl,"Allowed Planters",A.PLANTERS,Cfg.flags.planterType or A.PLANTERS[1],function(v) Cfg.flags.planterType=v end)
-dropdown(pPl,"Allowed Fields",fieldNames,Cfg.flags.allowedField,function(v) Cfg.flags.allowedField=v end)
+multiselect(pPl,"Allowed Planters (none = any reusable)",A.PLANTERS,"allowedPlanters")
+multiselect(pPl,"Allowed Fields (none = any)",fieldNames,"allowedFields")
 fs(pPl,"Harvest Every (hours)",0,24,4,"harvestEvery")
 fs(pPl,"Harvest At (%)",0,100,95,"harvestAt")
 info(pPl,"To use harvest at %, set harvest every to 0")
