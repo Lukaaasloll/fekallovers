@@ -400,7 +400,12 @@ task.spawn(function()
     while lUp.Parent do
         lUp.Text="Uptime: "..hms(os.clock()-t0)
         lSrv.Text="Server Uptime: "..hms(workspace.DistributedGameTime)
-        lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(Core.questField or Cfg.field)..(Core.questField and " (quest)" or "")) or "Stopped")
+        local fld,why=Cfg.field,""
+        if Core.roboRound and Core.questField then fld,why=Core.questField," (Robo round)"
+        elseif Combat.fieldOverride then fld,why=Combat.fieldOverride," (monsters)"
+        elseif Core.questField then fld,why=Core.questField," (quest)"
+        elseif Core._boostField then fld,why=Core._boostField," (boosted)" end
+        lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(fld)..why) or "Stopped")
         local h=State.honey()
         if h then
             if not hBase then hBase,hBaseT=h,os.clock() end
@@ -864,6 +869,10 @@ local function applyTheme(name)
     Cfg.flags.theme = name
 end
 dropdown(pSet,"Menu Theme",THEME_NAMES,Cfg.flags.theme,function(v) applyTheme(v) end)
+section(pSet,"Hive")
+dropdown(pSet,"Hive Colour",{"Auto","Blue","Red","White"},Cfg.flags.hiveColorSet or "Auto",function(v) Cfg.flags.hiveColorSet=v end)
+local lHive=info(pSet,"Hive colour: \u{2014}")
+task.spawn(function() while lHive.Parent do local ok,c=pcall(Core.hiveColor); lHive.Text="Hive colour: "..tostring(ok and c or "?") task.wait(10) end end)
 section(pSet,"Auto Farm Settings")
 toggle(pSet,"Convert Honey",Cfg.autoConvert,function(on) Cfg.autoConvert=on end)
 slider(pSet,"Convert Honey At",50,100,math.floor(Cfg.convertAt*100),function(v) Cfg.convertAt=v/100 end)

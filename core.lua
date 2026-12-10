@@ -284,6 +284,35 @@ function Core.fieldBoosts()
     return out
 end
 -- the boosted field to farm (most stacks), or nil
+-- hive colour from the bees in your hive (stats.Honeycomb cell Types): whichever colour has the most
+-- bees, colourless bees count as white. "Hive Colour" in Settings overrides it. (Guessing it from the
+-- lifetime pollen totals said "white" for a 36-blue-bee hive - verified)
+local BLUE_BEES = { Blue=1, Bumble=1, Cool=1, Frosty=1, Bubble=1, Diamond=1, Ninja=1, Buoyant=1, Tadpole=1,
+    Bucko=1, Vicious=1, Cobalt=1 }
+local RED_BEES = { Red=1, Rad=1, Rage=1, Fire=1, Demon=1, Riley=1, Crimson=1, Spicy=1, Precise=1, Shy=1,
+    Festive=1, Rascal=1 }
+function Core.hiveColor()
+    local set = Cfg.flags.hiveColorSet
+    if set and set ~= "Auto" then return tostring(set):lower() end
+    local r, b, w = 0, 0, 0
+    pcall(function()
+        local st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
+        for _, col in pairs(st.Honeycomb or {}) do
+            if type(col) == "table" then
+                for _, cell in pairs(col) do
+                    local t = type(cell) == "table" and cell.Type
+                    if t then
+                        if BLUE_BEES[t] then b = b + 1 elseif RED_BEES[t] then r = r + 1 else w = w + 1 end
+                    end
+                end
+            end
+        end
+    end)
+    if r + b + w == 0 then return tostring(Cfg.hiveColor or "blue"):lower() end
+    if b >= r and b >= w then return "blue" elseif r >= w then return "red" end
+    return "white"
+end
+
 -- a field's main colour from the game's own flower mix (FlowerZones attributes Red / Blue / White)
 local function fieldColor(name)
     local f = workspace:FindFirstChild("FlowerZones") and workspace.FlowerZones:FindFirstChild(name)
@@ -300,8 +329,7 @@ function Core.boostedField()
     -- "Only My Hive Colour" (default on): a red boost doesn't beat your own field for a blue hive
     local hive
     if Cfg.flags.boostAnyColor ~= true then
-        local ok, c = pcall(function() return Robo.hiveColor and Robo.hiveColor() end)
-        hive = ok and c or tostring(Cfg.hiveColor or "blue"):lower()
+        hive = Core.hiveColor()
     end
     local best, bn
     for field, n in pairs(Core.fieldBoosts()) do

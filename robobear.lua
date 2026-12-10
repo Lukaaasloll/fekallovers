@@ -214,6 +214,14 @@ end
 -- hive color: the color you've collected the most pollen of (stats.Totals.Pollen.Colors),
 -- falls back to the Hive Color setting
 function RB.hiveColor()
+    local core = getgenv and getgenv().Pollenix
+    if core and core.hiveColor then
+        local ok, c = pcall(core.hiveColor)
+        if ok and c then return c end
+    end
+    return RB.hiveColorFromTotals()
+end
+function RB.hiveColorFromTotals()
     local st = RB.stats(60)
     local c = st and st.Totals and st.Totals.Pollen and st.Totals.Pollen.Colors
     local best, bv
