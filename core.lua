@@ -284,11 +284,28 @@ function Core.fieldBoosts()
     return out
 end
 -- the boosted field to farm (most stacks), or nil
+-- a field's main colour from the game's own flower mix (FlowerZones attributes Red / Blue / White)
+local function fieldColor(name)
+    local f = workspace:FindFirstChild("FlowerZones") and workspace.FlowerZones:FindFirstChild(name)
+    if not f then return nil end
+    local best, bv = nil, -1
+    for _, c in ipairs({ "Red", "Blue", "White" }) do
+        local v = tonumber(f:GetAttribute(c)) or 0
+        if v > bv then best, bv = c, v end
+    end
+    return best and best:lower()
+end
 function Core.boostedField()
     if not Cfg.flags.boostedfields then return nil end
+    -- "Only My Hive Colour" (default on): a red boost doesn't beat your own field for a blue hive
+    local hive
+    if Cfg.flags.boostAnyColor ~= true then
+        local ok, c = pcall(function() return Robo.hiveColor and Robo.hiveColor() end)
+        hive = ok and c or tostring(Cfg.hiveColor or "blue"):lower()
+    end
     local best, bn
     for field, n in pairs(Core.fieldBoosts()) do
-        if not bn or n > bn then best, bn = field, n end
+        if (not hive or fieldColor(field) == hive) and (not bn or n > bn) then best, bn = field, n end
     end
     return best
 end

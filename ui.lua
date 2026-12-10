@@ -498,6 +498,7 @@ ft(pFarm,"Farm Duped Tokens","duped")
 ft(pFarm,"Allow All Duped Tokens","allduped")
 ft(pFarm,"Farm Sprouts","sprouts")
 ft(pFarm,"Farm Boosted Fields","boostedfields")
+ft(pFarm,"Boosted: any colour (off = only your hive colour)","boostAnyColor")
 local lBoost=info(pFarm,"Boosted: none")
 task.spawn(function()
     while lBoost.Parent do
