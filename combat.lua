@@ -33,6 +33,59 @@ local function monsters()
 end
 
 local function has(name, sub) return name:lower():find(sub:lower(), 1, true) ~= nil end
+-- Boss attacks show a red warning disk (ParticleTools.MakeWarningDisk) ~2.5 s before they land:
+-- the Coconut Crab's coconuts are r=22 disks aimed at the player (height does not matter, verified:
+-- 28 studs above the disk still took 67 health). Record hostile disks (friendly ones have a colour)
+-- so the fight loops can stay out of them.
+C.hazards = C.hazards or {}
+pcall(function()
+    local PT = require(game.ReplicatedStorage.ParticleTools)
+    local g = getgenv and getgenv() or {}
+    if not g.PollenixDiskHook then
+        local orig = PT.MakeWarningDisk
+        g.PollenixDiskHook = orig
+        PT.MakeWarningDisk = function(pos, r, dur, color, ...)
+            local hz = g.PollenixHazards
+            if hz and color == nil and typeof(pos) == "Vector3" then
+                hz[#hz + 1] = { pos = pos, r = tonumber(r) or 20, untilT = os.clock() + (tonumber(dur) or 2.6) + 0.5 }
+            end
+            return orig(pos, r, dur, color, ...)
+        end
+    end
+    g.PollenixHazards = C.hazards
+end)
+
+local function flat(a, b) return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude end
+-- is a point clear of every live warning disk (with a margin)?
+local function safe(p, margin)
+    local now, hz = os.clock(), C.hazards
+    for i = #hz, 1, -1 do
+        local h = hz[i]
+        if h.untilT < now then table.remove(hz, i)
+        elseif flat(p, h.pos) < h.r + (margin or 6) then return false end
+    end
+    return true
+end
+-- goal if it is safe, else the nearest safe point around it (inside box = {center, half size} if given)
+local function dodge(goal, from, box)
+    if safe(goal) then return goal end
+    local best, bestD
+    for _, d in ipairs({ 15, 30, 45, 60 }) do
+        for k = 0, 15 do
+            local a = k * math.pi / 8
+            local p = goal + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+            local inside = not box or (math.abs(p.X - box[1].X) <= box[2].X and math.abs(p.Z - box[1].Z) <= box[2].Z)
+            if inside and safe(p) then
+                local dd = (p - from).Magnitude
+                if not bestD or dd < bestD then best, bestD = p, dd end
+            end
+        end
+        if best then return best end
+    end
+    return goal
+end
+C.safe, C.dodge = safe, dodge
+
 local function inRange(lv, lo, hi)
     if not lv then return true end
     return lv >= (tonumber(lo) or 1) and lv <= (tonumber(hi) or 999)
@@ -124,35 +177,32 @@ local function attack(mon, maxTime, noLoot, force)
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
     local up = Vector3.new(0, reach(mon) + 12, 0)
-    -- Coconut Crab: hover still in the air over the middle of Coconut Field (it can't reach up there)
-    local crabSpot
+    local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
         local cf = fz and fz:FindFirstChild("Coconut Field")
-        if cf then crabSpot = cf.Position + up end
+        if cf then
+            crabSpot = cf.Position + up
+            -- stay over the field: leaving it (even straight up 45 studs) heals the crab and despawns it
+            box = { cf.Position, Vector3.new(cf.Size.X / 2 - 6, 0, cf.Size.Z / 2 - 6) }
+        end
     end
-    -- Coconut Crab throws coconuts at where you are: keep circling over the field so they miss
-    -- (verified: hovering still got the player killed in ~30 s and the crab reset to full health)
+    -- the crab drops coconuts on where you are (r=22 warning disk, ~2 s to land, 180 attack vs 100 health):
+    -- circle over the field and step out of every warning disk (dodge)
     local CIRCLE_R, CIRCLE_SPEED = 20, 22          -- studs, studs per second
     while on() and alive(mon) and S.alive() and (force or wanted(mon)) do
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
         if crabSpot then
-            -- its hits take ~65% health about every 20 s: below 70% back off, heal to 95%, come back
-            -- (two hits in a row killed the player and reset the crab)
-            local _, _, hum = S.char()
-            if hum then
-                local frac = hum.Health / math.max(1, hum.MaxHealth)
-                if frac < 0.7 then C.crabRetreat = true elseif frac >= 0.95 then C.crabRetreat = false end
+            local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
+            goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
+            if not safe(root.Position) or not safe(goal) then
+                goal = dodge(safe(root.Position) and goal or root.Position, root.Position, box)
+                C.lastDodge = os.clock()
             end
-            if C.crabRetreat then
-                -- leaving the field heals the crab to full and despawns it, so heal high above the field instead
-                goal = crabSpot + Vector3.new(0, 45, 0)
-            else
-                local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
-                goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
-            end
+        else
+            goal = dodge(goal, root.Position)
         end
         if (root.Position - goal).Magnitude > 8 then
             hold(root, false)
