@@ -107,7 +107,7 @@ task.spawn(function()
             local ok, best, color, bees = pcall(P.best)
             if ok and best then
                 local msg = ("%d bees (zone %d), %s hive -> best field %s"):format(bees, P.unlockedZone(bees), color, best)
-                if Cfg.field ~= best then
+                if Cfg.field ~= best and not Cfg.flags.routeRun then   -- a running route decides the field
                     Cfg.field = best
                     msg = msg .. " (switched)"
                 end

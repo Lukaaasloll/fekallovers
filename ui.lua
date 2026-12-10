@@ -491,6 +491,14 @@ info(pProg,"Farms the best field you have unlocked for your hive colour and keep
 local lProg=info(pProg,"Status: off")
 local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
+local Route=req("route")
+section(pProg,"Route (Macroware style)")
+info(pProg,"Steps: codes, farming field, purchases (only when the game says you can afford it), bee count (hatch / hive slot / Basic Egg). Your own route files: workspace/Pollenix_routes/*.json")
+dropdown(pProg,"Route",Route.list,Cfg.flags.routeName or "Pick a route",function(v) Cfg.flags.routeName=v end)
+ft(pProg,"Run Route","routeRun")
+local lRoute=info(pProg,"Route: off")
+button(pProg,"Restart Route From Step 1",function() if Cfg.flags.routeName then Route.reset(Cfg.flags.routeName) end end)
+task.spawn(function() while lRoute.Parent do lRoute.Text="Route: "..(Cfg.flags.routeRun and tostring(Route.status) or "off") task.wait(2) end end)
 task.spawn(function()
     while lProg.Parent do
         lProg.Text="Status: "..tostring(Prog.status)

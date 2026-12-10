@@ -1,0 +1,234 @@
+-- route.lua — play a Macroware-style progression route (JSON list of steps):
+--   {Type="Codes", Codes={...}}           redeem the codes
+--   {Type="Farming Field", Field="..."}   farm that field from now on
+--   {Type="Purchase", Item="..."}         buy it (when the game says you can afford it), then equip it
+--   {Type="Bees", Total=N}                hatch eggs into empty hive cells / buy a hive slot / buy a
+--                                         Basic Egg until you have N bees
+-- Routes: the bundled ones (routes/*.json in the repo) or your own files in workspace/Pollenix_routes.
+-- Progress is saved per account (Pollenix_routes/progress_<UserId>.json), so a restart carries on.
+return function(req)
+local SID = getgenv and getgenv().PollenixSID
+local Cfg, A = req("config"), req("actions")
+local HttpService = game:GetService("HttpService")
+local RS = game:GetService("ReplicatedStorage")
+local plr = game:GetService("Players").LocalPlayer
+local R = { status = "off", step = 0, total = 0, BUNDLED = { "Tad", "Fuzzy", "Blue" } }
+local function live() return not getgenv or getgenv().PollenixSID == SID end
+
+local DIR = "Pollenix_routes"
+pcall(function() if makefolder and not isfolder(DIR) then makefolder(DIR) end end)
+
+-- ===== route files =====
+function R.list()
+    local out = {}
+    for _, n in ipairs(R.BUNDLED) do out[#out + 1] = n end
+    pcall(function()
+        for _, f in ipairs(listfiles(DIR)) do
+            local n = tostring(f):match("([^/\\]+)%.json$")
+            if n and not n:find("^progress_") then out[#out + 1] = "file: " .. n end
+        end
+    end)
+    return out
+end
+local cache = {}
+function R.load(name)
+    if cache[name] then return cache[name] end
+    local body
+    local file = name:match("^file: (.+)$")
+    if file then
+        pcall(function() body = readfile(DIR .. "/" .. file .. ".json") end)
+    else
+        local base = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+        pcall(function() body = game:HttpGet(base .. "routes/" .. name .. ".json") end)
+    end
+    local ok, steps = pcall(function() return HttpService:JSONDecode(body) end)
+    if ok and type(steps) == "table" then cache[name] = steps; return steps end
+    return nil
+end
+
+local function progFile() return DIR .. "/progress_" .. tostring(plr.UserId) .. ".json" end
+local function loadProgress()
+    local ok, t = pcall(function() return HttpService:JSONDecode(readfile(progFile())) end)
+    return ok and type(t) == "table" and t or {}
+end
+local function saveProgress(t) pcall(function() writefile(progFile(), HttpService:JSONEncode(t)) end) end
+function R.reset(name)
+    local t = loadProgress(); t[name or ""] = 1; saveProgress(t)
+end
+
+-- ===== game data =====
+local function stats() return require(RS.ClientStatCache):Get() end
+-- every item sold in the world: shop item models carry ItemType + ItemCategory values
+local shopMap
+local function shop()
+    if shopMap then return shopMap end
+    shopMap = {}
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d.Name == "ItemType" and d:IsA("StringValue") and d.Parent and d.Parent:FindFirstChild("ItemCategory") then
+            shopMap[d.Value] = shopMap[d.Value] or d.Parent.ItemCategory.Value
+        end
+    end
+    return shopMap
+end
+-- a route item name -> {Type, Category}; planters are sold as Eggs "<Name>Planter"
+function R.resolve(item)
+    local m = shop()
+    if m[item] then return { Type = item, Category = m[item] } end
+    local p = item .. "Planter"
+    if m[p] then return { Type = p, Category = m[p] } end
+    p = item:gsub(" Planter$", "") .. "Planter"
+    if m[p] then return { Type = p, Category = m[p] } end
+    return nil
+end
+local function has(list, v) if type(list) ~= "table" then return false end for _, x in pairs(list) do if x == v then return true end end return false end
+function R.owned(item, st)
+    st = st or stats()
+    local it = R.resolve(item)
+    if has(st.Accessories, item) or has(st.Collectors, item) or has(st.Sprinklers, item) or has(st.Backpacks, item) then return true end
+    if it and it.Category == "Eggs" and it.Type:find("Planter$") then
+        -- planters are counted in Eggs while in the bag; one that's planted is out - any time owned counts
+        if (tonumber(st.Eggs and st.Eggs[it.Type]) or 0) > 0 then return true end
+        local times = st.PlayerActiveTimes
+        if times and times[(it.Type:gsub("Planter$", " Planter"))] then return true end
+    end
+    return false
+end
+local function canBuy(pack, st)
+    local ok, yes = pcall(function() return require(RS.ItemPackages).CanPurchase(pack, st or stats()) end)
+    return ok and yes == true
+end
+function R.cost(pack, st)
+    local v
+    pcall(function()
+        local mod = RS.ItemPackages:FindFirstChild(pack.Category)
+        local M = mod and require(mod)
+        local c = M and (M.Cost or M.GetCost) and (M.Cost or M.GetCost)(pack, st or stats())
+        v = type(c) == "table" and (c.Amount or c[1]) or c
+    end)
+    return tonumber(v)
+end
+
+-- ===== hive =====
+-- cells are Honeycomb["x<col>"]["y<row>"]; a hive is 5 wide, slots fill row by row
+function R.bees(st)
+    local n = 0
+    for _, col in pairs((st or stats()).Honeycomb or {}) do
+        if type(col) == "table" then for _, c in pairs(col) do if type(c) == "table" and c.Type then n = n + 1 end end end
+    end
+    return n
+end
+local function emptyCell(st)
+    local hc = st.Honeycomb or {}
+    -- an unlocked cell already listed without a bee
+    for kx, col in pairs(hc) do
+        if type(col) == "table" then
+            for ky, cell in pairs(col) do
+                if type(cell) == "table" and not cell.Type then
+                    local x = tonumber(tostring(kx):match("%d+")); local y = tonumber(tostring(ky):match("%d+"))
+                    if x and y then return x, y end
+                end
+            end
+        end
+    end
+    local unlocked = tonumber(st.UnlockedCells) or (type(st.UnlockedCells) == "table" and #st.UnlockedCells) or 0
+    for i = 1, unlocked do
+        local x, y = (i - 1) % 5 + 1, math.floor((i - 1) / 5) + 1
+        local col = hc["x" .. x] or hc[x]
+        local cell = col and (col["y" .. y] or col[y])
+        if not (type(cell) == "table" and cell.Type) then return x, y end
+    end
+end
+local EGGS = { "Basic", "Silver", "Gold", "Diamond", "Mythic" }   -- hatch the cheapest you hold first
+local function ownedEgg(st)
+    for _, e in ipairs(EGGS) do if (tonumber(st.Eggs and st.Eggs[e]) or 0) > 0 then return e end end
+end
+
+local function fmt(n)
+    n = tonumber(n); if not n then return "?" end
+    local u = { "", "K", "M", "B", "T" }; local i = 1
+    while n >= 1000 and i < #u do n = n / 1000; i = i + 1 end
+    return string.format(i == 1 and "%d" or "%.1f%s", n, u[i])
+end
+
+-- ===== one step; returns true when the step is finished =====
+local function doStep(s, st)
+    if s.Type == "Codes" then
+        for _, c in ipairs(s.Codes or {}) do pcall(A.redeem, c); task.wait(0.6) end
+        return true, "redeemed " .. #(s.Codes or {}) .. " codes"
+    elseif s.Type == "Farming Field" then
+        if s.Field then Cfg.field = s.Field end
+        return true, "farming " .. tostring(s.Field)
+    elseif s.Type == "Purchase" then
+        local item = s.Item
+        if R.owned(item, st) then return true, "have " .. item end
+        local pack = R.resolve(item)
+        if not pack then return true, "skipped " .. item .. " (not sold anywhere)" end
+        local buy = { Category = pack.Category, Type = pack.Type, Amount = 1 }
+        if canBuy(buy, st) then
+            pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
+            st = stats()
+            if R.owned(item, st) then
+                if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
+                return true, "bought " .. item
+            end
+            return false, "tried to buy " .. item
+        end
+        return false, ("saving for %s (%s, honey %s)"):format(item, fmt(R.cost(buy, st)), fmt(st.Honey))
+    elseif s.Type == "Bees" then
+        local want = tonumber(s.Total) or 0
+        local bees = R.bees(st)
+        if bees >= want then return true, bees .. " bees" end
+        local x, y = emptyCell(st)
+        local egg = ownedEgg(st)
+        if x and egg then
+            pcall(function() RS.Events.ConstructHiveCellFromEgg:InvokeServer(x, y, egg) end)
+            task.wait(1.5)
+            return false, ("hatched a %s egg in %d,%d (%d/%d bees)"):format(egg, x, y, R.bees(), want)
+        end
+        if not x then
+            local slot = { Category = "HiveSlot", Type = "Hive Slot", Amount = 1 }
+            if canBuy(slot, st) then pcall(A.buy, "Hive Slot", 1, "HiveSlot"); task.wait(1.5); return false, "bought a hive slot" end
+            return false, ("saving for a hive slot (%s) - %d/%d bees"):format(fmt(R.cost(slot, st)), bees, want)
+        end
+        local eggPack = { Category = "Eggs", Type = "Basic", Amount = 1 }
+        if canBuy(eggPack, st) then pcall(A.buy, "Basic", 1, "Eggs"); task.wait(1.5); return false, "bought a Basic Egg" end
+        return false, ("saving for a Basic Egg (%s) - %d/%d bees"):format(fmt(R.cost(eggPack, st)), bees, want)
+    end
+    return true, "skipped unknown step " .. tostring(s.Type)
+end
+
+function R.tick()
+    local name = Cfg.flags.routeName
+    if not name or name == "" then R.status = "pick a route"; return end
+    local steps = R.load(name)
+    if not steps then R.status = "can't load route " .. name; return end
+    local prog = loadProgress()
+    local i = tonumber(prog[name]) or 1
+    R.total = #steps
+    -- run quick steps back to back; stop at the first one that has to wait
+    for _ = 1, 20 do
+        if i > #steps then R.step = #steps; R.status = "route finished"; return end
+        local s = steps[i]
+        local ok, done, msg = pcall(doStep, s, stats())
+        R.step = i
+        R.status = ("step %d/%d %s: %s"):format(i, #steps, tostring(s.Type), ok and tostring(msg) or ("error " .. tostring(done)))
+        if not (ok and done) then break end
+        i = i + 1
+        prog[name] = i; saveProgress(prog)
+        task.wait(0.3)
+    end
+end
+
+task.spawn(function()
+    while live() do
+        if Cfg.flags.routeRun then
+            local core = getgenv and getgenv().Pollenix
+            if core and core.toggle and not core.farmOn then core.toggle(true) end   -- honey comes from farming
+            pcall(R.tick)
+        end
+        task.wait(5)
+    end
+end)
+
+return R
+end
