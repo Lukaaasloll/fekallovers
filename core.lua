@@ -1242,13 +1242,24 @@ local function questTasksData()
                     local p = okp and type(prog) == "table" and prog[i]
                     local done = p and tonumber(p[1]) and p[1] >= 1
                     if not done then
-                        local desc = t.Description
+                        -- Description / OverrideDesc can be a string or a function (seasonal quests,
+                        -- verified in game: a function there crashed the quest loop)
+                        local function text(x)
+                            if type(x) == "string" then return x end
+                            if type(x) == "function" then
+                                local ok1, r1 = pcall(x, st); if ok1 and type(r1) == "string" then return r1 end
+                                local ok2, r2 = pcall(x, t, st); if ok2 and type(r2) == "string" then return r2 end
+                            end
+                            return nil
+                        end
+                        local desc = text(t.Description)
                         if not desc and t.OverrideDesc then
-                            desc = t.OverrideDesc:gsub("%%amount", tostring(p and p[3] or ""))
+                            local od = text(t.OverrideDesc)
+                            desc = od and od:gsub("%%amount", tostring(p and p[3] or "")) or nil
                         end
                         if not desc then
                             local okt, d = pcall(QuestMod.GetTaskDescription, QuestMod, t)
-                            desc = okt and d or nil
+                            desc = okt and text(d) or nil
                         end
                         if desc then out[#out + 1] = desc end
                     end
