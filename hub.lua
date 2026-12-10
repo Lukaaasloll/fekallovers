@@ -13,6 +13,9 @@
 --   places    = PlaceId list (use when a single place needs its own script)
 
 local env = (getgenv and getgenv()) or _G
+-- a queue_on_teleport loader can start before the place is loaded / before LocalPlayer exists
+pcall(function() if not game:IsLoaded() then game.Loaded:Wait() end end)
+while not game:GetService("Players").LocalPlayer do task.wait(0.1) end
 local BASE = env.PollenixBase
 if not BASE then
     -- load every file from the same commit (raw "main" is cached for minutes and files could mix versions).

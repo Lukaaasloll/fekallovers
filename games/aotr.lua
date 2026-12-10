@@ -27,7 +27,10 @@ local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Http = game:GetService("HttpService")
+-- after a teleport the queued loader can run before the game has finished loading or even created LocalPlayer
+if not game:IsLoaded() then game.Loaded:Wait() end
 local plr = Players.LocalPlayer
+while not plr do task.wait(0.1) plr = Players.LocalPlayer end
 
 local UI = {}
 function UI.notify(text, dur)
