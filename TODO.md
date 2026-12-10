@@ -14,13 +14,20 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - Prefer bridge jobs + logs over screenshots; screenshots only to confirm UI.
 
 ## 0. Health check (first)
-- [ ] `status.txt` / `log.txt`: bridge alive, which server (Bee Swarm, PlaceId 1537690962).
-- [ ] Pollenix loaded: `getgenv().Pollenix` (or the global the loader sets) exists, menu exists, no errors in a job
+- [x] `status.txt` / `log.txt`: bridge alive, which server (Bee Swarm, PlaceId 1537690962).
+- [x] Pollenix loaded: `getgenv().Pollenix` (or the global the loader sets) exists, menu exists, no errors in a job
       that requires each module (`loader.lua` list) and reports load errors.
 - [ ] Auto Farm runs: pollen rises, converts at the hive (log pollen/capacity/honey every 10 s for 5 min).
 
+## Results so far (03:00-03:45)
+- Coconut Crab: its attack is an r=22 warning disk aimed at you (height doesn't help); now dodged, killed, loot swept.
+- Tunnel Bear: one hit kills (1000 attack); now kited on the tunnel floor, killed with no damage.
+- Commando Chick: cornered the player once; now escapes corners and heals in the air, killed.
+- King Beetle / Stump Snail: not off cooldown / not tested.
+- Stickers: hidden-sticker pickup works. Sticker Stack only by donating (deletes the sticker) or tickets: not automated.
+
 ## 1. Test + fix what was built on 12-04 but never verified in game
-- [ ] Bosses (`combat.lua`): which bosses are off cooldown (read the game's timers), fly into the spawner Territory,
+- [x] Bosses (`combat.lua`): which bosses are off cooldown (read the game's timers), fly into the spawner Territory,
       kill, then walk over every token around the death spot. Log each phase; fix stuck states / wrong territory.
 - [ ] Memory Match (`memory.lua`): flies to the toy pad, starts with a real E press, solves with mouse clicks,
       remembers flipped faces, hides the menu while solving. Needs full control (real input) — if full control is not
@@ -29,15 +36,15 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - [ ] Planters / Blender / Wind Shrine / quests: one pass each, check logs for errors.
 
 ## 2. New: stickers layer
-- [ ] Find the sticker system in the game (decompile with `universal_decompile.lua` if needed: sticker book,
+- [x] Find the sticker system in the game (decompile with `universal_decompile.lua` if needed: sticker book,
       sticker stack, hive stickers; remotes for placing/stacking/claiming).
-- [ ] Features: auto-collect sticker drops, auto put stickers on the stack / hive if that is a free action,
+- [x] Features: auto-collect sticker drops, auto put stickers on the stack / hive if that is a free action,
       menu toggles, never spend premium currency.
 
 ## 3. Quality
-- [ ] Error resilience: every loop in `core.lua` wrapped so one error never stops the farm (like TDS loops).
-- [ ] Status line in the menu shows the current action + last error.
-- [ ] README: status list matches reality.
+- [x] Error resilience: every loop in `core.lua` wrapped so one error never stops the farm (like TDS loops).
+- [x] Status line in the menu shows the current action + last error.
+- [x] README: status list matches reality.
 
 ## 4. Report
 - [ ] Short summary for the user in Czech: what works (tested), what was fixed, what is left and why.

@@ -79,11 +79,22 @@ From the console: `Pollenix.start()`, `Pollenix.stop()`.
 - `config.lua` — settings
 - `core.lua` — main farm loop (field patterns, tokens, convert, sprinklers, quests, planters, blender)
 - `patterns.lua` — farm patterns
-- `combat.lua` — monsters and bosses
+- `combat.lua` — monsters and bosses (dodges boss warning disks, kites on foot, Tunnel Bear kiting, field-wide loot sweep)
+- `stickers.lua` — picks up free hidden stickers around the map
 - `robobear.lua` — Robo Bear Challenge
 - `hive.lua`, `amulet.lua`, `memory.lua`, `events.lua`, `tokens.lua`, `serverhop.lua`, `webhook.lua`
 - `ui.lua` — the Pollenix menu
 
 ### Status
-- [x] Auto farm + convert, quests, planters, Auto Blender, Wind Shrine, bosses, Robo Bear, Memory Match, hive tools, webhook
-- [ ] Stickers and more
+Tested in game (2026-12-10):
+- [x] Coconut Crab — dodges its coconut disks, killed with no deaths, sweeps the field for its scattered loot
+- [x] Tunnel Bear — kited along the tunnel floor, killed in ~15 s with no damage
+- [x] Commando Chick (lvl 14) — on foot, escapes corners, floats up to heal below 45 % health, killed
+- [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
+- [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
+- [x] Farm, combat and background loops restart after an error
+
+Built, not re-tested this round: quests, planters, Auto Blender, Wind Shrine, Robo Bear, Memory Match, hive tools, webhook,
+King Beetle, Stump Snail.
+
+Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).
