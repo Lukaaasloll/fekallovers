@@ -325,6 +325,7 @@ local function aliveTitan(t)
     local h = t and t.Parent and t:FindFirstChildOfClass("Humanoid")
     return h and h.Health > 0
 end
+local SKIP = setmetatable({}, { __mode = "k" })  -- titans left for later (too many passes without a kill)
 local function pick(hrp)
     local best, bd
     local tf = workspace:FindFirstChild("Titans")
@@ -332,7 +333,7 @@ local function pick(hrp)
     for _, t in ipairs(tf:GetChildren()) do
         local hb = t:FindFirstChild("Hitboxes")
         local n = hb and hb:FindFirstChild("Hit") and hb.Hit:FindFirstChild("Nape")
-        if n and aliveTitan(t) and not t:GetAttribute("Grabbing") and not ((F.skip[t] or 0) > os.clock()) then
+        if n and aliveTitan(t) and not t:GetAttribute("Grabbing") and not ((SKIP[t] or 0) > os.clock()) then
             local d = (n.Position - hrp.Position).Magnitude
             if not bd or d < bd then best, bd = t, d end
         end
@@ -342,7 +343,7 @@ end
 
 -- movement: "approach" flies to a run-up point next to the nape, "dash" passes straight through the nape fast
 -- (the server scales nape damage with your speed, so standing still in the nape does nothing on harder missions)
-local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil, skip = setmetatable({}, { __mode = "k" }), passes = 0 }
+local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil, passes = 0 }
 local function runUp(hrp)
     -- the run-up offset is chosen once per pass and kept relative to the nape, so the point does not slide around
     -- with you (that made the character orbit the titan)
@@ -420,7 +421,7 @@ local mv = RunService.Heartbeat:Connect(function(dt)
 end)
 
 local obj
-while plr:GetAttribute("PX_Farm") do
+local function tick()
     local c = plr.Character
     local hrp = c and c.PrimaryPart
     local hum = c and c:FindFirstChildOfClass("Humanoid")
@@ -462,7 +463,7 @@ while plr:GetAttribute("PX_Farm") do
             -- a titan that shrugs off many passes (armoured / special) is left for later
             F.passes = F.passes + 1
             if F.passes >= 8 and F.target then
-                F.skip[F.target] = os.clock() + 25
+                SKIP[F.target] = os.clock() + 25
                 local nxt = pick(hrp)
                 if nxt then F.target, F.nape, F.passes, F.off = nxt, nxt.Hitboxes.Hit.Nape, 0, nil end
             end
@@ -474,6 +475,10 @@ while plr:GetAttribute("PX_Farm") do
         plr:SetAttribute("PX_FarmNote", obj and "no character" or "game client object not found")
         task.wait(0.5)
     end
+end
+while plr:GetAttribute("PX_Farm") do
+    local ok, err = pcall(tick)
+    if not ok then plr:SetAttribute("PX_FarmErr", tostring(err)) task.wait(0.5) end
 end
 mv:Disconnect()
 plr:SetAttribute("PX_FarmActor", nil)
