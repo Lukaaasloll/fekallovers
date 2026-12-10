@@ -1398,7 +1398,7 @@ loop(function()
         for k in pairs(questOn) do
             if not want[k] then f[k] = false; questOn[k] = nil end
         end
-        task.wait(5)
+        task.wait(Core.roboRound and 1 or 5)   -- Robo rounds are short: react within a second
     end
 end)
 

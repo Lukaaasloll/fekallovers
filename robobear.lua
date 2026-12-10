@@ -45,7 +45,11 @@ end
 -- (progress = stats.Totals.<Pollen|Goo>.Zones[zone] - task.StartValue)
 function RB.roundTasks()
     local ch, st = RB.challenge()
-    if not RB.inRound(ch) or type(ch.ActiveQuest) ~= "table" then return nil end
+    -- the quest is known as soon as it's picked: also while choosing the bee / upgrades, so the
+    -- farm already flies to the round's field (before, it farmed the default field until "Running")
+    local picked = ch and type(ch.ActiveQuest) == "table" and ch.RoundFinished ~= true
+        and (RB.inRound(ch) or ch.RoundState == "ChoosingBees" or ch.RoundState == "ChoosingUpgrades")
+    if not picked then return nil end
     local tot = (st and st.Totals) or {}
     local out = {}
     for _, t in ipairs(ch.ActiveQuest.Tasks or {}) do
