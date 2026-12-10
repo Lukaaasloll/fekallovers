@@ -46,6 +46,13 @@ local GAMES = {
         places = { 3260590327, 5591597781 },
         script = "games/tds.lua",
     },
+    {
+        id = "aotr",
+        name = "Attack on Titan Revolution",
+        universes = { 4658598196 },
+        places = { 13379208636, 14916516914, 13379349730 },
+        script = "games/aotr.lua",
+    },
     -- { id = "mygame", name = "My Game", universes = { 123 }, places = { 456 }, script = "games/mygame.lua" },
 }
 local UNIVERSAL = { id = "universal", name = "Universal", script = "games/universal.lua" }
