@@ -34,7 +34,8 @@ if not BASE then
     if not sha then
         pcall(function()
             local refs = game:HttpGet("https://github.com/Lukaaasloll/fekallovers.git/info/refs?service=git-upload-pack")
-            sha = refs:match("(%x+) refs/heads/main")
+            local line = refs:match("(%x+) refs/heads/main")  -- pkt-line: 4 hex length digits + 40 hex sha
+            sha = line and line:sub(-40)
         end)
     end
     sha = sha or cached

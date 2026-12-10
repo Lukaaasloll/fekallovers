@@ -311,7 +311,7 @@ local function pick(hrp)
     for _, t in ipairs(tf:GetChildren()) do
         local hb = t:FindFirstChild("Hitboxes")
         local n = hb and hb:FindFirstChild("Hit") and hb.Hit:FindFirstChild("Nape")
-        if n and aliveTitan(t) and not t:GetAttribute("Grabbing") then
+        if n and aliveTitan(t) and not t:GetAttribute("Grabbing") and not ((F.skip[t] or 0) > os.clock()) then
             local d = (n.Position - hrp.Position).Magnitude
             if not bd or d < bd then best, bd = t, d end
         end
@@ -321,7 +321,7 @@ end
 
 -- movement: "approach" flies to a run-up point next to the nape, "dash" passes straight through the nape fast
 -- (the server scales nape damage with your speed, so standing still in the nape does nothing on harder missions)
-local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil }
+local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil, skip = setmetatable({}, { __mode = "k" }), passes = 0 }
 local function runUp(hrp)
     -- the run-up offset is chosen once per pass and kept relative to the nape, so the point does not slide around
     -- with you (that made the character orbit the titan)
@@ -414,10 +414,11 @@ while plr:GetAttribute("PX_Farm") do
                     task.wait(1 + math.random() * 2.2)
                 end
             end
-            F.target = pick(hrp)
+            F.target = pick(hrp) or F.target
             F.nape = F.target and F.target.Hitboxes.Hit.Nape
             F.mode = "approach"
             F.off = nil
+            F.passes = 0
         end
         if F.mode == "dash" and F.nape then
             -- wind up at the start of the pass, release while going through the nape
@@ -437,6 +438,13 @@ while plr:GetAttribute("PX_Farm") do
                 plr:SetAttribute("PX_FarmSent", (plr:GetAttribute("PX_FarmSent") or 0) + 1)
             end
             while F.mode == "dash" do task.wait() end
+            -- a titan that shrugs off many passes (armoured / special) is left for later
+            F.passes = F.passes + 1
+            if F.passes >= 8 and F.target then
+                F.skip[F.target] = os.clock() + 25
+                local nxt = pick(hrp)
+                if nxt then F.target, F.nape, F.passes, F.off = nxt, nxt.Hitboxes.Hit.Nape, 0, nil end
+            end
             task.wait(0.15)
         else
             task.wait(0.05)
