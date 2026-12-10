@@ -169,6 +169,7 @@ local STEPS = {
     { "progression", "Planning the route..." },
     { "route", "Reading the route..." },
     { "core",     "Starting the farm brain..." },
+    { "sessionstats", "Counting honey..." },
     { "webhook",  "Connecting webhook..." },
     { "serverhop","Scouting servers..." },
     { "ui",       "Painting the menu..." },
@@ -227,6 +228,10 @@ if Core then
             elseif cmd == "farm" then
                 Core.toggle(arg == true)
                 return { ok = true, text = "Farm " .. (arg == true and "started" or "stopped") }
+            elseif cmd == "stats" then
+                local St = Loaded.sessionstats
+                if not St then return { ok = false, text = "Stats are not loaded" } end
+                return { ok = true, game = "Bee Swarm Simulator", lines = St.lines() }
             end
             return { ok = false, text = "This command does not apply to Bee Swarm Simulator" }
         end,

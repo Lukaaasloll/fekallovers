@@ -315,6 +315,20 @@ task.spawn(function()
         task.wait(1)
     end
 end)
+section(pHome,"Session Stats")
+local Stats; pcall(function() Stats=req("sessionstats") end)
+local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.AutomaticSize=Enum.AutomaticSize.Y
+task.spawn(function()
+    while statLbl.Parent do
+        if Stats and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
+        task.wait(5)
+    end
+end)
+button(pHome,"Reset Session Stats",function() if Stats then Stats.reset() end end)
+ft(pHome,"Send Stats to Discord (SSB bot)","statsDiscord")
+fs(pHome,"Stats every (minutes)",5,240,60,"statsEvery")
+ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
+info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
 toggle(pHome,"Stop Everything",false,function(on)
     if not on then return end

@@ -1,0 +1,175 @@
+-- sessionstats.lua — session honey stats, a heartbeat for the SSB watchdog, and farm resume after a rejoin
+--
+--   * Stats: honey this session, honey / hour (whole session and the last hour), honey / hour per field.
+--     A session survives rejoins (Pollenix_session.json): a rejoin within 20 min continues the same session.
+--   * Heartbeat: Pollenix_bridge/heartbeat.json every 20 s. The SSB bot's watchdog reads it; if it stops
+--     (Roblox crashed / froze) or says "disconnected", the bot rejoins your private server.
+--   * Resume: the farm's on/off state is remembered; after a rejoin the farm starts again by itself.
+--   * Discord: every N minutes the stats go to the SSB bot (#ssb channel) as an event.
+return function(req)
+local SID = getgenv and getgenv().PollenixSID
+local S, Cfg, Core = req("state"), req("config"), req("core")
+local HttpService = game:GetService("HttpService")
+local GuiService = game:GetService("GuiService")
+local RS = game:GetService("ReplicatedStorage")
+local DIR = "Pollenix_bridge"
+local SESSION_FILE = "Pollenix_session.json"
+local St = {}
+
+local function alive() return not getgenv or getgenv().PollenixSID == SID end
+local function honey()
+    local h
+    pcall(function() h = require(RS.ClientStatCache):Get().Honey end)
+    return tonumber(h) or S.honey()
+end
+local function short(n)
+    n = tonumber(n) or 0
+    local neg = n < 0; n = math.abs(n)
+    local u = { "", "K", "M", "B", "T", "Qa" }; local i = 1
+    while n >= 1000 and i < #u do n = n / 1000; i = i + 1 end
+    return (neg and "-" or "") .. (i == 1 and tostring(math.floor(n)) or string.format("%.2f%s", n, u[i]))
+end
+St.short = short
+local function dur(s)
+    s = math.max(0, math.floor(s))
+    local h, m = math.floor(s / 3600), math.floor(s / 60) % 60
+    return h > 0 and ("%dh %02dm"):format(h, m) or ("%dm"):format(m)
+end
+local function ensureDir() pcall(function() if not isfolder(DIR) then makefolder(DIR) end end) end
+
+-- ===== session (continued across rejoins) =====
+local sess
+pcall(function()
+    if isfile(SESSION_FILE) then
+        local s = HttpService:JSONDecode(readfile(SESSION_FILE))
+        if type(s) == "table" and tonumber(s.last) and os.time() - s.last < 1200 then sess = s end
+    end
+end)
+local h0
+for _ = 1, 5 do h0 = honey(); if h0 then break end task.wait(1) end
+if sess and h0 and tonumber(sess.honeyNow) then
+    -- honey made while we were away (offline / rejoining) is not counted as farmed
+    sess.startHoney = (tonumber(sess.startHoney) or h0) + (h0 - sess.honeyNow)
+    sess.rejoins = (tonumber(sess.rejoins) or 0) + 1
+else
+    sess = { start = os.time(), startHoney = h0 or 0, fields = {}, rejoins = 0, farmSecs = 0 }
+end
+sess.fields = type(sess.fields) == "table" and sess.fields or {}
+St.session = sess
+local samples = { { t = os.time(), h = h0 or 0 } }   -- one per minute, last hour
+
+local function currentField()
+    local C = Core.Combat or {}
+    if not Core.running or Core.converting or Core.paused or C.busy then return nil end
+    return C.fieldOverride or Core.questField or Core._boostField or Cfg.field
+end
+
+function St.lines()
+    local now, hn = os.time(), honey() or 0
+    local made = hn - (sess.startHoney or hn)
+    local secs = now - sess.start
+    local lines = {}
+    lines[#lines + 1] = ("Session: %s, +%s honey%s"):format(dur(secs), short(made),
+        (sess.rejoins or 0) > 0 and (" (" .. sess.rejoins .. " rejoin" .. (sess.rejoins > 1 and "s" or "") .. ")") or "")
+    local perH = secs > 60 and made / secs * 3600 or 0
+    local first = samples[1]
+    local lastH = (now - first.t) > 120 and (hn - first.h) / (now - first.t) * 3600 or nil
+    lines[#lines + 1] = ("Honey / hour: %s session%s"):format(short(perH), lastH and (" · " .. short(lastH) .. " last hour") or "")
+    local list = {}
+    for name, f in pairs(sess.fields) do
+        if (f.secs or 0) >= 60 then list[#list + 1] = { name = name, rate = (f.honey or 0) / f.secs * 3600, secs = f.secs } end
+    end
+    table.sort(list, function(a, b) return a.rate > b.rate end)
+    for i = 1, math.min(3, #list) do
+        local f = list[i]
+        lines[#lines + 1] = ("%s %s: %s/h (%s)"):format(i == 1 and "Best field" or "Field", f.name, short(f.rate), dur(f.secs))
+    end
+    lines[#lines + 1] = "Honey now: " .. short(hn)
+    return lines
+end
+
+function St.reset()
+    local hn = honey() or 0
+    sess.start, sess.startHoney, sess.fields, sess.rejoins = os.time(), hn, {}, 0
+    samples = { { t = os.time(), h = hn } }
+end
+
+-- ===== disconnect detection (the error dialog "Disconnected / kicked ...") =====
+local disconnected = false
+pcall(function()
+    GuiService.ErrorMessageChanged:Connect(function(msg)
+        if msg and #tostring(msg) > 0 then disconnected = tostring(msg) end
+    end)
+end)
+
+local function ssbEvent(ev)
+    ensureDir()
+    ev.game = ev.game or "Bee Swarm Simulator"
+    ev.t = os.time()
+    local line = HttpService:JSONEncode(ev) .. "\n"
+    pcall(function()
+        local p = DIR .. "/ssb_events.txt"
+        if appendfile and isfile(p) then appendfile(p, line)
+        else writefile(p, ((isfile(p) and readfile(p)) or "") .. line) end
+    end)
+end
+St.ssbEvent = ssbEvent
+
+-- ===== resume the farm after a rejoin =====
+task.delay(12, function()
+    if alive() and Cfg.flags.resumefarm ~= false and Cfg.flags._farmWasOn and not Core.farmOn then
+        pcall(Core.toggle, true)
+    end
+end)
+
+-- ===== main loop: field attribution (10 s), heartbeat (20 s), samples (60 s), Discord report =====
+task.spawn(function()
+    local lastH, lastField = honey() or 0, nil
+    local tick, lastReport = 0, os.time()
+    task.wait(15)   -- the resume above must happen before we start writing _farmWasOn
+    while alive() do
+        task.wait(10)
+        tick = tick + 1
+        local now, hn = os.time(), honey()
+        if hn then
+            local f = currentField()
+            if f then
+                lastField = f
+                local rec = sess.fields[f] or { honey = 0, secs = 0 }
+                rec.secs = rec.secs + 10
+                sess.fields[f] = rec
+            end
+            -- honey arrives while converting: give it to the field the pollen came from
+            local d = hn - lastH
+            if d > 0 and lastField and sess.fields[lastField] then
+                sess.fields[lastField].honey = (sess.fields[lastField].honey or 0) + d
+            end
+            lastH = hn
+        end
+        if tick % 6 == 0 and hn then
+            samples[#samples + 1] = { t = now, h = hn }
+            while #samples > 61 do table.remove(samples, 1) end
+        end
+        if tick % 2 == 0 then
+            Cfg.flags._farmWasOn = Core.farmOn == true
+            sess.last, sess.honeyNow = now, hn or sess.honeyNow
+            pcall(function() writefile(SESSION_FILE, HttpService:JSONEncode(sess)) end)
+            ensureDir()
+            pcall(function()
+                writefile(DIR .. "/heartbeat.json", HttpService:JSONEncode({
+                    t = now, game = "Bee Swarm Simulator", place = game.PlaceId, job = game.JobId,
+                    private = (game.PrivateServerId or "") ~= "", farm = Core.farmOn == true,
+                    honey = hn, disconnected = disconnected or false,
+                }))
+            end)
+        end
+        local every = math.max(5, tonumber(Cfg.flags.statsEvery) or 60) * 60
+        if Cfg.flags.statsDiscord and now - lastReport >= every then
+            lastReport = now
+            ssbEvent({ type = "stats", lines = St.lines() })
+        end
+    end
+end)
+
+return St
+end
