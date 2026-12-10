@@ -971,7 +971,43 @@ local pCfg=addTab("Config","💾")
 section(pCfg,"Save Config")
 local cfgName="default"
 input(pCfg,"Name","default",function(v) cfgName=v end)
-button(pCfg,"Save Config",function() if writefile then pcall(function() writefile("KittySense_"..cfgName..".json", HttpSvc:JSONEncode(Cfg)) end) end end)
+-- what gets saved: everything except run-once switches and flags a quest turned on for itself
+local TRANSIENT={amuletRun=true,rj=true,giftedbasic=true,mutations=true,feed=true,retroswarm=true}
+local function snapshot()
+    local copy={}
+    for k,v in pairs(Cfg) do if k~="flags" then copy[k]=v end end
+    copy.flags={}
+    local qo=Core.questOn or {}
+    for k,v in pairs(Cfg.flags) do
+        if not TRANSIENT[k] and not qo[k] then copy.flags[k]=v end
+    end
+    return copy
+end
+local function saveTo(name)
+    if not writefile then return false end
+    return pcall(function() writefile("KittySense_"..name..".json", HttpSvc:JSONEncode(snapshot())) end)
+end
+button(pCfg,"Save Config",function() saveTo(cfgName) end)
+-- auto-save: settings survive a restart / teleport / rejoin without pressing Save (it's loaded back
+-- on start as "default"); written only when something changed
+ft(pCfg,"Auto Save Settings (to default)","autosave",true)
+local lSaved=info(pCfg,"Last auto-save: \u{2014}")
+task.spawn(function()
+    local sid=getgenv and getgenv().PollenixSID
+    local last
+    task.wait(20)   -- let everything load (and a reload restore its flags) first
+    while (not getgenv or getgenv().PollenixSID==sid) do
+        if Cfg.flags.autosave ~= false then
+            local ok,js=pcall(function() return HttpSvc:JSONEncode(snapshot()) end)
+            if ok and js~=last then
+                if pcall(function() writefile("KittySense_default.json", js) end) then
+                    last=js; lSaved.Text="Last auto-save: "..os.date("%H:%M:%S")
+                end
+            end
+        end
+        task.wait(15)
+    end
+end)
 section(pCfg,"Load Config")
 local function savedConfigs()
     local t={}

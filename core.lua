@@ -1443,6 +1443,7 @@ end
 
 local QUEST_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
 local questOn = {}   -- flags we switched on for a quest (switched back off when not needed)
+Core.questOn = questOn  -- (auto-save leaves these out)
 local questUsed = {} -- throttle for quest toy/item use
 local function questUse(fn, name)
     if os.clock() - (questUsed[name] or -1e9) > 60 then questUsed[name] = os.clock(); pcall(fn, name) end
