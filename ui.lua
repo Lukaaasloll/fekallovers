@@ -131,17 +131,32 @@ local function info(page,text)
     local _,t=baseRow(page); t.Text=text; t.TextColor3=T.sub; return t
 end
 local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page) end
-local function toggle(page,text,default,cb)
+-- get (optional): a function returning the real state; the switch follows it live, so it never shows
+-- OFF while the thing runs (Auto Farm started from elsewhere needed two clicks to stop - reported)
+local function toggle(page,text,default,cb,get)
     local r,t=baseRow(page); t.Text=text
+    if get then default=get() and true or false end
     local tr=make("Frame",{Size=UDim2.fromOffset(42,22),Position=UDim2.new(1,-54,0.5,-11),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,11)
     local dot=make("Frame",{Size=UDim2.fromOffset(16,16),Position=default and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,8)
     local st=default or false
+    local function show(v)
+        Tween:Create(tr,TweenInfo.new(0.15),{BackgroundColor3=v and T.on or T.off}):Play()
+        Tween:Create(dot,TweenInfo.new(0.15),{Position=v and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8)}):Play()
+    end
     make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text=""},r).MouseButton1Click:Connect(function()
         st=not st
-        Tween:Create(tr,TweenInfo.new(0.15),{BackgroundColor3=st and T.on or T.off}):Play()
-        Tween:Create(dot,TweenInfo.new(0.15),{Position=st and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8)}):Play()
+        show(st)
         if cb then task.spawn(cb,st) end
     end)
+    if get then
+        task.spawn(function()
+            while r.Parent do
+                local real=get() and true or false
+                if real~=st then st=real; show(st) end
+                task.wait(0.5)
+            end
+        end)
+    end
     return r
 end
 local function slider(page,text,min,max,default,cb)
@@ -410,7 +425,8 @@ info(pProg,"Task: None.")
 local pFarm=addTab("Auto Farm","🌻")
 section(pFarm,"Auto Farm")
 dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
-toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end)
+toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
+button(pFarm,"Stop Auto Farm",function() Core.toggle(false) end)
 ft(pFarm,"Auto Dig","autodig",true)
 toggle(pFarm,"Auto Sprinkler",Cfg.useSprinkler,function(on) Cfg.useSprinkler=on end)
 ft(pFarm,"Ignore Honey Token","ignorehoney")
