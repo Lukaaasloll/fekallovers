@@ -35,7 +35,8 @@ function M.offer()
         if type(data) == "table" then
             local f = frame()
             local ls = f and f:FindFirstChild("InfoNew") and lines(f.InfoNew.Text) or {}
-            return { kind = kind, name = data.Type or (kind .. " Amulet"), lines = ls }
+            local old = f and f:FindFirstChild("InfoOld") and lines(f.InfoOld.Text) or {}
+            return { kind = kind, name = data.Type or (kind .. " Amulet"), lines = ls, old = old }
         end
     end
     return nil
@@ -50,28 +51,62 @@ local function buffValue(line)
     return tonumber(line:match("^%+([%d%.]+)%%")) or 0
 end
 
--- does the offer satisfy Passives / Buffs / Min value / Require two passives?
-function M.matches(o)
-    local f = Cfg.flags
+local function parse(ls)
     local passives, buffs = {}, {}
-    for _, l in ipairs(o.lines) do
+    for _, l in ipairs(ls or {}) do
         local p = l:match("^%+Passive:%s*(.+)$")
         if p then passives[#passives + 1] = p else buffs[buffName(l)] = buffValue(l) end
     end
+    return passives, buffs
+end
+
+-- is anything asked for at all? With every filter on "Any" every roll would "match" and the loop
+-- stopped after one roll (reported: had to press Start again and again)
+function M.hasCriteria()
+    local f = Cfg.flags
+    return f.amuletTwoPassives or f.amuletBeatCurrent
+        or (f.amuletPassive and f.amuletPassive ~= "Any")
+        or (f.amuletBuffs and f.amuletBuffs ~= "Any") or (f.amuletBuffs2 and f.amuletBuffs2 ~= "Any")
+        or (tonumber(f.amuletBuffMin) or 0) > 0
+end
+
+-- does the offer satisfy Passives / Buffs / Min value / Require two passives / Beat current?
+function M.matches(o)
+    local f = Cfg.flags
+    local passives, buffs = parse(o.lines)
+    local oldPassives, oldBuffs = parse(o.old)
     if f.amuletTwoPassives and #passives < 2 then return false end
     local want = f.amuletPassive
-    if want and want ~= "Any" then
+    if want == "Any passive" then
+        if #passives == 0 then return false end
+    elseif want and want ~= "Any" then
         local hit = false
         for _, p in ipairs(passives) do if p == want then hit = true end end
         if not hit then return false end
     end
     local minv = tonumber(f.amuletBuffMin) or 0
+    local better = false
     for _, wb in ipairs({ f.amuletBuffs, f.amuletBuffs2 }) do
         if wb and wb ~= "Any" then
             local v = buffs[wb]
             if not v then return false end
             if wb ~= "Capacity" and v + 1e-6 < minv then return false end
+            if f.amuletBeatCurrent then
+                local ov = oldBuffs[wb] or -1
+                if v + 1e-6 < ov then return false end
+                if v > ov + 1e-6 then better = true end
+            end
         end
+    end
+    if f.amuletBeatCurrent then
+        -- never lose a passive the current amulet has
+        for _, op in ipairs(oldPassives) do
+            local keep = false
+            for _, p in ipairs(passives) do if p == op then keep = true end end
+            if not keep then return false end
+        end
+        if #passives > #oldPassives then better = true end
+        if not better then return false end
     end
     return true
 end
@@ -110,12 +145,21 @@ task.spawn(function()
             M.status = "Roll for 500B isn't captured yet - turn it off to roll normally"
             Cfg.flags.amuletRun = false
         end
+        if Cfg.flags.amuletRun and not M.hasCriteria() then
+            M.status = "Pick what you want first (passive / buff / beat current) - every roll would match"
+            Cfg.flags.amuletRun = false
+        end
         if Cfg.flags.amuletRun then
             local rolls = 0
             while Cfg.flags.amuletRun do
                 local o = M.offer()
+                local cap = tonumber(Cfg.flags.amuletMaxRolls) or 100
+                if not o and cap > 0 and rolls >= cap then
+                    M.status = ("Stopped after %d rolls (Max Rolls) - no match"):format(rolls)
+                    break
+                end
                 if not o then
-                    M.status = "Rolling " .. generator() .. "..."
+                    M.status = ("Rolling %s... (%d so far)"):format(generator(), rolls)
                     pcall(A.useToy, generator())
                     rolls = rolls + 1
                     o = waitOffer(10)
