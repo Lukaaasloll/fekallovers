@@ -157,15 +157,40 @@ local function reach(mon)
     return tonumber(r) or 25
 end
 
--- keep the player floating at a point (BodyVelocity hold, like Macroware hovering)
+-- keep the player floating (BodyVelocity hold, like Macroware hovering)
 local function hold(root, on)
     local bv = root:FindFirstChild("KSHold")
     if on and not bv then
         bv = Instance.new("BodyVelocity")
         bv.Name = "KSHold"; bv.MaxForce = Vector3.new(9e9, 9e9, 9e9); bv.Velocity = Vector3.zero
+        bv.P = 3000
         bv.Parent = root
-    elseif not on and bv then
-        bv:Destroy()
+    elseif not on then
+        if bv then bv:Destroy() end
+        local g = root:FindFirstChild("KSGyro"); if g then g:Destroy() end
+    end
+end
+
+-- smooth combat flight: no CFrame jumps - the hold's velocity pulls the character toward the goal
+-- (full speed far away, slowing down as it gets close, so it glides in without overshooting)
+-- and a gyro turns it smoothly to face where it's going (or `face`, e.g. the boss)
+local function steer(root, goal, maxSpeed, face)
+    hold(root, true)
+    local bv = root:FindFirstChild("KSHold")
+    local d = goal - root.Position
+    local dist = d.Magnitude
+    local speed = math.min(maxSpeed or 60, dist * 5)
+    bv.Velocity = dist > 0.3 and d.Unit * speed or Vector3.zero
+    local look = face and (face - root.Position) or d
+    look = Vector3.new(look.X, 0, look.Z)
+    if look.Magnitude > 1 then
+        local g = root:FindFirstChild("KSGyro")
+        if not g then
+            g = Instance.new("BodyGyro"); g.Name = "KSGyro"
+            g.MaxTorque = Vector3.new(0, 4e5, 0); g.P = 6000; g.D = 400
+            g.Parent = root
+        end
+        g.CFrame = CFrame.lookAt(root.Position, root.Position + look)
     end
 end
 
@@ -231,22 +256,18 @@ local function attack(mon, maxTime, noLoot, force)
         else
             goal = dodge(goal, root.Position)
         end
-        if crabSpot and (root.Position - goal).Magnitude < 90 then
-            -- step there in small moves (~70 studs/s) instead of a blocking tween, so a new warning
-            -- disk is seen and dodged on the way (a tween hid one and the player took 81 damage)
-            local d = goal - root.Position
-            if d.Magnitude > 3.5 then goal = root.Position + d.Unit * 3.5 end
-        elseif (root.Position - goal).Magnitude > 8 then
+        if (root.Position - goal).Magnitude > 120 then
             hold(root, false)
-            Move.tweenTo(goal)
+            Move.tweenTo(goal)                 -- long trip: the normal smooth flight
+        else
+            -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
+            steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
         end
-        hold(root, true)
-        root.CFrame = CFrame.new(goal) * (root.CFrame - root.CFrame.Position)
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
         if os.clock() - t0 > (maxTime or 300) then break end
-        task.wait(crabSpot and 0.05 or 0.2)
+        task.wait(crabSpot and 0.05 or 0.1)
     end
     local _, root = S.char()
     if root then hold(root, false) end
@@ -325,8 +346,7 @@ local function kite(mon, maxTime)
         elseif healing then
             groundY = groundY or y
             local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
-            hold(r, true)
-            r.CFrame = CFrame.new(spot) * (r.CFrame - r.CFrame.Position)
+            steer(r, spot, 40, bp)
         elseif d < near and lastPos and (r.Position - lastPos).Magnitude < 1 and os.clock() - stuckT > 0.4 then
             -- backing off goes nowhere: we're against a wall - take the most open way out
             local t = escape(r, bp)
@@ -386,13 +406,10 @@ local function tunnelFight(mon)
         local gx = math.clamp(bp.X + (landed and 32 or 60), minX, maxX)
         if math.abs(gx - bp.X) < 22 then gx = math.clamp(bp.X - 32, minX, maxX) end   -- cornered at the east end
         local goal = Vector3.new(gx, (floorY or 12) + 2, z)
-        local d = goal - root.Position
-        if d.Magnitude > 90 then
+        if (goal - root.Position).Magnitude > 120 then
             hold(root, false); Move.tweenTo(goal)
         else
-            if d.Magnitude > 3.5 then goal = root.Position + d.Unit * 3.5 end
-            hold(root, true)
-            root.CFrame = CFrame.new(goal) * (root.CFrame - root.CFrame.Position)
+            steer(root, goal, 45, bp)        -- glide backwards along the tunnel, facing the bear
         end
         task.wait(0.05)
     end
