@@ -29,7 +29,10 @@ local TweenService = game:GetService("TweenService")
 local Http = game:GetService("HttpService")
 local plr = Players.LocalPlayer
 
-local UI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
+local UI = {}
+function UI.notify(text, dur)
+    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Pollenix", Text = text, Duration = dur or 5 }) end)
+end
 
 local CFG_FILE = "Pollenix_aotr.json"
 local S = {
@@ -37,7 +40,7 @@ local S = {
     flags = {
         esp = false, napeVisible = false, extend = false, extendMulti = 1, erenExtend = false,
         escape = true, bladeRefill = true, antiInjury = false, autoRetry = false, antiAfk = true,
-        autoFarm = false, farmSpeed = 150, dashSpeed = 220,
+        autoFarm = false, legit = false, farmSpeed = 150, dashSpeed = 220,
         autoStart = false, map = "Shiganshina", difficulty = "Best", afterMission = "Retry",
     },
 }
@@ -324,8 +327,13 @@ local function runUp(hrp)
     local away = hrp.Position - n.Position
     away = Vector3.new(away.X, 0, away.Z)
     if away.Magnitude < 1 then away = Vector3.new(1, 0, 0) end
-    local dist = plr:GetAttribute("PX_RunUp") or 40
-    return n.Position + away.Unit * dist + Vector3.new(0, 12, 0)
+    if plr:GetAttribute("PX_Legit") then
+        -- a fresh, slightly different run-up for every pass
+        F.ru = F.ru or { d = math.random(30, 55), h = math.random(8, 22), side = math.random(-12, 12) }
+        local side = away.Unit:Cross(Vector3.yAxis) * F.ru.side
+        return n.Position + away.Unit * F.ru.d + side + Vector3.new(0, F.ru.h, 0)
+    end
+    return n.Position + away.Unit * 40 + Vector3.new(0, 12, 0)
 end
 local mv = RunService.Heartbeat:Connect(function(dt)
     if not plr:GetAttribute("PX_Farm") or not (F.nape and F.nape.Parent) then return end
@@ -333,15 +341,35 @@ local mv = RunService.Heartbeat:Connect(function(dt)
     local hrp = c and c.PrimaryPart
     if not hrp then return end
     for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
+    local legit = plr:GetAttribute("PX_Legit")
+    if F.mode == "idle" then
+        -- legit: short breather after a kill, drifting gently instead of freezing in the air
+        hrp.AssemblyLinearVelocity = Vector3.new(math.sin(os.clock() * 1.7) * 4, math.sin(os.clock() * 2.3) * 2, math.cos(os.clock() * 1.3) * 4)
+        hrp.CFrame = hrp.CFrame + hrp.AssemblyLinearVelocity * dt
+        return
+    end
     if F.mode == "approach" then
         F.a = runUp(hrp)
-        local off = F.a - hrp.Position
+        local goal = F.a
+        if legit then
+            -- go over buildings instead of through them: climb until the straight line is clear
+            local rp = RaycastParams.new()
+            rp.FilterType = Enum.RaycastFilterType.Exclude
+            rp.FilterDescendantsInstances = { c, workspace:FindFirstChild("Titans") }
+            local dir = F.a - hrp.Position
+            if dir.Magnitude > 5 and workspace:Raycast(hrp.Position, dir, rp) then
+                goal = Vector3.new(hrp.Position.X, math.max(hrp.Position.Y, F.a.Y) + 30, hrp.Position.Z) + dir.Unit * 10
+            end
+        end
+        local off = goal - hrp.Position
         local speed = plr:GetAttribute("PX_FarmSpeed") or 150
+        if legit then speed = math.min(speed, 105) * (0.9 + 0.2 * math.noise(os.clock() * 0.5)) end
         local step = math.min(off.Magnitude, speed * dt)
         local pos = off.Magnitude > 0.5 and (hrp.Position + off.Unit * step) or F.a
-        hrp.CFrame = CFrame.lookAt(pos, F.nape.Position)
+        hrp.CFrame = CFrame.lookAt(pos, legit and (pos + off.Unit) or F.nape.Position)
         hrp.AssemblyLinearVelocity = off.Magnitude > 0.5 and off.Unit * speed or Vector3.zero
-        if off.Magnitude < 3 then
+        if (F.a - hrp.Position).Magnitude < 3 then
+            F.ru = nil
             F.dir = (F.nape.Position - hrp.Position).Unit
             F.b = F.nape.Position + F.dir * 25
             F.mode = "dash"
@@ -353,6 +381,7 @@ local mv = RunService.Heartbeat:Connect(function(dt)
         if toN:Dot(F.dir) > 0 then F.dir = toN.Unit; F.b = F.nape.Position + F.dir * 25 end
         local off = F.b - hrp.Position
         local speed = plr:GetAttribute("PX_DashSpeed") or 220
+        if legit then speed = math.min(speed, 175) end
         local step = math.min(off.Magnitude, speed * dt)
         hrp.CFrame = CFrame.lookAt(hrp.Position + off.Unit * step, hrp.Position + off.Unit * (step + 1))
         hrp.AssemblyLinearVelocity = off.Unit * speed
@@ -369,7 +398,13 @@ while plr:GetAttribute("PX_Farm") do
     if hrp and hum and obj then
         plr:SetAttribute("PX_FarmNote", nil)
         if not aliveTitan(F.target) then
-            if F.target then plr:SetAttribute("PX_FarmKills", (plr:GetAttribute("PX_FarmKills") or 0) + 1) end
+            if F.target then
+                plr:SetAttribute("PX_FarmKills", (plr:GetAttribute("PX_FarmKills") or 0) + 1)
+                if plr:GetAttribute("PX_Legit") then
+                    F.mode = "idle"
+                    task.wait(1 + math.random() * 2.2)
+                end
+            end
             F.target = pick(hrp)
             F.nape = F.target and F.target.Hitboxes.Hit.Nape
             F.mode = "approach"
@@ -409,6 +444,7 @@ local function syncFarm()
     plr:SetAttribute("PX_Farm", (IN_MISSION and F.autoFarm) or nil)
     plr:SetAttribute("PX_FarmSpeed", F.farmSpeed)
     plr:SetAttribute("PX_DashSpeed", F.dashSpeed)
+    plr:SetAttribute("PX_Legit", F.legit or nil)
     if not (IN_MISSION and F.autoFarm) then return end
     if plr:GetAttribute("PX_FarmActor") then return end
     if not (run_on_actor and getactors) then UI.notify("Your executor has no run_on_actor - Auto Farm needs it") return end
@@ -461,7 +497,7 @@ local function missionLoop()
             local n = 0
             for _, t in ipairs(tf2:GetChildren()) do if t:IsA("Model") and titanAlive(t) then n = n + 1 end end
             if F.autoFarm then
-                S.status = ("Farm: %d alive, swings %d, sent %d, kills %d %s"):format(n, plr:GetAttribute("PX_FarmSwings") or 0,
+                S.status = ("%s: %d alive, swings %d, sent %d, kills %d %s"):format(F.legit and "Legit farm" or "Farm", n, plr:GetAttribute("PX_FarmSwings") or 0,
                     plr:GetAttribute("PX_FarmSent") or 0, plr:GetAttribute("PX_FarmKills") or 0, plr:GetAttribute("PX_FarmNote") or "")
             else
                 S.status = n .. " titans alive"
@@ -470,57 +506,215 @@ local function missionLoop()
     end
 end
 
----------------------------------------------------------------- UI
-local w = UI.window("Pollenix", "Attack on Titan Revolution" .. (IN_MISSION and " - mission" or " - lobby"), "PollenixAOTR")
-local statusLabel
-local function T(text, key, after)
-    return w:toggle(text, function() return F[key] end, function(v) F[key] = v save() if after then after() end end)
+---------------------------------------------------------------- UI (laid out like Tekkit Hub: dark panel, tabs on the left,
+-- option boxes in two columns with a red/green toggle square, Close -> small reopen button, RightShift / ; toggles)
+local UIS = game:GetService("UserInputService")
+local function make(class, props, parent)
+    local x = Instance.new(class)
+    for k, v in pairs(props or {}) do x[k] = v end
+    if parent then x.Parent = parent end
+    return x
+end
+local function round(o, r) make("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+local function stroke(o, t, c) return make("UIStroke", { Thickness = t or 2, Color = c or Color3.new(1, 1, 1) }, o) end
+local BOLD = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+local RED, GREEN = Color3.fromRGB(171, 0, 0), Color3.fromRGB(0, 200, 0)
+
+local guiRoot = (gethui and gethui()) or game:GetService("CoreGui")
+pcall(function() local o = guiRoot:FindFirstChild("PollenixAOTR") if o then o:Destroy() end end)
+pcall(function() local o = guiRoot:FindFirstChild("PollenixAOTR_Open") if o then o:Destroy() end end)
+local gui = make("ScreenGui", { Name = "PollenixAOTR", DisplayOrder = 999, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+if not pcall(function() gui.Parent = guiRoot end) or not gui.Parent then gui.Parent = plr:WaitForChild("PlayerGui") end
+local openGui = make("ScreenGui", { Name = "PollenixAOTR_Open", DisplayOrder = 999, ResetOnSpawn = false, Enabled = false })
+openGui.Parent = gui.Parent
+
+local main = make("Frame", { Name = "main", Size = UDim2.fromOffset(600, 360), Position = UDim2.new(0.6, -100, 0.3, 0),
+    BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.25, BorderSizePixel = 0, Active = true }, gui)
+round(main, 25) stroke(main, 2)
+
+local function box(parent, pos, size, name)
+    local f = make("Frame", { Name = name or "box", Position = pos, Size = size, BackgroundColor3 = Color3.fromRGB(41, 41, 41), BorderSizePixel = 0 }, parent)
+    round(f, 16) stroke(f, 1)
+    return f
+end
+local function label(parent, text, size, pos, ts)
+    return make("TextLabel", { Text = text, FontFace = BOLD, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0,
+        TextScaled = not ts, TextSize = ts or 14, TextWrapped = true, BackgroundTransparency = 1, Size = size or UDim2.fromScale(1, 1),
+        Position = pos or UDim2.new() }, parent)
 end
 
-w:section("Status")
-statusLabel = w:info("...")
+-- header: title, status, mode
+local title = box(main, UDim2.fromOffset(12, 10), UDim2.fromOffset(160, 40), "title")
+label(title, "Pollenix Hub", UDim2.new(1, -12, 1, -8), UDim2.fromOffset(6, 4))
+local statusBox = box(main, UDim2.fromOffset(182, 10), UDim2.fromOffset(406, 40), "status")
+local statusLabel = label(statusBox, "...", UDim2.new(1, -16, 1, 0), UDim2.fromOffset(8, 0), 14)
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
-w:section("Main")
-T("Titan ESP", "esp", applyEsp)
-T("Auto Grab Escape", "escape")
-T("Blade Refill", "bladeRefill")
-T("Nape Extend", "extend", applyNapes)
-w:slider("Nape Extend Multiplier (x10%)", 1, 20, function() return math.floor(F.extendMulti * 10 + 0.5) end,
-    function(v) F.extendMulti = v / 10 save() if F.extend then applyNapes() end end)
-T("Nape Visible", "napeVisible", applyNapes)
-T("Extend Eren Weakpoint", "erenExtend", applyEren)
-T("Anti-Injury", "antiInjury")
+-- drag by the header area
+do
+    local dragging, start, startPos
+    local grip = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), ZIndex = 0 }, main)
+    conn(grip.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, start, startPos = true, i.Position, main.Position
+        end
+    end))
+    conn(UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - start
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+    conn(UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
+    end))
+end
 
-w:section("Farm")
-T("Auto Farm (experimental)", "autoFarm", syncFarm)
-w:slider("Dash Speed (damage)", 120, 320, function() return F.dashSpeed end, function(v) F.dashSpeed = v save() plr:SetAttribute("PX_DashSpeed", v) end)
-w:slider("Farm Fly Speed", 60, 200, function() return F.farmSpeed end, function(v) F.farmSpeed = v save() plr:SetAttribute("PX_FarmSpeed", v) end)
-T("Auto Retry", "autoRetry")
-w:choice("After a mission", { "Retry", "Lobby" }, function() return F.afterMission end, function(v) F.afterMission = v save() end)
-w:button("TP To Refill", tpRefill)
+-- pages + left tab column
+local pages, tabStrokes = {}, {}
+local function showPage(name)
+    for n, p in pairs(pages) do p.Visible = n == name end
+    for n, s in pairs(tabStrokes) do s.Color = n == name and Color3.new(1, 1, 1) or Color3.fromRGB(100, 100, 100) end
+end
+local tabY = 62
+local function tab(name, cb)
+    local f = box(main, UDim2.fromOffset(12, tabY), UDim2.fromOffset(100, 44), name .. "B")
+    tabStrokes[name] = f:FindFirstChildOfClass("UIStroke")
+    local b = make("TextButton", { Text = name, FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
+        BackgroundTransparency = 1, Size = UDim2.new(1, -10, 1, -14), Position = UDim2.fromOffset(5, 7) }, f)
+    conn(b.Activated:Connect(cb or function() showPage(name) end))
+    tabY = tabY + 54
+    return b
+end
+local function page(name)
+    local p = make("Frame", { Name = name, BackgroundTransparency = 1, Position = UDim2.fromOffset(124, 62), Size = UDim2.new(1, -136, 1, -74), Visible = false }, main)
+    make("UIGridLayout", { CellSize = UDim2.new(0.5, -6, 0, 44), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, p)
+    pages[name] = p
+    return p
+end
+local order = 0
+local function cell(p)
+    order = order + 1
+    local f = make("Frame", { BackgroundTransparency = 1, LayoutOrder = order }, p)
+    round(f, 12) stroke(f, 2)
+    return f
+end
+-- option with the red/green square on the right (like Tekkit's toggles)
+local toggles = {}
+local function opt(p, text, key, after)
+    local f = cell(p)
+    label(f, text, UDim2.new(0.68, -8, 0.8, 0), UDim2.new(0, 8, 0.1, 0)).TextXAlignment = Enum.TextXAlignment.Left
+    local sq = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = F[key] and GREEN or RED, BorderSizePixel = 0,
+        Size = UDim2.new(0.22, 0, 0.72, 0), Position = UDim2.new(0.74, 0, 0.14, 0) }, f)
+    round(sq, 8)
+    local function paint() sq.BackgroundColor3 = F[key] and GREEN or RED end
+    toggles[#toggles + 1] = paint
+    conn(sq.Activated:Connect(function()
+        F[key] = not F[key] save() paint()
+        if after then task.spawn(after) end
+    end))
+    return f
+end
+-- option with a number box (Tekkit's "Nape Multi")
+local function numBox(p, text, key, lo, hi, after)
+    local f = cell(p)
+    label(f, text, UDim2.new(0.68, -8, 0.8, 0), UDim2.new(0, 8, 0.1, 0)).TextXAlignment = Enum.TextXAlignment.Left
+    local tb = make("TextBox", { Text = tostring(F[key]), FontFace = BOLD, TextSize = 14, TextColor3 = Color3.new(0, 0, 0),
+        BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClearTextOnFocus = false,
+        Size = UDim2.new(0.24, 0, 0.72, 0), Position = UDim2.new(0.73, 0, 0.14, 0) }, f)
+    round(tb, 8)
+    conn(tb.FocusLost:Connect(function()
+        local v = tonumber(tb.Text)
+        if v and v >= lo and v <= hi then F[key] = v save() if after then task.spawn(after) end
+        else UI.notify(("%s: put a value between %s and %s"):format(text, lo, hi)) end
+        tb.Text = tostring(F[key])
+    end))
+    return f
+end
+-- plain action / cycle button
+local function action(p, text, cb)
+    local f = cell(p)
+    local b = make("TextButton", { Text = text, FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
+        BackgroundTransparency = 1, Size = UDim2.new(1, -16, 0.7, 0), Position = UDim2.new(0, 8, 0.15, 0) }, f)
+    conn(b.Activated:Connect(function() task.spawn(cb, b) end))
+    return b
+end
+local function note(p, text)
+    local f = cell(p)
+    local l = label(f, text, UDim2.new(1, -12, 1, -6), UDim2.fromOffset(6, 3), 11)
+    l.TextColor3 = Color3.fromRGB(255, 200, 120)
+    return f
+end
 
-w:section("Lobby")
-local mapBtn, diffBtn
-mapBtn = w:button("Map: " .. F.map, function()
+-- Main
+local pMain = page("Main")
+opt(pMain, "Titan ESP", "esp", applyEsp)
+opt(pMain, "Auto Grab Escape", "escape")
+opt(pMain, "Nape Extend", "extend", applyNapes)
+opt(pMain, "Blade Refill", "bladeRefill")
+numBox(pMain, "Nape Multi", "extendMulti", 0, 2, function() if F.extend then applyNapes() end end)
+opt(pMain, "Anti-Injury", "antiInjury")
+opt(pMain, "Nape Visible", "napeVisible", applyNapes)
+opt(pMain, "Extend Eren Weakpoint", "erenExtend", applyEren)
+
+-- Farm (Tekkit's "Testing" page)
+local pFarm = page("Farm")
+opt(pFarm, "Auto Farm", "autoFarm", syncFarm)
+opt(pFarm, "Legit Mode", "legit", syncFarm)
+opt(pFarm, "Auto Retry", "autoRetry")
+local afterBtn = action(pFarm, "After Mission: " .. F.afterMission, function(b)
+    F.afterMission = F.afterMission == "Retry" and "Lobby" or "Retry" save()
+    b.Text = "After Mission: " .. F.afterMission
+end)
+numBox(pFarm, "Fly Speed", "farmSpeed", 60, 200, syncFarm)
+numBox(pFarm, "Dash Speed", "dashSpeed", 120, 320, syncFarm)
+action(pFarm, "TP To Refill", tpRefill)
+opt(pFarm, "Anti-AFK", "antiAfk", function() if F.antiAfk then antiAfk() end end)
+note(pFarm, "These features are in testing and may ban you, use at your own risk.")
+note(pFarm, "Legit Mode: ODM speeds, pauses, flies over walls.")
+
+-- Lobby
+local pLobby = page("Lobby")
+action(pLobby, "Map: " .. F.map, function(b)
     local i = table.find(MAPS, F.map) or 0
     F.map = MAPS[i % #MAPS + 1] save()
-    mapBtn.Text = "Map: " .. F.map
+    b.Text = "Map: " .. F.map
 end)
-diffBtn = w:button("Difficulty: " .. F.difficulty, function()
+action(pLobby, "Difficulty: " .. F.difficulty, function(b)
     local i = table.find(DIFFS, F.difficulty) or 0
     F.difficulty = DIFFS[i % #DIFFS + 1] save()
-    diffBtn.Text = "Difficulty: " .. F.difficulty
+    b.Text = "Difficulty: " .. F.difficulty
 end)
-T("Auto Start Mission (in lobby)", "autoStart")
-w:button("Start Mission Now", function()
+opt(pLobby, "Auto Start Mission", "autoStart")
+action(pLobby, "Start Mission Now", function()
     if IN_MISSION then UI.notify("You are already in a mission") return end
     startMission()
 end)
+note(pLobby, "Best = highest difficulty you have unlocked.")
+note(pLobby, "After Mission = Lobby lets Auto Start pick it.")
 
-w:section("Other")
-w:button("Check ShadowBan", shadowban)
-T("Anti-AFK", "antiAfk")
-w:info("Toggle the window with ; (semicolon). Settings are saved and carry over between missions.\nAfter a mission: Retry repeats the same mission; Lobby goes back so Auto Start can pick the map and the best difficulty you unlocked.\nWhen the game asks if you are still playing, you answer it - Pollenix only warns you.\nAuto Farm and Nape Extend can get you banned - use them at your own risk.")
+tab("Main")
+tab("Farm")
+tab("Lobby")
+tab("ShadowBan", function() task.spawn(shadowban) end)
+tab("Close", function() gui.Enabled = false openGui.Enabled = true end)
+showPage("Main")
+
+-- small reopen button (top right, like Tekkit's "Open")
+local ob = make("Frame", { Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -130, 0, 60), BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 0.3, BorderSizePixel = 0 }, openGui)
+round(ob, 12) stroke(ob, 2)
+local obb = make("TextButton", { Text = "Pollenix", FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
+    BackgroundTransparency = 1, Size = UDim2.new(1, -12, 1, -10), Position = UDim2.fromOffset(6, 5) }, ob)
+conn(obb.Activated:Connect(function() gui.Enabled = true openGui.Enabled = false end))
+conn(UIS.InputEnded:Connect(function(i, gp)
+    if i.KeyCode == Enum.KeyCode.RightShift or (not gp and i.KeyCode == Enum.KeyCode.Semicolon) then
+        gui.Enabled = not gui.Enabled
+        openGui.Enabled = not gui.Enabled
+    end
+end))
+local w = { destroy = function() pcall(function() gui:Destroy() end) pcall(function() openGui:Destroy() end) end }
 
 ---------------------------------------------------------------- start
 S.syncFarm, S.applyAll, S.save = syncFarm, function() applyEsp() applyNapes() applyEren() end, save
@@ -529,9 +723,8 @@ function S.stop()
     plr:SetAttribute("PX_Farm", nil)
     for _, c in ipairs(S.conns) do pcall(function() c:Disconnect() end) end
     S.conns = {}
-    pcall(function() w:destroy() end)
+    pcall(function() w.destroy() end)
 end
-w.onClose = function() if S.running then S.stop() end end
 
 task.spawn(function()
     while alive() do
