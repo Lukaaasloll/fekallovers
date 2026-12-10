@@ -234,6 +234,41 @@ local function grabLoot(pos, radius, maxTime)
     end
 end
 
+local fieldOf   -- defined further down (mob spawners)
+-- after a kill: the game's own MonsterTypes say how the loot drops. "FieldScatter" (Coconut Crab,
+-- Mondo Chick, verified) spreads it over the whole field, so sweep the field the boss died in;
+-- anything else drops around the body
+local lootTypes = {}
+local function lootTypeOf(mon)
+    local base = mon.name:gsub("%s*%(.*$", "")
+    if lootTypes[base] == nil then
+        lootTypes[base] = false
+        pcall(function()
+            local t = require(game:GetService("ReplicatedStorage").MonsterTypes[base])
+            lootTypes[base] = t.LootDropType or false
+        end)
+    end
+    return lootTypes[base]
+end
+local function afterKill(mon, pos, radius, maxTime)
+    if not pos then return end
+    if lootTypeOf(mon) == "FieldScatter" then
+        local fz = workspace:FindFirstChild("FlowerZones")
+        local name = fieldOf and fieldOf(pos)
+        local f = fz and name and fz:FindFirstChild(name)
+        if f then
+            local c = f.Position
+            Move.tweenTo(c)
+            task.wait(1.5)
+            grabLoot(c, math.max(f.Size.X, f.Size.Z) / 2 + 10, 90)
+            return
+        end
+    end
+    Move.tweenTo(pos)
+    task.wait(0.8)            -- tokens pop out a moment after the kill
+    grabLoot(pos, radius, maxTime)
+end
+
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -285,18 +320,7 @@ local function attack(mon, maxTime, noLoot, force)
     if root then hold(root, false) end
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
-        local pos = mon.root.Position
-        if box and not alive(mon) then
-            -- the crab scatters its loot over the whole field (LootDropType FieldScatter): sweep it all
-            pos = Vector3.new(box[1].X, pos.Y, box[1].Z)
-            Move.tweenTo(pos)
-            task.wait(1.5)
-            grabLoot(pos, 75, 60)
-        else
-            Move.tweenTo(pos)
-            task.wait(0.8)            -- tokens pop out a moment after the kill
-            grabLoot(pos)
-        end
+        afterKill(mon, mon.root.Position)
     end
 end
 
@@ -397,10 +421,7 @@ local function kite(mon, maxTime)
     if r then hold(r, false) end
     -- grab the loot where it died
     if C.running and S.alive() and mon.root and not alive(mon) then
-        local pos = mon.root.Position
-        Move.tweenTo(pos)
-        task.wait(0.8)
-        grabLoot(pos, has(mon.name, "Mondo") and 90 or 70, has(mon.name, "Mondo") and 90 or 60)
+        afterKill(mon, mon.root.Position)
     end
 end
 -- Tunnel Bear: 1000 attack (one hit kills), 15 stud reach, walks only 6 studs/s down the 690-stud
@@ -450,7 +471,7 @@ local MOB_SPAWNERS = {
     Ladybug = { "Ladybug", "Mushroom" }, ["Rhino Beetle"] = { "Rhino", "PineappleBeetle" },
     Spider = { "Spider" }, Mantis = { "Mantis" }, Scorpion = { "RoseBush" }, Werewolf = { "Werewolf" },
 }
-local function fieldOf(pos)
+function fieldOf(pos)
     local fz = workspace:FindFirstChild("FlowerZones"); if not fz then return nil end
     local best, bd
     for _, f in ipairs(fz:GetChildren()) do
