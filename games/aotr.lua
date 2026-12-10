@@ -335,7 +335,7 @@ local function runUp(hrp)
     end
     return n.Position + away.Unit * 40 + Vector3.new(0, 12, 0)
 end
-local mv = RunService.Heartbeat:Connect(function(dt)
+local function step(dt)
     if not plr:GetAttribute("PX_Farm") or not (F.nape and F.nape.Parent) then return end
     local c = plr.Character
     local hrp = c and c.PrimaryPart
@@ -387,6 +387,11 @@ local mv = RunService.Heartbeat:Connect(function(dt)
         hrp.AssemblyLinearVelocity = off.Unit * speed
         if off.Magnitude < 2 or os.clock() - F.dashStart > 1.5 then F.mode = "approach" end
     end
+end
+local mv = RunService.Heartbeat:Connect(function(dt)
+    local ok, err = pcall(step, dt)
+    plr:SetAttribute("PX_FarmMode", F.mode .. (F.nape and ("/%.0f"):format((F.nape.Position - (plr.Character and plr.Character.PrimaryPart and plr.Character.PrimaryPart.Position or F.nape.Position)).Magnitude) or "/-"))
+    if not ok then plr:SetAttribute("PX_FarmErr", tostring(err)) end
 end)
 
 local obj
@@ -498,7 +503,8 @@ local function missionLoop()
             for _, t in ipairs(tf2:GetChildren()) do if t:IsA("Model") and titanAlive(t) then n = n + 1 end end
             if F.autoFarm then
                 S.status = ("%s: %d alive, swings %d, sent %d, kills %d %s"):format(F.legit and "Legit farm" or "Farm", n, plr:GetAttribute("PX_FarmSwings") or 0,
-                    plr:GetAttribute("PX_FarmSent") or 0, plr:GetAttribute("PX_FarmKills") or 0, plr:GetAttribute("PX_FarmNote") or "")
+                    plr:GetAttribute("PX_FarmSent") or 0, plr:GetAttribute("PX_FarmKills") or 0,
+                    (plr:GetAttribute("PX_FarmNote") or "") .. " " .. tostring(plr:GetAttribute("PX_FarmMode") or "") .. " " .. tostring(plr:GetAttribute("PX_FarmErr") or ""))
             else
                 S.status = n .. " titans alive"
             end
