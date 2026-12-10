@@ -100,11 +100,15 @@ Tested in game (2026-12-10):
 - [x] Auto Star Amulet — keeps rolling until a real match; Any passive / Beat current / Max Rolls
 - [x] Farm pauses cleanly (Memory Match, fights, pickups) - no convert trips mid-minigame
 - [x] Patterns: Pineshift Redux (Pine Tree Forest default)
+- [x] Farm Boosted Fields — active field boosts from the buff tiles, most stacks of your hive colour (verified: went to the x3 field)
+- [x] Hive colour from the bees in the hive (Settings > Hive Colour to override)
+- [x] Settings auto-save; menu settings show their stored value; 25 settings with no code removed (see TODO)
+- [x] Blender queue multi-select; Wind Shrine donation verified
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
 - [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 
-Built, not re-tested this round: Auto Blender, Wind Shrine, hive tools, webhook. TDS / SPTS: parse fine, not re-run in game today.
+Built, not re-tested this round: hive tools (Royal Jelly / feed / mutations), webhook sending (no URL set). TDS / SPTS: parse fine, not re-run in game today.
 
 Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).

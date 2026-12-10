@@ -68,3 +68,11 @@ Face Balloons During Tidal Surge, Farm Totems, Auto Maintain 4X, Auto Badge Clai
 Maintain Cool Breeze When Converting, Avoid Mobs When Entering Fields, Send Graph Webhook,
 Hide Task Display, Quest Priority, Dapper Minimum Potential, Field Dice target field,
 Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored Stickers.
+
+## Findings for the event features (2026-12-10)
+- Leaves and Fireflies are tokens in the game's quests ("Collect Tokens", Tag Leaves / Fireflies); Fireflies only
+  at night (move in packs, drop Moon Charms). Token decal ids still unknown - need one seen in workspace.Collectibles.
+- Mythic Meteors: ReplicatedStorage.LocalFX.MythicMeteor drops a "Meteor" clone after a delay with a radius;
+  "Catch Mythic Meteors" = be inside it when it lands (like coconuts). Likely a coloured warning disk -
+  combat.lua already hooks ParticleTools.MakeWarningDisk (hostile = no colour); friendly ones could be caught.
+- Badges are awarded by the game (BadgeEvent is server -> client only): no claim needed.
