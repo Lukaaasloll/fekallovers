@@ -199,25 +199,37 @@ end
 -- touch), nearest first, until none are left within reach or ~20 s passed
 local function grabLoot(pos, radius, maxTime)
     if not pos then return end
-    local t0, visited = os.clock(), {}
-    while on() and S.alive() and os.clock() - t0 < (maxTime or 20) do
+    radius, maxTime = radius or 70, maxTime or 60
+    -- walk over EVERY token around the kill: nearest first, re-try ones we passed but didn't pick up
+    -- (up to 3 times), and keep waiting while drops are still popping out - stop only once nothing has
+    -- been left to grab for 3 s (or after maxTime)
+    local t0, tries, idleSince = os.clock(), {}, nil
+    while on() and S.alive() and os.clock() - t0 < maxTime do
         local col = workspace:FindFirstChild("Collectibles")
         local _, root = S.char()
         if not (col and root) then break end
         local best, bd
         for _, c in ipairs(col:GetChildren()) do
             local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
-            if part and not visited[c] and (part.Position - pos).Magnitude < (radius or 60) then
+            if part and (tries[c] or 0) < 3 and part.Transparency < 0.95
+                and (Vector3.new(part.Position.X - pos.X, 0, part.Position.Z - pos.Z)).Magnitude < radius then
                 local d = (part.Position - root.Position).Magnitude
                 if not bd or d < bd then best, bd = c, d end
             end
         end
-        if not best then break end
-        visited[best] = true
-        local part = best:IsA("BasePart") and best or best:FindFirstChildWhichIsA("BasePart")
-        if part then
-            pcall(Move.tweenTo, Vector3.new(part.Position.X, root.Position.Y, part.Position.Z))
-            task.wait(0.08)
+        if best then
+            idleSince = nil
+            tries[best] = (tries[best] or 0) + 1
+            local part = best:IsA("BasePart") and best or best:FindFirstChildWhichIsA("BasePart")
+            if part then
+                pcall(Move.tweenTo, part.Position)          -- right onto the token (picked up on touch)
+                local tw = os.clock()
+                while best.Parent and os.clock() - tw < 0.35 do task.wait(0.05) end
+            end
+        else
+            idleSince = idleSince or os.clock()
+            if os.clock() - idleSince > 3 then break end
+            task.wait(0.2)
         end
     end
 end
@@ -279,7 +291,7 @@ local function attack(mon, maxTime, noLoot, force)
             pos = Vector3.new(box[1].X, pos.Y, box[1].Z)
             Move.tweenTo(pos)
             task.wait(1.5)
-            grabLoot(pos, 75, 45)
+            grabLoot(pos, 75, 60)
         else
             Move.tweenTo(pos)
             task.wait(0.8)            -- tokens pop out a moment after the kill
@@ -388,7 +400,7 @@ local function kite(mon, maxTime)
         local pos = mon.root.Position
         Move.tweenTo(pos)
         task.wait(0.8)
-        grabLoot(pos)
+        grabLoot(pos, has(mon.name, "Mondo") and 90 or 70, has(mon.name, "Mondo") and 90 or 60)
     end
 end
 -- Tunnel Bear: 1000 attack (one hit kills), 15 stud reach, walks only 6 studs/s down the 690-stud
@@ -425,7 +437,7 @@ local function tunnelFight(mon)
     if root then hold(root, false) end
     if C.running and S.alive() and not alive(mon) and mon.root then
         task.wait(1)
-        grabLoot(Vector3.new(mon.root.Position.X, (floorY or 12) + 2, z), 90, 35)
+        grabLoot(Vector3.new(mon.root.Position.X, (floorY or 12) + 2, z), 90, 45)
     end
 end
 
