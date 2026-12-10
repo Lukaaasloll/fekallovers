@@ -112,6 +112,9 @@ task.spawn(function()
                 -- quests of every stage reached so far (never ones that spend items: feeding, using items)
                 local function on(k) if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end end
                 on("autoquests")
+                -- the farm has to run for any of this to happen (reported: switched on, nothing moved)
+                local core = getgenv and getgenv().Pollenix
+                if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
                 local cur
                 for _, st in ipairs(STAGES) do
                     if bees >= st.bees then
@@ -131,6 +134,9 @@ task.spawn(function()
             -- switched off: undo only what progression turned on itself
             for k in pairs(turnedOn) do Cfg.flags[k] = false end
             turnedOn = {}
+            local core = getgenv and getgenv().Pollenix
+            if P.startedFarm and core and core.toggle then core.toggle(false) end
+            P.startedFarm = nil
             P.status = "off"
         end
         if not Cfg.flags.autoprog then lastRun = -1e9 end
