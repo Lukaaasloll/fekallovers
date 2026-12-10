@@ -138,86 +138,78 @@ local function tryReadAll(ts)
     return true
 end
 
--- flip-and-remember: learn faces as we flip, match pairs as soon as we know them
+-- flip-and-remember (faces hidden: every tile shows the same placeholder face until turned - Mega,
+-- verified). One turn = two flips: a known pair first; else an unknown tile, then its known twin if we
+-- have seen that face, else another unknown tile. A miss turns back by itself - wait for that.
+local function waitSettled(ts)
+    -- the board slides in: clicks during that were ignored (verified) - wait until a tile stops moving
+    local probe = ts[1]
+    local last, still = nil, 0
+    for _ = 1, 40 do
+        local p = probe.AbsolutePosition
+        if last and (p - last).Magnitude < 0.5 then still += 1 else still = 0 end
+        if still >= 4 then return end
+        last = p
+        task.wait(0.1)
+    end
+end
 local function flipRemember(ts)
-    -- card back = the image most tiles show now
-    local cnt, back, bestN = {}, nil, 0
-    for _, s in ipairs(ts) do local f = faceImage(s); if f then cnt[f] = (cnt[f] or 0) + 1 end end
-    for f, n in pairs(cnt) do if n > bestN then back, bestN = f, n end end
-
-    -- read a tile's face by flipping it: whichever image inside the slot changed and isn't the
-    -- back is the face (the game may show it on a different label than the face-down one)
-    local function snap(slot)
-        local m = {}
-        for _, x in ipairs(slot:GetDescendants()) do
-            if x:IsA("ImageLabel") or x:IsA("ImageButton") then m[x] = x.Image end
-        end
-        return m
+    waitSettled(ts)
+    local back = faceImage(ts[1])               -- the placeholder every hidden tile shows
+    local seen, matched = {}, {}                -- slot -> face, slot -> true
+    local function face(slot)
+        local f = faceImage(slot)
+        if f and f ~= back and f ~= "" then return f end
     end
-    local function flipRead(slot)
-        local before = snap(slot)
-        clickSlot(slot)
-        for _ = 1, 8 do
-            task.wait(0.12)
-            for x, img in pairs(before) do
-                local now = x.Image
-                if now ~= img and now ~= back and now ~= "" then return now end
-            end
-            local f = faceImage(slot)
-            if f and f ~= back then return f end
+    local function unknown(skip)
+        for _, sl in ipairs(ts) do
+            if not matched[sl] and not seen[sl] and sl ~= skip then return sl end
         end
-        return nil
     end
-
-    local known, matched, unreadable = {}, {}, 0
-    local function nextUnknown(skip)
-        for _, s in ipairs(ts) do
-            if not matched[s] and s ~= skip then
-                local seen = false
-                for _, k in pairs(known) do if k == s then seen = true end end
-                if not seen then return s end
+    local function twinOf(f, skip)
+        for sl, ff in pairs(seen) do
+            if ff == f and sl ~= skip and not matched[sl] then return sl end
+        end
+    end
+    local function knownPair()
+        for sl, f in pairs(seen) do
+            if not matched[sl] then
+                local t = twinOf(f, sl)
+                if t then return sl, t end
             end
         end
     end
-    local guard = 0
-    while findBoard() and guard < #ts do
-        guard += 1
-        -- a known pair? take it
-        local pairDone = false
-        local byFace = {}
-        for f, s in pairs(known) do if not matched[s] then byFace[f] = s end end
-        -- (known holds one slot per face; pairs are completed below as soon as a 2nd shows up)
-        local a = nextUnknown()
-        if not a then break end
-        local fa = flipRead(a)
-        if not fa then
-            unreadable += 1
-            if unreadable >= 2 then M.gaveUpOn = findBoard(); return end   -- can't read faces: stop, don't burn chances
+    local function turnedBack(x, y)
+        local t0 = os.clock()
+        while os.clock() - t0 < 3 do
+            if not revealed(x) and not revealed(y) then return end
+            task.wait(0.1)
         end
-        if fa and byFace[fa] then
-            clickSlot(byFace[fa]); task.wait(0.6)
-            matched[a] = true; matched[byFace[fa]] = true; known[fa] = nil
-            pairDone = true
+    end
+    for turn = 1, #ts * 2 do
+        if not findBoard() then break end
+        local ch = M.chances and M.chances()
+        if ch and ch <= 0 then dbg("no chances left"); break end
+        local a, b = knownPair()
+        if not a then
+            a = unknown()
+            if not a then dbg("all tiles matched"); break end
+        end
+        if not flip(a) then break end
+        local fa = face(a); if fa then seen[a] = fa end
+        if not b then
+            b = (fa and twinOf(fa, a)) or unknown(a)
+            if not b then break end
+        end
+        if not flip(b) then break end
+        local fb = face(b); if fb then seen[b] = fb end
+        dbg(("turn %d: %s / %s -> %s"):format(turn, tostring(fa and fa:match("%d+$")), tostring(fb and fb:match("%d+$")),
+            (fa and fa == fb) and "MATCH" or "miss"))
+        if fa and fa == fb then
+            matched[a], matched[b] = true, true
+            task.wait(0.4)
         else
-            local b = nextUnknown(a)
-            if fa then known[fa] = a end
-            if b then
-                local fb = flipRead(b)
-                if fb and fa and fb == fa then
-                    matched[a] = true; matched[b] = true; known[fa] = nil
-                elseif fb then
-                    if known[fb] and known[fb] ~= b then
-                        -- b matches an earlier tile: remember, pair it next turn
-                        local other = known[fb]
-                        task.wait(0.8)
-                        clickSlot(b); task.wait(0.35); clickSlot(other); task.wait(0.6)
-                        matched[b] = true; matched[other] = true; known[fb] = nil
-                    else
-                        known[fb] = b
-                    end
-                end
-                task.wait(0.8)   -- let a miss flip back
-            end
+            turnedBack(a, b)
         end
     end
 end
@@ -236,6 +228,7 @@ function M.solve()
     if board == M.gaveUpOn or board == M.doneOn then return false end
     local ts = tiles(board)
     if #ts == 0 then return false end
+    waitSettled(ts)
     do
         local fs = {}
         for i, sl in ipairs(ts) do fs[#fs + 1] = i .. "=" .. tostring((faceImage(sl) or "nil"):match("%d+$")) end
