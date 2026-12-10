@@ -215,7 +215,24 @@ local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,fun
 local pHome=addTab("Home","🏠")
 section(pHome,"Pollenix")
 info(pHome,"made with love \u{2661}")
-info(pHome,"")
+local lNow=info(pHome,"Now: idle")
+local lErr=info(pHome,"Last error: none")
+task.spawn(function()
+    while lNow.Parent do
+        local now="idle"
+        if Combat.busy then now="fighting "..tostring(Combat.fightName or "a monster")
+        elseif Core.roboRound then now="Robo Bear round"
+        elseif Core.converting then now="converting honey"
+        elseif Core.paused then now="fetching something"
+        elseif Core.running then now="farming "..tostring(Combat.fieldOverride or Core.questField or Cfg.field or "")
+        end
+        lNow.Text="Now: "..now
+        local e=Core.lastError
+        if Combat.lastError and (not e or Combat.lastError>e) then e=Combat.lastError end
+        lErr.Text="Last error: "..(e and e:sub(1,90) or "none")
+        task.wait(1)
+    end
+end)
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
 toggle(pHome,"Stop Everything",false,function(on)
     if not on then return end

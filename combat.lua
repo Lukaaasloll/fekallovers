@@ -568,7 +568,19 @@ function C.run()
     C.busy = false
 end
 
-function C.start() if not on() then task.spawn(C.run) end end
+-- an error inside the fight loop must not leave C.busy set (that would pause the farm forever):
+-- catch it, remember it for the status line, clear the state - the supervisor restarts the loop
+function C.start()
+    if on() then return end
+    task.spawn(function()
+        local ok, err = pcall(C.run)
+        if not ok then
+            C.lastError = os.date("%H:%M ") .. "combat: " .. tostring(err)
+            warn("[Pollenix] " .. C.lastError)
+            C.running, C.busy, C.fieldOverride = false, false, nil
+        end
+    end)
+end
 function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil end
 function C.anyEnabled()
     local f = Cfg.flags

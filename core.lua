@@ -6,6 +6,19 @@ local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
 Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
+
+-- background loops: an error restarts the loop after 3 s instead of silently killing the feature
+local function loop(body)
+    task.spawn(function()
+        while (not getgenv or getgenv().PollenixSID == SID) do
+            local ok, err = pcall(body)
+            if ok then break end
+            Core.lastError = os.date("%H:%M ") .. "loop: " .. tostring(err)
+            warn("[Pollenix] " .. Core.lastError)
+            task.wait(3)
+        end
+    end)
+end
 local Hive = req("hive")
 local Tok = req("tokens")
 local Ev = req("events")
@@ -286,7 +299,7 @@ local PROJ_SKIP = { Orb = true, Star = true, PetalShuriken = true, Bloom = true,
     ["Smoke Puff"] = true, Gem = true, MeshPart = true, Spotlight = true }
 local projLast, projDodge = {}, nil
 local aimState = {}
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Core.roboRound then
             local me = S.position()
@@ -575,12 +588,29 @@ function Core.run()
     end
 end
 
-function Core.start() if not live() then task.spawn(Core.run) end end
+-- the farm loop survives its own errors: log it (status line shows Core.lastError), wait, run again
+local function noteError(where, err)
+    Core.lastError = os.date("%H:%M ") .. where .. ": " .. tostring(err)
+    warn("[Pollenix] " .. Core.lastError)
+end
+function Core.start()
+    if live() then return end
+    task.spawn(function()
+        while true do
+            local ok, err = pcall(Core.run)
+            if ok or not Core.running or (getgenv and getgenv().PollenixSID ~= SID) then break end
+            noteError("farm", err)
+            pcall(function() local _, root = S.char(); local bv = root and root:FindFirstChild("KSMove"); if bv then bv:Destroy() end end)
+            task.wait(2)
+            if not Core.running then break end
+        end
+    end)
+end
 function Core.stop() Core.running = false end
 function Core.toggle(on) Core.farmOn = on; if on then Core.start() else Core.stop() end end
 -- Robo Bear rounds are played by the farm loop even with Auto Farm OFF: start it for the
 -- round, stop it again afterwards (unless you have Auto Farm on yourself)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Core.roboRound and not live() then
             Core._roboStarted = true; Core.start()
@@ -695,7 +725,7 @@ task.spawn(function()
 end)
 -- Hide Tokens: tokens spawn constantly, so this runs every second (collection uses
 -- positions, not visibility, so farming is unaffected)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.hidetokens then
             local c = workspace:FindFirstChild("Collectibles")
@@ -706,7 +736,7 @@ task.spawn(function()
 end)
 
 -- Anonymous name: hide the character's name (blank, or a custom anonname)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.anonmode or Cfg.flags.hidename then
             local _, _, h = S.char()
@@ -747,7 +777,7 @@ end)
 -- ===== live toggled workers (independent of the main farm loop) =====
 
 -- Auto Dig: constant ToolCollect (only while alive, to avoid collector errors off-field)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autodig and S.alive() then pcall(A.collect) end
         task.wait(0.3)
@@ -755,7 +785,7 @@ task.spawn(function()
 end)
 
 -- Wind Shrine: trigger + donate the selected item (captured: WindShrineTrigger / WindShrineDonation)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         -- once an hour (the shrine's own cooldown); item keys have no spaces ("Sunflower Seed" -> "SunflowerSeed")
         if Cfg.flags.donatewind and Cfg.flags.donateItem and os.clock() - (Core._lastDonate or -1e9) > 3600 then
@@ -769,7 +799,7 @@ task.spawn(function()
 end)
 
 -- Ant Pass: grab a free pass from the dispenser (captured: ToyEvent "Ant Pass Dispenser")
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.buyantpass then pcall(A.antPassDispenser) end
         task.wait(300)
@@ -777,7 +807,7 @@ task.spawn(function()
 end)
 
 -- Items (actives): use each enabled item on a cooldown
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         for k, v in pairs(Cfg.flags) do
             if v and type(k) == "string" and k:sub(1, 5) == "item_" then pcall(A.useActive, k:sub(6)); task.wait(0.3) end
@@ -787,7 +817,7 @@ task.spawn(function()
 end)
 
 -- Dispensers: visit each on a long cooldown
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.useDispensers then
             for _, d in ipairs(A.DISPENSERS) do pcall(A.useToy, d); task.wait(1) end
@@ -797,7 +827,7 @@ task.spawn(function()
 end)
 
 -- Stickers: auto stack
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autostack then
             pcall(A.useToy, "Sticker Stack"); task.wait(1)
@@ -841,7 +871,7 @@ task.spawn(function()
 end)
 
 -- Auto Print: print stickers from the selected egg on a cooldown
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoprint then pcall(A.stickerPrint, Cfg.flags.printEgg or "Basic Egg") end
         task.wait(60)
@@ -849,7 +879,7 @@ task.spawn(function()
 end)
 
 -- Planters: auto-collect ready planters (slots 1..8)
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoplanters and not Core.roboRound then  -- planters are locked during Robo rounds
             -- harvest only grown planters (growth 0..1; "Harvest At" % if set, default 100 %)
@@ -905,7 +935,7 @@ end)
 -- Convert Hive Balloon: read the balloon directly (beecon Auto Convert Balloon).
 -- When a HiveBalloon is active and its fill is at/above the threshold, fly to it and
 -- convert, looping while the balloon still exists and we still have pollen to give.
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.convballoon then
             local mins, part = S.balloon()
@@ -933,7 +963,7 @@ end)
 local RARE = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jelly"]=1, ["Glitter"]=1, ["Glue"]=1,
     ["Loaded Dice"]=1, ["Smooth Dice"]=1, ["Ticket"]=1, ["Enzymes"]=1, ["Broken Drive"]=1, ["Cloud Vial"]=1,
     ["Micro-Converter"]=1, ["Soft Wax"]=1, ["Whirligig"]=1, ["Honeysuckle"]=1, ["Ant Pass"]=1, ["Robo Pass"]=1 }
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         task.wait(1)
         if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting and not Core.paused then
@@ -959,7 +989,7 @@ task.spawn(function()
 end)
 
 -- Field Dice: re-roll the current field's type on a long cooldown
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.fielddice then pcall(A.fieldDice) end
         task.wait(600)
@@ -1020,7 +1050,7 @@ local function playMemoryMatch(name)
     end)
     Core.paused = false
 end
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.memorymatch then
             if boardOpen() then
@@ -1061,7 +1091,7 @@ local function blendCount(recipe, st)
     if n == math.huge then n = fixed end
     return math.clamp(n, 0, 1000)
 end
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoblender then
             pcall(function()
@@ -1125,7 +1155,7 @@ local function doQuest(npc)
         task.wait(0.3)
     end
 end
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
@@ -1296,7 +1326,7 @@ local questUsed = {} -- throttle for quest toy/item use
 local function questUse(fn, name)
     if os.clock() - (questUsed[name] or -1e9) > 60 then questUsed[name] = os.clock(); pcall(fn, name) end
 end
-task.spawn(function()
+loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local f = Cfg.flags
         local want = {}
