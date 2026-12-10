@@ -90,12 +90,16 @@ Tested in game (2026-12-10):
 - [x] Coconut Crab — dodges its coconut disks, killed with no deaths, sweeps the field for its scattered loot
 - [x] Tunnel Bear — kited along the tunnel floor, killed in ~15 s with no damage
 - [x] Commando Chick (lvl 14) — on foot, escapes corners, floats up to heal below 45 % health, killed
+- [x] King Beetle — killed in ~12 s on foot
+- [x] Mondo Chick — fought on foot in front of it, killed; loot swept over the whole field (FieldScatter)
+- [x] Stump Snail — spawns, Pollenix farms Stump Field while it lives (30M HP: hours; its HP is saved)
+- [x] Robo Bear — rounds fly straight to the task's field; rewards claimed via the end screen (claim fix not re-tested yet)
+- [x] Combat: smooth gliding (no teleports), death guard, kill stats on Home, webhook "Send on boss kill"
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
 - [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 
-Built, not re-tested this round: planters, Auto Blender, Wind Shrine, Robo Bear, Memory Match, hive tools, webhook,
-King Beetle, Stump Snail.
+Built, not re-tested this round: planters, Auto Blender, Wind Shrine, Memory Match, hive tools, webhook.
 
 Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).
