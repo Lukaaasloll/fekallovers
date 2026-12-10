@@ -166,6 +166,7 @@ local STEPS = {
     { "combat",   "Sharpening stingers..." },
     { "events",   "Watching the sky..." },
     { "stickers", "Peeling stickers..." },
+    { "progression", "Planning the route..." },
     { "core",     "Starting the farm brain..." },
     { "webhook",  "Connecting webhook..." },
     { "serverhop","Scouting servers..." },
@@ -185,7 +186,7 @@ end
 progress(1, okUI and "Ready \u{273F}" or "Loaded without menu")
 task.wait(0.55)
 
-if Core then Core.Stickers = Loaded.stickers end
+if Core then Core.Stickers = Loaded.stickers; Core.Progression = Loaded.progression end
 getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
 getgenv().KittySense = Core     -- old name still works
 getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixCfg.flags...)

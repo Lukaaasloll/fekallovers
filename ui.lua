@@ -482,6 +482,28 @@ dropdown(pTp,"NPCs",folderNames("NPCs",NPCS_TP),nil,function(v) tpIn("NPCs",v) e
 dropdown(pTp,"Toys",folderNames("Toys",A.TOYS),nil,function(v) tpIn("Toys",v) end)
 dropdown(pTp,"Shops",folderNames("Shops",SHOPS_TP),nil,function(v) tpIn("Shops",v) end)
 
+-- AUTO PROGRESSION
+local Prog=req("progression")
+local pProg=addTab("Auto Progression","\u{25B6}\u{FE0F}")
+section(pProg,"Auto Progression")
+ft(pProg,"Auto Progression","autoprog")
+info(pProg,"Farms the best field you have unlocked for your hive colour and keeps the story quests going. Buys nothing.")
+local lProg=info(pProg,"Status: off")
+local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
+task.spawn(function()
+    while lProg.Parent do
+        lProg.Text="Status: "..tostring(Prog.status)
+        local ok,best,color,bees,rank=pcall(Prog.best)
+        if ok and rank then
+            for i=1,3 do
+                local e=rank[i]
+                lRank[i].Text=e and ("%d. %s  (value %.2f for a %s hive, %d bees)"):format(i,e[1],e[2],tostring(color),bees) or (i..". \u{2014}")
+            end
+        end
+        task.wait(10)
+    end
+end)
+
 -- AUTO FARM
 local pFarm=addTab("Auto Farm","🌻")
 section(pFarm,"Auto Farm")
