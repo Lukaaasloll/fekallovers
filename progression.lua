@@ -58,7 +58,7 @@ function P.rank(color, bees)
                 if f then
                     local mult = tonumber(fval(f, "GeneralMultiplier")) or 1
                     local share = tonumber(fval(f, cap)) or 0
-                    local size = f.Size.X * f.Size.Z
+                    local size = f.Size.X * f.Size.Z * (fval(f, "Circle") and 0.785 or 1)   -- round fields (Stump)
                     out[#out + 1] = { name, mult * share, size }
                 end
             end
