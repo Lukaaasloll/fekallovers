@@ -41,7 +41,7 @@ local S = {
         esp = false, napeVisible = false, extend = false, extendMulti = 1, erenExtend = false,
         escape = true, bladeRefill = true, antiInjury = false, autoRetry = false, antiAfk = true,
         autoFarm = false, legit = false, farmSpeed = 150, dashSpeed = 220,
-        autoStart = false, map = "Shiganshina", difficulty = "Best", afterMission = "Retry",
+        autoStart = false, map = "Shiganshina", difficulty = "Best", afterMission = "Retry", bestCap = 0, bestWins = 0,
     },
 }
 env.PollenixAOTR = S
@@ -225,6 +225,22 @@ local function retryLoop()
                 total = tonumber(total)
                 if total and total > 0 and not title:find("STARTING") then
                     if not voted then
+                        -- remember how "Best" did: a failed (timed-out) run lowers the cap, 3 wins in a row raise it again
+                        local state = ""
+                        pcall(function() state = plr.PlayerGui.Interface.Rewards.Main.Info.State.Text end)
+                        local diff = workspace:GetAttribute("Difficulty")
+                        local idx = table.find(REAL_DIFFS, diff or "")
+                        if F.difficulty == "Best" and idx then
+                            if state:find("FAILED") then
+                                F.bestCap = math.min(idx + 1, #REAL_DIFFS)  -- REAL_DIFFS goes hardest -> easiest
+                                F.bestWins = 0
+                                UI.notify(("%s failed - next run one difficulty lower"):format(diff), 6)
+                            elseif state:find("COMPLETED") then
+                                F.bestWins = (F.bestWins or 0) + 1
+                                if F.bestWins >= 3 and (F.bestCap or 0) > 1 then F.bestCap = F.bestCap - 1 F.bestWins = 0 end
+                            end
+                            save()
+                        end
                         if plr:GetAttribute("Prompt") == true then
                             S.status = "Confirm you're still playing (game check) - waiting for you"
                         elseif F.afterMission == "Lobby" then
@@ -472,7 +488,11 @@ end
 
 ---------------------------------------------------------------- lobby: auto start a mission
 local function startMission()
-    local list = F.difficulty == "Best" and REAL_DIFFS or { F.difficulty }
+    local list = { F.difficulty }
+    if F.difficulty == "Best" then
+        list = {}
+        for i = math.max(F.bestCap or 0, 1), #REAL_DIFFS do list[#list + 1] = REAL_DIFFS[i] end
+    end
     local m, used
     for _, d in ipairs(list) do
         m = invoke("S_Missions", "Create", { Name = F.map, Difficulty = d, Type = "Missions", Objective = "Skirmish" })
