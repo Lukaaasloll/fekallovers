@@ -853,6 +853,7 @@ dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","S
 fs(pMisc,"Quantity to Donate",0,100,5,"donateQty")
 section(pMisc,"Miscellaneous")
 ft(pMisc,"Auto Reconnect","reconnect")
+ft(pMisc,"Reconnect: Allow Public Server","reconnectPublic")
 button(pMisc,"Retro Swarm",function() flag("retroswarm",true) end)
 section(pMisc,"Automation")
 multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
