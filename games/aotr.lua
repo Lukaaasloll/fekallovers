@@ -302,10 +302,14 @@ while plr:GetAttribute("PX_Farm") do
     obj = obj or findObj()
     if hrp and hum and obj then
         if not (target and target.Parent and nape and nape.Parent and target:FindFirstChildOfClass("Humanoid") and target:FindFirstChildOfClass("Humanoid").Health > 0) then
+            if target and not (target.Parent and target:FindFirstChildOfClass("Humanoid") and target:FindFirstChildOfClass("Humanoid").Health > 0) then
+                plr:SetAttribute("PX_FarmKills", (plr:GetAttribute("PX_FarmKills") or 0) + 1)
+            end
             target = pick(hrp)
             nape = target and target.Hitboxes.Hit.Nape
         end
         if nape and (nape.Position - hrp.Position).Magnitude < nape.Size.Z / 2 + 8 then
+            plr:SetAttribute("PX_FarmSwings", (plr:GetAttribute("PX_FarmSwings") or 0) + 1)
             pcall(obj.Modules.ODMG.M1, obj, false)
             task.wait(0.25)
             pcall(obj.Modules.Input.Slash, obj, hrp, hum)
@@ -314,6 +318,7 @@ while plr:GetAttribute("PX_Farm") do
             task.wait(0.1)
         end
     else
+        plr:SetAttribute("PX_FarmNote", obj and "no character" or "game client object not found")
         task.wait(0.5)
     end
 end
@@ -368,7 +373,12 @@ local function missionLoop()
         if tf2 then
             local n = 0
             for _, t in ipairs(tf2:GetChildren()) do if t:IsA("Model") and titanAlive(t) then n = n + 1 end end
-            if not F.autoFarm then S.status = n .. " titans alive" end
+            if F.autoFarm then
+                S.status = ("Farm: %d alive, swings %d, kills %d %s"):format(n, plr:GetAttribute("PX_FarmSwings") or 0,
+                    plr:GetAttribute("PX_FarmKills") or 0, plr:GetAttribute("PX_FarmNote") or "")
+            else
+                S.status = n .. " titans alive"
+            end
         end
     end
 end
@@ -424,6 +434,7 @@ T("Anti-AFK", "antiAfk")
 w:info("Toggle the window with ; (semicolon). Settings are saved and carry over between missions.\nAuto Farm and Nape Extend can get you banned - use them at your own risk.")
 
 ---------------------------------------------------------------- start
+S.syncFarm, S.applyAll, S.save = syncFarm, function() applyEsp() applyNapes() applyEren() end, save
 function S.stop()
     S.running = false
     plr:SetAttribute("PX_Farm", nil)
