@@ -224,7 +224,7 @@ local function fieldCfg(name)
         return {
             pattern = Cfg.pattern,
             size    = Cfg.patternSize or (base and base.size) or "M",
-            reps    = (base and base.reps) or 4,
+            reps    = (Cfg.pattern == "Pineshift Redux") and 1 or (base and base.reps) or 4,   -- one loop is the whole field
             iLR     = base and base.iLR, iFB = base and base.iFB,
             sprLoc  = (base and base.sprLoc) or "Center",
             sprDist = (base and base.sprDist) or 0,

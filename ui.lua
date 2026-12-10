@@ -515,7 +515,7 @@ ft(pFarm,"Face Balloons During Tidal Surge","facetidal")
 ft(pFarm,"Face Bubbles","facebubbles")
 ft(pFarm,"Face Flames","faceflames")
 section(pFarm,"Pattern")
-dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
+dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
 dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 
 -- AUTO QUEST

@@ -169,6 +169,58 @@ P.Diamond = function(reps, s, iLR, iFB)
     return w.pts
 end
 
+-- camera-relative walker for patterns written with raw w/a/s/d + CameraRot (e.g. Pineshift Redux):
+-- keys move relative to where the camera looks; each CameraRot step turns the camera 45 degrees
+-- (Natro sends RotLeft/RotRight = one 45-degree turn per press), so every step is rotated by the
+-- current camera angle before it's added. Walk(n) = n tiles = n*4 studs, two keys = a diagonal.
+local KEY = { w = { 0, 1 }, s = { 0, -1 }, a = { -1, 0 }, d = { 1, 0 } }
+local function camWalker(scale, iLR, iFB)
+    local ang, cx, cz, pts = 0, 0, 0, {}
+    local lrs, fbs = iLR and -1 or 1, iFB and -1 or 1
+    local W = {}
+    function W.rot(dir, n) ang = ang + (dir == "Left" and 1 or -1) * 45 * (n or 1) end
+    function W.move(k1, dis, k2)
+        local dx, dz = KEY[k1][1], KEY[k1][2]
+        if k2 then dx, dz = dx + KEY[k2][1], dz + KEY[k2][2] end
+        local mag = math.sqrt(dx * dx + dz * dz)
+        if mag == 0 then return end
+        dx, dz = dx / mag, dz / mag
+        local r = math.rad(ang)                       -- camera turned left = counter-clockwise
+        local wx = dx * math.cos(r) - dz * math.sin(r)
+        local wz = dx * math.sin(r) + dz * math.cos(r)
+        local len = dis * STUD * scale
+        cx, cz = cx + wx * len * lrs, cz + wz * len * fbs
+        pts[#pts + 1] = V(cx, 0, cz)
+    end
+    W.pts = pts
+    return W
+end
+
+-- Pineshift Redux (Pine Tree Forest pattern by Kuruni / SP), transcribed move for move
+P["Pineshift Redux"] = function(reps, s, iLR, iFB)
+    local w = camWalker(s, iLR, iFB)
+    local m, rot = w.move, w.rot
+    for _ = 1, reps do
+        m("d", 7, "s"); m("a", 1.75, "s"); m("w", 7, "a"); m("a", 1.75, "s")
+        m("s", 8, "d"); m("w", 1); m("a", 1.75, "s"); m("w", 6, "a"); m("a", 1.75, "s")
+        rot("Left", 1)
+        m("s", 6); m("d", 1.75); m("w", 6); m("d", 1.75); m("s", 6); m("d", 1.75); m("w", 6); m("d", 2)
+        rot("Left", 1)
+        m("a", 7, "s"); m("a", 1.75, "w"); m("w", 6, "d"); m("a", 1.75, "w")
+        m("a", 7, "s"); m("a", 1.75, "w"); m("w", 6, "d"); m("a", 2, "w")
+        rot("Right", 1); rot("Right", 1)
+        m("s", 7, "d"); m("w", 1.75, "d"); m("a", 6, "w"); m("w", 1.75, "d")
+        m("s", 7, "d"); m("w", 1.75, "d"); m("a", 6, "w"); m("w", 2, "d")
+        rot("Left", 1)
+        m("s", 6); m("a", 1.75); m("w", 6); m("a", 1.75); m("s", 6); m("a", 1.75); m("w", 6); m("a", 2)
+        rot("Left", 1)
+        m("a", 7, "s"); m("s", 1.75, "d"); m("w", 6, "d"); m("s", 1.75, "d")
+        m("a", 7, "s"); m("s", 1.75, "d"); m("w", 6, "d"); m("s", 2, "d")
+        rot("Right", 1); rot("Right", 1)
+    end
+    return w.pts
+end
+
 -- build world-local offsets for a pattern config
 function P.build(cfg)
     local fn = P[cfg.pattern] or P.Snake
@@ -201,7 +253,7 @@ P.presets = {
     ["Stump Field"]       = { pattern="Squares",      size="XS", reps=3, iLR=false, sprLoc="Center",      sprDist=1 },
     ["Cactus Field"]      = { pattern="Fork",         size="S",  reps=2, iLR=false, sprLoc="Right",       sprDist=2 },
     ["Pumpkin Patch"]     = { pattern="CornerXSnake", size="M",  reps=5, iLR=true,  sprLoc="Upper Left",  sprDist=8 },
-    ["Pine Tree Forest"]  = { pattern="Lines",        size="M",  reps=6, iLR=false, sprLoc="Upper",       sprDist=6 },
+    ["Pine Tree Forest"]  = { pattern="Pineshift Redux", size="M", reps=1, iLR=false, sprLoc="Upper",     sprDist=6 },
     ["Rose Field"]        = { pattern="CornerXSnake", size="M",  reps=1, iLR=true,  sprLoc="Center",      sprDist=10 },
     ["Mountain Top Field"]= { pattern="Squares",      size="S",  reps=6, iLR=false, sprLoc="Lower Left",  sprDist=5 },
     ["Coconut Field"]     = { pattern="Lines",        size="M",  reps=3, iLR=true,  sprLoc="Right",       sprDist=6 },
