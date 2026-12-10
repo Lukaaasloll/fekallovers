@@ -749,7 +749,7 @@ section(pItems,"Use When Converting Bag")
 ft(pItems,"Auto Use Micro-Converter","item_Micro-Converter")
 ft(pItems,"Auto Use Whirligig","item_Whirligig")
 section(pItems,"Auto Use")
-for _,it in ipairs({"Gumdrops","Gumdrops When Unlimited","Magic Bean","Festive Bean","Jelly Beans","Oil","Tropical Drink","Blue Extract","Red Extract","Stinger","Enzymes","Glue","Purple Potion","Super Smoothie"}) do ft(pItems,"Auto "..it,"item_"..it) end
+for _,it in ipairs({"Gumdrops","Gumdrops When Unlimited","Magic Bean","Festive Bean","Jelly Beans","Oil","Tropical Drink","Blue Extract","Red Extract","Stinger","Enzymes","Glue","Purple Potion","Super Smoothie","Instant Converter","Marshmallow Bee"}) do ft(pItems,"Auto "..it,"item_"..it) end
 
 -- HIVE
 local pHive=addTab("Hive","🍯")
