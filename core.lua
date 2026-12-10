@@ -871,17 +871,63 @@ loop(function()
     end
 end)
 
--- Anonymous name: hide the character's name (blank, or a custom anonname)
+-- Anonymous name: hide the character's name (blank, or a custom anonname).
+-- "Hide name on Hive" also rewrites the two hive signs (client side only, only you see it):
+--   Honeycombs.<hive>.Display.Gui.Frame.OwnerName and HivePlatforms.<platform>.Circle.SurfaceGui.TextLabel
+local anonOrig, anonHooked = {}, {}
+local function anonLabels()
+    local me = game:GetService("Players").LocalPlayer
+    local out = {}
+    local hc = workspace:FindFirstChild("Honeycombs")
+    for _, h in ipairs(hc and hc:GetChildren() or {}) do
+        local o = h:FindFirstChild("Owner")
+        if o and o.Value == me then
+            local d = h:FindFirstChild("Display")
+            local l = d and d:FindFirstChild("OwnerName", true)
+            if l and l:IsA("TextLabel") then out[#out + 1] = l end
+            local pv = h:FindFirstChild("Platform")
+            local plat = pv and pv.Value
+            local c = plat and plat:FindFirstChild("Circle")
+            local t = c and c:FindFirstChildWhichIsA("SurfaceGui", true)
+            t = t and t:FindFirstChildWhichIsA("TextLabel", true)
+            if t then out[#out + 1] = t end
+        end
+    end
+    -- fallback: any sign that still shows our name on a hive platform
+    local hp = workspace:FindFirstChild("HivePlatforms")
+    for _, d in ipairs(hp and hp:GetDescendants() or {}) do
+        if d:IsA("TextLabel") and (d.Text == me.Name or d.Text == me.DisplayName) then out[#out + 1] = d end
+    end
+    return out
+end
+local function anonText()
+    local nm = Cfg.flags.anonname
+    return (nm and nm ~= "") and nm or ""
+end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.anonmode or Cfg.flags.hidename then
+        local on = Cfg.flags.anonmode or Cfg.flags.hidename
+        if on then
             local _, _, h = S.char()
-            if h then pcall(function()
-                local nm = Cfg.flags.anonname
-                h.DisplayName = (nm and nm ~= "") and nm or " "
-            end) end
+            if h then pcall(function() h.DisplayName = anonText() ~= "" and anonText() or " " end) end
         end
-        task.wait(5)
+        pcall(function()
+            for _, l in ipairs(anonLabels()) do
+                if anonOrig[l] == nil then anonOrig[l] = l.Text end
+                if not anonHooked[l] then
+                    anonHooked[l] = true
+                    -- the game rewrites the sign on hive/level updates: put ours back at once
+                    l:GetPropertyChangedSignal("Text"):Connect(function()
+                        if getgenv and getgenv().PollenixSID ~= SID then return end
+                        local want = (Cfg.flags.anonmode or Cfg.flags.hidename) and anonText() or nil
+                        if want and l.Text ~= want then anonOrig[l] = l.Text; l.Text = want end
+                    end)
+                end
+                local want = on and anonText() or anonOrig[l]
+                if want and l.Text ~= want then l.Text = want end
+            end
+        end)
+        task.wait(1)
     end
 end)
 
