@@ -81,6 +81,7 @@ From the console: `Pollenix.start()`, `Pollenix.stop()`.
 - `patterns.lua` — farm patterns
 - `combat.lua` — monsters and bosses (dodges boss warning disks, kites on foot, Tunnel Bear kiting, field-wide loot sweep)
 - `stickers.lua` — picks up free hidden stickers around the map
+- `progression.lua` — Auto Progression (best field, staged quests)
 - `robobear.lua` — Robo Bear Challenge
 - `hive.lua`, `amulet.lua`, `memory.lua`, `events.lua`, `tokens.lua`, `serverhop.lua`, `webhook.lua`
 - `ui.lua` — the Pollenix menu
@@ -100,6 +101,7 @@ Tested in game (2026-12-10):
 - [x] Auto Star Amulet — keeps rolling until a real match; Any passive / Beat current / Max Rolls
 - [x] Farm pauses cleanly (Memory Match, fights, pickups) - no convert trips mid-minigame
 - [x] Patterns: Pineshift Redux (Pine Tree Forest default)
+- [x] Auto Progression — best unlocked field for your hive colour (Pine Tree for blue, Pepper red, Coconut white), quest givers + tasks by stage up to Spirit Bear (Spirit Petals) at 35 bees; buys nothing (verified on a 50-bee blue hive)
 - [x] Farm Boosted Fields — active field boosts from the buff tiles, most stacks of your hive colour (verified: went to the x3 field)
 - [x] Hive colour from the bees in the hive (Settings > Hive Colour to override)
 - [x] Settings auto-save; menu settings show their stored value; 25 settings with no code removed (see TODO)

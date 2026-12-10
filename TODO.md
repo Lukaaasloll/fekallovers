@@ -62,7 +62,7 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - SPTS: never tested in game.
 
 ## Removed from the menu (no code behind them yet) - candidates to build
-Auto Progression (whole tab), Farm Mythic Meteor Showers, Farm Leaves, Farm Boosted Fields (+ field pick),
+Farm Mythic Meteor Showers, Farm Leaves, Farm Boosted Fields (+ field pick),
 Auto Triangulate, Farm Fireflies, Farm Badges (+ level / priority), Maintain 100x Blessing,
 Face Balloons During Tidal Surge, Farm Totems, Auto Maintain 4X, Auto Badge Claim,
 Maintain Cool Breeze When Converting, Avoid Mobs When Entering Fields, Send Graph Webhook,
@@ -76,3 +76,8 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
   "Catch Mythic Meteors" = be inside it when it lands (like coconuts). Likely a coloured warning disk -
   combat.lua already hooks ParticleTools.MakeWarningDisk (hostile = no colour); friendly ones could be caught.
 - Badges are awarded by the game (BadgeEvent is server -> client only): no claim needed.
+
+## Auto Progression - next steps
+- Hatch owned eggs into empty hive slots / buy Basic Eggs (needs the hatch remote captured; can't test on a full hive).
+- Gear upgrades from shops when affordable (needs shop item list + prices).
+- Quest tasks the farm can't do (e.g. "Defeat Fire Ants" needs the Ant Challenge) should be skipped when picking the quest field.
