@@ -285,9 +285,8 @@ local mv = RunService.Heartbeat:Connect(function(dt)
     local hrp = c and c.PrimaryPart
     if not hrp then return end
     for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
-    local tr = target:FindFirstChild("HumanoidRootPart")
-    local back = tr and -tr.CFrame.LookVector or Vector3.zAxis
-    local goal = nape.Position + back * (nape.Size.Z / 2 + 2)
+    -- stand inside the nape box: the blade hitbox then overlaps it on every swing, no circling round the titan
+    local goal = nape.Position + Vector3.new(0, 1, 0)
     local off = goal - hrp.Position
     local speed = plr:GetAttribute("PX_FarmSpeed") or 130
     local step = math.min(off.Magnitude, speed * dt)
@@ -308,12 +307,21 @@ while plr:GetAttribute("PX_Farm") do
             target = pick(hrp)
             nape = target and target.Hitboxes.Hit.Nape
         end
-        if nape and (nape.Position - hrp.Position).Magnitude < nape.Size.Z / 2 + 8 then
+        if nape and (nape.Position - hrp.Position).Magnitude < math.max(nape.Size.X, nape.Size.Z) / 2 + 4 then
             plr:SetAttribute("PX_FarmSwings", (plr:GetAttribute("PX_FarmSwings") or 0) + 1)
+            local zones = obj.Modules.Zones
             pcall(obj.Modules.ODMG.M1, obj, false)
             task.wait(0.25)
             pcall(obj.Modules.Input.Slash, obj, hrp, hum)
-            task.wait(0.65)
+            task.wait(0.12)
+            -- the game's own hitbox normally reports the nape; if it did not, report it the same way the client does
+            local hitList = zones and zones.Hit or {}
+            if nape.Parent and not table.find(hitList, nape) then
+                table.insert(hitList, nape)
+                pcall(obj.Send, obj, "Hitboxes", "Register", nape, zones and zones.Time_Difference or 0.25)
+                plr:SetAttribute("PX_FarmSent", (plr:GetAttribute("PX_FarmSent") or 0) + 1)
+            end
+            task.wait(0.55)
         else
             task.wait(0.1)
         end
@@ -325,6 +333,7 @@ end
 mv:Disconnect()
 plr:SetAttribute("PX_FarmActor", nil)
 ]==]
+plr:SetAttribute("PX_Farm", nil)
 local function syncFarm()
     plr:SetAttribute("PX_Farm", (IN_MISSION and F.autoFarm) or nil)
     plr:SetAttribute("PX_FarmSpeed", F.farmSpeed)
@@ -374,8 +383,8 @@ local function missionLoop()
             local n = 0
             for _, t in ipairs(tf2:GetChildren()) do if t:IsA("Model") and titanAlive(t) then n = n + 1 end end
             if F.autoFarm then
-                S.status = ("Farm: %d alive, swings %d, kills %d %s"):format(n, plr:GetAttribute("PX_FarmSwings") or 0,
-                    plr:GetAttribute("PX_FarmKills") or 0, plr:GetAttribute("PX_FarmNote") or "")
+                S.status = ("Farm: %d alive, swings %d, sent %d, kills %d %s"):format(n, plr:GetAttribute("PX_FarmSwings") or 0,
+                    plr:GetAttribute("PX_FarmSent") or 0, plr:GetAttribute("PX_FarmKills") or 0, plr:GetAttribute("PX_FarmNote") or "")
             else
                 S.status = n .. " titans alive"
             end
