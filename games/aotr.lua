@@ -37,8 +37,8 @@ local S = {
     flags = {
         esp = false, napeVisible = false, extend = false, extendMulti = 1, erenExtend = false,
         escape = true, bladeRefill = true, antiInjury = false, autoRetry = false, antiAfk = true,
-        autoFarm = false, farmSpeed = 130,
-        autoStart = false, map = "Shiganshina", difficulty = "Easy",
+        autoFarm = false, farmSpeed = 150,
+        autoStart = false, map = "Shiganshina", difficulty = "Best", afterMission = "Retry",
     },
 }
 env.PollenixAOTR = S
@@ -62,7 +62,8 @@ local function fire(...) local a = { ... } pcall(function() POST:FireServer(unpa
 
 local IN_MISSION = workspace:FindFirstChild("Titans") ~= nil
 local MAPS = { "Shiganshina", "Trost", "Forest", "Outskirts", "Utgard", "Docks", "Stohess", "Chapel" }
-local DIFFS = { "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom" }
+local DIFFS = { "Best", "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom" }
+local REAL_DIFFS = { "Freedom", "Aberrant", "Severe", "Hard", "Normal", "Easy" }  -- "Best" tries these top-down
 
 local function char() return plr.Character end
 local function root() local c = char() return c and (c.PrimaryPart or c:FindFirstChild("HumanoidRootPart")) end
@@ -212,7 +213,7 @@ local function retryLoop()
     local voted = false
     while alive() do
         task.wait(1)
-        if F.autoRetry then
+        if F.autoRetry or F.afterMission == "Lobby" and F.autoStart then
             local ok, title = pcall(function()
                 return plr.PlayerGui.Interface.Rewards.Main.Info.Main.Buttons.Retry.Title.Text
             end)
@@ -221,14 +222,48 @@ local function retryLoop()
                 total = tonumber(total)
                 if total and total > 0 and not title:find("STARTING") then
                     if not voted then
-                        invoke("Functions", "Retry", "Add")
-                        voted = true
-                        S.status = "Retry voted"
+                        if plr:GetAttribute("Prompt") == true then
+                            S.status = "Confirm you're still playing (game check) - waiting for you"
+                        elseif F.afterMission == "Lobby" then
+                            fire("Functions", "Teleport")
+                            voted = true
+                            S.status = "Going to the lobby"
+                        else
+                            invoke("Functions", "Retry", "Add")
+                            voted = true
+                            S.status = "Retry voted"
+                        end
                     end
                 else
                     voted = false
                 end
             end
+        end
+    end
+end
+
+---------------------------------------------------------------- "are you still playing?" check (answered by you, never by the script)
+local function promptWatch()
+    local warned = false
+    while alive() do
+        task.wait(1)
+        local up = plr:GetAttribute("Prompt") == true
+        local frame
+        pcall(function() frame = plr.PlayerGui.Interface.Playing end)
+        if frame then up = up and frame.Visible end
+        if up and not warned then
+            warned = true
+            UI.notify("The game asks if you are still playing - click YES within 20 s", 15)
+            pcall(function()
+                local snd = Instance.new("Sound")
+                snd.SoundId = "rbxassetid://9118823101"
+                snd.Volume = 1
+                snd.Parent = workspace
+                snd:Play()
+                game:GetService("Debris"):AddItem(snd, 5)
+            end)
+        elseif not up then
+            warned = false
         end
     end
 end
@@ -346,11 +381,17 @@ end
 
 ---------------------------------------------------------------- lobby: auto start a mission
 local function startMission()
-    local m = invoke("S_Missions", "Create", { Name = F.map, Difficulty = F.difficulty, Type = "Missions", Objective = "Skirmish" })
-    if not m then S.status = "Create failed (difficulty locked?)" return false end
+    local list = F.difficulty == "Best" and REAL_DIFFS or { F.difficulty }
+    local m, used
+    for _, d in ipairs(list) do
+        m = invoke("S_Missions", "Create", { Name = F.map, Difficulty = d, Type = "Missions", Objective = "Skirmish" })
+        if m then used = d break end
+        task.wait(0.5)
+    end
+    if not m then S.status = "Create failed (map or difficulty locked)" return false end
     task.wait(1.5)
     invoke("S_Missions", "Start")
-    S.status = ("Starting %s (%s)"):format(F.map, F.difficulty)
+    S.status = ("Starting %s (%s)"):format(F.map, used)
     return true
 end
 local function lobbyLoop()
@@ -417,6 +458,7 @@ w:section("Farm")
 T("Auto Farm (experimental)", "autoFarm", syncFarm)
 w:slider("Farm Fly Speed", 60, 200, function() return F.farmSpeed end, function(v) F.farmSpeed = v save() plr:SetAttribute("PX_FarmSpeed", v) end)
 T("Auto Retry", "autoRetry")
+w:choice("After a mission", { "Retry", "Lobby" }, function() return F.afterMission end, function(v) F.afterMission = v save() end)
 w:button("TP To Refill", tpRefill)
 
 w:section("Lobby")
@@ -440,7 +482,7 @@ end)
 w:section("Other")
 w:button("Check ShadowBan", shadowban)
 T("Anti-AFK", "antiAfk")
-w:info("Toggle the window with ; (semicolon). Settings are saved and carry over between missions.\nAuto Farm and Nape Extend can get you banned - use them at your own risk.")
+w:info("Toggle the window with ; (semicolon). Settings are saved and carry over between missions.\nAfter a mission: Retry repeats the same mission; Lobby goes back so Auto Start can pick the map and the best difficulty you unlocked.\nWhen the game asks if you are still playing, you answer it - Pollenix only warns you.\nAuto Farm and Nape Extend can get you banned - use them at your own risk.")
 
 ---------------------------------------------------------------- start
 S.syncFarm, S.applyAll, S.save = syncFarm, function() applyEsp() applyNapes() applyEren() end, save
@@ -464,6 +506,7 @@ if IN_MISSION then
     task.spawn(hookEscape)
     task.spawn(bladeLoop)
     task.spawn(retryLoop)
+    task.spawn(promptWatch)
     task.spawn(missionLoop)
     task.delay(3, syncFarm)
 else
