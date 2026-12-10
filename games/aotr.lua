@@ -323,17 +323,21 @@ end
 -- (the server scales nape damage with your speed, so standing still in the nape does nothing on harder missions)
 local F = { mode = "approach", target = nil, nape = nil, a = nil, b = nil, dir = nil }
 local function runUp(hrp)
+    -- the run-up offset is chosen once per pass and kept relative to the nape, so the point does not slide around
+    -- with you (that made the character orbit the titan)
     local n = F.nape
-    local away = hrp.Position - n.Position
-    away = Vector3.new(away.X, 0, away.Z)
-    if away.Magnitude < 1 then away = Vector3.new(1, 0, 0) end
-    if plr:GetAttribute("PX_Legit") then
-        -- a fresh, slightly different run-up for every pass
-        F.ru = F.ru or { d = math.random(30, 55), h = math.random(8, 22), side = math.random(-12, 12) }
-        local side = away.Unit:Cross(Vector3.yAxis) * F.ru.side
-        return n.Position + away.Unit * F.ru.d + side + Vector3.new(0, F.ru.h, 0)
+    if not F.off then
+        local away = hrp.Position - n.Position
+        away = Vector3.new(away.X, 0, away.Z)
+        if away.Magnitude < 1 then away = Vector3.new(1, 0, 0) end
+        if plr:GetAttribute("PX_Legit") then
+            local side = away.Unit:Cross(Vector3.yAxis) * math.random(-12, 12)
+            F.off = away.Unit * math.random(30, 55) + side + Vector3.new(0, math.random(8, 22), 0)
+        else
+            F.off = away.Unit * 40 + Vector3.new(0, 12, 0)
+        end
     end
-    return n.Position + away.Unit * 40 + Vector3.new(0, 12, 0)
+    return n.Position + F.off
 end
 local function step(dt)
     if not plr:GetAttribute("PX_Farm") or not (F.nape and F.nape.Parent) then return end
@@ -369,7 +373,7 @@ local function step(dt)
         hrp.CFrame = CFrame.lookAt(pos, pos + look.Unit)
         hrp.AssemblyLinearVelocity = off.Magnitude > 0.5 and off.Unit * speed or Vector3.zero
         if (F.a - hrp.Position).Magnitude < 3 then
-            F.ru = nil
+            F.off = nil
             F.dir = (F.nape.Position - hrp.Position).Unit
             F.b = F.nape.Position + F.dir * 25
             F.mode = "dash"
@@ -413,6 +417,7 @@ while plr:GetAttribute("PX_Farm") do
             F.target = pick(hrp)
             F.nape = F.target and F.target.Hitboxes.Hit.Nape
             F.mode = "approach"
+            F.off = nil
         end
         if F.mode == "dash" and F.nape then
             -- wind up at the start of the pass, release while going through the nape
