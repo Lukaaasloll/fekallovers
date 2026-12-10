@@ -185,16 +185,26 @@ local function bestPuff()
     local f = workspace:FindFirstChild("Puffshrooms"); if not f then return end
     local lo, hi = tonumber(Cfg.flags.puffMin) or 1, tonumber(Cfg.flags.puffMax) or 999
     local wantHigh = (Cfg.flags.puffLevelPrio or "Highest") == "Highest"
-    local best, bestLv
+    local rarHigh = (Cfg.flags.puffRarityPrio or "Highest") == "Highest"
+    local RANK = { common = 1, rare = 2, epic = 3, legendary = 4, mythic = 5 }
+    local function rarity(m)   -- from the model's / its parts' names (e.g. "...Legendary...")
+        for _, o in ipairs({ m, unpack(m:GetChildren()) }) do
+            local n = tostring(o.Name):lower()
+            for r, v in pairs(RANK) do if n:find(r, 1, true) then return v end end
+        end
+        return 0
+    end
+    local best, bestLv, bestR
     for _, m in ipairs(f:GetChildren()) do
         local part = (m:IsA("BasePart") and m) or m:FindFirstChildWhichIsA("BasePart", true)
         local lv = tonumber(tostring(m.Name):match("(%d+)"))
         if not lv then pcall(function() lv = tonumber(m:GetAttribute("Level")) end) end
         if part and (not lv or (lv >= lo and lv <= hi)) then
-            local score = lv or 0
-            if not best or (wantHigh and score > bestLv) or (not wantHigh and score < bestLv) then
-                best, bestLv = part.Position, score
-            end
+            local score, r = lv or 0, rarity(m)
+            local better = not best
+                or (score ~= bestLv and ((wantHigh and score > bestLv) or (not wantHigh and score < bestLv)))
+                or (score == bestLv and r ~= bestR and ((rarHigh and r > bestR) or (not rarHigh and r < bestR)))
+            if better then best, bestLv, bestR = part.Position, score, r end
         end
     end
     return best
@@ -1291,7 +1301,7 @@ end)
 -- Field Dice: re-roll the current field's type on a long cooldown
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.fielddice then pcall(A.fieldDice) end
+        if Cfg.flags.fielddice then pcall(A.useActive, Cfg.flags.diceType or "Field Dice") end
         task.wait(600)
     end
 end)
@@ -1536,7 +1546,8 @@ local function questTasksData()
     end
     local ok, st = pcall(A.getStats)
     if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
-    local out = {}
+    local out, prioOut = {}, {}
+    local f_prio = Cfg.flags.questNPC
     -- quest turned in = it left the Active list (webhook "Send on quest complete")
     local nowActive = {}
     for _, act in ipairs(st.Quests.Active or {}) do nowActive[act.Name] = true end
@@ -1551,6 +1562,7 @@ local function questTasksData()
         local okd, def = pcall(QuestMod.Get, QuestMod, name)
         if okd and type(def) == "table" and type(def.Tasks) == "table" then
             local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
+            local prio = f_prio and title:find(f_prio, 1, true)
             if questWantedName(title) then
                 local okp, prog = pcall(QuestMod.Progress, QuestMod, name, st)
                 for i, t in ipairs(def.Tasks) do
@@ -1576,13 +1588,18 @@ local function questTasksData()
                             local okt, d = pcall(QuestMod.GetTaskDescription, QuestMod, t)
                             desc = okt and text(d) or nil
                         end
-                        if desc then out[#out + 1] = desc end
+                        if desc then
+                            local into = prio and prioOut or out
+                            into[#into + 1] = desc
+                        end
                     end
                 end
             end
         end
     end
-    return out
+    -- Auto Quest Priority: the chosen NPC's tasks come first (the farm picks the first task it can do)
+    for i, d in ipairs(out) do prioOut[#prioOut + 1] = d end
+    return prioOut
 end
 local function questTasks()
     if os.clock() - questCacheAt < 8 and questCache then return questCache end

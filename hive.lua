@@ -137,6 +137,30 @@ task.spawn(function()
     end
 end)
 
+-- mutations as the game stores them: ClientStatCache.Honeycomb["x<col>"]["y<row>"].Mutas = { ConvRateMul = 1.18 }
+-- (verified in game; the types come from ReplicatedStorage.BeeStats.BeeMutations:GetMutationTypes())
+local MUT_KEYS = {
+    ["Movespeed"] = { Movespeed = true },
+    ["Convert Rate"] = { ConvRateMul = true, ConvRateAdd = true },
+    ["Gather"] = { GatherMul = true, GatherAdd = true },
+    ["Attack"] = { AttackMul = true, AttackAdd = true },
+    ["Ability Rate"] = { AbilityRate = true },
+    ["Critical Chance"] = { CriticalChance = true },
+    ["Instant Conversion"] = { InstantConversion = true },
+    ["Energy"] = { Energy = true },
+}
+function H.mutations(x, y)
+    local ok, st = pcall(function() return require(game:GetService("ReplicatedStorage").ClientStatCache):Get() end)
+    local b = ok and st and st.Honeycomb and st.Honeycomb["x" .. x] and st.Honeycomb["x" .. x]["y" .. y]
+    return type(b) == "table" and type(b.Mutas) == "table" and b.Mutas or nil
+end
+function H.mutSig(m)
+    if not m then return "" end
+    local t = {}
+    for k, v in pairs(m) do t[#t + 1] = tostring(k) .. "=" .. tostring(v) end
+    table.sort(t)
+    return table.concat(t, ",")
+end
 -- Auto Mutations: Bitterberry (Feed Amount at a time) on the selected bee
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
@@ -154,8 +178,18 @@ task.spawn(function()
                 H._mutStart = H._mutStart or levelColor()
                 local now = levelColor()
                 local have = H.count("Bitterberry")
-                if now and H._mutStart and now ~= H._mutStart then
-                    H.status = "Mutations: got a mutation!"; Cfg.flags.mutations = false
+                local want = Cfg.flags.mutType or "Any"
+                local muts = H.mutations(x, y)          -- the game's own record of the bee's mutation
+                local sig = H.mutSig(muts)
+                H._mutSigStart = H._mutSigStart or sig
+                local hit
+                if want ~= "Any" and muts then
+                    for k in pairs(muts) do if (MUT_KEYS[want] or {})[k] then hit = k end end
+                elseif want == "Any" then
+                    hit = (sig ~= H._mutSigStart and sig ~= "") or (now and H._mutStart and now ~= H._mutStart)
+                end
+                if hit then
+                    H.status = "Mutations: got " .. (type(hit) == "string" and hit or "a mutation") .. "!"; Cfg.flags.mutations = false
                 elseif have ~= nil and have <= 0 then
                     H.status = "Out of Bitterberry"; Cfg.flags.mutations = false
                 else
@@ -164,7 +198,7 @@ task.spawn(function()
                     H.status = "Mutations: fed " .. amt .. " Bitterberry"
                 end
             end
-            if not Cfg.flags.mutations then H._mutStart = nil end
+            if not Cfg.flags.mutations then H._mutStart = nil; H._mutSigStart = nil end
             task.wait(2)
         else
             task.wait(1)

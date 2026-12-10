@@ -57,7 +57,42 @@ return function(req)
         return ok
     end
 
-    -- aliases (same tween flight everywhere)
+    -- Movement Method "Walk": walk there on the game's own path (PathfindingService) like a player;
+    -- if no path is found or the walk gets stuck, fly the rest (the macro must never stall)
+    M.method = "Tween"
+    local PFS = game:GetService("PathfindingService")
+    local tween = M.tweenTo
+    local function walkTo(goal)
+        local root, hum = hrp(); if not (root and hum) then return false end
+        local target = (typeof(goal) == "Vector3") and goal or goal.Position
+        local path = PFS:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 8 })
+        local ok = pcall(function() path:ComputeAsync(root.Position, target) end)
+        if not ok or path.Status ~= Enum.PathStatus.Success then return false end
+        local t0 = os.clock()
+        for _, wp in ipairs(path:GetWaypoints()) do
+            if M.method ~= "Walk" then return false end
+            if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+            hum:MoveTo(wp.Position)
+            local w0 = os.clock()
+            while (root.Position - wp.Position) * Vector3.new(1, 0, 1) ~= Vector3.zero
+                and ((root.Position - wp.Position) * Vector3.new(1, 0, 1)).Magnitude > 3.5 do
+                if os.clock() - w0 > 3 then return false end          -- stuck on something
+                if os.clock() - t0 > M.maxSeconds * 3 then return false end
+                task.wait(0.05)
+                root = hrp(); if not root then return false end
+            end
+        end
+        return (root.Position - target).Magnitude < 12
+    end
+    function M.tweenTo(goal)
+        if M.method == "Walk" then
+            local ok, done = pcall(walkTo, goal)
+            if ok and done then return true end
+        end
+        return tween(goal)
+    end
+
+    -- aliases (same travel everywhere)
     M.skimTo = M.tweenTo
     M.flyToField = M.tweenTo
 

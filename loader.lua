@@ -191,6 +191,7 @@ if Core then Core.Stickers = Loaded.stickers; Core.Progression = Loaded.progress
 getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
 getgenv().KittySense = Core     -- old name still works
 getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixCfg.flags...)
+getgenv().PollenixMods = Loaded          -- every loaded module (diagnostics: PollenixMods.hive, .movement, ...)
 
 -- API for the SSB Discord bot (its bridge jobs call PollenixSSB.handle)
 if Core then
