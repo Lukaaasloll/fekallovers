@@ -60,7 +60,7 @@ A.npcState       = function(npc, i, s) fire("UpdatePlayerNPCState", npc, i, s) e
 
 -- lists
 A.PROMO = { "Wax","Roof","Nectar","Crawlers","Connoisseur","Bopmaster","38217","ClubBean","BeesBuzz123","15MMembers" }
-A.DISPENSERS = { "Blueberry Dispenser","Strawberry Dispenser","Treat Dispenser","Coconut Dispenser","Honey Dispenser","Blue Field Booster","Red Field Booster","Mountain Top Field Booster","Free Royal Jelly Dispenser","Glue Dispenser","Wealth Clock" }
+A.DISPENSERS = { "Blueberry Dispenser","Strawberry Dispenser","Treat Dispenser","Coconut Dispenser","Honey Dispenser","Blue Field Booster","Red Field Booster","Field Booster","Free Royal Jelly Dispenser","Glue Dispenser","Wealth Clock" }
 
 function A.redeemAll() for _, c in ipairs(A.PROMO) do A.redeem(c); task.wait(0.4) end end
 function A.solveMemoryMatch(gt)
@@ -165,7 +165,7 @@ A.TOYS = {
     "Red Cannon","Yellow Cannon","Blue Cannon","Slingshot","Sprout Summoner",
     "Coconut Dispenser","Honey Dispenser","Royal Jelly Dispenser","Blueberry Dispenser",
     "Strawberry Dispenser","Treat Dispenser","Ant Pass Dispenser","Glue Dispenser",
-    "Wealth Clock","Blue Field Booster","Red Field Booster","Mountain Top Field Booster",
+    "Wealth Clock","Blue Field Booster","Red Field Booster","Field Booster",
     "Sticker Stack","Beequip Storage",
 }
 A.ACTIVES = { "Sprinkler Builder","Gumdrops","Glue","Oil","Enzymes","Blue Extract","Red Extract","Super Smoothie","Tropical Drink","Stinger","Magic Bean","Micro-Converter","Instant Converter","Glitter","Purple Potion","Marshmallow Bee" }

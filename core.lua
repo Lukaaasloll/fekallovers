@@ -1004,7 +1004,7 @@ end)
 local TOY_CD = {
     ["Blueberry Dispenser"] = 14400, ["Strawberry Dispenser"] = 14400, ["Coconut Dispenser"] = 14400,
     ["Treat Dispenser"] = 3600, ["Honey Dispenser"] = 3600, ["Wealth Clock"] = 3600,
-    ["Blue Field Booster"] = 2700, ["Red Field Booster"] = 2700, ["Mountain Top Field Booster"] = 2700,
+    ["Blue Field Booster"] = 2700, ["Red Field Booster"] = 2700, ["Field Booster"] = 2700,
     ["Free Royal Jelly Dispenser"] = 79200, ["Glue Dispenser"] = 79200, ["Ant Pass Dispenser"] = 7200,
 }
 local toyTried = {}

@@ -850,7 +850,7 @@ task.spawn(function()
             local pick, out = Cfg.flags.dispensers or {}, {}
             for _,d in ipairs(A.DISPENSERS) do if pick[d] then
                 local ok,left = pcall(Core.toyReadyIn,d)
-                out[#out+1] = d:gsub(" Dispenser",""):gsub(" Field Booster"," Booster")..": "..((ok and left and left>0) and hms(left) or "ready")
+                out[#out+1] = (d=="Field Booster" and "Mountain Booster" or d:gsub(" Dispenser",""):gsub(" Field Booster"," Booster"))..": "..((ok and left and left>0) and hms(left) or "ready")
             end end
             dispLbl.Text = #out>0 and table.concat(out,"  ·  ") or "Timers: pick dispensers above"
         end
