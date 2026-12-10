@@ -155,8 +155,13 @@ local function waitSettled(ts)
 end
 local function flipRemember(ts)
     waitSettled(ts)
-    local back = faceImage(ts[1])               -- the placeholder every hidden tile shows
+    -- the placeholder = the image most tiles show (tile 1 can already be a matched, face-up pair)
+    local cnt, back, bestN = {}, nil, 0
+    for _, sl in ipairs(ts) do local f = faceImage(sl); if f then cnt[f] = (cnt[f] or 0) + 1 end end
+    for f, n in pairs(cnt) do if n > bestN then back, bestN = f, n end end
     local seen, matched = {}, {}                -- slot -> face, slot -> true
+    -- tiles already face-up when we start are matched pairs: leave them alone
+    for _, sl in ipairs(ts) do if revealed(sl) then matched[sl] = true end end
     local function face(slot)
         local f = faceImage(slot)
         if f and f ~= back and f ~= "" then return f end
