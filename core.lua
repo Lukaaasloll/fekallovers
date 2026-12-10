@@ -5,6 +5,7 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None" }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
+Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
 local Hive = req("hive")
 local Tok = req("tokens")
 local Ev = req("events")
