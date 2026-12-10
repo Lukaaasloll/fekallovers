@@ -47,8 +47,10 @@ function RB.roundTasks()
     local ch, st = RB.challenge()
     -- the quest is known as soon as it's picked: also while choosing the bee / upgrades, so the
     -- farm already flies to the round's field (before, it farmed the default field until "Running")
-    local picked = ch and type(ch.ActiveQuest) == "table" and ch.RoundFinished ~= true
-        and (RB.inRound(ch) or ch.RoundState == "ChoosingBees" or ch.RoundState == "ChoosingUpgrades")
+    -- (RoundFinished stays true from the previous round while the next one runs - verified - so
+    -- go by RoundState only)
+    local picked = ch and type(ch.ActiveQuest) == "table"
+        and (ch.RoundState == "Running" or ch.RoundState == "ChoosingBees" or ch.RoundState == "ChoosingUpgrades")
     if not picked then return nil end
     local tot = (st and st.Totals) or {}
     local out = {}
