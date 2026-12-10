@@ -1242,26 +1242,32 @@ task.spawn(function()
     end
 end)
 
--- Convert Hive Balloon: read the balloon directly (beecon Auto Convert Balloon).
--- When a HiveBalloon is active and its fill is at/above the threshold, fly to it and
--- convert, looping while the balloon still exists and we still have pollen to give.
+-- Convert Hive Balloon: every N minutes (setting), while farming, go to YOUR hive and make honey until the
+-- balloon is converted (it disappears). Before: it read the balloon's pollen number as "minutes", so it
+-- fired every 5 s, flew up to the balloon itself and straight back - the jumping at the balloon.
+local lastBalloon = os.time()
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.convballoon then
-            local mins, part = S.balloon()
-            local want = Cfg.flags.balloonAt or 0
-            if part and (want <= 0 or (mins and mins >= want)) then
+        if Cfg.flags.convballoon and Core.running and not Core.converting and not Core.paused
+            and not Combat.busy and not Core.roboRound and S.alive() then
+            local pol, part = S.balloon()
+            local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
+            local hive = S.hivePosition()
+            if part and hive and (pol or 0) > 0 and os.time() - lastBalloon >= every then
+                lastBalloon = os.time()
                 Core.converting = true
-                pcall(function() Move.tweenTo(part.Position) end); task.wait(0.4)
-                if not S.isMakingHoney() then pcall(A.toggleHoney) end
-                local t0 = os.clock()
-                while (not getgenv or getgenv().PollenixSID == SID) do
-                    task.wait(1)
-                    local cur = select(1, S.pollen())
-                    local _, still = S.balloon()
-                    if (not cur) or cur == 0 or not still or os.clock() - t0 > 60 then break end
-                end
-                if S.isMakingHoney() then pcall(A.toggleHoney) end
+                pcall(function()
+                    Move.tweenTo(hive); task.wait(0.4)
+                    if not S.isMakingHoney() then A.toggleHoney() end
+                    local t0 = os.clock()
+                    while live() and S.alive() and os.clock() - t0 < 180 do
+                        task.wait(1)
+                        local _, still = S.balloon()
+                        if not still then break end
+                        if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                    end
+                    if S.isMakingHoney() then pcall(A.toggleHoney) end
+                end)
                 Core.converting = false
             end
         end

@@ -75,22 +75,25 @@ local function toMinutes(s)
     return n and tonumber(n) or nil
 end
 
--- Active Convert (Hive) Balloon: returns (minutes, part) read straight off the balloon.
--- beecon: workspace.Balloons.HiveBalloons -> BalloonBody; the Bar TextLabel shows the
--- blessing time the balloon will grant. We read that time (in minutes).
+-- Your Hive Balloon: returns (pollen, part, blessing) read straight off the balloon.
+-- workspace.Balloons.HiveBalloons.HiveBalloonInstance.BalloonBody: the "Bar" label is the POLLEN in the
+-- balloon ("448,015,101"), "BlessingBar" is "🎈 Blessing x20" (verified in game). Only the balloon over
+-- YOUR hive counts (other players' balloons are in the same folder).
 function S.balloon()
     local bals = workspace:FindFirstChild("Balloons")
     local hb = bals and bals:FindFirstChild("HiveBalloons")
     if not hb then return nil end
+    local home = S.hivePosition()
     for _, d in ipairs(hb:GetDescendants()) do
-        if d:IsA("BasePart") and d.Name == "BalloonBody" then
-            local minutes
+        if d:IsA("BasePart") and d.Name == "BalloonBody" and (not home or (d.Position - home).Magnitude < 80) then
+            local pollen, blessing
             for _, g in ipairs(d:GetDescendants()) do
-                if g:IsA("TextLabel") and g.Parent and g.Parent.Name == "Bar" then
-                    minutes = toMinutes(g.Text)
+                if g:IsA("TextLabel") and g.Parent then
+                    if g.Parent.Name == "Bar" then pollen = tonumber((tostring(g.Text):gsub("[^%d]", ""))) end
+                    if g.Parent.Name == "BlessingBar" then blessing = tonumber(tostring(g.Text):match("x%s*(%d+)")) end
                 end
             end
-            return minutes, d
+            return pollen, d, blessing
         end
     end
     return nil

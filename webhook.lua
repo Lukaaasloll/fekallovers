@@ -57,8 +57,8 @@ function W.send(title, extraLines)
         end
     end
     if f["whs_Show Balloon"] then
-        local mins = S.balloon()
-        lines[#lines + 1] = "**Hive Balloon:** " .. (mins and (string.format("%.0f", mins) .. " min blessing") or "none")
+        local bp, part, bless = S.balloon()
+        lines[#lines + 1] = "**Hive Balloon:** " .. (part and (fmt(bp or 0) .. " pollen" .. (bless and (", blessing x" .. bless) or "")) or "none")
     end
     if cur and cap then lines[#lines + 1] = ("**Pollen:** %s / %s"):format(fmt(cur), fmt(cap)) end
     local core = getgenv and getgenv().Pollenix
