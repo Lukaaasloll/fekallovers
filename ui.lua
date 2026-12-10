@@ -585,7 +585,9 @@ section(pQ,"Auto Quest Priority")
 dropdown(pQ,"NPC",{"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Onett"},Cfg.flags.questNPC,function(v) Cfg.flags.questNPC=v end)
 section(pQ,"Auto Quest Tasks")
 for _,t in ipairs({"Farm Blooms","Collect Pollen","Defeat Monsters","Kill Ants","Feed Bees","Use Toys","Use Items","Do Memory Match Quests","Donate To Wind Shrine","Collect Goo"}) do ft(pQ,t,"qtask_"..t) end
-dropdown(pQ,"Farm Goo Method",{"Nearest","Stay"},Cfg.flags.gooMethod,function(v) Cfg.flags.gooMethod=v end)
+if Cfg.flags.gooMethod~="Gumdrops" then Cfg.flags.gooMethod="Passive" end
+dropdown(pQ,"Farm Goo Method",{"Passive","Gumdrops"},Cfg.flags.gooMethod,function(v) Cfg.flags.gooMethod=v end)
+info(pQ,"Passive: needs a Gummy Bee (its goo). Gumdrops: throws Gumdrops on the quest field.")
 section(pQ,"Best Fields")
 dropdown(pQ,"Best Blue Pollen Field",fieldNames,Cfg.flags.bestBlue,function(v) Cfg.flags.bestBlue=v end)
 dropdown(pQ,"Best Red Pollen Field",fieldNames,Cfg.flags.bestRed,function(v) Cfg.flags.bestRed=v end)

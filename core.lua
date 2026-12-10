@@ -1657,7 +1657,7 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local f = Cfg.flags
         local want = {}
-        local qField
+        local qField, gooField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
         Core.roboRound = (robo and #robo > 0) or false
@@ -1684,6 +1684,7 @@ loop(function()
                     and not d:find("planter", 1, true)
                     and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
                     qField = fieldForTask(desc)
+                    if qField and d:find("goo", 1, true) then gooField = qField end
                 end
                 if f["qtask_Defeat Monsters"] then
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
@@ -1707,6 +1708,7 @@ loop(function()
             Core.questStatus = "None"
         end
         Core.questField = qField
+        Core.gooField = (gooField and gooField == qField) and gooField or nil
         -- switch quest-driven flags on, and off again once the quest no longer needs them
         for k in pairs(want) do
             if not f[k] then f[k] = true; questOn[k] = true end
@@ -1715,6 +1717,26 @@ loop(function()
             if not want[k] then f[k] = false; questOn[k] = nil end
         end
         task.wait(Core.roboRound and 1 or 5)   -- Robo rounds are short: react within a second
+    end
+end)
+
+-- Goo quests: goo comes only from gooed flowers. "Passive" = just farm the field (Gummy Bee makes the goo);
+-- "Gumdrops" = also throw Gumdrops onto the field every few seconds while standing in it.
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        local fld = Core.gooField
+        if fld and Cfg.flags["qtask_Collect Goo"] and Cfg.flags.gooMethod == "Gumdrops" then
+            local zones = workspace:FindFirstChild("FlowerZones")
+            local z = zones and zones:FindFirstChild(fld)
+            local _, hrp = S.char()
+            if z and hrp then
+                local rel = z.CFrame:PointToObjectSpace(hrp.Position)
+                if math.abs(rel.X) <= z.Size.X / 2 + 4 and math.abs(rel.Z) <= z.Size.Z / 2 + 4 then
+                    pcall(A.useActive, "Gumdrops")
+                end
+            end
+        end
+        task.wait(4)
     end
 end)
 
