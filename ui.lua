@@ -677,6 +677,12 @@ ft(pMisc,"Hide FX","hidefx")
 section(pMisc,"TP to Rare")
 ft(pMisc,"TP To Rares \u{26A0}\u{FE0F}","tprares")
 dropdown(pMisc,"Rares",{"Any","Star Jelly","Diamond Egg","Gold Egg","Royal Jelly","Glitter","Glue","Loaded Dice","Smooth Dice","Ticket","Enzymes","Broken Drive","Cloud Vial","Micro-Converter","Soft Wax","Whirligig","Honeysuckle","Ant Pass","Robo Pass"},Cfg.flags.shopRares or "Any",function(v) Cfg.flags.shopRares=v end)
+section(pMisc,"Stickers")
+ft(pMisc,"Collect Hidden Stickers","hiddenstickers")
+button(pMisc,"Collect Hidden Stickers Now",function()
+    local St=getgenv().Pollenix and getgenv().Pollenix.Stickers
+    if St then task.spawn(St.collectAll) end
+end)
 section(pMisc,"Auto Donate Windshrine")
 ft(pMisc,"Auto Donate Windshrine","donatewind")
 dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","Sunflower Seed","Royal Jelly","Gumdrops","Ticket"},Cfg.flags.donateItem,function(v) Cfg.flags.donateItem=v end)
