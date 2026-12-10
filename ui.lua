@@ -606,6 +606,7 @@ fs(pCombat,"Minimum Level",1,26,1,"stickMin")
 fs(pCombat,"Maximum Level",1,26,26,"stickMax")
 section(pCombat,"Robo Bear Challenge")
 ft(pCombat,"Auto Robo Bear Challenge","robobear")
+fs(pCombat,"Max New Challenges (0 = no limit)",0,10,0,"roboMax")
 task.spawn(function() -- keeps the challenge going while the toggle is on (uses Robo Passes)
     local sid=getgenv and getgenv().PollenixSID
     while (not getgenv or getgenv().PollenixSID==sid) do

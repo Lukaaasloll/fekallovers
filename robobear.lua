@@ -257,7 +257,13 @@ function RB.run()
             -- no challenge: claim the last one's rewards, start a new one if we have a Robo Pass
             if hadChal or noChal == 0 then pcall(A.robo.claim); hadChal = false end  -- "CLAIM REWARDS!"
             noChal += 1
-            if RB.passes() > 0 and noChal % 10 == 1 and not (getgenv and getgenv().PXT_NONEW) then startNextRound(true) end
+            -- "Max Challenges" (0 = no limit): how many new challenges (= Robo Passes) this session may start
+            local cap = tonumber(Cfg.flags.roboMax) or 0
+            local allowed = cap <= 0 or (RB.startedCount or 0) < cap
+            if RB.passes() > 0 and allowed and noChal % 10 == 1 and not (getgenv and getgenv().PXT_NONEW) then
+                RB.startedCount = (RB.startedCount or 0) + 1
+                startNextRound(true)
+            end
             if noChal > 40 then break end
             task.wait(1.5)
         elseif RB.inRound(ch) then
