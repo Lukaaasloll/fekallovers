@@ -60,3 +60,11 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 ## Later (other games in the hub)
 - TDS: watch a few auto matches (learning files in `Pollenix_tds/learn/`, boss moves, abilities, webhook).
 - SPTS: never tested in game.
+
+## Removed from the menu (no code behind them yet) - candidates to build
+Auto Progression (whole tab), Farm Mythic Meteor Showers, Farm Leaves, Farm Boosted Fields (+ field pick),
+Auto Triangulate, Farm Fireflies, Farm Badges (+ level / priority), Maintain 100x Blessing,
+Face Balloons During Tidal Surge, Farm Totems, Auto Maintain 4X, Auto Badge Claim,
+Maintain Cool Breeze When Converting, Avoid Mobs When Entering Fields, Send Graph Webhook,
+Hide Task Display, Quest Priority, Dapper Minimum Potential, Field Dice target field,
+Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored Stickers.

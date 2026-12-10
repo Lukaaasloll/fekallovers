@@ -439,6 +439,11 @@ local function convert()
     local hrp = S.position(); if not hrp then return end
     -- Auto Honey Mask: wear the Honey Mask while converting, then put the default mask back
     if Cfg.flags.honeymask then pcall(A.equip, "Honey Mask", "Accessory") end
+    -- Honey Wreath (Beesmas toy): use it as conversion starts, if the toy exists this season
+    if Cfg.flags.honeywreath then
+        local toys = workspace:FindFirstChild("Toys")
+        if toys and toys:FindFirstChild("Honey Wreath") then pcall(A.useToy, "Honey Wreath") end
+    end
     local function restoreMask()
         local m = Cfg.flags.defaultMask
         if Cfg.flags.honeymask and m and m ~= "" and m ~= "None" then pcall(A.equip, m, "Accessory") end
@@ -1220,9 +1225,24 @@ loop(function()
                         A.blendSpeedUp()
                     end
                 else
-                    local recipe = Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract"
-                    local n = blendCount(recipe, st)
-                    if n > 0 then A.blend(recipe, n); Hive.stats(0) end
+                    -- queue: the ticked recipes in turn (skipping any you can't afford right now);
+                    -- an old single-recipe setting still works
+                    local q = {}
+                    if type(Cfg.flags.blendQueueSet) == "table" then
+                        for _, name in ipairs(A.RECIPES) do if Cfg.flags.blendQueueSet[name] then q[#q + 1] = name end end
+                    end
+                    if #q == 0 then q = { Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract" } end
+                    Core._blendIdx = Core._blendIdx or 0
+                    for _ = 1, #q do
+                        Core._blendIdx = Core._blendIdx % #q + 1
+                        local recipe = q[Core._blendIdx]
+                        local n = blendCount(recipe, st)
+                        if n > 0 then
+                            A.blend(recipe, n); Hive.stats(0)
+                            Core.blenderStatus = os.date("%H:%M ") .. "blending " .. n .. "x " .. recipe
+                            break
+                        end
+                    end
                 end
             end)
         end
