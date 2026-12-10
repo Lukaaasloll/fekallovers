@@ -356,9 +356,12 @@ local mv = RunService.Heartbeat:Connect(function(dt)
             local rp = RaycastParams.new()
             rp.FilterType = Enum.RaycastFilterType.Exclude
             rp.FilterDescendantsInstances = { c, workspace:FindFirstChild("Titans") }
+            rp.RespectCanCollide = true
             local dir = F.a - hrp.Position
-            if dir.Magnitude > 5 and workspace:Raycast(hrp.Position, dir, rp) then
-                goal = Vector3.new(hrp.Position.X, math.max(hrp.Position.Y, F.a.Y) + 30, hrp.Position.Z) + dir.Unit * 10
+            local ceiling = F.a.Y + 60
+            local hit = dir.Magnitude > 5 and hrp.Position.Y < ceiling and workspace:Raycast(hrp.Position, dir, rp)
+            if hit and hit.Instance and hit.Instance.Transparency < 1 then
+                goal = Vector3.new(hrp.Position.X, math.min(ceiling, math.max(hrp.Position.Y, F.a.Y) + 30), hrp.Position.Z) + Vector3.new(dir.X, 0, dir.Z).Unit * 10
             end
         end
         local off = goal - hrp.Position
@@ -506,215 +509,65 @@ local function missionLoop()
     end
 end
 
----------------------------------------------------------------- UI (laid out like Tekkit Hub: dark panel, tabs on the left,
--- option boxes in two columns with a red/green toggle square, Close -> small reopen button, RightShift / ; toggles)
 local UIS = game:GetService("UserInputService")
-local function make(class, props, parent)
-    local x = Instance.new(class)
-    for k, v in pairs(props or {}) do x[k] = v end
-    if parent then x.Parent = parent end
-    return x
-end
-local function round(o, r) make("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
-local function stroke(o, t, c) return make("UIStroke", { Thickness = t or 2, Color = c or Color3.new(1, 1, 1) }, o) end
-local BOLD = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
-local RED, GREEN = Color3.fromRGB(171, 0, 0), Color3.fromRGB(0, 200, 0)
-
-local guiRoot = (gethui and gethui()) or game:GetService("CoreGui")
-pcall(function() local o = guiRoot:FindFirstChild("PollenixAOTR") if o then o:Destroy() end end)
-pcall(function() local o = guiRoot:FindFirstChild("PollenixAOTR_Open") if o then o:Destroy() end end)
-local gui = make("ScreenGui", { Name = "PollenixAOTR", DisplayOrder = 999, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-if not pcall(function() gui.Parent = guiRoot end) or not gui.Parent then gui.Parent = plr:WaitForChild("PlayerGui") end
-local openGui = make("ScreenGui", { Name = "PollenixAOTR_Open", DisplayOrder = 999, ResetOnSpawn = false, Enabled = false })
-openGui.Parent = gui.Parent
-
-local main = make("Frame", { Name = "main", Size = UDim2.fromOffset(600, 360), Position = UDim2.new(0.6, -100, 0.3, 0),
-    BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.25, BorderSizePixel = 0, Active = true }, gui)
-round(main, 25) stroke(main, 2)
-
-local function box(parent, pos, size, name)
-    local f = make("Frame", { Name = name or "box", Position = pos, Size = size, BackgroundColor3 = Color3.fromRGB(41, 41, 41), BorderSizePixel = 0 }, parent)
-    round(f, 16) stroke(f, 1)
-    return f
-end
-local function label(parent, text, size, pos, ts)
-    return make("TextLabel", { Text = text, FontFace = BOLD, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0,
-        TextScaled = not ts, TextSize = ts or 14, TextWrapped = true, BackgroundTransparency = 1, Size = size or UDim2.fromScale(1, 1),
-        Position = pos or UDim2.new() }, parent)
+---------------------------------------------------------------- UI (Pollenix look, organised like Tekkit Hub: Main / Farm / Lobby / Other)
+local LUI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
+local win = LUI.window("Pollenix", "Attack on Titan Revolution", "PollenixAOTR")
+local function T(text, key, after)
+    return win:toggle(text, function() return F[key] end, function(v) F[key] = v save() if after then task.spawn(after) end end)
 end
 
--- header: title, status, mode
-local title = box(main, UDim2.fromOffset(12, 10), UDim2.fromOffset(160, 40), "title")
-label(title, "Pollenix Hub", UDim2.new(1, -12, 1, -8), UDim2.fromOffset(6, 4))
-local statusBox = box(main, UDim2.fromOffset(182, 10), UDim2.fromOffset(406, 40), "status")
-local statusLabel = label(statusBox, "...", UDim2.new(1, -16, 1, 0), UDim2.fromOffset(8, 0), 14)
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+win:tab("Main")
+T("Titan ESP", "esp", applyEsp)
+T("Auto Grab Escape", "escape")
+T("Blade Refill", "bladeRefill")
+T("Anti-Injury", "antiInjury")
+T("Nape Extend", "extend", applyNapes)
+win:slider("Nape Multi (x10%)", 1, 20, function() return math.floor(F.extendMulti * 10 + 0.5) end,
+    function(v) F.extendMulti = v / 10 save() if F.extend then applyNapes() end end)
+T("Nape Visible", "napeVisible", applyNapes)
+T("Extend Eren Weakpoint", "erenExtend", applyEren)
 
--- drag by the header area
-do
-    local dragging, start, startPos
-    local grip = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), ZIndex = 0 }, main)
-    conn(grip.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging, start, startPos = true, i.Position, main.Position
-        end
-    end))
-    conn(UIS.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - start
-            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end))
-    conn(UIS.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
-    end))
-end
+win:tab("Farm")
+T("Auto Farm", "autoFarm", syncFarm)
+T("Legit Mode", "legit", syncFarm)
+win:info("Legit Mode: ODM-like speeds, a different run-up every pass, short pauses after kills, flies over buildings instead of through them.")
+T("Auto Retry", "autoRetry")
+win:choice("After a mission", { "Retry", "Lobby" }, function() return F.afterMission end, function(v) F.afterMission = v save() end)
+win:slider("Dash Speed (damage)", 120, 320, function() return F.dashSpeed end, function(v) F.dashSpeed = v save() syncFarm() end)
+win:slider("Fly Speed", 60, 200, function() return F.farmSpeed end, function(v) F.farmSpeed = v save() syncFarm() end)
+win:button("TP To Refill", tpRefill)
+win:info("These features are in testing and may ban you, use at your own risk.")
 
--- pages + left tab column
-local pages, tabStrokes = {}, {}
-local function showPage(name)
-    for n, p in pairs(pages) do p.Visible = n == name end
-    for n, s in pairs(tabStrokes) do s.Color = n == name and Color3.new(1, 1, 1) or Color3.fromRGB(100, 100, 100) end
-end
-local tabY = 62
-local function tab(name, cb)
-    local f = box(main, UDim2.fromOffset(12, tabY), UDim2.fromOffset(100, 44), name .. "B")
-    tabStrokes[name] = f:FindFirstChildOfClass("UIStroke")
-    local b = make("TextButton", { Text = name, FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 1, Size = UDim2.new(1, -10, 1, -14), Position = UDim2.fromOffset(5, 7) }, f)
-    conn(b.Activated:Connect(cb or function() showPage(name) end))
-    tabY = tabY + 54
-    return b
-end
-local function page(name)
-    local p = make("Frame", { Name = name, BackgroundTransparency = 1, Position = UDim2.fromOffset(124, 62), Size = UDim2.new(1, -136, 1, -74), Visible = false }, main)
-    make("UIGridLayout", { CellSize = UDim2.new(0.5, -6, 0, 44), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, p)
-    pages[name] = p
-    return p
-end
-local order = 0
-local function cell(p)
-    order = order + 1
-    local f = make("Frame", { BackgroundTransparency = 1, LayoutOrder = order }, p)
-    round(f, 12) stroke(f, 2)
-    return f
-end
--- option with the red/green square on the right (like Tekkit's toggles)
-local toggles = {}
-local function opt(p, text, key, after)
-    local f = cell(p)
-    label(f, text, UDim2.new(0.68, -8, 0.8, 0), UDim2.new(0, 8, 0.1, 0)).TextXAlignment = Enum.TextXAlignment.Left
-    local sq = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = F[key] and GREEN or RED, BorderSizePixel = 0,
-        Size = UDim2.new(0.22, 0, 0.72, 0), Position = UDim2.new(0.74, 0, 0.14, 0) }, f)
-    round(sq, 8)
-    local function paint() sq.BackgroundColor3 = F[key] and GREEN or RED end
-    toggles[#toggles + 1] = paint
-    conn(sq.Activated:Connect(function()
-        F[key] = not F[key] save() paint()
-        if after then task.spawn(after) end
-    end))
-    return f
-end
--- option with a number box (Tekkit's "Nape Multi")
-local function numBox(p, text, key, lo, hi, after)
-    local f = cell(p)
-    label(f, text, UDim2.new(0.68, -8, 0.8, 0), UDim2.new(0, 8, 0.1, 0)).TextXAlignment = Enum.TextXAlignment.Left
-    local tb = make("TextBox", { Text = tostring(F[key]), FontFace = BOLD, TextSize = 14, TextColor3 = Color3.new(0, 0, 0),
-        BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClearTextOnFocus = false,
-        Size = UDim2.new(0.24, 0, 0.72, 0), Position = UDim2.new(0.73, 0, 0.14, 0) }, f)
-    round(tb, 8)
-    conn(tb.FocusLost:Connect(function()
-        local v = tonumber(tb.Text)
-        if v and v >= lo and v <= hi then F[key] = v save() if after then task.spawn(after) end
-        else UI.notify(("%s: put a value between %s and %s"):format(text, lo, hi)) end
-        tb.Text = tostring(F[key])
-    end))
-    return f
-end
--- plain action / cycle button
-local function action(p, text, cb)
-    local f = cell(p)
-    local b = make("TextButton", { Text = text, FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 1, Size = UDim2.new(1, -16, 0.7, 0), Position = UDim2.new(0, 8, 0.15, 0) }, f)
-    conn(b.Activated:Connect(function() task.spawn(cb, b) end))
-    return b
-end
-local function note(p, text)
-    local f = cell(p)
-    local l = label(f, text, UDim2.new(1, -12, 1, -6), UDim2.fromOffset(6, 3), 11)
-    l.TextColor3 = Color3.fromRGB(255, 200, 120)
-    return f
-end
-
--- Main
-local pMain = page("Main")
-opt(pMain, "Titan ESP", "esp", applyEsp)
-opt(pMain, "Auto Grab Escape", "escape")
-opt(pMain, "Nape Extend", "extend", applyNapes)
-opt(pMain, "Blade Refill", "bladeRefill")
-numBox(pMain, "Nape Multi", "extendMulti", 0, 2, function() if F.extend then applyNapes() end end)
-opt(pMain, "Anti-Injury", "antiInjury")
-opt(pMain, "Nape Visible", "napeVisible", applyNapes)
-opt(pMain, "Extend Eren Weakpoint", "erenExtend", applyEren)
-
--- Farm (Tekkit's "Testing" page)
-local pFarm = page("Farm")
-opt(pFarm, "Auto Farm", "autoFarm", syncFarm)
-opt(pFarm, "Legit Mode", "legit", syncFarm)
-opt(pFarm, "Auto Retry", "autoRetry")
-local afterBtn = action(pFarm, "After Mission: " .. F.afterMission, function(b)
-    F.afterMission = F.afterMission == "Retry" and "Lobby" or "Retry" save()
-    b.Text = "After Mission: " .. F.afterMission
-end)
-numBox(pFarm, "Fly Speed", "farmSpeed", 60, 200, syncFarm)
-numBox(pFarm, "Dash Speed", "dashSpeed", 120, 320, syncFarm)
-action(pFarm, "TP To Refill", tpRefill)
-opt(pFarm, "Anti-AFK", "antiAfk", function() if F.antiAfk then antiAfk() end end)
-note(pFarm, "These features are in testing and may ban you, use at your own risk.")
-note(pFarm, "Legit Mode: ODM speeds, pauses, flies over walls.")
-
--- Lobby
-local pLobby = page("Lobby")
-action(pLobby, "Map: " .. F.map, function(b)
+win:tab("Lobby")
+local mapBtn, diffBtn
+mapBtn = win:button("Map: " .. F.map, function()
     local i = table.find(MAPS, F.map) or 0
     F.map = MAPS[i % #MAPS + 1] save()
-    b.Text = "Map: " .. F.map
+    mapBtn.Text = "Map: " .. F.map
 end)
-action(pLobby, "Difficulty: " .. F.difficulty, function(b)
+diffBtn = win:button("Difficulty: " .. F.difficulty, function()
     local i = table.find(DIFFS, F.difficulty) or 0
     F.difficulty = DIFFS[i % #DIFFS + 1] save()
-    b.Text = "Difficulty: " .. F.difficulty
+    diffBtn.Text = "Difficulty: " .. F.difficulty
 end)
-opt(pLobby, "Auto Start Mission", "autoStart")
-action(pLobby, "Start Mission Now", function()
+T("Auto Start Mission", "autoStart")
+win:button("Start Mission Now", function()
     if IN_MISSION then UI.notify("You are already in a mission") return end
     startMission()
 end)
-note(pLobby, "Best = highest difficulty you have unlocked.")
-note(pLobby, "After Mission = Lobby lets Auto Start pick it.")
+win:info("Best = the highest difficulty you have unlocked. With After a mission = Lobby, every run goes back here and Auto Start picks the map and difficulty.")
 
-tab("Main")
-tab("Farm")
-tab("Lobby")
-tab("ShadowBan", function() task.spawn(shadowban) end)
-tab("Close", function() gui.Enabled = false openGui.Enabled = true end)
-showPage("Main")
+win:tab("Other")
+win:button("Check ShadowBan", shadowban)
+T("Anti-AFK", "antiAfk", function() if F.antiAfk then antiAfk() end end)
+win:info("RightShift or ; hides the window. Settings are saved and carry over between missions.\nWhen the game asks if you are still playing, you answer it - Pollenix only warns you.")
 
--- small reopen button (top right, like Tekkit's "Open")
-local ob = make("Frame", { Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -130, 0, 60), BackgroundColor3 = Color3.new(0, 0, 0),
-    BackgroundTransparency = 0.3, BorderSizePixel = 0 }, openGui)
-round(ob, 12) stroke(ob, 2)
-local obb = make("TextButton", { Text = "Pollenix", FontFace = BOLD, TextScaled = true, TextColor3 = Color3.new(1, 1, 1),
-    BackgroundTransparency = 1, Size = UDim2.new(1, -12, 1, -10), Position = UDim2.fromOffset(6, 5) }, ob)
-conn(obb.Activated:Connect(function() gui.Enabled = true openGui.Enabled = false end))
-conn(UIS.InputEnded:Connect(function(i, gp)
-    if i.KeyCode == Enum.KeyCode.RightShift or (not gp and i.KeyCode == Enum.KeyCode.Semicolon) then
-        gui.Enabled = not gui.Enabled
-        openGui.Enabled = not gui.Enabled
-    end
+conn(UIS.InputEnded:Connect(function(i)
+    if i.KeyCode == Enum.KeyCode.RightShift then win.frame.Visible = not win.frame.Visible end
 end))
-local w = { destroy = function() pcall(function() gui:Destroy() end) pcall(function() openGui:Destroy() end) end }
+local w = { destroy = function() pcall(function() win:destroy() end) end }
+win.onClose = function() if S.running then S.stop() end end
 
 ---------------------------------------------------------------- start
 S.syncFarm, S.applyAll, S.save = syncFarm, function() applyEsp() applyNapes() applyEren() end, save
@@ -728,7 +581,7 @@ end
 
 task.spawn(function()
     while alive() do
-        pcall(function() statusLabel.Text = S.status end)
+        pcall(function() win.subtitle.Text = S.status end)
         task.wait(0.5)
     end
 end)

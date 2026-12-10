@@ -3,6 +3,7 @@
 -- local w = UI.window("Pollenix", "Game name", "PollenixSPTS")
 -- w:section("Training")  w:button(text, cb)  w:toggle(text, get, set)  w:slider(text, min, max, get, set)
 -- w:choice(text, {"A","B"}, get, set)  local lbl = w:info("text")  lbl.Text = "..."   w:destroy()
+-- w:tab("Main") — optional tab pages; elements added after it go onto that tab
 -- The key right of L (ů on Czech / Semicolon on US) hides or shows the window.
 
 local Players = game:GetService("Players")
@@ -66,11 +67,42 @@ function UI.window(title, subtitle, guiName)
         conn(UIS.InputEnded:Connect(function(i) if isPress(i) then dragging = false end end))
     end
 
-    local list = make("ScrollingFrame", { Position = UDim2.fromOffset(12, 60), Size = UDim2.new(1, -24, 1, -72), BackgroundTransparency = 1,
-        BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.row2, CanvasSize = UDim2.new(),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y }, win)
-    make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-    make("UIPadding", { PaddingBottom = UDim.new(0, 6), PaddingRight = UDim.new(0, 4) }, list)
+    local function newList(top)
+        local l = make("ScrollingFrame", { Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 1, -(top + 12)), BackgroundTransparency = 1,
+            BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.row2, CanvasSize = UDim2.new(),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y }, win)
+        make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, l)
+        make("UIPadding", { PaddingBottom = UDim.new(0, 6), PaddingRight = UDim.new(0, 4) }, l)
+        return l
+    end
+    local list = newList(60)
+
+    -- optional tabs: w:tab("Main") starts a page; everything added afterwards goes onto that page
+    local tabBar, tabs = nil, {}
+    local function paintTabs(active)
+        for _, t in ipairs(tabs) do
+            local on = t.page == active
+            t.page.Visible = on
+            tw(t.btn, 0.2, { BackgroundColor3 = on and C.accent2 or C.row, TextColor3 = on and C.bg or C.sub })
+        end
+    end
+    function W:tab(name)
+        if not tabBar then
+            list:Destroy()
+            tabBar = make("Frame", { Position = UDim2.fromOffset(12, 58), Size = UDim2.new(1, -24, 0, 30), BackgroundTransparency = 1 }, win)
+            make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, tabBar)
+        end
+        local page = newList(96)
+        local btn = make("TextButton", { Text = name, Font = FONTB, TextSize = 12, AutoButtonColor = false, BackgroundColor3 = C.row,
+            TextColor3 = C.sub, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = #tabs + 1 }, tabBar)
+        corner(btn, 8)
+        make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, btn)
+        tabs[#tabs + 1] = { page = page, btn = btn }
+        conn(btn.MouseButton1Click:Connect(function() paintTabs(page) end))
+        list = page
+        paintTabs(tabs[1].page)
+        return page
+    end
     local function nextOrder() W.order = W.order + 1 return W.order end
     local function row(h)
         local f = make("Frame", { Size = UDim2.new(1, 0, 0, h or 40), BackgroundColor3 = C.row, BorderSizePixel = 0, LayoutOrder = nextOrder() }, list)
