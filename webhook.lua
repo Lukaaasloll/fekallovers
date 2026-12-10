@@ -61,6 +61,22 @@ function W.send(title, extraLines)
         lines[#lines + 1] = "**Hive Balloon:** " .. (mins and (string.format("%.0f", mins) .. " min blessing") or "none")
     end
     if cur and cap then lines[#lines + 1] = ("**Pollen:** %s / %s"):format(fmt(cur), fmt(cap)) end
+    local core = getgenv and getgenv().Pollenix
+    if f["whs_Show Nectars"] and core and core.nectarLevels then
+        local ok, lv = pcall(core.nectarLevels)
+        if ok and lv then
+            lines[#lines + 1] = ("**Nectar:** Comforting %d%% \u{2022} Motivating %d%% \u{2022} Satisfying %d%% \u{2022} Refreshing %d%% \u{2022} Invigorating %d%%"):format(
+                lv.Comforting, lv.Motivating, lv.Satisfying, lv.Refreshing, lv.Invigorating)
+        end
+    end
+    if f["whs_Show Planters"] then
+        local ok, mine = pcall(A.myPlanters)
+        if ok and mine then
+            local parts = {}
+            for _, pl in ipairs(mine) do parts[#parts + 1] = ("%s %d%%"):format(tostring(pl.type), math.floor((pl.growth or 0) * 100)) end
+            lines[#lines + 1] = "**Planters:** " .. (#parts > 0 and table.concat(parts, ", ") or "none")
+        end
+    end
     lines[#lines + 1] = "**Field:** " .. tostring(Cfg.field or "?")
     if extraLines then for _, l in ipairs(extraLines) do lines[#lines + 1] = l end end
     local content
@@ -100,7 +116,9 @@ task.spawn(function()
 end)
 
 -- event helper for other modules (quest/blender/badge complete, etc.)
-function W.event(text) if Cfg.flags.wh_send then W.send(nil, { text }) end end
+-- events (boss kill, quest done, ...) go out whenever a URL is set and that event's switch is on -
+-- the periodic report ("Send Webhook") doesn't have to be on for them
+function W.event(text) local u = Cfg.flags.wh_url; if u and u ~= "" then W.send(nil, { text }) end end
 
 return W
 end

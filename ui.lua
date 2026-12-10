@@ -282,7 +282,8 @@ local function fs(page,text,min,max,def,key)
     if Cfg.flags[key]==nil then Cfg.flags[key]=def end
     return slider(page,text,min,max,tonumber(Cfg.flags[key]) or def,function(v) Cfg.flags[key]=v end,function() return Cfg.flags[key] end)
 end
-local function fi(page,text,def,key) return input(page,text,def,function(v) Cfg.flags[key]=tonumber(v) or v end) end
+-- shows the saved value (it showed the default, so a saved webhook URL looked empty after a restart)
+local function fi(page,text,def,key) local cur=Cfg.flags[key]; return input(page,text,(cur~=nil and cur~="") and cur or def,function(v) local n=tonumber(v); Cfg.flags[key]=(n and #tostring(v)<=15) and n or v end) end  -- long ids (Discord) stay text
 local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,function(v) Cfg.flags[key]=v end) end
 
 ----------------------------------------------------------------------
@@ -972,7 +973,7 @@ section(pCfg,"Save Config")
 local cfgName="default"
 input(pCfg,"Name","default",function(v) cfgName=v end)
 -- what gets saved: everything except run-once switches and flags a quest turned on for itself
-local TRANSIENT={amuletRun=true,rj=true,giftedbasic=true,mutations=true,feed=true,retroswarm=true}
+local TRANSIENT={amuletRun=true,rj=true,giftedbasic=true,mutations=true,feed=true,retroswarm=true,wh_test=true}
 local function snapshot()
     local copy={}
     for k,v in pairs(Cfg) do if k~="flags" then copy[k]=v end end
