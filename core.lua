@@ -247,6 +247,11 @@ Core.NECTAR_FIELDS = NECTAR_FIELDS
 -- active field boosts: each field has a "<field> Boost" buff with its own icon; an active boost shows
 -- as a buff tile (top left) with "xN" stacks. Returns { [field] = stacks } (verified icon ids from the
 -- game's Buffs module; the tiles are what's really active, the stat cache keeps expired stacks)
+local function fval(f, name)
+    local v = f:FindFirstChild(name)
+    if v and v:IsA("ValueBase") then return v.Value end
+    return f:GetAttribute(name)
+end
 local boostIcons
 function Core.fieldBoosts()
     if not boostIcons then
@@ -255,8 +260,8 @@ function Core.fieldBoosts()
             local B = require(game:GetService("ReplicatedStorage").Buffs)
             local st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
             for _, f in ipairs(workspace.FlowerZones:GetChildren()) do
-                local planterless = f:GetAttribute("Planterless") or f:GetAttribute("PlaceType")
-                if f:IsA("BasePart") and not planterless and not f:GetAttribute("Challenge") then
+                local planterless = fval(f, "Planterless") or fval(f, "PlaceType")
+                if f:IsA("BasePart") and not planterless and not fval(f, "Challenge") then
                     local ok, t = pcall(B.Get, f.Name .. " Boost", st)
                     local id = ok and type(t) == "table" and tostring(t.Icon or ""):match("%d+$")
                     if id and not boostIcons[id] then boostIcons[id] = f.Name end
@@ -319,7 +324,7 @@ local function fieldColor(name)
     if not f then return nil end
     local best, bv = nil, -1
     for _, c in ipairs({ "Red", "Blue", "White" }) do
-        local v = tonumber(f:GetAttribute(c)) or 0
+        local v = tonumber(fval(f, c)) or 0
         if v > bv then best, bv = c, v end
     end
     return best and best:lower()

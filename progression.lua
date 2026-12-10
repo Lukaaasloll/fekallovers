@@ -18,6 +18,14 @@ local ZONES = {
 -- story quest givers, in the order the game opens them
 local STORY = { "Black Bear", "Brown Bear", "Mother Bear", "Panda Bear", "Science Bear", "Polar Bear", "Spirit Bear" }
 
+-- field data lives in Value objects under each FlowerZones part (GeneralMultiplier, Red, Blue, ...)
+local function fval(f, name)
+    local v = f:FindFirstChild(name)
+    if v and v:IsA("ValueBase") then return v.Value end
+    return f:GetAttribute(name)
+end
+P.fval = fval
+
 function P.beeCount()
     local n = 0
     pcall(function()
@@ -48,8 +56,8 @@ function P.rank(color, bees)
             for _, name in ipairs(zone[2]) do
                 local f = fz:FindFirstChild(name)
                 if f then
-                    local mult = tonumber(f:GetAttribute("GeneralMultiplier")) or 1
-                    local share = tonumber(f:GetAttribute(cap)) or 0
+                    local mult = tonumber(fval(f, "GeneralMultiplier")) or 1
+                    local share = tonumber(fval(f, cap)) or 0
                     local size = f.Size.X * f.Size.Z
                     out[#out + 1] = { name, mult * share, size }
                 end
