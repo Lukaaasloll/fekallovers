@@ -17,13 +17,16 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - [x] `status.txt` / `log.txt`: bridge alive, which server (Bee Swarm, PlaceId 1537690962).
 - [x] Pollenix loaded: `getgenv().Pollenix` (or the global the loader sets) exists, menu exists, no errors in a job
       that requires each module (`loader.lua` list) and reports load errors.
-- [ ] Auto Farm runs: pollen rises, converts at the hive (log pollen/capacity/honey every 10 s for 5 min).
+- [x] Auto Farm runs: pollen rises, converts at the hive (log pollen/capacity/honey every 10 s for 5 min).
 
 ## Results so far (03:00-03:45)
 - Coconut Crab: its attack is an r=22 warning disk aimed at you (height doesn't help); now dodged, killed, loot swept.
 - Tunnel Bear: one hit kills (1000 attack); now kited on the tunnel floor, killed with no damage.
 - Commando Chick: cornered the player once; now escapes corners and heals in the air, killed.
 - King Beetle / Stump Snail: not off cooldown / not tested.
+- Farm: 4 min in Pine Tree Forest, honey +320M, converts fine.
+- Quests: crashed on seasonal quests (task description is a function) - fixed, now reads the current task.
+- Loops: farm / combat / background loops now restart after an error; Home shows the last error.
 - Stickers: hidden-sticker pickup works. Sticker Stack only by donating (deletes the sticker) or tickets: not automated.
 
 ## 1. Test + fix what was built on 12-04 but never verified in game
@@ -47,7 +50,12 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - [x] README: status list matches reality.
 
 ## 4. Report
-- [ ] Short summary for the user in Czech: what works (tested), what was fixed, what is left and why.
+- [x] Short summary for the user in Czech: what works (tested), what was fixed, what is left and why.
+
+## Left for the user / later
+- Memory Match: needs real mouse input (full control) - not tested without the user.
+- Robo Bear, King Beetle, Stump Snail: not tested (no pass / on cooldown).
+- Planters / Blender / Wind Shrine: Blender and Shrine spend items, not run without the user.
 
 ## Later (other games in the hub)
 - TDS: watch a few auto matches (learning files in `Pollenix_tds/learn/`, boss moves, abilities, webhook).

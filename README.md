@@ -92,9 +92,10 @@ Tested in game (2026-12-10):
 - [x] Commando Chick (lvl 14) — on foot, escapes corners, floats up to heal below 45 % health, killed
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
 - [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
+- [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 
-Built, not re-tested this round: quests, planters, Auto Blender, Wind Shrine, Robo Bear, Memory Match, hive tools, webhook,
+Built, not re-tested this round: planters, Auto Blender, Wind Shrine, Robo Bear, Memory Match, hive tools, webhook,
 King Beetle, Stump Snail.
 
 Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).
