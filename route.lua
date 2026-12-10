@@ -53,7 +53,9 @@ local function loadProgress()
 end
 local function saveProgress(t) pcall(function() writefile(progFile(), HttpService:JSONEncode(t)) end) end
 function R.reset(name)
-    local t = loadProgress(); t[name or ""] = 1; saveProgress(t)
+    local t = loadProgress(); t[name or ""] = 1
+    if t.parked then t.parked[name or ""] = nil end
+    saveProgress(t)
 end
 
 -- ===== game data =====
@@ -196,7 +198,19 @@ local function doStep(s, st)
             return false, "tried to buy " .. item
         end
         -- short of honey: the farm keeps earning it; short of items: say which (quests / farming bring them)
-        return false, ("saving for %s - missing %s"):format(item, (tostring(missing):gsub("honey (%d+)", function(n) return "honey " .. fmt(n) end)))
+        local txt = (tostring(missing):gsub("honey (%d+)", function(n) return "honey " .. fmt(n) end))
+        -- "Skip Stuck Purchases": only items missing (not honey) for 10 min -> park it and go on; parked
+        -- purchases are retried in the background and bought as soon as the items are there
+        if Cfg.flags.routeSkipStuck ~= false and not tostring(missing):find("honey") then
+            R._stuckSince = R._stuckSince or {}
+            R._stuckSince[item] = R._stuckSince[item] or os.clock()
+            if os.clock() - R._stuckSince[item] > 600 then
+                R._stuckSince[item] = nil
+                return true, "parked " .. item .. " (missing " .. txt .. ")", item
+            end
+            return false, ("saving for %s - missing %s (parks it in %d min)"):format(item, txt, math.ceil((600 - (os.clock() - R._stuckSince[item])) / 60))
+        end
+        return false, ("saving for %s - missing %s"):format(item, txt)
     elseif s.Type == "Bees" then
         local want = tonumber(s.Total) or 0
         local bees = R.bees(st)
@@ -228,11 +242,38 @@ function R.tick()
     local prog = loadProgress()
     local i = tonumber(prog[name]) or 1
     R.total = #steps
+    -- parked purchases: buy any that became affordable
+    local pk = prog.parked and prog.parked[name]
+    if pk and #pk > 0 then
+        local st = stats()
+        for j = #pk, 1, -1 do
+            local item = pk[j]
+            local pack = R.resolve(item)
+            if R.owned(item, st) then table.remove(pk, j)
+            elseif pack and afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st) then
+                pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
+                if R.owned(item) then
+                    if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
+                    table.remove(pk, j)
+                end
+                st = stats()
+            end
+        end
+        saveProgress(prog)
+        R.parked = pk
+    else
+        R.parked = nil
+    end
     -- run quick steps back to back; stop at the first one that has to wait
     for _ = 1, 20 do
         if i > #steps then R.step = #steps; R.status = "route finished"; return end
         local s = steps[i]
-        local ok, done, msg = pcall(doStep, s, stats())
+        local ok, done, msg, parked = pcall(doStep, s, stats())
+        if ok and parked then
+            prog.parked = prog.parked or {}
+            prog.parked[name] = prog.parked[name] or {}
+            table.insert(prog.parked[name], parked)
+        end
         R.step = i
         R.status = ("step %d/%d %s: %s"):format(i, #steps, tostring(s.Type), ok and tostring(msg) or ("error " .. tostring(done)))
         if not (ok and done) then break end
