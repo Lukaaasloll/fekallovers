@@ -60,6 +60,17 @@ pcall(function()
 end)
 local function save() pcall(function() writefile(CFG_FILE, Http:JSONEncode(F)) end) end
 
+-- events for the SSB Discord bot (it tails this file): {"type":..., "game":..., "time":...}
+local EVENT_FILE = "Pollenix_bridge/ssb_events.txt"
+local function ssbEvent(t)
+    t.game = "Attack on Titan Revolution"
+    t.time = os.time()
+    pcall(function()
+        local line = Http:JSONEncode(t) .. "\n"
+        if appendfile and isfile and isfile(EVENT_FILE) then appendfile(EVENT_FILE, line) else writefile(EVENT_FILE, line) end
+    end)
+end
+
 local Remotes = RS:WaitForChild("Assets", 20) and RS.Assets:WaitForChild("Remotes", 20)
 local GET = Remotes and Remotes:WaitForChild("GET", 10)
 local POST = Remotes and Remotes:WaitForChild("POST", 10)
@@ -235,6 +246,10 @@ local function retryLoop()
                         pcall(function() state = plr.PlayerGui.Interface.Rewards.Main.Info.State.Text end)
                         local diff = workspace:GetAttribute("Difficulty")
                         local idx = table.find(REAL_DIFFS, diff or "")
+                        local kills = "?"
+                        pcall(function() kills = plr.PlayerGui.Interface.Rewards.Main.Info.Main.Stats.Kills.Amount.Text end)
+                        ssbEvent({ type = "mission", state = state, difficulty = diff, kills = kills,
+                            map = workspace:GetAttribute("Map") or "?" })
                         if F.difficulty == "Best" and idx then
                             if state:find("FAILED") then
                                 F.bestCap = math.min(idx + 1, #REAL_DIFFS)  -- REAL_DIFFS goes hardest -> easiest
@@ -277,6 +292,7 @@ local function promptWatch()
         if frame then up = up and frame.Visible end
         if up and not warned then
             warned = true
+            ssbEvent({ type = "prompt", expires = os.time() + 18 })
             UI.notify("The game asks if you are still playing - click YES within 20 s", 15)
             pcall(function()
                 local snd = Instance.new("Sound")
@@ -621,6 +637,59 @@ win.onClose = function() if S.running then S.stop() end end
 
 ---------------------------------------------------------------- start
 S.syncFarm, S.applyAll, S.save = syncFarm, function() applyEsp() applyNapes() applyEren() end, save
+
+---------------------------------------------------------------- API for the SSB Discord bot (bridge jobs call handle)
+local function answerPrompt()
+    -- the person tapped "YES" in Discord: press the game's own YES button for them
+    local yes
+    pcall(function() yes = plr.PlayerGui.Interface.Playing.Yes end)
+    if not (yes and yes.Parent.Visible) then return false, "no question on screen (already answered or timed out)" end
+    local ok = pcall(function()
+        if firesignal then firesignal(yes.MouseButton1Click)
+        else for _, c in ipairs(getconnections(yes.MouseButton1Click)) do c:Fire() end end
+    end)
+    task.wait(0.3)
+    return ok and not yes.Parent.Visible, ok and "answered YES" or "could not press the button"
+end
+env.PollenixSSB = {
+    game = "Attack on Titan Revolution",
+    handle = function(cmd, arg)
+        if cmd == "status" then
+            local lines = {}
+            local h = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+            lines[#lines + 1] = (IN_MISSION and ("Mission: %s %s"):format(workspace:GetAttribute("Map") or "?", workspace:GetAttribute("Difficulty") or "") or "In the lobby")
+            lines[#lines + 1] = "Status: " .. tostring(S.status)
+            lines[#lines + 1] = ("Level %s, streak %s, HP %s"):format(tostring(plr:GetAttribute("Level")), tostring(plr:GetAttribute("Streak")),
+                h and math.floor(h.Health) or "?")
+            lines[#lines + 1] = ("Auto Farm %s%s, Auto Retry %s, after mission: %s, Auto Start %s (%s, %s)"):format(
+                F.autoFarm and "on" or "off", F.legit and " (legit)" or "", F.autoRetry and "on" or "off", F.afterMission,
+                F.autoStart and "on" or "off", F.map, F.difficulty)
+            if plr:GetAttribute("Prompt") == true then lines[#lines + 1] = "⚠ The game is asking if you are still playing!" end
+            return { ok = true, game = env.PollenixSSB.game, lines = lines }
+        elseif cmd == "farm" then
+            F.autoFarm = arg == true save() syncFarm()
+            return { ok = true, text = "Auto Farm " .. (F.autoFarm and "on" or "off") }
+        elseif cmd == "legit" then
+            F.legit = arg == true save() syncFarm()
+            return { ok = true, text = "Legit Mode " .. (F.legit and "on" or "off") }
+        elseif cmd == "retry" then
+            if not IN_MISSION then return { ok = false, text = "Not in a mission" } end
+            invoke("Functions", "Retry", "Add")
+            return { ok = true, text = "Voted to retry" }
+        elseif cmd == "lobby" then
+            if not IN_MISSION then return { ok = false, text = "Already in the lobby" } end
+            fire("Functions", "Teleport")
+            return { ok = true, text = "Going to the lobby" }
+        elseif cmd == "start" then
+            if IN_MISSION then return { ok = false, text = "Already in a mission" } end
+            return { ok = startMission(), text = S.status }
+        elseif cmd == "yes" then
+            local ok, why = answerPrompt()
+            return { ok = ok, text = why }
+        end
+        return { ok = false, text = "This command does not apply to " .. env.PollenixSSB.game }
+    end,
+}
 function S.stop()
     S.running = false
     plr:SetAttribute("PX_Farm", nil)

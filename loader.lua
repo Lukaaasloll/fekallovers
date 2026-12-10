@@ -192,6 +192,46 @@ getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.
 getgenv().KittySense = Core     -- old name still works
 getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixCfg.flags...)
 
+-- API for the SSB Discord bot (its bridge jobs call PollenixSSB.handle)
+if Core then
+    local function fmt(n)
+        n = tonumber(n) or 0
+        for _, u in ipairs({ { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }) do
+            if n >= u[1] then return ("%.2f%s"):format(n / u[1], u[2]) end
+        end
+        return tostring(math.floor(n))
+    end
+    getgenv().PollenixSSB = {
+        game = "Bee Swarm Simulator",
+        handle = function(cmd, arg)
+            local Cfg, Combat = Loaded.config, Core.Combat or {}
+            if cmd == "status" then
+                local st = {}
+                pcall(function() st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get() end)
+                local now = "idle"
+                if Combat.busy then now = "fighting " .. tostring(Combat.fightName or "a monster")
+                elseif Core.roboRound then now = "Robo Bear round"
+                elseif Core.converting then now = "converting honey"
+                elseif Core.running then now = "farming " .. tostring(Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field or "") end
+                local lines = {
+                    "Now: " .. now,
+                    "Honey: " .. fmt(st.Honey),
+                    "Farm " .. (Core.running and "running" or "stopped") .. ", field " .. tostring(Cfg.field),
+                }
+                local e = Core.lastError
+                if Combat.lastError and (not e or Combat.lastError > e) then e = Combat.lastError end
+                if e then lines[#lines + 1] = "Last error: " .. e:sub(1, 120) end
+                if Core.Route and Core.Route.status and Cfg.flags and Cfg.flags.routeRun then lines[#lines + 1] = "Route: " .. tostring(Core.Route.status) end
+                return { ok = true, game = "Bee Swarm Simulator", lines = lines }
+            elseif cmd == "farm" then
+                Core.toggle(arg == true)
+                return { ok = true, text = "Farm " .. (arg == true and "started" or "stopped") }
+            end
+            return { ok = false, text = "This command does not apply to Bee Swarm Simulator" }
+        end,
+    }
+end
+
 -- menu pops in under the fading splash
 if okUI then
     pcall(function()
