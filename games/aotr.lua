@@ -535,6 +535,8 @@ local function missionLoop()
     applyEsp() applyNapes() applyEren()
     while alive() do
         task.wait(3)
+        -- the character Actor appears a little after the map; (re)start the farm until it is running there
+        if F.autoFarm and not plr:GetAttribute("PX_FarmActor") then pcall(syncFarm) end
         local tf2 = titans()
         if tf2 then
             local n = 0
