@@ -9,6 +9,13 @@ return function(req)
 local Players = game:GetService("Players")
 local plr = Players.LocalPlayer
 local M = {}
+-- debug trace (getgenv().PollenixMMDebug = true): every read / click goes to Pollenix_mm_debug.txt
+local function dbg(msg)
+    if getgenv and getgenv().PollenixMMDebug then
+        pcall(appendfile, "Pollenix_mm_debug.txt", os.date("%H:%M:%S ") .. tostring(msg) .. "\n")
+    end
+end
+M.dbg = dbg
 
 local function visible(gui)
     local n = gui
@@ -57,6 +64,7 @@ end
 -- click the tile like a player: a real mouse click on the tile's centre (VirtualInputManager)
 local GuiService = game:GetService("GuiService")
 local function clickSlot(slot)
+    dbg(("click %s face=%s chances=%s"):format(slot.Name .. "@" .. tostring(slot.AbsolutePosition), tostring((faceImage(slot) or "nil"):match("%d+$")), tostring(M.chances and M.chances())))
     -- the slot frame itself (ObjButton is hidden until hover) - real click at its centre
     local btn = slot
     if not btn:IsA("GuiObject") then return end
@@ -69,6 +77,29 @@ local function clickSlot(slot)
         vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
     end)
 end
+
+-- face-up? the live tile's ObjContent (face) is hidden while the card back shows (verified dump)
+local function revealed(slot)
+    local t = liveTile(slot)
+    local c = t:FindFirstChild("ObjContent", true)
+    return c and c.Visible == true
+end
+-- click a tile and wait until it really turned over (a click during the previous flip animation
+-- is ignored by the game: pairs then got out of step and every miss cost a chance - reported)
+local function flip(slot)
+    if revealed(slot) then return true end
+    for _ = 1, 3 do
+        clickSlot(slot)
+        local t0 = os.clock()
+        while os.clock() - t0 < 1.2 do
+            if revealed(slot) then task.wait(0.15); return true end
+            task.wait(0.05)
+        end
+    end
+    dbg("tile did not turn over")
+    return false
+end
+M.flip = flip
 
 -- try to solve the whole board at once (faces already readable)
 local function tryReadAll(ts)
@@ -96,8 +127,12 @@ local function tryReadAll(ts)
     for _, g in pairs(groups) do
         for i = 1, #g - 1, 2 do
             if not findBoard() then return true end
-            clickSlot(g[i]); task.wait(0.35)
-            clickSlot(g[i + 1]); task.wait(0.6)
+            if not (revealed(g[i]) and revealed(g[i + 1])) then     -- already matched pairs stay up
+                local before = M.chances and M.chances()
+                if flip(g[i]) then flip(g[i + 1]) end
+                task.wait(0.5)
+                dbg(("pair done, chances %s -> %s"):format(tostring(before), tostring(M.chances and M.chances())))
+            end
         end
     end
     return true
@@ -187,6 +222,12 @@ local function flipRemember(ts)
     end
 end
 
+local function chances(board)
+    for _, d in ipairs((board or findBoard() or plr.PlayerGui):GetDescendants()) do
+        if d.Name == "CountLabel" and d:IsA("TextLabel") then return tonumber(d.Text) end
+    end
+end
+M.chances = chances
 function M.isOpen() return findBoard() ~= nil end
 
 function M.solve()
@@ -195,7 +236,13 @@ function M.solve()
     if board == M.gaveUpOn or board == M.doneOn then return false end
     local ts = tiles(board)
     if #ts == 0 then return false end
-    if tryReadAll(ts) then M.doneOn = board; return true end
+    do
+        local fs = {}
+        for i, sl in ipairs(ts) do fs[#fs + 1] = i .. "=" .. tostring((faceImage(sl) or "nil"):match("%d+$")) end
+        dbg(("board %d tiles, chances %s, faces: %s"):format(#ts, tostring(chances(board)), table.concat(fs, " ")))
+    end
+    if tryReadAll(ts) then dbg("solved by read-all"); M.doneOn = board; return true end
+    dbg("faces hidden: flip-and-remember")
     flipRemember(ts)
     M.doneOn = board   -- one full pass per board; never loop over the same board again
     return true
