@@ -57,32 +57,29 @@ return function(req)
         return ok
     end
 
-    -- Movement Method "Walk": walk there on the game's own path (PathfindingService) like a player;
-    -- if no path is found or the walk gets stuck, fly the rest (the macro must never stall)
+    -- Movement Method "Walk": walk there like a player (Humanoid:MoveTo, jump when blocked).
+    -- PathfindingService finds no path on the BSS map (verified: NoPath even between flat fields),
+    -- so this walks straight; if it can't make progress (wall, cliff) it flies the rest.
     M.method = "Tween"
-    local PFS = game:GetService("PathfindingService")
     local tween = M.tweenTo
     local function walkTo(goal)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
-        local path = PFS:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 8 })
-        local ok = pcall(function() path:ComputeAsync(root.Position, target) end)
-        if not ok or path.Status ~= Enum.PathStatus.Success then return false end
-        local t0 = os.clock()
-        for _, wp in ipairs(path:GetWaypoints()) do
+        local flat = Vector3.new(1, 0, 1)
+        local best = ((root.Position - target) * flat).Magnitude
+        local lastGain, t0 = os.clock(), os.clock()
+        hum:MoveTo(target)
+        while ((root.Position - target) * flat).Magnitude > 4 do
             if M.method ~= "Walk" then return false end
-            if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-            hum:MoveTo(wp.Position)
-            local w0 = os.clock()
-            while (root.Position - wp.Position) * Vector3.new(1, 0, 1) ~= Vector3.zero
-                and ((root.Position - wp.Position) * Vector3.new(1, 0, 1)).Magnitude > 3.5 do
-                if os.clock() - w0 > 3 then return false end          -- stuck on something
-                if os.clock() - t0 > M.maxSeconds * 3 then return false end
-                task.wait(0.05)
-                root = hrp(); if not root then return false end
-            end
+            task.wait(0.1)
+            root, hum = hrp(); if not (root and hum) then return false end
+            local d = ((root.Position - target) * flat).Magnitude
+            if d < best - 1 then best = d; lastGain = os.clock() end
+            if os.clock() - lastGain > 0.8 then hum.Jump = true end            -- blocked: hop over it
+            if os.clock() - lastGain > 3 or os.clock() - t0 > M.maxSeconds * 3 then return false end
+            hum:MoveTo(target)                                               -- MoveTo times out after 8 s
         end
-        return (root.Position - target).Magnitude < 12
+        return math.abs(root.Position.Y - target.Y) < 25
     end
     function M.tweenTo(goal)
         if M.method == "Walk" then
