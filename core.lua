@@ -819,7 +819,10 @@ end)
 -- Dispensers: visit each on a long cooldown
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.useDispensers then
+        local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
+        if Cfg.flags.autoDispensers and pick then
+            for _, d in ipairs(A.DISPENSERS) do if pick[d] then pcall(A.useToy, d); task.wait(1) end end
+        elseif Cfg.useDispensers then
             for _, d in ipairs(A.DISPENSERS) do pcall(A.useToy, d); task.wait(1) end
         end
         task.wait(Cfg.dispenserEvery or 300)

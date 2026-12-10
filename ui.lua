@@ -203,6 +203,51 @@ local function dropdown(page,text,values,default,cb)
     box.MouseButton1Click:Connect(function() if not open then build() end setOpen(not open) end)
     return r
 end
+-- multi-select: tick any number of values; the set lives in Cfg.flags[key] as { [value] = true }
+local function multiselect(page,text,values,key,cb)
+    local function getVals() local v=(type(values)=="function") and values() or values; return (type(v)=="table" and #v>0) and v or {"None"} end
+    if type(Cfg.flags[key])~="table" then Cfg.flags[key]={} end
+    local sel=Cfg.flags[key]
+    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
+    r.ClipsDescendants=true
+    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text="",TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
+    corner(box,7); stroke(box,T.stroke)
+    local function summary()
+        local vals,n,last=getVals(),0,nil
+        for _,v in ipairs(vals) do if sel[v] then n=n+1; last=v end end
+        box.Text=(n==0 and "None") or (n==#vals and "All ("..n..")") or (n==1 and tostring(last)) or (n.." selected")
+    end
+    local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
+        ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y},r)
+    corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
+    local open,shown=false,1
+    local function setOpen(v)
+        open=v; list.Visible=v
+        r.Size=v and UDim2.new(1,0,0,38+shown*28+10) or UDim2.new(1,0,0,38)
+    end
+    local build
+    local function item(label,order,isOn,onClick)
+        local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text=(isOn and "\u{2713}  " or "     ")..label,TextColor3=isOn and T.text or T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=order},list)
+        make("UIPadding",{PaddingLeft=UDim.new(0,10)},o)
+        o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
+        o.MouseLeave:Connect(function() o.TextColor3=isOn and T.text or T.sub end)
+        o.MouseButton1Click:Connect(onClick)
+    end
+    build=function()
+        for _,c in ipairs(list:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+        local vals=getVals()
+        shown=math.min(#vals+2,7); list.Size=UDim2.new(1,-16,0,shown*28)
+        item("Select All",0,false,function() for _,v in ipairs(vals) do sel[v]=true end summary(); build(); if cb then task.spawn(cb,sel) end end)
+        item("Clear",1,false,function() for k in pairs(sel) do sel[k]=nil end summary(); build(); if cb then task.spawn(cb,sel) end end)
+        for i,v in ipairs(vals) do
+            item(tostring(v),i+1,sel[v]==true,function() sel[v]=(not sel[v]) or nil; summary(); build(); if cb then task.spawn(cb,sel) end end)
+        end
+        if open then setOpen(true) end
+    end
+    summary(); build()
+    box.MouseButton1Click:Connect(function() if not open then build() end setOpen(not open) end)
+    return r
+end
 local function button(page,text,cb)
     -- calm button: soft surface + accent text instead of a bright filled gradient
     local r=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=T.panel2,Text=text,TextColor3=T.accent,Font=FONTB,TextSize=13,BorderSizePixel=0,AutoButtonColor=true},page)
@@ -731,7 +776,11 @@ ft(pMisc,"Auto Reconnect","reconnect")
 ft(pMisc,"Auto Badge Claim","badgeclaim")
 button(pMisc,"Retro Swarm",function() flag("retroswarm",true) end)
 section(pMisc,"Automation")
-dropdown(pMisc,"Dispensers",A.DISPENSERS,nil,function(v) A.useToy(v) end)
+multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
+ft(pMisc,"Auto Use Selected Dispensers","autoDispensers")
+button(pMisc,"Use Selected Dispensers Now",function()
+    for _,d in ipairs(A.DISPENSERS) do if Cfg.flags.dispensers[d] then pcall(A.useToy,d); task.wait(1) end end
+end)
 local OTHER={
     ["Redeem All Codes"]=function() A.redeemAll() end,
     ["Collect All Planters"]=function() for i=1,8 do A.collectPlanter(i); task.wait(0.2) end end,
@@ -741,7 +790,21 @@ local OTHER={
     ["Place Sprinkler"]=function() A.placeSprinkler() end,
     ["Use Field Dice"]=function() A.fieldDice() end,
 }
-dropdown(pMisc,"Other Automations (run once)",{"Redeem All Codes","Collect All Planters","Use All Dispensers","Claim Free Royal Jelly","Claim Free Ant Pass","Place Sprinkler","Use Field Dice"},"Pick one",function(v) if OTHER[v] then pcall(OTHER[v]) end end)
+local OTHER_LIST={"Redeem All Codes","Collect All Planters","Use All Dispensers","Claim Free Royal Jelly","Claim Free Ant Pass","Place Sprinkler","Use Field Dice"}
+multiselect(pMisc,"Other Automations",OTHER_LIST,"otherAuto")
+local function runOther()
+    for _,n in ipairs(OTHER_LIST) do if Cfg.flags.otherAuto[n] and OTHER[n] then pcall(OTHER[n]); task.wait(1) end end
+end
+button(pMisc,"Run Selected Now",function() runOther() end)
+ft(pMisc,"Repeat Selected Every 10 Min","otherAutoRepeat")
+task.spawn(function()
+    local sid=getgenv and getgenv().PollenixSID
+    local last=-1e9
+    while (not getgenv or getgenv().PollenixSID==sid) do
+        if Cfg.flags.otherAutoRepeat and os.clock()-last>=600 then last=os.clock(); runOther() end
+        task.wait(5)
+    end
+end)
 ft(pMisc,"Use Honey Wreath When Converting","honeywreath")
 ft(pMisc,"Auto Ant Challenge","antchallenge")
 ft(pMisc,"Buy Ant Passes","buyantpass")
