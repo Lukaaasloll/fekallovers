@@ -95,11 +95,16 @@ Tested in game (2026-12-10):
 - [x] Stump Snail — spawns, Pollenix farms Stump Field while it lives (30M HP: hours; its HP is saved)
 - [x] Robo Bear — rounds fly straight to the task's field; rewards claimed via the end screen (claim fix not re-tested yet)
 - [x] Combat: smooth gliding (no teleports), death guard, kill stats on Home, webhook "Send on boss kill"
+- [x] Auto Planters — nectar cycle: reads nectar levels from the buff tiles, plants ticked nectars under Min % by Priority (verified: Red Clay in Mushroom Field for Motivating)
+- [x] Memory Match — waits for each tile to turn; flip-and-remember rewritten (verified on Extreme)
+- [x] Auto Star Amulet — keeps rolling until a real match; Any passive / Beat current / Max Rolls
+- [x] Farm pauses cleanly (Memory Match, fights, pickups) - no convert trips mid-minigame
+- [x] Patterns: Pineshift Redux (Pine Tree Forest default)
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
 - [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 
-Built, not re-tested this round: planters, Auto Blender, Wind Shrine, Memory Match, hive tools, webhook.
+Built, not re-tested this round: Auto Blender, Wind Shrine, hive tools, webhook. TDS / SPTS: parse fine, not re-run in game today.
 
 Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).
