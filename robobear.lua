@@ -247,6 +247,52 @@ local function questScore(q)
     return sc
 end
 
+-- rewards: the game shows an end screen whose StartRoundButton reads "CLAIM REWARDS!"; clicking it
+-- sends RoboBearClaimRewards AND closes the screen. Firing the remote right when the challenge
+-- vanished from the stats was too early (rewards stayed unclaimed - reported). So: wait for the
+-- game's RoboBearChallengeEnd event / the end screen, press that button like a player, retry.
+local function claimButton()
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d.Name == "StartRoundButton" and d:IsA("GuiButton") then
+            local t = d:FindFirstChild("Text1", true)
+            if t and tostring(t.Text):upper():find("CLAIM") then
+                local n, vis = d, true
+                while n and n ~= pg do
+                    if (n:IsA("GuiObject") and not n.Visible) or (n:IsA("ScreenGui") and not n.Enabled) then vis = false end
+                    n = n.Parent
+                end
+                if vis then return d end
+            end
+        end
+    end
+end
+function RB.claim()
+    local pressed = false
+    for i = 1, 6 do
+        local btn = claimButton()
+        if btn and getconnections then
+            for _, c in ipairs(getconnections(btn.MouseButton1Click)) do pcall(function() c:Fire() end) end
+            pressed = true
+        elseif i == 1 then
+            pcall(A.robo.claim)            -- no end screen (yet): the bare remote once
+        end
+        task.wait(2)
+        if pressed and not claimButton() then RB.lastClaim = os.date("%H:%M:%S"); return true end
+    end
+    return false
+end
+pcall(function()
+    local ev = game:GetService("ReplicatedStorage").Events:FindFirstChild("RoboBearChallengeEnd")
+    if ev then
+        local conn
+        conn = ev.OnClientEvent:Connect(function()
+            if getgenv and getgenv().PollenixSID ~= SID then conn:Disconnect(); return end
+            if not Cfg.flags.robobear then return end
+            task.delay(2.5, RB.claim)
+        end)
+    end
+end)
+
 function RB.run()
     RB.running = true
     local noChal, hadChal, bought = 0, false, 0
@@ -255,7 +301,7 @@ function RB.run()
         local state = ch and ch.RoundState
         if not ch then
             -- no challenge: claim the last one's rewards, start a new one if we have a Robo Pass
-            if hadChal or noChal == 0 then pcall(A.robo.claim); hadChal = false end  -- "CLAIM REWARDS!"
+            if hadChal or noChal == 0 then task.wait(2.5); pcall(RB.claim); hadChal = false end  -- "CLAIM REWARDS!"
             noChal += 1
             -- "Max Challenges" (0 = no limit): how many new challenges (= Robo Passes) this session may start
             local cap = tonumber(Cfg.flags.roboMax) or 0
