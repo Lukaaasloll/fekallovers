@@ -93,20 +93,41 @@ function R.owned(item, st)
     end
     return false
 end
-local function canBuy(pack, st)
-    local ok, yes = pcall(function() return require(RS.ItemPackages).CanPurchase(pack, st or stats()) end)
-    return ok and yes == true
+-- the game's own price list: ItemPackages.GetCost(pack, stats) -> one {Category, Amount, Type} or a list
+-- of them (honey + items, e.g. Belt Bag = 440K honey + 50 Pineapple + 50 Sunflower Seed + 3 Stinger).
+-- CanPurchase only checks requirements, not the price (it said yes to a 150M item with 30M honey)
+local function costParts(pack, st)
+    local ok, c = pcall(function() return require(RS.ItemPackages).GetCost(pack, st or stats()) end)
+    if not ok or type(c) ~= "table" then return nil end
+    if c.Category then return { c } end
+    return c
 end
 function R.cost(pack, st)
-    local v
-    pcall(function()
-        local mod = RS.ItemPackages:FindFirstChild(pack.Category)
-        local M = mod and require(mod)
-        local c = M and (M.Cost or M.GetCost) and (M.Cost or M.GetCost)(pack, st or stats())
-        v = type(c) == "table" and (c.Amount or c[1]) or c
-    end)
-    return tonumber(v)
+    for _, part in ipairs(costParts(pack, st) or {}) do if part.Category == "Honey" then return tonumber(part.Amount) end end
 end
+-- can we pay right now? returns ok, "what's missing"
+local function afford(pack, st)
+    st = st or stats()
+    local okReq, req = pcall(function() return require(RS.ItemPackages).CanPurchase(pack, st) end)
+    if okReq and req == false then return false, "requirements not met" end
+    local parts = costParts(pack, st)
+    if not parts then return false, "unknown price" end
+    local missing = {}
+    for _, part in ipairs(parts) do
+        local need = tonumber(part.Amount) or 0
+        if part.Category == "Honey" then
+            local have = tonumber(st.Honey) or 0
+            if have < need then missing[#missing + 1] = "honey " .. (need - have) end
+        elseif part.Category == "Eggs" and part.Type then
+            local have = tonumber(st.Eggs and st.Eggs[part.Type]) or 0
+            if have < need then missing[#missing + 1] = (need - have) .. " " .. part.Type end
+        end
+    end
+    if #missing > 0 then return false, table.concat(missing, ", ") end
+    return true
+end
+local function canBuy(pack, st) return (afford(pack, st)) end
+R.afford = afford
 
 -- ===== hive =====
 -- cells are Honeycomb["x<col>"]["y<row>"]; a hive is 5 wide, slots fill row by row
@@ -164,7 +185,8 @@ local function doStep(s, st)
         local pack = R.resolve(item)
         if not pack then return true, "skipped " .. item .. " (not sold anywhere)" end
         local buy = { Category = pack.Category, Type = pack.Type, Amount = 1 }
-        if canBuy(buy, st) then
+        local ok, missing = afford(buy, st)
+        if ok then
             pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
             st = stats()
             if R.owned(item, st) then
@@ -173,7 +195,8 @@ local function doStep(s, st)
             end
             return false, "tried to buy " .. item
         end
-        return false, ("saving for %s (%s, honey %s)"):format(item, fmt(R.cost(buy, st)), fmt(st.Honey))
+        -- short of honey: the farm keeps earning it; short of items: say which (quests / farming bring them)
+        return false, ("saving for %s - missing %s"):format(item, (tostring(missing):gsub("honey (%d+)", function(n) return "honey " .. fmt(n) end)))
     elseif s.Type == "Bees" then
         local want = tonumber(s.Total) or 0
         local bees = R.bees(st)
