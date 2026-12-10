@@ -352,16 +352,11 @@ local mv = RunService.Heartbeat:Connect(function(dt)
         F.a = runUp(hrp)
         local goal = F.a
         if legit then
-            -- go over buildings instead of through them: climb until the straight line is clear
-            local rp = RaycastParams.new()
-            rp.FilterType = Enum.RaycastFilterType.Exclude
-            rp.FilterDescendantsInstances = { c, workspace:FindFirstChild("Titans") }
-            rp.RespectCanCollide = true
-            local dir = F.a - hrp.Position
-            local ceiling = F.a.Y + 60
-            local hit = dir.Magnitude > 5 and hrp.Position.Y < ceiling and workspace:Raycast(hrp.Position, dir, rp)
-            if hit and hit.Instance and hit.Instance.Transparency < 1 then
-                goal = Vector3.new(hrp.Position.X, math.min(ceiling, math.max(hrp.Position.Y, F.a.Y) + 30), hrp.Position.Z) + Vector3.new(dir.X, 0, dir.Z).Unit * 10
+            -- cruise above the rooftops while far away, drop down to the run-up point only when close
+            local flat = Vector3.new(F.a.X - hrp.Position.X, 0, F.a.Z - hrp.Position.Z)
+            if flat.Magnitude > 60 then
+                local cruise = math.max(F.a.Y + 45, math.min(hrp.Position.Y, F.a.Y + 200))
+                goal = Vector3.new(hrp.Position.X, cruise, hrp.Position.Z) + flat.Unit * math.min(flat.Magnitude, 80)
             end
         end
         local off = goal - hrp.Position
@@ -369,7 +364,9 @@ local mv = RunService.Heartbeat:Connect(function(dt)
         if legit then speed = math.min(speed, 105) * (0.9 + 0.2 * math.noise(os.clock() * 0.5)) end
         local step = math.min(off.Magnitude, speed * dt)
         local pos = off.Magnitude > 0.5 and (hrp.Position + off.Unit * step) or F.a
-        hrp.CFrame = CFrame.lookAt(pos, legit and (pos + off.Unit) or F.nape.Position)
+        local look = legit and Vector3.new(off.X, 0, off.Z) or (F.nape.Position - pos)
+        if look.Magnitude < 0.1 then look = hrp.CFrame.LookVector end
+        hrp.CFrame = CFrame.lookAt(pos, pos + look.Unit)
         hrp.AssemblyLinearVelocity = off.Magnitude > 0.5 and off.Unit * speed or Vector3.zero
         if (F.a - hrp.Position).Magnitude < 3 then
             F.ru = nil
