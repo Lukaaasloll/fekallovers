@@ -497,6 +497,17 @@ dropdown(pFarm,"Showers/Coconuts Farm Method",{"Nearest","Stay in Field","Follow
 ft(pFarm,"Farm Duped Tokens","duped")
 ft(pFarm,"Allow All Duped Tokens","allduped")
 ft(pFarm,"Farm Sprouts","sprouts")
+ft(pFarm,"Farm Boosted Fields","boostedfields")
+local lBoost=info(pFarm,"Boosted: none")
+task.spawn(function()
+    while lBoost.Parent do
+        local ok,b=pcall(Core.fieldBoosts)
+        local parts={}
+        if ok and b then for f,n in pairs(b) do parts[#parts+1]=f.." x"..n end end
+        lBoost.Text="Boosted: "..(#parts>0 and table.concat(parts,", ") or "none")
+        task.wait(5)
+    end
+end)
 ft(pFarm,"Smart Precise Crosshair","smartcross")
 dropdown(pFarm,"Smart Crosshair Farm",{"Off","Nearest Token","Densest"},Cfg.flags.crosshairMode,function(v) Cfg.flags.crosshairMode=v end)
 dropdown(pFarm,"Follow Player",function() local t={"Off"} for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do if pl~=plr then t[#t+1]=pl.Name end end return t end,Cfg.flags.followPlayer,function(v) Cfg.flags.followPlayer=v end)
@@ -919,7 +930,7 @@ fi(pWh,"Webhook Hex Color","","wh_color")
 ft(pWh,"Ping Discord ID","wh_ping")
 button(pWh,"Test Webhook",function() flag("wh_test",true) end)
 section(pWh,"Webhook Settings")
-for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send on auto badge claim","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
+for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
 
 -- UI
 local pUI=addTab("UI","🖥️")

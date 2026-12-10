@@ -244,6 +244,55 @@ local NECTAR_FIELDS = {
     Invigorating = { "Clover Field", "Cactus Field", "Mountain Top Field", "Pepper Patch" },
 }
 Core.NECTAR_FIELDS = NECTAR_FIELDS
+-- active field boosts: each field has a "<field> Boost" buff with its own icon; an active boost shows
+-- as a buff tile (top left) with "xN" stacks. Returns { [field] = stacks } (verified icon ids from the
+-- game's Buffs module; the tiles are what's really active, the stat cache keeps expired stacks)
+local boostIcons
+function Core.fieldBoosts()
+    if not boostIcons then
+        boostIcons = {}
+        pcall(function()
+            local B = require(game:GetService("ReplicatedStorage").Buffs)
+            local st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
+            for _, f in ipairs(workspace.FlowerZones:GetChildren()) do
+                local planterless = f:GetAttribute("Planterless") or f:GetAttribute("PlaceType")
+                if f:IsA("BasePart") and not planterless and not f:GetAttribute("Challenge") then
+                    local ok, t = pcall(B.Get, f.Name .. " Boost", st)
+                    local id = ok and type(t) == "table" and tostring(t.Icon or ""):match("%d+$")
+                    if id and not boostIcons[id] then boostIcons[id] = f.Name end
+                end
+            end
+        end)
+    end
+    local out = {}
+    local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+    for _, tg in ipairs(sg and sg:GetChildren() or {}) do
+        if tg.Name == "TileGrid" then
+            for _, t in ipairs(tg:GetChildren()) do
+                local icon = t:FindFirstChild("Icon", true)
+                local field = icon and boostIcons[tostring(icon.Image):match("%d+$") or ""]
+                if field then
+                    local n = 1
+                    for _, d in ipairs(t:GetDescendants()) do
+                        if d:IsA("TextLabel") then n = tonumber((d.Text or ""):match("^x(%d+)")) or n end
+                    end
+                    out[field] = math.max(out[field] or 0, n)
+                end
+            end
+        end
+    end
+    return out
+end
+-- the boosted field to farm (most stacks), or nil
+function Core.boostedField()
+    if not Cfg.flags.boostedfields then return nil end
+    local best, bn
+    for field, n in pairs(Core.fieldBoosts()) do
+        if not bn or n > bn then best, bn = field, n end
+    end
+    return best
+end
+
 -- current nectar level 0..100: the buff tile (top left) of that nectar, its Bar height = time left
 -- out of 24 h (verified: Comforting tile bar 0.94 while active, no tile = 0 %)
 local NECTAR_ICON = { Comforting = "8137322789", Motivating = "8137317537", Satisfying = "8137320184",
@@ -510,7 +559,8 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Cfg.field end
+        -- Robo round > fight / mob field > quest field > boosted field (if on) > your field
+        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field end
         local fld = wantField()
         local center, size = fieldInfo(fld)
         if not center then
@@ -914,6 +964,14 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoprint then pcall(A.stickerPrint, Cfg.flags.printEgg or "Basic Egg") end
         task.wait(60)
+    end
+end)
+
+-- boosted field, refreshed every 5 s for the farm loop's field choice
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        Core._boostField = Core.boostedField()
+        task.wait(5)
     end
 end)
 
