@@ -99,7 +99,9 @@ local lastRun = -1e9
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoprog and os.clock() - lastRun < 60 then
-            -- (checked every 5 s, acts once a minute)
+            -- (checked every 5 s, acts once a minute) - but keep the farm running all the time
+            local core = getgenv and getgenv().Pollenix
+            if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
         elseif Cfg.flags.autoprog then
             lastRun = os.clock()
             local ok, best, color, bees = pcall(P.best)
