@@ -2,7 +2,7 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
-local Core = { running = false, lastDispenser = 0, questStatus = "None" }
+local Core = { running = false, lastDispenser = 0, questStatus = "None", _activeAt = {} }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
 Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
@@ -721,13 +721,22 @@ function Core.run()
             else
                 -- not in field: fly cleanly to the center, then drop a sprinkler at its spot
                 Move.tweenTo(center)
-                if Cfg.useSprinkler then
+                -- sprinklers stay on a field until you place them somewhere else: drop them once per
+                -- field (again only after 30 min, e.g. after a rejoin), not every time you come back
+                if Cfg.useSprinkler and (Core._sprField ~= fld or os.clock() - (Core._sprAt or -1e9) > 1800) then
                     local off = Pat.sprinklerOffset(cfg)
                     if off.Magnitude > 1 then Move.tweenTo(center + off) end
                     pcall(A.placeSprinkler)
+                    Core._sprField, Core._sprAt = fld, os.clock()
                 end
             end
-            for _, a in ipairs(Cfg.actives or {}) do pcall(A.useActive, a) end
+            -- extra actives from config (the sprinkler is handled above): at most once a minute each.
+            -- Before: every 0.2 s farm tick fired "Sprinkler Builder" again = the sprinkler spam.
+            for _, a in ipairs(Cfg.actives or {}) do
+                if a ~= "Sprinkler Builder" and os.clock() - (Core._activeAt[a] or -1e9) > 60 then
+                    Core._activeAt[a] = os.clock(); pcall(A.useActive, a)
+                end
+            end
         end
       end
       task.wait(0.2)
