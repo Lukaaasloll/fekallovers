@@ -477,6 +477,7 @@ local function tick()
     end
 end
 while plr:GetAttribute("PX_Farm") do
+    plr:SetAttribute("PX_FarmTick", (plr:GetAttribute("PX_FarmTick") or 0) + 1)
     local ok, err = pcall(tick)
     if not ok then plr:SetAttribute("PX_FarmErr", tostring(err)) task.wait(0.5) end
 end
@@ -549,7 +550,7 @@ local function missionLoop()
             if F.autoFarm then
                 S.status = ("%s: %d alive, swings %d, sent %d, kills %d %s"):format(F.legit and "Legit farm" or "Farm", n, plr:GetAttribute("PX_FarmSwings") or 0,
                     plr:GetAttribute("PX_FarmSent") or 0, plr:GetAttribute("PX_FarmKills") or 0,
-                    (plr:GetAttribute("PX_FarmNote") or "") .. " " .. tostring(plr:GetAttribute("PX_FarmMode") or "") .. " " .. tostring(plr:GetAttribute("PX_FarmErr") or ""))
+                    (plr:GetAttribute("PX_FarmNote") or "") .. " " .. tostring(plr:GetAttribute("PX_FarmMode") or "") .. " t" .. tostring(plr:GetAttribute("PX_FarmTick") or 0) .. " " .. tostring(plr:GetAttribute("PX_FarmErr") or ""))
             else
                 S.status = n .. " titans alive"
             end
