@@ -78,7 +78,13 @@ From the console: `Pollenix.start()`, `Pollenix.stop()`.
 - `actions.lua` — server remotes (collect, convert, equip, dispensers, codes, quests, memory match)
 - `state.lua` — live state (pollen / capacity, hive position, making-honey check)
 - `config.lua` — settings
-- `core.lua` — main farm loop (field patterns, tokens, convert, sprinklers, quests, planters, blender)
+- `core.lua` — main farm loop (field patterns, tokens, convert, sprinklers, field boosts)
+- `core_guard.lua` — anti-AFK, void/stuck watchdog, performance, anonymous name, auto-reconnect, auto-claim hive
+- `core_workers.lua` — toggled workers: dig, items, dispensers & boosters, stickers, balloon, rares, dice, blender
+- `core_planters.lua` — nectar planter cycle and planter collection
+- `core_memorymatch.lua` — Memory Match
+- `core_quests.lua` — quests and quest tasks (incl. goo)
+- `sessionstats.lua` — session stats, heartbeat for the SSB watchdog, farm resume after a rejoin
 - `patterns.lua` — farm patterns
 - `combat.lua` — monsters and bosses (dodges boss warning disks, kites on foot, Tunnel Bear kiting, field-wide loot sweep)
 - `stickers.lua` — picks up free hidden stickers around the map

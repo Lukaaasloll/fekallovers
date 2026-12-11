@@ -1,0 +1,318 @@
+-- core_quests.lua — quests: accept + claim per pool, read the open tasks and do them (fields, mobs, items, goo)
+-- (split out of core.lua; shares the core's state and helpers through ctx, see the end of core.lua)
+return function(req) return function(ctx)
+local Hive, A, loop, SID, Cfg, NPCS, Core, hookEvent, Robo, S = ctx.Hive, ctx.A, ctx.loop, ctx.SID, ctx.Cfg, ctx.NPCS, ctx.Core, ctx.hookEvent, ctx.Robo, ctx.S
+
+-- (Royal Jelly / Gifted Basic / Mutations / Feed now live in hive.lua)
+
+-- Quests: accept + claim (captured flow: npcState Start -> GiveQuestFromPool -> CompleteQuestFromPool)
+local REPEAT_NPCS = { "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" } -- repeatable quest givers
+local isRepeat = {} for _, n in ipairs(REPEAT_NPCS) do isRepeat[n] = true end
+-- quests are turned in / taken per POOL, not per NPC: "Black Bear" (story) and "Black Bear 2"
+-- (repeatable after the story), "Polar Bear", "Bucko Bee", ... (captured: CompleteQuestFromPool
+-- ("Black Bear 2") / GiveQuestFromPool("Black Bear 2"); works from anywhere, no dialogue needed).
+-- The pool names come from stats.Quests.PoolTimers / PoolLastQuests.
+local function poolsFor(npc)
+    local out, seen = {}, {}
+    local st = Hive.stats(60)
+    local q = st and st.Quests
+    for _, t in ipairs({ q and q.PoolTimers, q and q.PoolLastQuests }) do
+        if type(t) == "table" then
+            for name in pairs(t) do
+                name = tostring(name)
+                if (name == npc or name:sub(1, #npc + 1) == npc .. " ") and not seen[name] then
+                    seen[name] = true; out[#out + 1] = name
+                end
+            end
+        end
+    end
+    if #out == 0 then out[1] = npc end
+    table.sort(out, function(a, b) return #a > #b end)   -- "Black Bear 2" before "Black Bear"
+    return out
+end
+local function doQuest(npc)
+    for _, pool in ipairs(poolsFor(npc)) do
+        pcall(A.completeQuest, pool)     -- turn in if the current one is done
+        task.wait(0.3)
+        pcall(A.getQuest, pool)          -- take the next one
+        task.wait(0.3)
+    end
+end
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.autoquests then
+            for _, npc in ipairs(NPCS) do
+                -- repeatable givers are handled ONLY by the Auto Repeatable Quests loop below
+                if not isRepeat[npc] and (Cfg.flags.acceptall or Cfg.flags["quest_" .. npc]) then doQuest(npc) end
+            end
+            -- Dapper Bear quests usually need a beequip bought — do it with the Dapper quest
+            -- (throttled, so enabling the quest doesn't drain honey every cycle)
+            if (Cfg.flags.acceptall or Cfg.flags["quest_Dapper Bear"])
+                and os.clock() - (Core._lastDapperBuy or 0) > 600 then
+                pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 2", 1, "Bundle")
+                Core._lastDapperBuy = os.clock()
+            end
+        end
+        if Cfg.flags.repeatquests then
+            for _, npc in ipairs(REPEAT_NPCS) do doQuest(npc) end -- keep re-accepting repeatables
+        end
+        task.wait(15)
+    end
+end)
+
+-- ===== Quest tasks: read the open quest's current task and do what it needs =====
+-- (ported from beecon: PlayerGui.ScreenGui.Menus.Children.Quests.Content.Frame; a task
+-- is finished when its TaskBar has a "BarColorChange"; text is in "Description")
+-- the quest list only exists while the Quests menu is open: if it's closed, open it for a moment
+-- (fire the "Quests Tab" button like a click), read it, close it again; cached for 20 s
+local questCache, questCacheAt = nil, -1e9
+local function questFrame()
+    local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+    local ok, frame = pcall(function() return sg.Menus.Children.Quests.Content.Frame end)
+    if ok and frame then return frame, false end
+    local tab = sg and sg:FindFirstChild("Menus") and sg.Menus:FindFirstChild("ChildTabs") and sg.Menus.ChildTabs:FindFirstChild("Quests Tab")
+    if not (tab and getconnections) then return nil end
+    for _, c in ipairs(getconnections(tab.MouseButton1Click)) do pcall(function() c:Fire() end) end
+    for _ = 1, 15 do
+        task.wait(0.1)
+        ok, frame = pcall(function() return sg.Menus.Children.Quests.Content.Frame end)
+        if ok and frame then return frame, tab end
+    end
+    return nil
+end
+local questTasksRaw
+-- PRIMARY source: the game's own quest module + player stats (no GUI needed, works right
+-- after joining). ReplicatedStorage.Quests:Get(name) = quest definition (Tasks with
+-- Description/Zone/Color/MonsterType), :Progress(name, stats) = {{fraction, have, need}, ...}
+local QuestMod
+local function questWantedName(title)
+    local f = Cfg.flags
+    if f.acceptall then return true end
+    for _, npc in ipairs(NPCS) do
+        if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
+    end
+    for _, npc in ipairs({ "Polar Bear", "Bucko Bee", "Riley Bee", "Honey Bee" }) do
+        if f.repeatquests and title:find(npc, 1, true) then return true end
+    end
+    return false
+end
+local function questTasksData()
+    if not QuestMod then
+        local ok, m = pcall(require, game:GetService("ReplicatedStorage"):WaitForChild("Quests", 5))
+        if not ok or type(m) ~= "table" then return nil end
+        QuestMod = m
+    end
+    local ok, st = pcall(A.getStats)
+    if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
+    local out, prioOut = {}, {}
+    local f_prio = Cfg.flags.questNPC
+    -- quest turned in = it left the Active list (webhook "Send on quest complete")
+    local nowActive = {}
+    for _, act in ipairs(st.Quests.Active or {}) do nowActive[act.Name] = true end
+    if Core._prevActive then
+        for name in pairs(Core._prevActive) do
+            if not nowActive[name] then hookEvent("Send on quest complete", "Quest completed: " .. tostring(name)) end
+        end
+    end
+    Core._prevActive = nowActive
+    for _, act in ipairs(st.Quests.Active or {}) do
+        local name = act.Name
+        local okd, def = pcall(QuestMod.Get, QuestMod, name)
+        if okd and type(def) == "table" and type(def.Tasks) == "table" then
+            local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
+            local prio = f_prio and title:find(f_prio, 1, true)
+            if questWantedName(title) then
+                local okp, prog = pcall(QuestMod.Progress, QuestMod, name, st)
+                for i, t in ipairs(def.Tasks) do
+                    local p = okp and type(prog) == "table" and prog[i]
+                    local done = p and tonumber(p[1]) and p[1] >= 1
+                    if not done then
+                        -- Description / OverrideDesc can be a string or a function (seasonal quests,
+                        -- verified in game: a function there crashed the quest loop)
+                        local function text(x)
+                            if type(x) == "string" then return x end
+                            if type(x) == "function" then
+                                local ok1, r1 = pcall(x, st); if ok1 and type(r1) == "string" then return r1 end
+                                local ok2, r2 = pcall(x, t, st); if ok2 and type(r2) == "string" then return r2 end
+                            end
+                            return nil
+                        end
+                        local desc = text(t.Description)
+                        if not desc and t.OverrideDesc then
+                            local od = text(t.OverrideDesc)
+                            desc = od and od:gsub("%%amount", tostring(p and p[3] or "")) or nil
+                        end
+                        if not desc then
+                            local okt, d = pcall(QuestMod.GetTaskDescription, QuestMod, t)
+                            desc = okt and text(d) or nil
+                        end
+                        if desc then
+                            local into = prio and prioOut or out
+                            into[#into + 1] = desc
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- Auto Quest Priority: the chosen NPC's tasks come first (the farm picks the first task it can do)
+    for i, d in ipairs(out) do prioOut[#prioOut + 1] = d end
+    return prioOut
+end
+local function questTasks()
+    if os.clock() - questCacheAt < 8 and questCache then return questCache end
+    local out = questTasksData()
+    if not out then
+        -- fallback: read the Quests menu (opened for a moment if it's closed)
+        local frame, openedBy = questFrame()
+        out = frame and questTasksRaw(frame) or {}
+        if openedBy then
+            for _, c in ipairs(getconnections(openedBy.MouseButton1Click)) do pcall(function() c:Fire() end) end
+        end
+    end
+    questCache, questCacheAt = out, os.clock()
+    return out
+end
+function questTasksRaw(frame)
+    local out = {}
+    local questWanted = questWantedName
+    for _, tb in ipairs(frame:GetDescendants()) do
+        if tb.Name == "TitleBar" and questWanted(tostring(tb.Text)) then
+            -- QuestBox > TitleBarBG > TitleBar, and QuestBox > TaskBar > FillBar / Description
+            local box = tb:FindFirstAncestor("QuestBox") or tb.Parent.Parent
+            for _, bar in ipairs(box:GetDescendants()) do
+                if bar.Name == "TaskBar" then
+                    local done, desc = false, nil
+                    for _, x in ipairs(bar:GetDescendants()) do
+                        if x.Name == "BarColorChange" then done = true end
+                        if x.Name == "Description" and x:IsA("TextLabel") then desc = x.Text end
+                    end
+                    if desc and not done then out[#out + 1] = desc end
+                end
+            end
+        end
+    end
+    return out
+end
+
+local BIG_HIVE = { blue = "Pine Tree Forest", red = "Pepper Patch", white = "Coconut Field" }
+local function fieldForTask(desc)
+    local zones = workspace:FindFirstChild("FlowerZones")
+    if zones then
+        for _, z in ipairs(zones:GetChildren()) do
+            if desc:find(z.Name, 1, true) then
+                -- Hive Hub fields (Red/Blue/White/Mixed Brick, Hub Field) sit ~47,000 studs away in
+                -- the Hive Hub: not reachable by flying, so that task is skipped
+                if z:IsA("BasePart") and (math.abs(z.Position.X) > 5000 or math.abs(z.Position.Z) > 5000) then
+                    return nil, "unreachable"
+                end
+                return z.Name
+            end
+        end
+    end
+    local d = desc:lower()
+    if d:find("goo") or d:find("blue") or d:find("blueberr") or d:find("bomb") then
+        return Cfg.flags.bestBlue or BIG_HIVE.blue
+    elseif d:find("red") or d:find("rage") or d:find("strawberr") then
+        return Cfg.flags.bestRed or BIG_HIVE.red
+    elseif d:find("white") then
+        return Cfg.flags.bestWhite or BIG_HIVE.white
+    end
+    return nil
+end
+
+local QUEST_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
+local questOn = {}   -- flags we switched on for a quest (switched back off when not needed)
+Core.questOn = questOn  -- (auto-save leaves these out)
+local questUsed = {} -- throttle for quest toy/item use
+local function questUse(fn, name)
+    if os.clock() - (questUsed[name] or -1e9) > 60 then questUsed[name] = os.clock(); pcall(fn, name) end
+end
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        local f = Cfg.flags
+        local want = {}
+        local qField, gooField
+        -- a Robo Bear Challenge round in progress takes priority over normal quests
+        local robo = Robo.roundTasks and Robo.roundTasks()
+        Core.roboRound = (robo and #robo > 0) or false
+        if robo and #robo > 0 then
+            Core.questStatus = "Robo: " .. robo[1]
+            for _, desc in ipairs(robo) do
+                local d = desc:lower()
+                if not qField and (d:find("pollen") or d:find("goo")) then qField = fieldForTask(desc) end
+                for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
+            end
+        elseif f.autoquests or f.repeatquests then
+            local tasks = questTasks()
+            -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
+            local shown
+            for _, desc in ipairs(tasks) do
+                local d = desc:lower()
+                if d:find("pollen") or d:find("defeat") or d:find("feed") or d:find("goo")
+                    or d:find("wind shrine") or d:find("memory match") or d:find("use ") then shown = desc break end
+            end
+            Core.questStatus = shown or tasks[1] or "None"
+            for _, desc in ipairs(tasks) do
+                local d = desc:lower()
+                if not qField and (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
+                    and not d:find("planter", 1, true)
+                    and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
+                    qField = fieldForTask(desc)
+                    if qField and d:find("goo", 1, true) then gooField = qField end
+                end
+                if f["qtask_Defeat Monsters"] then
+                    for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
+                end
+                if f["qtask_Kill Ants"] and d:find("ant", 1, true) and d:find("defeat", 1, true) then want.antchallenge = true end
+                if f["qtask_Feed Bees"] and d:find("feed", 1, true) then
+                    local n = tonumber((desc:gsub(",", "")):match("(%d+)")) or 1
+                    local x, y = Hive.selected()
+                    questUse(function() A.feedBee(x, y, Hive.key(f.treatType or "Treat"), math.min(n, 100), false) end, "feed")
+                end
+                if f["qtask_Donate To Wind Shrine"] and d:find("wind shrine", 1, true) then want.donatewind = true end
+                if f["qtask_Do Memory Match Quests"] and d:find("memory match", 1, true) then want.memorymatch = true end
+                if f["qtask_Use Toys"] then
+                    for _, t in ipairs(A.TOYS) do if d:find(t:lower(), 1, true) then questUse(A.useToy, t) end end
+                end
+                if f["qtask_Use Items"] then
+                    for _, it in ipairs(A.ACTIVES) do if d:find(it:lower(), 1, true) then questUse(A.useActive, it) end end
+                end
+            end
+        else
+            Core.questStatus = "None"
+        end
+        Core.questField = qField
+        Core.gooField = (gooField and gooField == qField) and gooField or nil
+        -- switch quest-driven flags on, and off again once the quest no longer needs them
+        for k in pairs(want) do
+            if not f[k] then f[k] = true; questOn[k] = true end
+        end
+        for k in pairs(questOn) do
+            if not want[k] then f[k] = false; questOn[k] = nil end
+        end
+        task.wait(Core.roboRound and 1 or 5)   -- Robo rounds are short: react within a second
+    end
+end)
+
+-- Goo quests: goo comes only from gooed flowers. "Passive" = just farm the field (Gummy Bee makes the goo);
+-- "Gumdrops" = also throw Gumdrops onto the field every few seconds while standing in it.
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        local fld = Core.gooField
+        if fld and Cfg.flags["qtask_Collect Goo"] and Cfg.flags.gooMethod == "Gumdrops" then
+            local zones = workspace:FindFirstChild("FlowerZones")
+            local z = zones and zones:FindFirstChild(fld)
+            local _, hrp = S.char()
+            if z and hrp then
+                local rel = z.CFrame:PointToObjectSpace(hrp.Position)
+                if math.abs(rel.X) <= z.Size.X / 2 + 4 and math.abs(rel.Z) <= z.Size.Z / 2 + 4 then
+                    pcall(A.useActive, "Gumdrops")
+                end
+            end
+        end
+        task.wait(4)
+    end
+end)
+
+end end

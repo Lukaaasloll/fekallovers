@@ -1,0 +1,76 @@
+-- core_memorymatch.lua — Memory Match: walk onto the pad, start it, solve the board
+-- (split out of core.lua; shares the core's state and helpers through ctx, see the end of core.lua)
+return function(req) return function(ctx)
+local Hive, Core, Move, loop, SID, Cfg, Combat, S = ctx.Hive, ctx.Core, ctx.Move, ctx.loop, ctx.SID, ctx.Cfg, ctx.Combat, ctx.S
+
+-- Memory Match: auto-solve the open board (GUI solver, read-all + flip-and-remember)
+local Mem = req("memory")
+-- Auto start like a player: fly onto the toy's platform (the game shows the "Spend X Honey to
+-- Play" prompt only to someone standing there), start it, wait for the board, solve it.
+-- Started from far away the game takes the honey but never opens the board, so: on the pad only.
+local MM_ORDER = { "Memory Match", "Mega Memory Match", "Night Memory Match", "Extreme Memory Match" }
+local MM_CD = { ["Memory Match"] = 7200, ["Mega Memory Match"] = 14400, ["Night Memory Match"] = 28800, ["Extreme Memory Match"] = 28800 }
+local mmTried = {}
+local function mmReady(name)
+    local st = Hive.stats(30)
+    local last = st and st.ToyTimes and tonumber(st.ToyTimes[name])
+    if os.time() - (mmTried[name] or 0) < 600 then return false end      -- one attempt per 10 min
+    return not last or os.time() - last >= (MM_CD[name] or 7200) + 30
+end
+local function boardOpen() return Mem.isOpen() end  -- visible incl. all parents
+local function playMemoryMatch(name)
+    local toys = workspace:FindFirstChild("Toys")
+    local toy = toys and toys:FindFirstChild(name)
+    local pad = toy and (toy:FindFirstChild("Platform") or toy:FindFirstChildWhichIsA("BasePart", true))
+    if not pad then return end
+    mmTried[name] = os.time()
+    Core.paused = true
+    pcall(function()
+        Move.tweenTo(pad.Position + Vector3.new(0, 1, 0)); task.wait(1.2)  -- stand on the pad
+        -- press E like a player (the "Spend X Honey to Play ..." prompt): the game's client opens
+        -- the board itself; firing ToyEvent directly only charges honey (verified)
+        local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+        local btn = sg and sg:FindFirstChild("ActivateButton")
+        local tw = os.clock()
+        while btn and not btn.Visible and os.clock() - tw < 3 do task.wait(0.2) end
+        if btn and btn.Visible then
+            local vim = game:GetService("VirtualInputManager")
+            pcall(function() vim:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
+            task.wait(0.1)
+            pcall(function() vim:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        end
+        local t0 = os.clock()
+        while os.clock() - t0 < 8 and not boardOpen() do task.wait(0.25) end
+        if boardOpen() then
+            Core.mmPlayed = (Core.mmPlayed or 0) + 1
+            -- our menu must not cover the board (the solver clicks the tiles with the mouse)
+            local hidden = {}
+            for _, root in ipairs({ gethui and gethui() or game:GetService("CoreGui"), game:GetService("Players").LocalPlayer.PlayerGui }) do
+                for _, g in ipairs(root:GetChildren()) do
+                    if (g.Name == "Pollenix" or g.Name == "KittySense") and g:IsA("ScreenGui") and g.Enabled then g.Enabled = false; hidden[#hidden + 1] = g end
+                end
+            end
+            local t1 = os.clock()
+            while boardOpen() and os.clock() - t1 < 240 do pcall(Mem.solve); task.wait(1) end
+            for _, g in ipairs(hidden) do g.Enabled = true end
+        end
+    end)
+    Core.paused = false
+end
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.memorymatch then
+            if boardOpen() then
+                pcall(Mem.solve)
+            elseif not Core.roboRound and not Combat.busy and not Core.converting and S.alive() then
+                local want = Cfg.flags.mmType or "Memory Match"
+                for _, name in ipairs(MM_ORDER) do
+                    if (want == "All" or want == name) and mmReady(name) then playMemoryMatch(name); break end
+                end
+            end
+        end
+        task.wait(5)
+    end
+end)
+
+end end
