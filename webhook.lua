@@ -52,45 +52,38 @@ end
 local function graphUrl()
     local ok, St = pcall(req, "sessionstats")
     local hist = ok and St and St.history and St.history()
-    if type(hist) ~= "table" or #hist < 2 then return nil end
-    -- 30-min buckets, last 12 h (24 bars) so the URL stays short
-    local t0 = hist[1][1]
+    if type(hist) ~= "table" or #hist < 3 then return nil end
+    -- one simple line like the macros: how much honey you had over the last 12 h, at most 24 points
+    -- (Discord drops image links longer than ~2000 characters)
     local first = math.max(1, #hist - 144)
-    local buckets, order = {}, {}
-    local base = hist[first][2]
-    for i = first, #hist do
-        local t, h = hist[i][1], hist[i][2]
-        local b = math.floor(t / 1800) * 1800
-        if not buckets[b] then buckets[b] = { lo = h, hi = h }; order[#order + 1] = b end
-        buckets[b].hi = h
+    local pts = {}
+    local step = math.max(1, math.floor((#hist - first + 1) / 24))
+    for i = first, #hist, step do pts[#pts + 1] = hist[i] end
+    if pts[#pts] ~= hist[#hist] then pts[#pts + 1] = hist[#hist] end
+    local lo, hi = math.huge, 0
+    for _, p in ipairs(pts) do lo = math.min(lo, p[2]); hi = math.max(hi, p[2]) end
+    local div, unit = unitFor(hi)
+    local labels, vals = {}, {}
+    for _, p in ipairs(pts) do
+        labels[#labels + 1] = os.date("%H:%M", p[1])
+        vals[#vals + 1] = math.floor(p[2] / div * 100) / 100
     end
-    local maxv = 0
-    for i, b in ipairs(order) do
-        local prev = i > 1 and buckets[order[i - 1]].hi or buckets[b].lo
-        buckets[b].made = math.max(0, buckets[b].hi - prev)
-        buckets[b].total = buckets[b].hi - base
-        maxv = math.max(maxv, buckets[b].total, buckets[b].made)
-    end
-    local div, unit = unitFor(maxv)
-    local labels, bars, line = {}, {}, {}
-    for _, b in ipairs(order) do
-        labels[#labels + 1] = os.date("%H:%M", b)
-        bars[#bars + 1] = math.floor(buckets[b].made / div * 100) / 100
-        line[#line + 1] = math.floor(buckets[b].total / div * 100) / 100
-    end
+    local made = hist[#hist][2] - hist[first][2]
     local cfg = {
-        type = "bar",
-        data = { labels = labels, datasets = {
-            { type = "line", label = "Session honey (" .. unit .. ")", data = line, borderColor = "#f5c542", fill = false, yAxisID = "y2" },
-            { label = "Per 30 min (" .. unit .. ")", data = bars, backgroundColor = "#7aa2f7" },
-        } },
-        options = { legend = { labels = { fontColor = "#ddd" } }, scales = {
-            xAxes = { { ticks = { fontColor = "#bbb" } } },
-            yAxes = { { ticks = { fontColor = "#bbb", beginAtZero = true } },
-                { id = "y2", position = "right", ticks = { fontColor = "#f5c542", beginAtZero = true } } },
-        } },
+        type = "line",
+        data = { labels = labels, datasets = { {
+            label = "Honey (" .. unit .. ")", data = vals, borderColor = "#f5c542",
+            backgroundColor = "rgba(245,197,66,0.25)", fill = true, pointRadius = 0, lineTension = 0.3,
+        } } },
+        options = {
+            title = { display = true, text = "Honey - last " .. math.floor((hist[#hist][1] - hist[first][1]) / 360 + 0.5) / 10 .. " h  (+" .. short(made) .. ")", fontColor = "#eee" },
+            legend = { display = false },
+            scales = { xAxes = { { ticks = { fontColor = "#bbb", maxTicksLimit = 8 } } },
+                yAxes = { { ticks = { fontColor = "#bbb" } } } },
+        },
     }
-    return "https://quickchart.io/chart?bkg=%232b2d31&w=700&h=320&c=" .. HttpService:UrlEncode(HttpService:JSONEncode(cfg))
+    local url = "https://quickchart.io/chart?bkg=%232b2d31&w=700&h=300&c=" .. HttpService:UrlEncode(HttpService:JSONEncode(cfg))
+    return #url < 2000 and url or nil
 end
 -- nectar as a little bar, like the macros
 local function bar(p)
@@ -105,11 +98,14 @@ function W.send(title, extraLines)
     local lines = {}
     local anyShow = f["whs_Show Total Honey"] or f["whs_Show Honey Per Hour"] or f["whs_Show Daily Honey"] or f["whs_Show Balloon"]
     if honey and (f["whs_Show Total Honey"] or not anyShow) then lines[#lines + 1] = "**Honey:** " .. fmt(honey) end
-    if honey and hBase then
-        local dt = os.clock() - hBaseT
-        if f["whs_Show Daily Honey"] then lines[#lines + 1] = "**Honey this session:** " .. fmt(honey - hBase) end
+    local okS, St = pcall(req, "sessionstats")
+    local sess = okS and St and St.session
+    local base, dt = hBase, hBaseT and (os.clock() - hBaseT) or 0
+    if sess and sess.startHoney and sess.start then base, dt = sess.startHoney, os.time() - sess.start end
+    if honey and base then
+        if f["whs_Show Daily Honey"] then lines[#lines + 1] = "**Honey this session:** " .. fmt(honey - base) .. (dt > 0 and (" (" .. math.floor(dt / 360) / 10 .. " h)") or "") end
         if f["whs_Show Honey Per Hour"] and dt > 60 then
-            lines[#lines + 1] = "**Honey / hour:** " .. fmt((honey - hBase) / dt * 3600)
+            lines[#lines + 1] = "**Honey / hour:** " .. fmt((honey - base) / dt * 3600)
         end
     end
     if f["whs_Show Balloon"] then
