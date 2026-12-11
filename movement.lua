@@ -120,6 +120,7 @@ return function(req)
         workspace.DescendantAdded:Connect(function(d) pcall(mark, d) end)
     end
     local rayP = RaycastParams.new(); rayP.FilterType = Enum.RaycastFilterType.Exclude; rayP.RespectCanCollide = true
+    pcall(function() rayP.CollisionGroup = "Players" end)   -- floors as the player collides with them
     local function ground(p)
         rayP.FilterDescendantsInstances = { Players.LocalPlayer.Character }
         local r = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
@@ -145,10 +146,9 @@ return function(req)
     end
     local flat = Vector3.new(1, 0, 1)
     local function dbg(...) if M.log then pcall(M.log, string.format(...)) end end
-    -- walk to one point: MoveTo, jump when told or blocked; false when stuck
-    local function stepTo(pos, jump)
+    -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
+    local function stepTo(pos)
         local root, hum = hrp(); if not (root and hum) then return false end
-        if jump then hum.Jump = true end
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
         while ((root.Position - pos) * flat).Magnitude > 3.5 do
@@ -156,7 +156,6 @@ return function(req)
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
             local d = ((root.Position - pos) * flat).Magnitude
-            if pos.Y - root.Position.Y > 9 then dbg("fell off at %s (wanted y %.0f)", tostring(root.Position), pos.Y); return false end
             if d < best - 0.5 then best = d; lastGain = os.clock() end
             if os.clock() - lastGain > 0.6 then hum.Jump = true end
             if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then
@@ -166,33 +165,58 @@ return function(req)
         end
         return true
     end
+    -- follow a computed path "carrot style": always head for the waypoint a little ahead of the one we're
+    -- nearest to (so overshooting at high walkspeed or sliding down a ramp doesn't matter), jump where the
+    -- path says so or when we stop progressing; false (= re-plan) when we're knocked off the path or stuck
+    local JUMP = Enum.PathWaypointAction.Jump
+    local function follow(wps)
+        local idx, lastIdx, lastIdxT = 1, 1, os.clock()
+        local t0 = os.clock()
+        while true do
+            if M.method ~= "Walk" or M.stopped then return false end
+            local root, hum = hrp(); if not (root and hum) then return false end
+            local p = root.Position
+            local best, bi = math.huge, idx
+            for i = idx, math.min(#wps, idx + 10) do
+                local d = ((wps[i].Position - p) * flat).Magnitude
+                if d < best then best, bi = d, i end
+            end
+            idx = bi
+            local wp = wps[idx].Position
+            if best > 10 or (wp.Y + 3) - p.Y > 20 then
+                dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
+            end
+            if idx == #wps and best < 4 then return true end
+            local tgt = math.min(#wps, idx + 2)
+            for i = idx + 1, tgt do if wps[i].Action == JUMP then tgt = i; break end end
+            local nxt = wps[math.min(#wps, idx + 1)]
+            if nxt.Action == JUMP and ((nxt.Position - p) * flat).Magnitude < 7 then hum.Jump = true end
+            hum:MoveTo(wps[tgt].Position)
+            if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
+            local stall = os.clock() - lastIdxT
+            if stall > 0.8 then hum.Jump = true end
+            if stall > 3 or os.clock() - t0 > 120 then dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps); return false end
+            task.wait(0.05)
+        end
+    end
     local function walkTo(goal)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
         local t0 = os.clock()
-        for _ = 1, 4 do                                    -- re-plan from where we are if we get stuck
+        for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped then return false end
             root = hrp(); if not root then return false end
             local wps, rest = plan(root.Position, target)
             dbg("plan from %s: %s wps, rest=%s", tostring(root.Position), wps and #wps or "no", tostring(rest ~= nil))
-            local stuck = false
-            if wps then
-                for i = 2, #wps do
-                    local wp = wps[i]
-                    if not stepTo(wp.Position, wp.Action == Enum.PathWaypointAction.Jump) then stuck = true; break end
-                end
+            local ok = true
+            if wps and #wps > 1 then ok = follow(wps) end
+            if ok and (not wps or rest) then ok = stepTo(target) end   -- the last bit straight into the field
+            if ok then
+                root = hrp()
+                return root ~= nil and math.abs(root.Position.Y - target.Y) < 25 and ((root.Position - target) * flat).Magnitude < 8
             end
-            if not stuck then
-                if not wps or rest then
-                    if not stepTo(target, false) then stuck = true end   -- the last bit straight into the field
-                end
-                if not stuck then
-                    root = hrp()
-                    return root and math.abs(root.Position.Y - target.Y) < 25 and ((root.Position - target) * flat).Magnitude < 8
-                end
-            end
-            if os.clock() - t0 > M.maxSeconds * 3 then break end
+            if os.clock() - t0 > M.maxSeconds * 4 then break end
         end
         return false
     end
