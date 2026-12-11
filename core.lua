@@ -33,6 +33,12 @@ req("amulet")  -- starts the Auto Star Amulet worker
 local MAXDIST = 120   -- collect collectibles within this range (beecon uses ~100)
 
 -- field position+size LIVE from workspace.FlowerZones (fallback to our map coords)
+-- where the sprinkler goes and the pattern starts: the field's center ("Sprinkler In Field Center", on by
+-- default, like Macroware), or the per-field preset spot (SprinklerLoc/SprinklerDist) when that is off
+local function sprinklerSpot(cfg)
+    if Cfg.flags.sprcenter ~= false then return Vector3.zero end
+    return Pat.sprinklerOffset and Pat.sprinklerOffset(cfg) or Vector3.zero
+end
 local function fieldInfo(name)
     local fz = workspace:FindFirstChild("FlowerZones")
     local part = fz and fz:FindFirstChild(name)
@@ -669,7 +675,7 @@ function Core.run()
                 -- sprinkler spot (SprinklerLoc/SprinklerDist). If the run would leave the field it's
                 -- only shifted back inside (never stretched), so it doesn't bounce along the edge.
                 local pts = Pat.build(cfg)
-                local start = Pat.sprinklerOffset and Pat.sprinklerOffset(cfg) or V(0, 0, 0)
+                local start = sprinklerSpot(cfg)
                 local minX, maxX, minZ, maxZ = 0, 0, 0, 0
                 for _, o in ipairs(pts) do
                     minX, maxX = math.min(minX, o.X), math.max(maxX, o.X)
@@ -719,13 +725,12 @@ function Core.run()
                     convert()
                 end
             else
-                -- not in field: fly cleanly to the center, then drop a sprinkler at its spot
-                Move.tweenTo(center)
-                -- sprinklers stay on a field until you place them somewhere else: drop them once per
-                -- field (again only after 30 min, e.g. after a rejoin), not every time you come back
-                if Cfg.useSprinkler and (Core._sprField ~= fld or os.clock() - (Core._sprAt or -1e9) > 1800) then
-                    local off = Pat.sprinklerOffset(cfg)
-                    if off.Magnitude > 1 then Move.tweenTo(center + off) end
+                -- not in field: like Macroware - fly to the middle of the field, put the sprinkler down
+                -- there, then farm (the pattern starts from the same spot). Once per arrival.
+                local off = sprinklerSpot(cfg)
+                Move.tweenTo(center + off)
+                if Cfg.useSprinkler then
+                    task.wait(0.3)
                     pcall(A.placeSprinkler)
                     Core._sprField, Core._sprAt = fld, os.clock()
                 end
