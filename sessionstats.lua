@@ -13,7 +13,10 @@ local HttpService = game:GetService("HttpService")
 local GuiService = game:GetService("GuiService")
 local RS = game:GetService("ReplicatedStorage")
 local DIR = "Pollenix_bridge"
-local SESSION_FILE = "Pollenix_session.json"
+-- Alt account in the same executor: set getgenv().PollenixAlt = true before loading. Its session, heartbeat
+-- and StatMonitor files then get the player's name, so they don't mix with the main account's.
+local TAG = (getgenv and getgenv().PollenixAlt) and ("_" .. game:GetService("Players").LocalPlayer.Name) or ""
+local SESSION_FILE = "Pollenix_session" .. TAG .. ".json"
 local St = {}
 
 local function alive() return not getgenv or getgenv().PollenixSID == SID end
@@ -128,7 +131,7 @@ end)
 
 -- ===== StatMonitor log for the SSB bot's dashboard image (one line every 10 s, last 24 h) =====
 -- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills   state: G gather / C convert / O other
-local LOG = DIR .. "/stats_log.csv"
+local LOG = DIR .. "/stats_log" .. TAG .. ".csv"
 local necCache, necAt, logLines = { 0, 0, 0, 0, 0 }, 0, 0
 local function fieldOf(pos)
     local fz = workspace:FindFirstChild("FlowerZones")
@@ -175,7 +178,7 @@ local function statLog(now, hn)
             for _, pl in ipairs(okP and mine or {}) do
                 pls[#pls + 1] = { type = tostring(pl.type), growth = pl.growth, field = pl.pos and fieldOf(pl.pos) or "" }
             end
-            writefile(DIR .. "/stats_extra.json", HttpService:JSONEncode({
+            writefile(DIR .. "/stats_extra" .. TAG .. ".json", HttpService:JSONEncode({
                 start = sess.start, rejoins = sess.rejoins or 0, player = game:GetService("Players").LocalPlayer.Name, planters = pls }))
         end)
     end
@@ -221,7 +224,7 @@ task.spawn(function()
             pcall(function() writefile(SESSION_FILE, HttpService:JSONEncode(sess)) end)
             ensureDir()
             pcall(function()
-                writefile(DIR .. "/heartbeat.json", HttpService:JSONEncode({
+                writefile(DIR .. "/heartbeat" .. TAG .. ".json", HttpService:JSONEncode({
                     t = now, game = "Bee Swarm Simulator", place = game.PlaceId, job = game.JobId,
                     farm = Core.farmOn == true,
                     honey = hn, disconnected = disconnected or false,
