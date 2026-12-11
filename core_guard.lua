@@ -117,8 +117,13 @@ local function anonLabels()
             local d = h:FindFirstChild("Display")
             local l = d and d:FindFirstChild("OwnerName", true)
             if l and l:IsA("TextLabel") then out[#out + 1] = l end
-            local pv = h:FindFirstChild("Platform")
-            local plat = pv and pv.Value
+            local plat
+            local hp0 = workspace:FindFirstChild("HivePlatforms")
+            for _, m in ipairs(hp0 and hp0:GetChildren() or {}) do
+                local hv, pr = m:FindFirstChild("Hive"), m:FindFirstChild("PlayerRef")
+                if (hv and hv.Value == h) or (pr and pr.Value == me) then plat = m; break end
+            end
+            if not plat then local pv = h:FindFirstChild("Platform"); plat = pv and pv.Value end
             local c = plat and plat:FindFirstChild("Circle")
             local t = c and c:FindFirstChildWhichIsA("SurfaceGui", true)
             t = t and t:FindFirstChildWhichIsA("TextLabel", true)
