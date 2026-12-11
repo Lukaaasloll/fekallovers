@@ -144,6 +144,7 @@ return function(req)
         return nil, g
     end
     local flat = Vector3.new(1, 0, 1)
+    local function dbg(...) if M.log then pcall(M.log, string.format(...)) end end
     -- walk to one point: MoveTo, jump when told or blocked; false when stuck
     local function stepTo(pos, jump)
         local root, hum = hrp(); if not (root and hum) then return false end
@@ -155,9 +156,12 @@ return function(req)
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
             local d = ((root.Position - pos) * flat).Magnitude
+            if pos.Y - root.Position.Y > 9 then dbg("fell off at %s (wanted y %.0f)", tostring(root.Position), pos.Y); return false end
             if d < best - 0.5 then best = d; lastGain = os.clock() end
             if os.clock() - lastGain > 0.6 then hum.Jump = true end
-            if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then return false end
+            if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then
+                dbg("stuck at %s -> %s (%.1f left)", tostring(root.Position), tostring(pos), d); return false
+            end
             if os.clock() - t0 > 6 then hum:MoveTo(pos); t0 = t0 + 6 end   -- MoveTo times out after 8 s
         end
         return true
@@ -171,6 +175,7 @@ return function(req)
             if M.method ~= "Walk" or M.stopped then return false end
             root = hrp(); if not root then return false end
             local wps, rest = plan(root.Position, target)
+            dbg("plan from %s: %s wps, rest=%s", tostring(root.Position), wps and #wps or "no", tostring(rest ~= nil))
             local stuck = false
             if wps then
                 for i = 2, #wps do
