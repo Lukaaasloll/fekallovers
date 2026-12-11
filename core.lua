@@ -249,6 +249,22 @@ local function fieldCfg(name)
     return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
 end
 
+-- what the farm walks right now (for the menu): field, pattern, size and its real footprint in studs
+function Core.patternInfo()
+    local fld = Core.Combat and Core.Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field
+    local cfg = fieldCfg(fld)
+    local ok, pts = pcall(Pat.build, cfg)
+    local w, d = 0, 0
+    if ok and type(pts) == "table" and #pts > 0 then
+        local x0, x1, z0, z1 = 0, 0, 0, 0
+        for _, o in ipairs(pts) do x0, x1 = math.min(x0, o.X), math.max(x1, o.X); z0, z1 = math.min(z0, o.Z), math.max(z1, o.Z) end
+        w, d = x1 - x0, z1 - z0
+    end
+    local preset = not (Cfg.pattern and Cfg.pattern ~= "Auto")
+    return ("%s: %s %s%s, %d x %d studs"):format(tostring(fld), tostring(cfg.pattern), tostring(cfg.size),
+        preset and " (field preset)" or "", math.floor(w + 0.5), math.floor(d + 0.5))
+end
+
 -- nectar -> fields that produce it (for planter routing)
 -- which nectar each field's planters give (BSS wiki / Natro Planters+; one nectar per field - the old
 -- table listed several per field)

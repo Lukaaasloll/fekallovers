@@ -587,6 +587,14 @@ ft(pFarm,"Face Flames","faceflames")
 section(pFarm,"Pattern")
 dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
 dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
+local patLbl=info(pFarm,"Farming: -")
+info(pFarm,"A change applies from the next lap of the pattern. Size works with a chosen Farm Pattern (Auto = each field's own preset).")
+task.spawn(function()
+    while patLbl.Parent do
+        if Core.patternInfo and patLbl.Visible then pcall(function() patLbl.Text="Farming: "..Core.patternInfo() end) end
+        task.wait(2)
+    end
+end)
 
 -- AUTO QUEST
 local pQ=addTab("Auto Quest","📜")
