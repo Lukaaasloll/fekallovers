@@ -183,7 +183,7 @@ return function(req)
             end
             idx = bi
             local wp = wps[idx].Position
-            if best > 10 or (wp.Y + 3) - p.Y > 20 then
+            if best > 14 or (wp.Y + 3) - p.Y > 20 then
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
             end
             if idx == #wps and best < 4 then return true end
