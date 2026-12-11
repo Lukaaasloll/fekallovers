@@ -510,6 +510,7 @@ end
 -- TunnelBearTunnel (long axis X, it drops in at the west end x~345). Hovering above it walks right
 -- into it (verified: 9 deaths in a minute), so stay on the tunnel floor ~32 studs east of it - the bees
 -- still reach it - and keep backing off as it walks. Loot drops in a line along the tunnel.
+local ROOF_Y = 43.5   -- top of the Tunnel Bear tunnel's roof (Tunnel Ceiling Camo), verified
 local function tunnelFight(mon)
     local terr
     pcall(function() terr = workspace.MonsterSpawners.TunnelBear.Territory.Value end)
@@ -526,15 +527,27 @@ local function tunnelFight(mon)
         local bp = mon.root.Position
         local landed = bp.Y < 40
         if landed then floorY = bp.Y end
-        local gx = math.clamp(bp.X + (landed and 32 or 60), minX, maxX)
-        if math.abs(gx - bp.X) < 22 then gx = math.clamp(bp.X - 32, minX, maxX) end   -- cornered at the east end
-        local goal = Vector3.new(gx, (floorY or 12) + 2, z)
-        if (goal - root.Position).Magnitude > 120 then
+        -- like Macroware: stand ON the tunnel's roof (above the white ceiling, y 43.5 verified) right over
+        -- the bear - it can't reach you there, the bees fly down to it. Move along the roof only when it
+        -- has walked away (no more running backwards and squeezing past it at the end of the tunnel)
+        local roofY = ROOF_Y
+        pcall(function()
+            local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
+            rp.FilterDescendantsInstances = { root.Parent, workspace:FindFirstChild("Monsters"), workspace:FindFirstChild("Bees") }
+            local r = workspace:Raycast(Vector3.new(bp.X, 150, z), Vector3.new(0, -140, 0), rp)
+            if r and r.Position.Y > 35 then roofY = r.Position.Y end
+        end)
+        local gx = math.clamp(bp.X, minX, maxX)
+        local goal = Vector3.new(gx, roofY + 3, z)
+        local onRoof = math.abs(root.Position.Y - goal.Y) < 4
+        if not onRoof or (goal - root.Position).Magnitude > 120 then
             hold(root, false); Move.tweenTo(goal)
+        elseif math.abs(root.Position.X - gx) > 15 then
+            steer(root, goal, 45, bp)        -- walk/glide along the roof after it
         else
-            steer(root, goal, 45, bp)        -- glide backwards along the tunnel, facing the bear
+            hold(root, false)                -- standing still on the roof
         end
-        task.wait(0.05)
+        task.wait(0.1)
     end
     local _, root = S.char()
     if root then hold(root, false) end
