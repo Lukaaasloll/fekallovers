@@ -16,9 +16,27 @@ local function inv(n, ...) local r = rem(n); if r then return r:InvokeServer(...
 -- no args about every 0.55 s (captured from ClickManager -> Collectors.LocalCollect). Same here,
 -- throttled to the game's own rhythm so it never spams the server.
 local lastDig = 0
+-- "Dig Animation": click like a player instead (VirtualInputManager mouse click on the world, right side
+-- of the screen, away from the menu): the game's own click handler swings the collector with its
+-- animation and fires ToolCollect itself (verified: 6 clicks -> 10 ToolCollect fired by the game)
+A.digAnim = false
+local VIM
 A.collect = function()
     if os.clock() - lastDig < 0.5 then return end
     lastDig = os.clock()
+    if A.digAnim then
+        VIM = VIM or game:GetService("VirtualInputManager")
+        local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+        if vp then
+            local x, y = math.floor(vp.X * 0.82), math.floor(vp.Y * 0.45)
+            local ok = pcall(function()
+                VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+                task.wait(0.03)
+                VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+            end)
+            if ok then return end
+        end
+    end
     fire("ToolCollect")
 end
 A.collectPlanter = function(i) fire("PlanterModelCollect", i or 1) end
