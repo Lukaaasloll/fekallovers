@@ -248,6 +248,7 @@ local function grabLoot(pos, radius, maxTime)
 end
 
 local fieldOf   -- defined further down (mob spawners)
+local mobFieldVisit
 -- after a kill: the game's own MonsterTypes say how the loot drops. "FieldScatter" (Coconut Crab,
 -- Mondo Chick, verified) spreads it over the whole field, so sweep the field the boss died in;
 -- anything else drops around the body
@@ -675,6 +676,32 @@ function C.antChallenge()
     C.busy = false
 end
 
+-- mob field visit: center of the field, wait on the spot while its mobs are alive (they spawn when you
+-- arrive), then walk the field's tokens. Leaves after 45 s if nothing spawned.
+function mobFieldVisit(fieldName)
+    local fz = workspace:FindFirstChild("FlowerZones")
+    local f = fz and fz:FindFirstChild(fieldName)
+    if not f then return end
+    local center = f.Position
+    local _, root = S.char()
+    if not root then return end
+    if flat(root.Position, center) > 6 then Move.tweenTo(center) end
+    local t0, lastSeen, sawAny = os.clock(), os.clock(), false
+    while on() and S.alive() and os.clock() - t0 < 120 do
+        local here = false
+        for _, m in ipairs(monsters()) do
+            if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then here = true; break end
+        end
+        if here then lastSeen, sawAny = os.clock(), true end
+        if sawAny and os.clock() - lastSeen > 3 then break end          -- all dead
+        if not sawAny and os.clock() - t0 > 45 then return end          -- nothing came
+        pcall(A.collect)
+        task.wait(0.3)
+    end
+    task.wait(0.8)            -- tokens pop out a moment after the last kill
+    grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 40)
+end
+
 function C.run()
     C.running = true
     while on() do
@@ -734,6 +761,13 @@ function C.run()
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             -- boss spawned at its spawner; next loop picks it up as target
+        elseif S.alive() and C.fieldOverride and not snail then
+            -- mob field (Rhino Beetle, Ladybug, Spider, ...): fly there, stand still until the bees have
+            -- killed the mobs, then walk through the dropped tokens
+            C.busy = true
+            pcall(mobFieldVisit, C.fieldOverride)
+            C.busy = false
+            C.fieldOverride = nil
         else
             C.busy = false
             task.wait(1)
