@@ -727,7 +727,7 @@ section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
 dropdown(pCombat,"Coconut Crab Style",{"Above","Circle + Dodge"},Cfg.flags.crabStyle or "Above",function(v) Cfg.flags.crabStyle=v end)
-info(pCombat,"Above: hover still over the crab's head like Macroware (dodges only below 50 % health).")
+info(pCombat,"Above: stand on an invisible platform over the crab like Macroware, out of the coconuts' reach (dodges only below 50 % health).")
 info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
 dropdown(pCombat,"Stinger Bosses",{"Tunnel Bear","King Beetle","Stump Snail","Commando Chick","Coconut Crab","Werewolf","Mondo Chick"},Cfg.flags.stingerBoss,function(v) Cfg.flags.stingerBoss=v end)

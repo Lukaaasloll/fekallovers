@@ -269,6 +269,7 @@ local function afterKill(mon, pos, radius, maxTime)
     grabLoot(pos, radius, maxTime)
 end
 
+local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -295,12 +296,28 @@ local function attack(mon, maxTime, noLoot, force)
         local goal = mon.root.Position + up
         local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
         local hurt = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.5
+        local onPad = false
         if crabSpot and (Cfg.flags.crabStyle or "Above") == "Above" and not hurt then
-            -- Macroware style: hover still right above the crab's head and let the bees work
-            -- (falls back to circling + dodging below 50 % health)
+            -- Macroware style: an invisible platform (only on your screen) over the Coconut Field, above
+            -- the crab's head: high enough that its coconuts don't reach you, low enough to stay in the
+            -- fight. You stand on it (you could even walk on it) while the bees kill the crab.
+            -- Falls back to circling + dodging below 50 % health.
             local cf, size = mon.model:GetBoundingBox()
-            goal = Vector3.new(cf.Position.X, cf.Position.Y + size.Y / 2 + 6, cf.Position.Z)
+            local padY = cf.Position.Y + size.Y / 2 + 4
+            if not crabPad or not crabPad.Parent then
+                crabPad = Instance.new("Part")
+                crabPad.Name = "PollenixCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
+                crabPad.Transparency = 1; crabPad.CanQuery = false; crabPad.CanTouch = false
+                crabPad.Parent = workspace
+            end
+            crabPad.Size = Vector3.new(box[2].X * 2, 1, box[2].Z * 2)
+            crabPad.CFrame = CFrame.new(box[1].X, padY - 0.5, box[1].Z)
+            -- solid only once you're above it, so flying up from the field doesn't bump into its underside
+            crabPad.CanCollide = root.Position.Y > padY + 1.5
+            goal = Vector3.new(cf.Position.X, padY + 3, cf.Position.Z)
+            onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
         elseif crabSpot then
+            if crabPad then crabPad:Destroy(); crabPad = nil end     -- hurt: off the platform, dodge
             local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
             goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
             if not safe(root.Position) or not safe(goal) then
@@ -310,7 +327,9 @@ local function attack(mon, maxTime, noLoot, force)
         else
             goal = dodge(goal, root.Position)
         end
-        if (root.Position - goal).Magnitude > 120 then
+        if onPad then
+            hold(root, false)                  -- standing on the platform: no flying, no velocity tricks
+        elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
             Move.tweenTo(goal)                 -- long trip: the normal smooth flight
         else
@@ -325,6 +344,7 @@ local function attack(mon, maxTime, noLoot, force)
     end
     local _, root = S.char()
     if root then hold(root, false) end
+    if crabPad then crabPad:Destroy(); crabPad = nil end
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
         afterKill(mon, mon.root.Position)
