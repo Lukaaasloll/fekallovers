@@ -121,8 +121,41 @@ end
 local BOSSES = { "Crab", "Commando Chick", "King Beetle", "Tunnel Bear", "Mondo Chick", "Stump Snail" }
 local MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
 
+-- is it OUR monster? On a shared server other players' bosses (their Coconut Crab, ...) are in the same
+-- Monsters folder. A monster that names its target/owner (ObjectValue or attribute "Target"/"Owner") must
+-- name us; a boss whose spawn timer says we already killed ours is someone else's.
+local plr = game:GetService("Players").LocalPlayer
+local BOSS_KEY = { Crab = { "CoconutCrab", 129600 }, ["Tunnel Bear"] = { "TunnelBear", 172800 },
+    ["Stump Snail"] = { "StumpSnail", 345600 }, ["King Beetle"] = { "King Beetle Cave", 86400 } }
+local function isUs(v)
+    if v == nil then return nil end
+    if typeof(v) == "Instance" then return v == plr or v == plr.Character end
+    local s = tostring(v)
+    return s == plr.Name or s == tostring(plr.UserId) or s == plr.DisplayName
+end
+local function mine(m)
+    local model = m.model
+    for _, key in ipairs({ "Target", "Owner", "Player" }) do
+        local v = model:FindFirstChild(key)
+        if v and v:IsA("ObjectValue") and v.Value then return isUs(v.Value) end
+        if v and v:IsA("StringValue") and v.Value ~= "" then return isUs(v.Value) end
+        local a = model:GetAttribute(key)
+        if a ~= nil and a ~= "" then return isUs(a) end
+    end
+    for name, k in pairs(BOSS_KEY) do
+        if has(m.name, name) then
+            local st = Hive.stats(30)
+            local last = st and st.MonsterTimes and tonumber(st.MonsterTimes[k[1]])
+            -- we killed ours less than its respawn time ago: this one isn't ours
+            if last and os.time() - last < k[2] - 60 then return false end
+        end
+    end
+    return true
+end
+
 -- is this monster something we're told to kill? returns kind ("boss","mob","special") or nil
 local function wanted(m)
+    if not mine(m) then return nil end
     local f = Cfg.flags
     for _, b in ipairs(BOSSES) do if f["boss_" .. b] and has(m.name, b) then return "boss" end end
     if f.vicious and has(m.name, "Vicious") and inRange(m.lvl, f.viciousMin, f.viciousMax) then return "special" end
