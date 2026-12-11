@@ -543,6 +543,8 @@ local function walkStep(pt)
         end
         if Cfg.flags.autodig then pcall(A.collect) end
         if Core.paused or Combat.busy then break end
+        local fb = Core._fieldBox   -- knocked / teleported out of the field: stop walking right away
+        if fb and not isInField(p, fb[1], fb[2], 20) then break end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
         if os.clock() - t0 > 8 then break end
         task.wait(0.08)
