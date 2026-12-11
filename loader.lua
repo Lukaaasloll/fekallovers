@@ -2,7 +2,9 @@
 -- Run in your executor:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
 -- getgenv().PollenixBase = ".../fekallovers/<commit>/" loads an exact commit (skips GitHub's 5-min cache)
-local BASE = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+-- same commit as the hub resolved (raw "main" is cached by GitHub for minutes: modules came from an old version)
+local BASE = (getgenv and (getgenv().PollenixBase or (getgenv().PollenixHub and getgenv().PollenixHub.base)))
+    or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
 -- re-inject safety: stop the previous copy (its loops check PollenixSID) and remove its GUI
 pcall(function()
     local old = getgenv().Pollenix

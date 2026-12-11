@@ -369,7 +369,7 @@ toggle(pHome,"Stop Everything",false,function(on)
         stopBackup=nil
     end
 end,function() return Core.stopped end)
-info(pHome,"Script version: Pollenix v1")
+info(pHome,"Script version: Pollenix v1 ("..(tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or getgenv().PollenixBase or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")..")")
 local lTask=info(pHome,"Current Task: Stopped")
 local bFavor
 bFavor=button(pHome,"Check Windy Favor",function()
