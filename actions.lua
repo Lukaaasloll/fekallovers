@@ -21,6 +21,20 @@ local lastDig = 0
 -- animation and fires ToolCollect itself (verified: 6 clicks -> 10 ToolCollect fired by the game)
 A.digAnim = false
 local VIM
+-- while YOU use the mouse/keyboard (last 6 s) the animated dig doesn't click: it would click for you
+-- (close menus, shops, chat, interrupt what you do). Our own clicks are ignored for that.
+A._userAt, A._synthAt = -1e9, -1e9
+pcall(function()
+    local UIS = game:GetService("UserInputService")
+    local T = Enum.UserInputType
+    local watch = { [T.MouseMovement] = true, [T.MouseButton1] = true, [T.MouseButton2] = true, [T.MouseButton3] = true,
+        [T.MouseWheel] = true, [T.Keyboard] = true, [T.Touch] = true, [T.Gamepad1] = true }
+    local function seen(i)
+        if watch[i.UserInputType] and os.clock() - A._synthAt > 0.4 then A._userAt = os.clock() end
+    end
+    UIS.InputBegan:Connect(seen)
+    UIS.InputChanged:Connect(seen)
+end)
 A.collect = function()
     if os.clock() - lastDig < 0.5 then return end
     lastDig = os.clock()
@@ -31,6 +45,7 @@ A.collect = function()
         -- never click into a menu: our own (A.overMenu, set by the UI) or a button of the game's GUI
         local blocked = not vp or (A.overMenu and A.overMenu(x, y))
         -- no clicking while the Roblox menu (Esc) is open or you type in chat: a click closed the menu / chat
+        if os.clock() - A._userAt < 6 then blocked = true end
         pcall(function()
             if game:GetService("GuiService").MenuIsOpen then blocked = true end
             if game:GetService("UserInputService"):GetFocusedTextBox() then blocked = true end
@@ -44,6 +59,7 @@ A.collect = function()
             end)
         end
         if not blocked then
+            A._synthAt = os.clock()
             local ok = pcall(function()
                 VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
                 task.wait(0.03)
