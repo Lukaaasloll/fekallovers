@@ -5,7 +5,7 @@ return function(req)
     local M = {}
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
-    M.skyRoute, M.skyMin, M.skyHeight = true, 180, 45   -- "Fly High On Long Trips": over 180 studs, 45 up
+    M.skyRoute, M.skyMin, M.skyHeight = false, 180, 45  -- "Fly High On Long Trips" (off: straight line)
     local STAND = 3
 
     local function hrp()

@@ -1001,7 +1001,7 @@ section(pSet,"Safety Settings")
 Move.method=Cfg.flags.moveMethod or "Tween"
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)
 info(pSet,"Walk: walks the game's paths like a player (slower), flies only where it can't walk.")
-Move.skyRoute=Cfg.flags.skyroute~=false
+Move.skyRoute=Cfg.flags.skyroute==true
 toggle(pSet,"Fly High On Long Trips",Move.skyRoute,function(on) Cfg.flags.skyroute=on; Move.skyRoute=on end)
 ft(pSet,"Sprinkler In Field Center","sprcenter",true)
 info(pSet,"Fly to the middle of the field, put the sprinkler there and farm from it (off = per-field preset spot).")

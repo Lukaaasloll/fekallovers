@@ -222,9 +222,22 @@ local function grabLoot(pos, radius, maxTime)
             tries[best] = (tries[best] or 0) + 1
             local part = best:IsA("BasePart") and best or best:FindFirstChildWhichIsA("BasePart")
             if part then
-                pcall(Move.tweenTo, part.Position)          -- right onto the token (picked up on touch)
+                -- walk through the tokens like a player (picked up on touch); fly only when it's far
+                -- or high above / below us (a ledge)
+                local _, r2, hum = S.char()
+                local far = (part.Position - root.Position).Magnitude > 60 or math.abs(part.Position.Y - root.Position.Y) > 12
+                if far or not hum then
+                    pcall(Move.tweenTo, part.Position)
+                else
+                    hum:MoveTo(part.Position)
+                    local tw = os.clock()
+                    while best.Parent and os.clock() - tw < 2.5 do
+                        if (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(r2.Position.X, 0, r2.Position.Z)).Magnitude < 2.5 then break end
+                        task.wait(0.05)
+                    end
+                end
                 local tw = os.clock()
-                while best.Parent and os.clock() - tw < 0.35 do task.wait(0.05) end
+                while best.Parent and os.clock() - tw < 0.25 do task.wait(0.05) end
             end
         else
             idleSince = idleSince or os.clock()
@@ -325,9 +338,16 @@ local function attack(mon, maxTime, noLoot, force)
                 C.lastDodge = os.clock()
             end
         else
-            goal = dodge(goal, root.Position)
+            -- ordinary mobs / bosses: fly straight above it (out of its reach) and wait there; only
+            -- move again when it has walked away (no more hopping up and down while dodging)
+            local still = C.holdAt and flat(C.holdAt, mon.root.Position) < 12
+            goal = still and C.holdAt or goal
+            C.holdAt = still and C.holdAt or goal
+            if still and (root.Position - goal).Magnitude < 4 then onPad = true end
         end
-        if onPad then
+        if onPad and not crabSpot then
+            hold(root, true)                   -- hovering still above the mob
+        elseif onPad then
             hold(root, false)                  -- standing on the platform: no flying, no velocity tricks
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
@@ -344,6 +364,7 @@ local function attack(mon, maxTime, noLoot, force)
     end
     local _, root = S.char()
     if root then hold(root, false) end
+    C.holdAt = nil
     if crabPad then crabPad:Destroy(); crabPad = nil end
     -- drop down and grab the loot where it died
     if not noLoot and C.running and S.alive() and mon.root then
@@ -489,7 +510,9 @@ local function tunnelFight(mon)
     end
 end
 
-local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "King Beetle") or has(mon.name, "Mondo") end
+-- kited on foot: Commando Chick and Mondo Chick. King Beetle is fought like the rest - fly straight
+-- above it and wait until it's dead (asked for: no running around)
+local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
 -- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
