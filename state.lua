@@ -125,8 +125,16 @@ function S.hivePosition()
     if not model then return nil end
     local pad
     pcall(function()
+        -- the platform that points back at our hive / at us (verified: Hive5's own "Platform" value pointed
+        -- at the NEXT hive's platform, so trips landed on the neighbour's pad)
+        local plat
+        local hp = workspace:FindFirstChild("HivePlatforms")
+        for _, m in ipairs(hp and hp:GetChildren() or {}) do
+            local h, pr = m:FindFirstChild("Hive"), m:FindFirstChild("PlayerRef")
+            if (h and h.Value == model) or (pr and pr.Value == plr) then plat = m; break end
+        end
         local pv = model:FindFirstChild("Platform")
-        local plat = pv and pv.Value
+        plat = plat or (pv and pv.Value)
         pad = plat and (plat:FindFirstChild("Circle") or plat:FindFirstChildWhichIsA("BasePart", true))
         if plat and plat:IsA("BasePart") and not pad then pad = plat end
     end)
