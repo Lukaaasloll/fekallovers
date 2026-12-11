@@ -750,6 +750,7 @@ function Core.run()
                 -- not in field: like Macroware - fly to the middle of the field, put the sprinkler down
                 -- there, then farm (the pattern starts from the same spot). Once per arrival.
                 local off = sprinklerSpot(cfg)
+                if not live() then break end   -- farm turned off meanwhile: don't fly anywhere any more
                 Move.tweenTo(center + off)
                 local here = S.position()
                 -- only when we really got there (a cancelled flight used to fire it mid-air:
