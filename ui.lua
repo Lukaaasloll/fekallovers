@@ -1059,6 +1059,22 @@ task.spawn(function()
         task.wait(15)
     end
 end)
+section(pCfg,"Import from Macroware")
+local MW; pcall(function() MW=req("mwimport") end)
+local mwPick=(MW and (MW.mine() or MW.list()[1])) or nil
+dropdown(pCfg,"Macroware Config",function() return (MW and #MW.list()>0) and MW.list() or {"(no Macro V4 configs found)"} end,mwPick,function(v) mwPick=v end)
+local lMw=info(pCfg,"Copies every Macro V4 setting Pollenix has, then reloads the menu."..(MW and MW.mine() and ("  This account uses: "..MW.mine()) or ""))
+button(pCfg,"Import Macroware Config",function()
+    if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No Macro V4 config to import." return end
+    local n,skipped=MW.apply(mwPick)
+    if not n then lMw.Text="Import failed: "..tostring(skipped) return end
+    saveTo("default")
+    lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Pollenix: "..table.concat(skipped,", ")..".") or "")
+    task.delay(4,function()
+        local base=(getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+        pcall(function() loadstring(game:HttpGet(base.."hub.lua"))() end)
+    end)
+end)
 section(pCfg,"Load Config")
 local function savedConfigs()
     local t={}
