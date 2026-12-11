@@ -86,35 +86,117 @@ return function(req)
         return ok and not M.stopped
     end
 
-    -- Movement Method "Walk": walk there like a player (Humanoid:MoveTo, jump when blocked).
-    -- PathfindingService finds no path on the BSS map (verified: NoPath even between flat fields),
-    -- so this walks straight; if it can't make progress (wall, cliff) it flies the rest.
+    -- Movement Method "Walk": walk there like a player, AROUND the map (PathfindingService + Humanoid:MoveTo).
+    -- Why paths used to fail (NoPath everywhere, verified in game): every field sits in an invisible box of
+    -- CanCollide parts (40-stud walls + a lid) that only bees/monsters collide with - the player's collision
+    -- group passes through them, but the pathfinder saw closed boxes. Those parts get a PathfindingModifier
+    -- with PassThrough (client side, changes nothing else). Some field interiors are still off the navmesh:
+    -- then we walk the path to the last reachable point on the way and the rest straight in.
     M.method = "Tween"
     local tween = M.tweenTo
+    local PFS = game:GetService("PathfindingService")
+    local PS = game:GetService("PhysicsService")
+    local passReady = false
+    local function preparePass()
+        if passReady then return end
+        passReady = true
+        local root = hrp(); local myGroup = (root and root.CollisionGroup) or "Default"
+        local cache = {}
+        local function mark(p)
+            if not (p:IsA("BasePart") and p.CanCollide) then return end
+            local c = Players.LocalPlayer.Character
+            if c and p:IsDescendantOf(c) then return end
+            local g = p.CollisionGroup
+            local col = cache[g]
+            if col == nil then
+                local ok, r = pcall(function() return PS:CollisionGroupsAreCollidable(g, myGroup) end)
+                col = (not ok) or r; cache[g] = col
+            end
+            if not col and not p:FindFirstChild("PollenixPass") then
+                local m = Instance.new("PathfindingModifier"); m.Name = "PollenixPass"; m.PassThrough = true; m.Parent = p
+            end
+        end
+        for _, d in ipairs(workspace:GetDescendants()) do pcall(mark, d) end
+        workspace.DescendantAdded:Connect(function(d) pcall(mark, d) end)
+    end
+    local rayP = RaycastParams.new(); rayP.FilterType = Enum.RaycastFilterType.Exclude; rayP.RespectCanCollide = true
+    local function ground(p)
+        rayP.FilterDescendantsInstances = { Players.LocalPlayer.Character }
+        local r = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
+        return r and (r.Position + Vector3.new(0, 3, 0)) or p
+    end
+    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
+    local function compute(a, b)
+        local path = PFS:CreatePath(AGENT)
+        local ok = pcall(function() path:ComputeAsync(a, b) end)
+        if ok and path.Status == Enum.PathStatus.Success then return path:GetWaypoints() end
+    end
+    -- path to the target, or to the reachable point closest to it on the straight line (+ the rest straight)
+    local function plan(from, target)
+        local g = ground(target)
+        local wps = compute(from, g)
+        if wps then return wps, nil end
+        for i = 9, 1, -1 do
+            local mid = ground(from:Lerp(target, i / 10))
+            wps = compute(from, mid)
+            if wps then return wps, g end
+        end
+        return nil, g
+    end
+    local flat = Vector3.new(1, 0, 1)
+    -- walk to one point: MoveTo, jump when told or blocked; false when stuck
+    local function stepTo(pos, jump)
+        local root, hum = hrp(); if not (root and hum) then return false end
+        if jump then hum.Jump = true end
+        hum:MoveTo(pos)
+        local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
+        while ((root.Position - pos) * flat).Magnitude > 3.5 do
+            if M.method ~= "Walk" or M.stopped then return false end
+            task.wait(0.05)
+            root, hum = hrp(); if not (root and hum) then return false end
+            local d = ((root.Position - pos) * flat).Magnitude
+            if d < best - 0.5 then best = d; lastGain = os.clock() end
+            if os.clock() - lastGain > 0.6 then hum.Jump = true end
+            if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then return false end
+            if os.clock() - t0 > 6 then hum:MoveTo(pos); t0 = t0 + 6 end   -- MoveTo times out after 8 s
+        end
+        return true
+    end
     local function walkTo(goal)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
-        local flat = Vector3.new(1, 0, 1)
-        local best = ((root.Position - target) * flat).Magnitude
-        local lastGain, t0 = os.clock(), os.clock()
-        hum:MoveTo(target)
-        while ((root.Position - target) * flat).Magnitude > 4 do
+        pcall(preparePass)
+        local t0 = os.clock()
+        for _ = 1, 4 do                                    -- re-plan from where we are if we get stuck
             if M.method ~= "Walk" or M.stopped then return false end
-            task.wait(0.1)
-            root, hum = hrp(); if not (root and hum) then return false end
-            local d = ((root.Position - target) * flat).Magnitude
-            if d < best - 1 then best = d; lastGain = os.clock() end
-            if os.clock() - lastGain > 0.8 then hum.Jump = true end            -- blocked: hop over it
-            if os.clock() - lastGain > 3 or os.clock() - t0 > M.maxSeconds * 3 then return false end
-            hum:MoveTo(target)                                               -- MoveTo times out after 8 s
+            root = hrp(); if not root then return false end
+            local wps, rest = plan(root.Position, target)
+            local stuck = false
+            if wps then
+                for i = 2, #wps do
+                    local wp = wps[i]
+                    if not stepTo(wp.Position, wp.Action == Enum.PathWaypointAction.Jump) then stuck = true; break end
+                end
+            end
+            if not stuck then
+                if not wps or rest then
+                    if not stepTo(target, false) then stuck = true end   -- the last bit straight into the field
+                end
+                if not stuck then
+                    root = hrp()
+                    return root and math.abs(root.Position.Y - target.Y) < 25 and ((root.Position - target) * flat).Magnitude < 8
+                end
+            end
+            if os.clock() - t0 > M.maxSeconds * 3 then break end
         end
-        return math.abs(root.Position.Y - target.Y) < 25
+        return false
     end
     function M.tweenTo(goal)
         if M.stopped then return false end
         if M.method == "Walk" then
             local ok, done = pcall(walkTo, goal)
             if ok and done then return true end
+            if M.stopped then return false end
         end
         return tween(goal)
     end
