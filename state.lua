@@ -83,7 +83,9 @@ function S.balloon()
     local bals = workspace:FindFirstChild("Balloons")
     local hb = bals and bals:FindFirstChild("HiveBalloons")
     if not hb then return nil end
-    local home = S.hivePosition()
+    local home
+    pcall(function() local m = S.myHive(); home = m and m:GetPivot().Position end)
+    home = home or S.hivePosition()
     for _, d in ipairs(hb:GetDescendants()) do
         if d:IsA("BasePart") and d.Name == "BalloonBody" and (not home or (d.Position - home).Magnitude < 80) then
             local pollen, blessing
@@ -100,18 +102,39 @@ function S.balloon()
 end
 
 -- Find the player's own hive position (from workspace.Honeycombs, Owner == LocalPlayer).
-function S.hivePosition()
+-- where to stand at your hive: the round platform in front of it (Honeycombs.<hive>.Platform -> HivePlatforms.<n>,
+-- part "Circle"; same link the hide-name feature uses). Returns the top centre of the pad; the hive model's
+-- position is only a fallback.
+local function partTop(p)
+    local cf, sz = p.CFrame, p.Size
+    local half = 0.5 * (math.abs(cf.RightVector.Y) * sz.X + math.abs(cf.UpVector.Y) * sz.Y + math.abs(cf.LookVector.Y) * sz.Z)
+    return Vector3.new(p.Position.X, p.Position.Y + half, p.Position.Z)
+end
+function S.myHive()
     local hc = workspace:FindFirstChild("Honeycombs")
-    if not hc then return nil end
-    for _, d in ipairs(hc:GetDescendants()) do
-        if d:IsA("ObjectValue") and d.Name == "Owner" and d.Value == plr then
-            local model = d.Parent
-            local ok, cf = pcall(function() return model:GetPivot() end)
-            if ok then return cf.Position + Vector3.new(0, 3, 0) end
-            local part = model:FindFirstChildWhichIsA("BasePart")
-            if part then return part.Position + Vector3.new(0, 3, 0) end
-        end
+    for _, h in ipairs(hc and hc:GetChildren() or {}) do
+        local o = h:FindFirstChild("Owner")
+        if o and o.Value == plr then return h end
     end
+    for _, d in ipairs(hc and hc:GetDescendants() or {}) do
+        if d:IsA("ObjectValue") and d.Name == "Owner" and d.Value == plr then return d.Parent end
+    end
+end
+function S.hivePosition()
+    local model = S.myHive()
+    if not model then return nil end
+    local pad
+    pcall(function()
+        local pv = model:FindFirstChild("Platform")
+        local plat = pv and pv.Value
+        pad = plat and (plat:FindFirstChild("Circle") or plat:FindFirstChildWhichIsA("BasePart", true))
+        if plat and plat:IsA("BasePart") and not pad then pad = plat end
+    end)
+    if pad then return partTop(pad) + Vector3.new(0, 0.5, 0) end
+    local ok, cf = pcall(function() return model:GetPivot() end)
+    if ok then return cf.Position + Vector3.new(0, 3, 0) end
+    local part = model:FindFirstChildWhichIsA("BasePart")
+    if part then return part.Position + Vector3.new(0, 3, 0) end
     return nil
 end
 
