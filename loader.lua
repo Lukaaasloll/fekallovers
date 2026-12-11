@@ -15,7 +15,14 @@ pcall(function()
         local pg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild(n); if pg then pg:Destroy() end
     end
 end)
-getgenv().PollenixSID = tostring(os.clock()) .. "-" .. tostring(math.random(1, 1e9))
+local MYSID = tostring(os.clock()) .. "-" .. tostring(math.random(1, 1e9))
+getgenv().PollenixSID = MYSID
+-- Two loads at the same time (autoexec + a manual/bridge load, a teleport) used to BOTH run: every module
+-- reads PollenixSID when it loads, so the older load picked up the newer ID halfway and kept farming
+-- invisibly next to the new one (Stop / Auto Farm off then did nothing, two copies moved the character).
+-- Now a load that's been overtaken stops right there.
+local superseded = false
+local function current() return getgenv().PollenixSID == MYSID end
 local Modules, Loaded = {}, {}
 local function req(name)
     if Loaded[name] == nil then
@@ -23,6 +30,7 @@ local function req(name)
             local src = game:HttpGet(BASE .. name .. ".lua")
             Modules[name] = loadstring(src, name)()   -- each module = function(req) -> table
         end
+        if not current() then superseded = true; error("[Pollenix] a newer load started - this one stops", 0) end
         Loaded[name] = Modules[name](req)
     end
     return Loaded[name]
@@ -179,6 +187,7 @@ local STEPS = {
 local Core
 local okUI = false
 for i, s in ipairs(STEPS) do
+    if superseded or not current() then superseded = true; break end
     progress((i - 1) / #STEPS, s[2])
     local ok = pcall(function()
         if s[1] == "ui" then req("ui"); okUI = true else req(s[1]) end
@@ -190,6 +199,11 @@ end
 progress(1, okUI and "Ready \u{273F}" or "Loaded without menu")
 task.wait(0.55)
 
+if superseded or not current() then
+    pcall(function() splash:Destroy() end)
+    pcall(function() if Core then Core.stop() end end)
+    return
+end
 if Core then Core.Stickers = Loaded.stickers; Core.Progression = Loaded.progression; Core.Route = Loaded.route end
 getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
 getgenv().KittySense = Core     -- old name still works
