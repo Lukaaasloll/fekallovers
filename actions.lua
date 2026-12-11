@@ -27,8 +27,18 @@ A.collect = function()
     if A.digAnim then
         VIM = VIM or game:GetService("VirtualInputManager")
         local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-        if vp then
-            local x, y = math.floor(vp.X * 0.82), math.floor(vp.Y * 0.45)
+        local x, y = vp and math.floor(vp.X * 0.82), vp and math.floor(vp.Y * 0.45)
+        -- never click into a menu: our own (A.overMenu, set by the UI) or a button of the game's GUI
+        local blocked = not vp or (A.overMenu and A.overMenu(x, y))
+        if not blocked then
+            pcall(function()
+                local gs = game:GetService("GuiService"):GetGuiInset()
+                for _, o in ipairs(game:GetService("Players").LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(x, y - gs.Y)) do
+                    if o.Visible and (o:IsA("GuiButton") or o:IsA("TextBox")) then blocked = true; break end
+                end
+            end)
+        end
+        if not blocked then
             local ok = pcall(function()
                 VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
                 task.wait(0.03)
