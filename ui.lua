@@ -54,7 +54,13 @@ local function make(class,props,parent) local x=Instance.new(class); for k,v in 
 ----------------------------------------------------------------------
 -- ROOT
 ----------------------------------------------------------------------
+-- a reload must not leave the old menu behind (two menus = two sets of buttons on screen)
+for _,root in ipairs({(gethui and gethui()) or nil, game:GetService("CoreGui"), plr:FindFirstChild("PlayerGui")}) do
+    pcall(function() for _,g in ipairs(root:GetChildren()) do if g:IsA("ScreenGui") and (g.Name=="Pollenix" or g.Name=="KittySense") then g:Destroy() end end end)
+end
 local gui = make("ScreenGui",{Name="Pollenix",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
+do local sid=getgenv and getgenv().PollenixSID
+    task.spawn(function() while gui.Parent do if getgenv and getgenv().PollenixSID~=sid then gui:Destroy() break end task.wait(2) end end) end
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 

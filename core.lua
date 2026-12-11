@@ -702,6 +702,10 @@ function Core.run()
                     -- pickup): stop walking right away (before, the pattern kept walking and even flew
                     -- off to convert in the middle of a Memory Match - verified)
                     if Core.paused or Combat.busy then break end
+                    -- knocked / teleported out of the field: fly back instead of walking the pattern
+                    -- from wherever we are (it walked into the cliff under Pine Tree for 12 s - verified)
+                    local pp = S.position()
+                    if pp and not isInField(pp, center, size, 20) then break end
                     -- keep every pattern point inside the field (sprinkler-offset presets and
                     -- bigger sizes could push the path past the edge)
                     local pt = base + off
@@ -729,7 +733,10 @@ function Core.run()
                 -- there, then farm (the pattern starts from the same spot). Once per arrival.
                 local off = sprinklerSpot(cfg)
                 Move.tweenTo(center + off)
-                if Cfg.useSprinkler then
+                local here = S.position()
+                -- only when we really got there (a cancelled flight used to fire it mid-air:
+                -- "You must be standing in a field to build a Sprinkler" over and over)
+                if Cfg.useSprinkler and here and isInField(here, center, size, 4) then
                     task.wait(0.3)
                     pcall(A.placeSprinkler)
                     Core._sprField, Core._sprAt = fld, os.clock()
