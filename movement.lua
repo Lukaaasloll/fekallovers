@@ -48,7 +48,7 @@ return function(req)
     end
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
-    function M.tweenTo(goal)
+    function M.tweenTo(goal, myGen)
         if M.stopped then return false end
         local root = hrp(); if not root then return false end
         local target = (typeof(goal) == "Vector3") and (goal + Vector3.new(0, STAND, 0)) or goal.Position
@@ -61,11 +61,19 @@ return function(req)
             bv.Parent = root
             local keepRot = root.CFrame - root.CFrame.Position
             local function leg(to, maxSec)
-                if M.stopped then return end
+                if M.stopped or (myGen and M._gen ~= myGen) then return end
                 local dur = math.clamp((to - root.Position).Magnitude / M.speed, 0.05, maxSec or M.maxSeconds)
                 local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(to) * keepRot })
                 M._tw = tw
                 tw:Play()
+                if myGen then
+                    task.spawn(function()      -- a newer trip started: stop this flight where it is
+                        while tw.PlaybackState == Enum.PlaybackState.Playing do
+                            if M._gen ~= myGen then tw:Cancel(); break end
+                            task.wait(0.1)
+                        end
+                    end)
+                end
                 tw.Completed:Wait()
                 M._tw = nil
             end
@@ -83,7 +91,7 @@ return function(req)
             bv:Destroy()
         end)
         release()
-        return ok and not M.stopped
+        return ok and not M.stopped and not (myGen and M._gen ~= myGen)
     end
 
     -- Movement Method "Walk": walk there like a player, AROUND the map (PathfindingService + Humanoid:MoveTo).
@@ -147,12 +155,12 @@ return function(req)
     local flat = Vector3.new(1, 0, 1)
     local function dbg(...) if M.log then pcall(M.log, string.format(...)) end end
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
-    local function stepTo(pos)
+    local function stepTo(pos, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
         while ((root.Position - pos) * flat).Magnitude > 3.5 do
-            if M.method ~= "Walk" or M.stopped then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
             local d = ((root.Position - pos) * flat).Magnitude
@@ -169,11 +177,11 @@ return function(req)
     -- nearest to (so overshooting at high walkspeed or sliding down a ramp doesn't matter), jump where the
     -- path says so or when we stop progressing; false (= re-plan) when we're knocked off the path or stuck
     local JUMP = Enum.PathWaypointAction.Jump
-    local function follow(wps)
+    local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local t0 = os.clock()
         while true do
-            if M.method ~= "Walk" or M.stopped then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
             local root, hum = hrp(); if not (root and hum) then return false end
             local p = root.Position
             local best, bi = math.huge, idx
@@ -199,19 +207,19 @@ return function(req)
             task.wait(0.05)
         end
     end
-    local function walkTo(goal)
+    local function walkTo(goal, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
-            if M.method ~= "Walk" or M.stopped then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
             root = hrp(); if not root then return false end
             local wps, rest = plan(root.Position, target)
-            dbg("plan from %s: %s wps, rest=%s", tostring(root.Position), wps and #wps or "no", tostring(rest ~= nil))
+            dbg("plan from %s to %s: %s wps, rest=%s", tostring(root.Position), tostring(target), wps and #wps or "no", tostring(rest ~= nil))
             local ok = true
-            if wps and #wps > 1 then ok = follow(wps) end
-            if ok and (not wps or rest) then ok = stepTo(target) end   -- the last bit straight into the field
+            if wps and #wps > 1 then ok = follow(wps, myGen) end
+            if ok and (not wps or rest) then ok = stepTo(target, myGen) end   -- the last bit straight into the field
             if ok then
                 root = hrp()
                 return root ~= nil and math.abs(root.Position.Y - target.Y) < 25 and ((root.Position - target) * flat).Magnitude < 8
@@ -220,14 +228,18 @@ return function(req)
         end
         return false
     end
+    M._gen = 0
     function M.tweenTo(goal)
         if M.stopped then return false end
+        M._gen = M._gen + 1
+        local myGen = M._gen
+        if M.log then pcall(M.log, "trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300))) end
         if M.method == "Walk" then
-            local ok, done = pcall(walkTo, goal)
+            local ok, done = pcall(walkTo, goal, myGen)
             if ok and done then return true end
-            if M.stopped then return false end
+            if M.stopped or M._gen ~= myGen then return false end
         end
-        return tween(goal)
+        return tween(goal, myGen)
     end
 
     -- aliases (same travel everywhere)
