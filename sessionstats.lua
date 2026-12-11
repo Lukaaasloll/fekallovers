@@ -55,6 +55,10 @@ else
     sess = { start = os.time(), startHoney = h0 or 0, fields = {}, rejoins = 0, farmSecs = 0 }
 end
 sess.fields = type(sess.fields) == "table" and sess.fields or {}
+-- honey history for the webhook graph: one point every 5 min, last 24 h (kept across rejoins)
+sess.hist = type(sess.hist) == "table" and sess.hist or {}
+if h0 then table.insert(sess.hist, { os.time(), h0 }) end
+function St.history() return sess.hist end
 St.session = sess
 local samples = { { t = os.time(), h = h0 or 0 } }   -- one per minute, last hour
 
@@ -90,7 +94,7 @@ end
 
 function St.reset()
     local hn = honey() or 0
-    sess.start, sess.startHoney, sess.fields, sess.rejoins = os.time(), hn, {}, 0
+    sess.start, sess.startHoney, sess.fields, sess.rejoins, sess.hist = os.time(), hn, {}, 0, { { os.time(), hn } }
     samples = { { t = os.time(), h = hn } }
 end
 
@@ -149,6 +153,10 @@ task.spawn(function()
         if tick % 6 == 0 and hn then
             samples[#samples + 1] = { t = now, h = hn }
             while #samples > 61 do table.remove(samples, 1) end
+        end
+        if tick % 30 == 0 and hn then
+            table.insert(sess.hist, { now, hn })
+            while #sess.hist > 288 do table.remove(sess.hist, 1) end
         end
         if tick % 2 == 0 then
             Cfg.flags._farmWasOn = Core.farmOn == true

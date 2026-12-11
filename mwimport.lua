@@ -52,7 +52,7 @@ local NECTARS = { "Comforting", "Motivating", "Satisfying", "Refreshing", "Invig
 local WH = { onlyTruncated = "Shorten Numbers", showDailyHoney = "Show Daily Honey",
     showHoneyPerHour = "Show Honey Per Hour", showTotalHoney = "Show Total Honey", balloon = "Show Balloon",
     nectars = "Show Nectars", sendDailyLB = "Show Position on Leaderboards", planters = "Show Planters",
-    quest = "Send on quest complete", item_changes = "Send Item Changes",
+    quest = "Send on quest complete", item_changes = "Send Item Changes", graph = "Show Graph",
     auto_blender = "Send on Auto Blender Complete", autoprogression = "Send on Auto Progress Update" }
 -- Macro V4 dispenser / toy names -> Pollenix's
 local TOY = { ["Free Royal Jelly Dispenser"] = "Free Royal Jelly Dispenser", ["Blueberry Dispenser"] = "Blueberry Dispenser",

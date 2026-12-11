@@ -42,6 +42,62 @@ task.spawn(function()
     while not hBase do hBase = S.honey(); hBaseT = os.clock(); task.wait(2) end
 end)
 
+-- honey graph like the macros (Natro / Macroware): a QuickChart image in the embed. Bars = honey made in
+-- each 30-min slot, line = honey made this session; from the session history (sessionstats.lua)
+local function unitFor(v)
+    local u = { { 1e15, "Qa" }, { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }
+    for _, x in ipairs(u) do if v >= x[1] then return x[1], x[2] end end
+    return 1, ""
+end
+local function graphUrl()
+    local ok, St = pcall(req, "sessionstats")
+    local hist = ok and St and St.history and St.history()
+    if type(hist) ~= "table" or #hist < 2 then return nil end
+    -- 30-min buckets, last 12 h (24 bars) so the URL stays short
+    local t0 = hist[1][1]
+    local first = math.max(1, #hist - 144)
+    local buckets, order = {}, {}
+    local base = hist[first][2]
+    for i = first, #hist do
+        local t, h = hist[i][1], hist[i][2]
+        local b = math.floor(t / 1800) * 1800
+        if not buckets[b] then buckets[b] = { lo = h, hi = h }; order[#order + 1] = b end
+        buckets[b].hi = h
+    end
+    local maxv = 0
+    for i, b in ipairs(order) do
+        local prev = i > 1 and buckets[order[i - 1]].hi or buckets[b].lo
+        buckets[b].made = math.max(0, buckets[b].hi - prev)
+        buckets[b].total = buckets[b].hi - base
+        maxv = math.max(maxv, buckets[b].total, buckets[b].made)
+    end
+    local div, unit = unitFor(maxv)
+    local labels, bars, line = {}, {}, {}
+    for _, b in ipairs(order) do
+        labels[#labels + 1] = os.date("%H:%M", b)
+        bars[#bars + 1] = math.floor(buckets[b].made / div * 100) / 100
+        line[#line + 1] = math.floor(buckets[b].total / div * 100) / 100
+    end
+    local cfg = {
+        type = "bar",
+        data = { labels = labels, datasets = {
+            { type = "line", label = "Session honey (" .. unit .. ")", data = line, borderColor = "#f5c542", fill = false, yAxisID = "y2" },
+            { label = "Per 30 min (" .. unit .. ")", data = bars, backgroundColor = "#7aa2f7" },
+        } },
+        options = { legend = { labels = { fontColor = "#ddd" } }, scales = {
+            xAxes = { { ticks = { fontColor = "#bbb" } } },
+            yAxes = { { ticks = { fontColor = "#bbb", beginAtZero = true } },
+                { id = "y2", position = "right", ticks = { fontColor = "#f5c542", beginAtZero = true } } },
+        } },
+    }
+    return "https://quickchart.io/chart?bkg=%232b2d31&w=700&h=320&c=" .. HttpService:UrlEncode(HttpService:JSONEncode(cfg))
+end
+-- nectar as a little bar, like the macros
+local function bar(p)
+    local n = math.floor((tonumber(p) or 0) / 10 + 0.5)
+    return string.rep("\u{25B0}", n) .. string.rep("\u{25B1}", 10 - n) .. (" %d%%"):format(tonumber(p) or 0)
+end
+
 function W.send(title, extraLines)
     local f = Cfg.flags
     local cur, cap = S.pollen()
@@ -65,8 +121,10 @@ function W.send(title, extraLines)
     if f["whs_Show Nectars"] and core and core.nectarLevels then
         local ok, lv = pcall(core.nectarLevels)
         if ok and lv then
-            lines[#lines + 1] = ("**Nectar:** Comforting %d%% \u{2022} Motivating %d%% \u{2022} Satisfying %d%% \u{2022} Refreshing %d%% \u{2022} Invigorating %d%%"):format(
-                lv.Comforting, lv.Motivating, lv.Satisfying, lv.Refreshing, lv.Invigorating)
+            lines[#lines + 1] = "**Nectars**"
+            for _, n in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
+                lines[#lines + 1] = ("`%-12s` %s"):format(n, bar(lv[n]))
+            end
         end
     end
     if f["whs_Show Planters"] then
@@ -91,6 +149,7 @@ function W.send(title, extraLines)
             description = table.concat(lines, "\n"),
             color = color,
             footer = { text = "Pollenix \u{2022} " .. os.date("%X") },
+            image = (f["whs_Show Graph"] ~= false) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
         } },
     })
 end
