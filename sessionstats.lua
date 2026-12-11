@@ -126,6 +126,62 @@ task.delay(12, function()
     end
 end)
 
+-- ===== StatMonitor log for the SSB bot's dashboard image (one line every 10 s, last 24 h) =====
+-- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills   state: G gather / C convert / O other
+local LOG = DIR .. "/stats_log.csv"
+local necCache, necAt, logLines = { 0, 0, 0, 0, 0 }, 0, 0
+local function fieldOf(pos)
+    local fz = workspace:FindFirstChild("FlowerZones")
+    for _, z in ipairs(fz and fz:GetChildren() or {}) do
+        if z:IsA("BasePart") and math.abs(pos.X - z.Position.X) <= z.Size.X / 2 + 4 and math.abs(pos.Z - z.Position.Z) <= z.Size.Z / 2 + 4 then return z.Name end
+    end
+end
+local function statLog(now, hn)
+    local C = Core.Combat or {}
+    local p = S.position and S.position()
+    local fb = Core._fieldBox
+    local inField = p and fb and math.abs(p.X - fb[1].X) <= fb[2].X / 2 + 6 and math.abs(p.Z - fb[1].Z) <= fb[2].Z / 2 + 6
+    local state = (Core.converting and "C") or ((Core.running and inField and not C.busy and not Core.paused) and "G") or "O"
+    if os.clock() - necAt > 60 and Core.nectarLevels then
+        necAt = os.clock()
+        local ok, lv = pcall(Core.nectarLevels)
+        if ok and type(lv) == "table" then
+            necCache = { lv.Comforting or 0, lv.Motivating or 0, lv.Satisfying or 0, lv.Refreshing or 0, lv.Invigorating or 0 }
+        end
+    end
+    local kills = 0
+    for _, k in pairs(C.kills or {}) do kills = kills + (tonumber(k) or 0) end
+    local cur, cap = 0, 1
+    pcall(function() cur, cap = S.pollen() end)
+    local line = table.concat({ now, string.format("%.0f", hn or 0), string.format("%.0f", cur or 0), string.format("%.0f", cap or 1),
+        state, math.floor(necCache[1]), math.floor(necCache[2]), math.floor(necCache[3]), math.floor(necCache[4]),
+        math.floor(necCache[5]), kills }, ",") .. "\n"
+    ensureDir()
+    pcall(function()
+        if appendfile and isfile(LOG) then appendfile(LOG, line) else writefile(LOG, ((isfile(LOG) and readfile(LOG)) or "") .. line) end
+    end)
+    logLines = logLines + 1
+    if logLines % 360 == 0 then           -- hourly: keep the last 24 h
+        pcall(function()
+            local all = {}
+            for l in readfile(LOG):gmatch("[^\n]+") do all[#all + 1] = l end
+            if #all > 8640 then writefile(LOG, table.concat(all, "\n", #all - 8639, #all) .. "\n") end
+        end)
+    end
+    if logLines % 6 == 1 then              -- once a minute: session info + planters for the dashboard
+        pcall(function()
+            local pls = {}
+            local okP, mine = pcall(function() return req("actions").myPlanters() end)
+            for _, pl in ipairs(okP and mine or {}) do
+                pls[#pls + 1] = { type = tostring(pl.type), growth = pl.growth, field = pl.pos and fieldOf(pl.pos) or "" }
+            end
+            writefile(DIR .. "/stats_extra.json", HttpService:JSONEncode({
+                start = sess.start, rejoins = sess.rejoins or 0, player = game:GetService("Players").LocalPlayer.Name, planters = pls }))
+        end)
+    end
+end
+St.statLog = statLog
+
 -- ===== main loop: field attribution (10 s), heartbeat (20 s), samples (60 s), Discord report =====
 task.spawn(function()
     local lastH, lastField = honey() or 0, nil
@@ -150,6 +206,7 @@ task.spawn(function()
             end
             lastH = hn
         end
+        if hn then pcall(statLog, now, hn) end
         if tick % 6 == 0 and hn then
             samples[#samples + 1] = { t = now, h = hn }
             while #samples > 61 do table.remove(samples, 1) end
