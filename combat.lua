@@ -293,7 +293,14 @@ local function attack(mon, maxTime, noLoot, force)
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
-        if crabSpot then
+        local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+        local hurt = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.5
+        if crabSpot and (Cfg.flags.crabStyle or "Above") == "Above" and not hurt then
+            -- Macroware style: hover still right above the crab's head and let the bees work
+            -- (falls back to circling + dodging below 50 % health)
+            local cf, size = mon.model:GetBoundingBox()
+            goal = Vector3.new(cf.Position.X, cf.Position.Y + size.Y / 2 + 6, cf.Position.Z)
+        elseif crabSpot then
             local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
             goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
             if not safe(root.Position) or not safe(goal) then
