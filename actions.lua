@@ -30,6 +30,11 @@ A.collect = function()
         local x, y = vp and math.floor(vp.X * 0.82), vp and math.floor(vp.Y * 0.45)
         -- never click into a menu: our own (A.overMenu, set by the UI) or a button of the game's GUI
         local blocked = not vp or (A.overMenu and A.overMenu(x, y))
+        -- no clicking while the Roblox menu (Esc) is open or you type in chat: a click closed the menu / chat
+        pcall(function()
+            if game:GetService("GuiService").MenuIsOpen then blocked = true end
+            if game:GetService("UserInputService"):GetFocusedTextBox() then blocked = true end
+        end)
         if not blocked then
             pcall(function()
                 local gs = game:GetService("GuiService"):GetGuiInset()
