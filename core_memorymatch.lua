@@ -24,7 +24,6 @@ local function playMemoryMatch(name)
     local pad = toy and (toy:FindFirstChild("Platform") or toy:FindFirstChildWhichIsA("BasePart", true))
     if not pad then return end
     mmTried[name] = os.time()
-    Core.paused = true
     pcall(function()
         Move.tweenTo(pad.Position + Vector3.new(0, 1, 0)); task.wait(1.2)  -- stand on the pad
         -- press E like a player (the "Spend X Honey to Play ..." prompt): the game's client opens
@@ -55,7 +54,6 @@ local function playMemoryMatch(name)
             for _, g in ipairs(hidden) do g.Enabled = true end
         end
     end)
-    Core.paused = false
 end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
@@ -63,10 +61,16 @@ loop(function()
             if boardOpen() then
                 pcall(Mem.solve)
             elseif not Core.roboRound and not Combat.busy and not Core.converting and S.alive() then
+                -- every ready one in a row (like Macroware), then back to the farm - not field / toy / field / toy
                 local want = Cfg.flags.mmType or "Memory Match"
                 for _, name in ipairs(MM_ORDER) do
-                    if (want == "All" or want == name) and mmReady(name) then playMemoryMatch(name); break end
+                    if (want == "All" or want == name) and mmReady(name) and S.alive() then
+                        Core.paused = true
+                        Core.questStatus = "Memory Match: " .. name
+                        playMemoryMatch(name)
+                    end
                 end
+                Core.paused = false
             end
         end
         task.wait(5)

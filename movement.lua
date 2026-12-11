@@ -5,6 +5,7 @@ return function(req)
     local M = {}
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
+    M.skyRoute, M.skyMin, M.skyHeight = true, 180, 45   -- "Fly High On Long Trips": over 180 studs, 45 up
     local STAND = 3
 
     local function hrp()
@@ -40,17 +41,29 @@ return function(req)
         local target = (typeof(goal) == "Vector3") and (goal + Vector3.new(0, STAND, 0)) or goal.Position
         acquire()
         local ok = pcall(function()
-            local dist = (target - root.Position).Magnitude
-            local dur = math.clamp(dist / M.speed, 0.05, M.maxSeconds)
             local bv = Instance.new("BodyVelocity")
             bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
             bv.Velocity = Vector3.zero
             bv.Name = "KSMove"
             bv.Parent = root
             local keepRot = root.CFrame - root.CFrame.Position
-            local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(target) * keepRot })
-            tw:Play()
-            tw.Completed:Wait()
+            local function leg(to, maxSec)
+                local dur = math.clamp((to - root.Position).Magnitude / M.speed, 0.05, maxSec or M.maxSeconds)
+                local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(to) * keepRot })
+                tw:Play()
+                tw.Completed:Wait()
+            end
+            -- long trips go up into the sky, across, and down (like Macroware) instead of straight
+            -- through hills and buildings
+            local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
+            if M.skyRoute and flat > M.skyMin then
+                local y = math.max(root.Position.Y, target.Y) + M.skyHeight
+                leg(Vector3.new(root.Position.X, y, root.Position.Z), 4)
+                leg(Vector3.new(target.X, y, target.Z))
+                leg(target, 4)
+            else
+                leg(target)
+            end
             bv:Destroy()
         end)
         release()
