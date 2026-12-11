@@ -93,7 +93,7 @@ local searchBox = make("TextBox",{Size=UDim2.new(1,-16,0,30),Position=UDim2.from
 corner(searchBox,8); stroke(searchBox,T.stroke); make("UIPadding",{PaddingLeft=UDim.new(0,10)},searchBox)
 local navScroll = make("ScrollingFrame",{Size=UDim2.new(1,-12,1,-142),Position=UDim2.fromOffset(6,112),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
 make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navScroll)
-make("TextLabel",{Size=UDim2.new(1,-16,0,22),Position=UDim2.new(0,10,1,-26),BackgroundTransparency=1,Text="\u{273F} Pollenix \u{273F} v1",TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},nav)
+make("TextLabel",{Size=UDim2.new(1,-16,0,22),Position=UDim2.new(0,10,1,-26),BackgroundTransparency=1,Text="\u{273F} Pollenix \u{273F} v1 \u{00B7} "..(tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or (getgenv and getgenv().PollenixBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main"),TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},nav)
 
 local header = make("TextLabel",{Size=UDim2.new(1,-220,0,30),Position=UDim2.fromOffset(208,52),BackgroundTransparency=1,Text="Home",TextColor3=T.text,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left},win)
 
