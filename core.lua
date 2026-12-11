@@ -779,6 +779,7 @@ local function noteError(where, err)
     warn("[Pollenix] " .. Core.lastError)
 end
 function Core.start()
+    if Core.stopped then return end
     if live() then return end
     task.spawn(function()
         while true do

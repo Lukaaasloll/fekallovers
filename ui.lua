@@ -336,17 +336,39 @@ fs(pHome,"Stats every (minutes)",5,240,60,"statsEvery")
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
 info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
+-- Stop Everything: a pause switch. ON = every feature off and all movement blocked (the speed hack,
+-- walk/tween speed and the safety/cosmetic settings stay as they are); OFF = everything you had on comes back.
+-- While stopped nothing is auto-saved, so the stop never overwrites your config.
+local STOP_KEEP={speedhack=true,autosave=true,hidename=true,anonmode=true,hidefx=true,hidetokens=true,savecpu=true,
+    reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true}
+local stopBackup
 toggle(pHome,"Stop Everything",false,function(on)
-    if not on then return end
-    -- flags off FIRST (so nothing restarts), then stop every loop and drop any hover hold
-    for k in pairs(Cfg.flags) do if type(Cfg.flags[k])=="boolean" then Cfg.flags[k]=false end end
-    Core.stop(); Combat.stop(); RoboBear.stop()
-    pcall(function()
-        local c=plr.Character; local r=c and c:FindFirstChild("HumanoidRootPart")
-        local h=r and r:FindFirstChild("KSHold"); if h then h:Destroy() end
-        local hum=c and c:FindFirstChildOfClass("Humanoid"); if hum and r then hum:MoveTo(r.Position) end
-    end)
-end)
+    if on then
+        if Core.stopped then return end
+        stopBackup={farm=Core.farmOn,flags={}}
+        for k,v in pairs(Cfg.flags) do
+            if v==true and not STOP_KEEP[k] and k~="_farmWasOn" then stopBackup.flags[k]=true; Cfg.flags[k]=false end
+        end
+        Core.stopped=true
+        Move.halt(true)
+        Core.toggle(false); Combat.stop(); RoboBear.stop()
+        Core.paused=false; Core.converting=false
+        pcall(function()
+            local c=plr.Character; local r=c and c:FindFirstChild("HumanoidRootPart")
+            if r then for _,n in ipairs({"KSHold","KSMove"}) do local h=r:FindFirstChild(n); if h then h:Destroy() end end end
+            local hum=c and c:FindFirstChildOfClass("Humanoid"); if hum and r then hum:MoveTo(r.Position) end
+        end)
+    else
+        if not Core.stopped then return end
+        Core.stopped=false
+        Move.halt(false)
+        if stopBackup then
+            for k in pairs(stopBackup.flags) do Cfg.flags[k]=true end
+            if stopBackup.farm then Core.toggle(true) end
+        end
+        stopBackup=nil
+    end
+end,function() return Core.stopped end)
 info(pHome,"Script version: Pollenix v1")
 local lTask=info(pHome,"Current Task: Stopped")
 local bFavor
@@ -1069,7 +1091,7 @@ task.spawn(function()
     local last
     task.wait(20)   -- let everything load (and a reload restore its flags) first
     while (not getgenv or getgenv().PollenixSID==sid) do
-        if Cfg.flags.autosave ~= false then
+        if Cfg.flags.autosave ~= false and not Core.stopped then
             local ok,js=pcall(function() return HttpSvc:JSONEncode(snapshot()) end)
             if ok and js~=last then
                 if pcall(function() writefile("KittySense_default.json", js) end) then

@@ -124,7 +124,7 @@ St.ssbEvent = ssbEvent
 
 -- ===== resume the farm after a rejoin =====
 task.delay(12, function()
-    if alive() and Cfg.flags.resumefarm ~= false and Cfg.flags._farmWasOn and not Core.farmOn then
+    if alive() and Cfg.flags.resumefarm ~= false and Cfg.flags._farmWasOn and not Core.farmOn and not Core.stopped then
         pcall(Core.toggle, true)
     end
 end)
