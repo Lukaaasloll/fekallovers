@@ -566,11 +566,8 @@ section(pFarm,"Auto Farm")
 dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
 ft(pFarm,"Auto Dig","autodig",true)
--- Dig Mode belongs to Auto Dig: "Animation" clicks like a player (the collector swings, the game digs
--- itself), "Fast" fires the dig directly without the swing. The old Dig Animation toggle is migrated once.
-if Cfg.flags.digmode==nil then Cfg.flags.digmode=(Cfg.flags.diganim==false) and "Fast" or "Animation" end
-Cfg.flags.diganim=nil
-dropdown(pFarm,"Auto Dig Mode",{"Animation","Fast"},Cfg.flags.digmode,function(v) Cfg.flags.digmode=v end)
+-- Auto Dig always digs with the animation (clicks like a player); old dig settings are dropped
+Cfg.flags.diganim=nil; Cfg.flags.digmode=nil
 -- the animated dig clicks the screen: never where our menu is
 A.overMenu=function(x,y)
     if not gui.Enabled then return false end

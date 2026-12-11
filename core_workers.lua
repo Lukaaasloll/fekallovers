@@ -9,7 +9,7 @@ local loop, SID, Cfg, S, A, Core, Hive, fieldInfo, isInField, nearestNamed, Comb
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         -- clicking is off while something else needs the mouse (Memory Match board, menus of the game)
-        A.digAnim = (Cfg.flags.digmode or "Animation") == "Animation" and not Core.paused
+        A.digAnim = not Core.paused
         if Cfg.flags.autodig and S.alive() then pcall(A.collect) end
         task.wait(0.3)
     end
