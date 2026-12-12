@@ -194,7 +194,7 @@ return function(req)
             if best > 14 or (wp.Y + 3) - p.Y > 20 then
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
             end
-            if idx == #wps and best < 4 then return true end
+            if ((wps[#wps].Position - p) * flat).Magnitude < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 20 then return true end
             local tgt = math.min(#wps, idx + 2)
             for i = idx + 1, tgt do if wps[i].Action == JUMP then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
