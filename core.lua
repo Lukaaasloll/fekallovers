@@ -628,6 +628,7 @@ local function convert()
     restoreMask()
 end
 
+Core._id = tostring(SID) .. "/" .. tostring(math.random(1, 1e6))
 function Core.run()
     Core.running = true
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
@@ -751,6 +752,7 @@ function Core.run()
                 -- there, then farm (the pattern starts from the same spot). Once per arrival.
                 local off = sprinklerSpot(cfg)
                 if not live() then break end   -- farm turned off meanwhile: don't fly anywhere any more
+                if Move.log then pcall(Move.log, ("farm %s (running=%s) -> field %s"):format(tostring(Core._id), tostring(Core.running), tostring(fld))) end
                 Move.tweenTo(center + off)
                 local here = S.position()
                 -- only when we really got there (a cancelled flight used to fire it mid-air:
