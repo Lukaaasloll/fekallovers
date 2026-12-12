@@ -1043,6 +1043,7 @@ end)
 section(pSet,"Safety Settings")
 Move.method=Cfg.flags.moveMethod or "Tween"
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)
+ft(pSet,"Walk: Use Red Cannon (to Mountain Top)","walkCannon",true)
 info(pSet,"Walk: walks the game's paths like a player (slower), flies only where it can't walk.")
 Move.skyRoute=Cfg.flags.skyroute==true
 toggle(pSet,"Fly High On Long Trips",Move.skyRoute,function(on) Cfg.flags.skyroute=on; Move.skyRoute=on end)

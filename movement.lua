@@ -207,10 +207,61 @@ return function(req)
             task.wait(0.05)
         end
     end
+    -- Red Cannon shortcut (Walk mode): the cannon by the hives shoots you onto Mountain Top in ~4 s
+    -- (verified: lands at ~76,176,-188 every time). Used when walking to the cannon + the walk from the
+    -- landing spot is clearly faster than walking the whole way. Fired with E like a player does.
+    local CANNON_LAND = Vector3.new(76, 176, -188)
+    local Cfg = nil
+    pcall(function() Cfg = req("config") end)
+    local function pathLen(wps)
+        local L = 0
+        for i = 2, #wps do L = L + (wps[i].Position - wps[i - 1].Position).Magnitude end
+        return L
+    end
+    local function cannonPlatform()
+        local t = workspace:FindFirstChild("Toys"); t = t and t:FindFirstChild("Red Cannon")
+        return t and t:FindFirstChild("Platform")
+    end
+    local function tryCannon(target, myGen)
+        if Cfg and Cfg.flags and Cfg.flags.walkCannon == false then return false end
+        local root, hum = hrp(); if not (root and hum) then return false end
+        local plat = cannonPlatform(); if not plat then return false end
+        local from = root.Position
+        if (target - CANNON_LAND).Magnitude > (target - from).Magnitude then return false end  -- not on the way
+        local ws = math.max(16, hum.WalkSpeed)
+        local direct = compute(from, ground(target))
+        local dLen = direct and pathLen(direct) or (target - from).Magnitude * 1.6
+        local toC = compute(from, ground(plat.Position)); if not toC then return false end
+        local fromL = compute(CANNON_LAND + Vector3.new(0, 3, 0), ground(target)); if not fromL then return false end
+        local tCannon = (pathLen(toC) + pathLen(fromL)) / ws + 5
+        local tWalk = dLen / ws
+        dbg("cannon? walk %.0fs vs cannon %.0fs", tWalk, tCannon)
+        if tCannon > tWalk * 0.8 then return false end
+        if #toC > 1 and not follow(toC, myGen) then return false end
+        if not stepTo(plat.Position, myGen) then return false end
+        hum:MoveTo(root.Position)
+        task.wait(0.3)
+        if M._gen ~= myGen or M.stopped then return false end
+        local VIM = game:GetService("VirtualInputManager")
+        pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.E, false, game); task.wait(0.1); VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        local t0, flew = os.clock(), false
+        while os.clock() - t0 < 9 do
+            task.wait(0.1)
+            root, hum = hrp(); if not (root and hum) then return false end
+            if root.Position.Y > plat.Position.Y + 25 then flew = true end
+            local st = hum:GetState()
+            if flew and (st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.Landed) then break end
+            if not flew and os.clock() - t0 > 2 then dbg("cannon didn't fire"); return false end
+        end
+        dbg("cannon landed at %s", tostring(root.Position))
+        return flew
+    end
+
     local function walkTo(goal, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
+        pcall(tryCannon, target, myGen)
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
