@@ -271,32 +271,42 @@ return function(req)
     -- To Pine Tree / Pumpkin / Cactus (the 15-bee plateau) from down below: through the Rose field like a player
     -- - jump up onto the Rose platform, walk to the ramp (Wedge) and up. The pathfinder can't plan that jump
     -- (it assumes a ~7-stud jump, BSS gives ~19) and walked round through Spider instead.
-    local ROSE_GROUND = Vector3.new(-246, 4.5, 226)     -- the little ledge next to the Rose platform
-    local ROSE_TOP    = Vector3.new(-266, 17.5, 226)    -- on the platform (floor y 17)
+    local ROSE_GROUND = Vector3.new(-251, 4.5, 226)     -- edge of the little ledge right by the Rose platform wall
+    local ROSE_TOP    = Vector3.new(-268, 17.5, 226)    -- on the platform (floor y 17, wall at x ~ -257)
     local RAMP_FOOT   = Vector3.new(-325, 17.5, 72)     -- bottom of the ramp up to Pine Tree
     local function onPlateau(v) return v.Y > 50 and v.Y < 90 and v.X > -430 and v.X < -100 and v.Z > -270 and v.Z < -30 end
+    local function walkPath(to, myGen)
+        for _ = 1, 3 do
+            local root = hrp(); if not root then return false end
+            if ((root.Position - to) * flat).Magnitude < 4 then return true end
+            local wps = compute(root.Position, to)
+            if wps and follow(wps, myGen) then return true end
+            if M._gen ~= myGen or M.stopped then return false end
+        end
+        return false
+    end
     local function viaRose(target, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         if not onPlateau(target) or onPlateau(root.Position) or root.Position.Y > 40 then return false end
         dbg("via Rose -> ramp")
-        if ((root.Position - ROSE_GROUND) * flat).Magnitude > 6 or root.Position.Y > 12 then
-            local wps = compute(root.Position, ROSE_GROUND)
-            if not (wps and follow(wps, myGen)) then return false end
-        end
-        for _ = 1, 3 do                                     -- jump up onto the platform
+        if not walkPath(ROSE_GROUND, myGen) then return false end
+        for _ = 1, 4 do                                     -- jump straight up by the wall, then move onto the top
             if M._gen ~= myGen or M.stopped then return false end
             root, hum = hrp(); if not (root and hum) then return false end
-            hum:MoveTo(ROSE_TOP); task.wait(0.1); hum.Jump = true
+            if root.Position.Y > 16 then break end
+            hum:MoveTo(ROSE_GROUND); task.wait(0.25)
+            hum.Jump = true
             local t0 = os.clock()
-            while os.clock() - t0 < 1.5 do task.wait(0.05) end
+            while os.clock() - t0 < 0.6 do
+                task.wait(0.03)
+                root = hrp(); if root and root.Position.Y > 19 + 3 then break end
+            end
+            hum:MoveTo(ROSE_TOP)
+            task.wait(0.8)
             root = hrp()
-            if root and root.Position.Y > 16 then break end
-            hum:MoveTo(ROSE_GROUND); task.wait(0.6)
         end
         root = hrp(); if not root or root.Position.Y < 16 then dbg("Rose jump failed"); return false end
-        local wps = compute(root.Position, RAMP_FOOT)
-        if not (wps and follow(wps, myGen)) then return false end
-        return true
+        return walkPath(RAMP_FOOT, myGen)
     end
 
     local function walkTo(goal, myGen)
