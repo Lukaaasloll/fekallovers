@@ -295,14 +295,15 @@ return function(req)
             root, hum = hrp(); if not (root and hum) then return false end
             if root.Position.Y > 16 then break end
             hum:MoveTo(ROSE_GROUND); task.wait(0.25)
-            hum.Jump = true
+            -- a full jump: hum.Jump only gave ~8 studs here, ChangeState(Jumping) the full ~15 (verified)
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
             local t0 = os.clock()
-            while os.clock() - t0 < 0.6 do
+            while os.clock() - t0 < 0.5 do
                 task.wait(0.03)
-                root = hrp(); if root and root.Position.Y > 19 + 3 then break end
+                root = hrp(); if root and root.Position.Y > 17 + 3 then break end   -- above the platform floor
             end
             hum:MoveTo(ROSE_TOP)
-            task.wait(0.8)
+            task.wait(0.9)
             root = hrp()
         end
         root = hrp(); if not root or root.Position.Y < 16 then dbg("Rose jump failed"); return false end
