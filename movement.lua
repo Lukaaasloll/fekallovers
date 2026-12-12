@@ -134,36 +134,7 @@ return function(req)
         local r = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
         return r and (r.Position + Vector3.new(0, 3, 0)) or p
     end
-    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8,
-        Costs = { PollenixJump = 1 } }
-    -- Jump-ups the pathfinder can't know about: it plans with Roblox's default jump (~7 studs), but in BSS you
-    -- jump much higher (JumpPower 87 = ~19 studs). So it never jumped onto the Rose platform and took a long
-    -- detour to Pine/Pumpkin/Cactus. A PathfindingLink tells it "from here you can jump up to there"; the
-    -- follower jumps at the link (Action Custom). Ground (y4 ledge) -> Rose/West platform (y17), then the ramp.
-    local JUMP_LINKS = {
-        { Vector3.new(-247, 4.5, 226), Vector3.new(-264, 17.5, 226) },   -- up onto the Rose platform (-> Wedge ramp -> Pine)
-    }
-    local linksReady = false
-    local function prepareLinks()
-        if linksReady then return end
-        linksReady = true
-        local folder = Instance.new("Folder"); folder.Name = "PollenixPathLinks"; folder.Parent = workspace
-        for _, L in ipairs(JUMP_LINKS) do
-            local function anchor(pos)
-                local p = Instance.new("Part")
-                p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-                p.Transparency, p.Size, p.Position = 1, Vector3.new(1, 1, 1), pos
-                p.Parent = folder
-                local a = Instance.new("Attachment"); a.Parent = p
-                return a
-            end
-            local link = Instance.new("PathfindingLink")
-            link.Attachment0, link.Attachment1 = anchor(L[1]), anchor(L[2])
-            link.IsBidirectional = false
-            link.Label = "PollenixJump"
-            link.Parent = folder
-        end
-    end
+    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
     local function compute(a, b)
         local path = PFS:CreatePath(AGENT)
         local ok = pcall(function() path:ComputeAsync(a, b) end)
@@ -297,12 +268,43 @@ return function(req)
         return flew
     end
 
+    -- To Pine Tree / Pumpkin / Cactus (the 15-bee plateau) from down below: through the Rose field like a player
+    -- - jump up onto the Rose platform, walk to the ramp (Wedge) and up. The pathfinder can't plan that jump
+    -- (it assumes a ~7-stud jump, BSS gives ~19) and walked round through Spider instead.
+    local ROSE_GROUND = Vector3.new(-246, 4.5, 226)     -- the little ledge next to the Rose platform
+    local ROSE_TOP    = Vector3.new(-266, 17.5, 226)    -- on the platform (floor y 17)
+    local RAMP_FOOT   = Vector3.new(-325, 17.5, 72)     -- bottom of the ramp up to Pine Tree
+    local function onPlateau(v) return v.Y > 50 and v.Y < 90 and v.X > -430 and v.X < -100 and v.Z > -270 and v.Z < -30 end
+    local function viaRose(target, myGen)
+        local root, hum = hrp(); if not (root and hum) then return false end
+        if not onPlateau(target) or onPlateau(root.Position) or root.Position.Y > 40 then return false end
+        dbg("via Rose -> ramp")
+        if ((root.Position - ROSE_GROUND) * flat).Magnitude > 6 or root.Position.Y > 12 then
+            local wps = compute(root.Position, ROSE_GROUND)
+            if not (wps and follow(wps, myGen)) then return false end
+        end
+        for _ = 1, 3 do                                     -- jump up onto the platform
+            if M._gen ~= myGen or M.stopped then return false end
+            root, hum = hrp(); if not (root and hum) then return false end
+            hum:MoveTo(ROSE_TOP); task.wait(0.1); hum.Jump = true
+            local t0 = os.clock()
+            while os.clock() - t0 < 1.5 do task.wait(0.05) end
+            root = hrp()
+            if root and root.Position.Y > 16 then break end
+            hum:MoveTo(ROSE_GROUND); task.wait(0.6)
+        end
+        root = hrp(); if not root or root.Position.Y < 16 then dbg("Rose jump failed"); return false end
+        local wps = compute(root.Position, RAMP_FOOT)
+        if not (wps and follow(wps, myGen)) then return false end
+        return true
+    end
+
     local function walkTo(goal, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
-        pcall(prepareLinks)
-        pcall(tryCannon, target, myGen)
+        local okVia, usedRose = pcall(viaRose, target, myGen)
+        if not (okVia and usedRose) then pcall(tryCannon, target, myGen) end
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
