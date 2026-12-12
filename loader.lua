@@ -23,17 +23,44 @@ getgenv().PollenixSID = MYSID
 -- Now a load that's been overtaken stops right there.
 local superseded = false
 local function current() return getgenv().PollenixSID == MYSID end
-local Modules, Loaded = {}, {}
+local Modules, Loaded, Loading, Failed, Done = {}, {}, {}, {}, {}
+local function logLoad(msg)
+    warn("[Pollenix] " .. msg)
+    pcall(function()
+        local p = "Pollenix_bridge/load_errors.txt"
+        local old = (isfile and isfile(p)) and readfile(p) or ""
+        writefile(p, old .. os.date("%H:%M:%S ") .. msg .. "\n")
+    end)
+end
+-- every module runs ONCE per load. Before: a module that errored half-way (or was asked for again while it
+-- was still loading) got loaded a second time - its first copy's loops kept running next to the second
+-- (verified: two "core" copies with the same load ID, the hidden one kept farming after Auto Farm OFF).
 local function req(name)
-    if Loaded[name] == nil then
+    if Done[name] then return Loaded[name] end
+    if Failed[name] then error(Failed[name], 0) end
+    if Loading[name] then
+        if Loading[name] == coroutine.running() then error("[Pollenix] circular require: " .. name, 0) end
+        while Loading[name] and not Done[name] and not Failed[name] do task.wait(0.05) end
+        if Failed[name] then error(Failed[name], 0) end
+        return Loaded[name]
+    end
+    Loading[name] = coroutine.running()
+    local ok, res = pcall(function()
         if not Modules[name] then
             local src = game:HttpGet(BASE .. name .. ".lua")
             Modules[name] = loadstring(src, name)()   -- each module = function(req) -> table
         end
         if not current() then superseded = true; error("[Pollenix] a newer load started - this one stops", 0) end
-        Loaded[name] = Modules[name](req)
+        return Modules[name](req)
+    end)
+    Loading[name] = nil
+    if not ok then
+        Failed[name] = tostring(res)
+        if not superseded then logLoad("module " .. name .. " failed: " .. tostring(res)) end
+        error(res, 0)
     end
-    return Loaded[name]
+    Loaded[name] = res; Done[name] = true
+    return res
 end
 
 ----------------------------------------------------------------------
