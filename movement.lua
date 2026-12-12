@@ -134,7 +134,36 @@ return function(req)
         local r = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
         return r and (r.Position + Vector3.new(0, 3, 0)) or p
     end
-    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
+    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8,
+        Costs = { PollenixJump = 1 } }
+    -- Jump-ups the pathfinder can't know about: it plans with Roblox's default jump (~7 studs), but in BSS you
+    -- jump much higher (JumpPower 87 = ~19 studs). So it never jumped onto the Rose platform and took a long
+    -- detour to Pine/Pumpkin/Cactus. A PathfindingLink tells it "from here you can jump up to there"; the
+    -- follower jumps at the link (Action Custom). Ground (y4 ledge) -> Rose/West platform (y17), then the ramp.
+    local JUMP_LINKS = {
+        { Vector3.new(-247, 4.5, 226), Vector3.new(-264, 17.5, 226) },   -- up onto the Rose platform (-> Wedge ramp -> Pine)
+    }
+    local linksReady = false
+    local function prepareLinks()
+        if linksReady then return end
+        linksReady = true
+        local folder = Instance.new("Folder"); folder.Name = "PollenixPathLinks"; folder.Parent = workspace
+        for _, L in ipairs(JUMP_LINKS) do
+            local function anchor(pos)
+                local p = Instance.new("Part")
+                p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+                p.Transparency, p.Size, p.Position = 1, Vector3.new(1, 1, 1), pos
+                p.Parent = folder
+                local a = Instance.new("Attachment"); a.Parent = p
+                return a
+            end
+            local link = Instance.new("PathfindingLink")
+            link.Attachment0, link.Attachment1 = anchor(L[1]), anchor(L[2])
+            link.IsBidirectional = false
+            link.Label = "PollenixJump"
+            link.Parent = folder
+        end
+    end
     local function compute(a, b)
         local path = PFS:CreatePath(AGENT)
         local ok = pcall(function() path:ComputeAsync(a, b) end)
@@ -177,6 +206,7 @@ return function(req)
     -- nearest to (so overshooting at high walkspeed or sliding down a ramp doesn't matter), jump where the
     -- path says so or when we stop progressing; false (= re-plan) when we're knocked off the path or stuck
     local JUMP = Enum.PathWaypointAction.Jump
+    local CUSTOM = Enum.PathWaypointAction.Custom
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local t0 = os.clock()
@@ -196,10 +226,20 @@ return function(req)
             end
             if ((wps[#wps].Position - p) * flat).Magnitude < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 20 then return true end
             local tgt = math.min(#wps, idx + 2)
-            for i = idx + 1, tgt do if wps[i].Action == JUMP then tgt = i; break end end
+            for i = idx + 1, tgt do if wps[i].Action == JUMP or wps[i].Action == CUSTOM then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
             if nxt.Action == JUMP and ((nxt.Position - p) * flat).Magnitude < 7 then hum.Jump = true end
-            hum:MoveTo(wps[tgt].Position)
+            if wps[idx].Action == CUSTOM and idx < #wps and best < 4 then
+                -- at a jump link: run at the far end and jump (the follower picks up again on top)
+                hum:MoveTo(wps[idx + 1].Position); hum.Jump = true
+                local tj = os.clock()
+                while os.clock() - tj < 1.6 and ((wps[idx + 1].Position - root.Position) * flat).Magnitude > 3 do
+                    task.wait(0.05); if hum.FloorMaterial ~= Enum.Material.Air and os.clock() - tj > 0.4 then hum.Jump = true end
+                end
+                idx = idx + 1
+            else
+                hum:MoveTo(wps[tgt].Position)
+            end
             if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
             local stall = os.clock() - lastIdxT
             if stall > 0.8 then hum.Jump = true end
@@ -261,13 +301,16 @@ return function(req)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
+        pcall(prepareLinks)
         pcall(tryCannon, target, myGen)
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
             root = hrp(); if not root then return false end
             local wps, rest = plan(root.Position, target)
-            dbg("plan from %s to %s: %s wps, rest=%s", tostring(root.Position), tostring(target), wps and #wps or "no", tostring(rest ~= nil))
+            local nl = 0
+            for _, wp in ipairs(wps or {}) do if wp.Action == Enum.PathWaypointAction.Custom then nl = nl + 1 end end
+            dbg("plan from %s to %s: %s wps (%d jump links), rest=%s", tostring(root.Position), tostring(target), wps and #wps or "no", nl, tostring(rest ~= nil))
             local ok = true
             if wps and #wps > 1 then ok = follow(wps, myGen) end
             if ok and (not wps or rest) then ok = stepTo(target, myGen) end   -- the last bit straight into the field
