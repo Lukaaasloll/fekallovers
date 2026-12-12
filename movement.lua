@@ -195,7 +195,11 @@ return function(req)
             if best > 14 or (wp.Y + 3) - p.Y > 20 then
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
             end
-            if ((wps[#wps].Position - p) * flat).Magnitude < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 20 then return true end
+            local toEnd = ((wps[#wps].Position - p) * flat).Magnitude
+            if toEnd < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 20 then
+                hum:MoveTo(p)                      -- stop right here (no leftover walking/jumping onto the hive)
+                return true
+            end
             local tgt = math.min(#wps, idx + 2)
             for i = idx + 1, tgt do if wps[i].Action == JUMP or wps[i].Action == CUSTOM then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
@@ -213,7 +217,7 @@ return function(req)
             end
             if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
             local stall = os.clock() - lastIdxT
-            if stall > 0.8 then hum.Jump = true end
+            if stall > 0.8 and toEnd > 8 then hum.Jump = true end
             if stall > 3 or os.clock() - t0 > 120 then dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps); return false end
             task.wait(0.05)
         end
