@@ -32,6 +32,8 @@ local SOURCES = {
     Gumdrops      = { field = "Clover Field" },
     MoonCharm     = { field = "Clover Field" },
     SpiritPetal   = { field = "Rose Field" },
+    -- Neonberries: Puffshrooms and the Ant Challenge (also meteor showers, Pesticide Planter, Robo Bear)
+    Neonberry     = { flags = { "puffshrooms", "antchallenge" } },
 }
 G.SOURCES = SOURCES
 local NEVER = { Ticket = true, Tickets = true, Robux = true, StarJelly = false }
