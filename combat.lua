@@ -720,6 +720,23 @@ local function visitMondo(list)
 end
 
 -- returns true if it went somewhere (the main loop then looks for the spawned boss)
+-- the Wind Shrine platform's corner nearest to a point (the Coconut Field), standing height
+local function shrineCorner(toward)
+    local npcs = workspace:FindFirstChild("NPCs")
+    local ws = npcs and npcs:FindFirstChild("Wind Shrine")
+    if not ws then return nil end
+    local ok, cf, size = pcall(function() return ws:GetBoundingBox() end)
+    if not ok then return nil end
+    local c, hx, hz = cf.Position, size.X / 2 - 5, size.Z / 2 - 5
+    local best, bd
+    for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+        local p = Vector3.new(c.X + sx * hx, c.Y + size.Y / 2 + 3, c.Z + sz * hz)
+        local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(toward.X, 0, toward.Z)).Magnitude
+        if not bd or d < bd then best, bd = p, d end
+    end end
+    return best
+end
+
 local function visitSpawner(list)
     if visitMondo(list) then return true end
     C.spawnInfo = C.spawnInfo or {}
@@ -741,7 +758,16 @@ local function visitSpawner(list)
                     nextTry[key] = os.clock() + 600  -- didn't spawn? try again in 10 min
                     C.busy = true
                     local tf = os.clock()
-                    local okFly = flyTo(pos + Vector3.new(0, 4, 0))
+                    local okFly
+                    if name == "Crab" then
+                        -- Macroware's way in: first onto the Wind Shrine's corner next to the Coconut Field, then
+                        -- across high above the field (entering its territory spawns the crab) - never low past it
+                        local corner = shrineCorner(pos)
+                        if corner then flyTo(corner) end
+                        okFly = flyTo(pos + Vector3.new(0, 40, 0))
+                    else
+                        okFly = flyTo(pos + Vector3.new(0, 4, 0))
+                    end
                     C.visitLog = ("%s %s: flew ok=%s in %.1fs"):format(os.date("%H:%M:%S"), name, tostring(okFly), os.clock() - tf)
                     local t0 = os.clock()
                     while on() and os.clock() - t0 < 12 do
