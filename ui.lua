@@ -786,6 +786,7 @@ section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
 dropdown(pCombat,"Coconut Crab Style",{"Above","Circle + Dodge"},Cfg.flags.crabStyle or "Above",function(v) Cfg.flags.crabStyle=v end)
+fs(pCombat,"Crab Platform Height (studs over the crab)",3,25,10,"crabPadHeight")
 info(pCombat,"Above: flies to the Wind Shrine corner, then over the Coconut Field and lands in the middle on an invisible platform over the crab (Macroware style). There flying is switched off - you stand and can walk on it yourself; the script walks to the tokens your bees make up there and comes back to the middle.")
 info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")

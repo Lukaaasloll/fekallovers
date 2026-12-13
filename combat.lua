@@ -326,6 +326,8 @@ local function tooStrong(mon, st)
     if not (mon.hum and mon.hum.MaxHealth > 0) then return false end
     if not st.at then st.at, st.hp = os.clock(), mon.hum.Health; return false end
     if os.clock() - st.at < 40 then return false end
+    -- it healed (reset) meanwhile: that says nothing about our damage, measure again
+    if mon.hum.Health > st.hp + 1 then st.at, st.hp = os.clock(), mon.hum.Health; return false end
     local rate = (st.hp - mon.hum.Health) / (os.clock() - st.at)
     local left = rate > 0 and mon.hum.Health / rate or math.huge
     st.at, st.hp = os.clock(), mon.hum.Health
@@ -464,11 +466,14 @@ local function attack(mon, maxTime, noLoot, force)
             -- inside its Territory box (top y ~116.9): standing above it the game resets the crab - new model,
             -- full HP, "dead" to us (verified 17:40 / 17:47 with the pad at 117-118)
             if not C.crabPadY then
-                local want = cf.Position.Y + size.Y / 2 + 20
+                -- height over its top: "Crab Platform Height" (default 10). 20 was too high - the bees didn't
+                -- come up to you and dropped the tokens on the field (told by the user)
+                local want = cf.Position.Y + size.Y / 2 + math.clamp(tonumber(Cfg.flags.crabPadHeight) or 10, 3, 25)
                 local terr = workspace:FindFirstChild("Territories") and workspace.Territories:FindFirstChild("CoconutTerritory")
                 local hh = hum and hum.HipHeight or 2
                 if terr and terr:IsA("BasePart") then
-                    want = math.min(want, terr.Position.Y + terr.Size.Y / 2 - hh - root.Size.Y / 2 - 2.5)
+                    -- the whole character (head too) inside the box: with the head just over it the crab reset
+                    want = math.min(want, terr.Position.Y + terr.Size.Y / 2 - hh - root.Size.Y / 2 - 5)
                 end
                 C.crabPadY = want
             end
