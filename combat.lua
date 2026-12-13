@@ -387,7 +387,7 @@ local function attack(mon, maxTime, noLoot, force)
             local cf, size = mon.model:GetBoundingBox()
             -- the height is fixed for the whole fight: following its top moved the platform up when the crab
             -- jumped and threw you off (verified, 100 -> 3 HP)
-            C.crabPadY = C.crabPadY or (cf.Position.Y + size.Y / 2 + 10)
+            C.crabPadY = C.crabPadY or (cf.Position.Y + size.Y / 2 + 20)   -- its jump reaches ~8 over its top
             local padY = C.crabPadY
             if not crabPad or not crabPad.Parent then
                 crabPad = Instance.new("Part")
@@ -398,7 +398,9 @@ local function attack(mon, maxTime, noLoot, force)
             crabPad.Size = Vector3.new(box[2].X * 2, 1, box[2].Z * 2)
             crabPad.CFrame = CFrame.new(box[1].X, padY - 0.5, box[1].Z)
             -- solid only once you're above it, so flying up from the field doesn't bump into its underside
-            crabPad.CanCollide = root.Position.Y > padY + 1.5
+            -- solid whenever you're not below it: the old "> top + 1.5" switched it off as soon as you stood on it
+            -- (HRP ~ top + 1..3) - you sank through, got pushed back up and bobbed up and down
+            crabPad.CanCollide = root.Position.Y > padY - 1
             -- NOT straight over it: when it jumps it reaches the platform (verified: died standing right over it).
             -- Keep a spot on the platform ~26 studs to the side, and only move when the crab comes within 16.
             -- Macroware's spot: the MIDDLE of the Coconut Field on the platform, and you don't move from there
