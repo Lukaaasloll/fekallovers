@@ -904,6 +904,7 @@ task.spawn(function()
 end)
 
 -- TELEPORTS
+do
 local pTp=addTab("Teleports","pin")
 section(pTp,"Teleports")
 -- teleport to any named object in the workspace (exact first, then case-insensitive contains)
@@ -950,7 +951,9 @@ dropdown(pTp,"NPCs",folderNames("NPCs",NPCS_TP),nil,function(v) tpIn("NPCs",v) e
 dropdown(pTp,"Toys",folderNames("Toys",A.TOYS),nil,function(v) tpIn("Toys",v) end)
 dropdown(pTp,"Shops",folderNames("Shops",SHOPS_TP),nil,function(v) tpIn("Shops",v) end)
 
+end
 -- AUTO PROGRESSION
+do
 local Prog=req("progression")
 local pProg=addTab("Auto Progression","progress")
 section(pProg,"Auto Progression")
@@ -1022,7 +1025,9 @@ task.spawn(function()
     end
 end)
 
+end
 -- AUTO FARM
+do
 local pFarm=addTab("Auto Farm","tractor")
 section(pFarm,"Auto Farm")
 dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
@@ -1093,7 +1098,9 @@ task.spawn(function()
     end
 end)
 
+end
 -- AUTO QUEST
+do
 local pQ=addTab("Auto Quest","quest")
 section(pQ,"Status")
 local lQuest=info(pQ,"Quest: None")
@@ -1118,7 +1125,9 @@ dropdown(pQ,"Best Blue Pollen Field",fieldNames,Cfg.flags.bestBlue,function(v) C
 dropdown(pQ,"Best Red Pollen Field",fieldNames,Cfg.flags.bestRed,function(v) Cfg.flags.bestRed=v end)
 dropdown(pQ,"Best White Pollen Field",fieldNames,Cfg.flags.bestWhite,function(v) Cfg.flags.bestWhite=v end)
 
+end
 -- AUTO PLANTERS
+do
 local pPl=addTab("Auto Planters","planter")
 section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
@@ -1196,7 +1205,9 @@ fs(pPl,"Harvest At (%)",0,100,95,"harvestAt")
 info(pPl,"To use harvest at %, set harvest every to 0")
 ft(pPl,"Use Glitter After Planting","glitter")
 
+end
 -- AUTO BLENDER
+do
 local pBl=addTab("Auto Blender","blender")
 section(pBl,"Blender Queue")
 multiselect(pBl,"Queue (blended in turn)",A.RECIPES,"blendQueueSet")
@@ -1213,7 +1224,9 @@ ft(pBl,"Auto Blender","autoblender")
 ft(pBl,"Use Tickets","blendtickets")
 dropdown(pBl,"Quantity Method",{"Fixed","Fill Bag","Max"},Cfg.flags.blendQtyMethod,function(v) Cfg.flags.blendQtyMethod=v end)
 
+end
 -- STICKERS
+do
 local pSt=addTab("Stickers","sticker")
 section(pSt,"Auto Sticker Stack")
 ft(pSt,"Auto Stack","autostack")
@@ -1240,7 +1253,9 @@ dropdown(pSt,"Egg",{"Basic Egg","Silver Egg","Gold Egg","Diamond Egg","Mythic Eg
 section(pSt,"Hidden Stickers")
 ft(pSt,"Collect Hidden Stickers","hiddenstickers")
 
+end
 -- COMBAT
+do
 local pCombat=addTab("Combat","swords")
 section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
@@ -1281,7 +1296,9 @@ end)
 button(pCombat,"Start Robo Bear (auto)",function() RoboBear.start() end)
 button(pCombat,"Stop Robo Bear",function() RoboBear.stop() end)
 
+end
 -- ITEMS
+do
 local pItems=addTab("Items","toolbox")
 section(pItems,"Use When Converting Bag")
 ft(pItems,"Auto Use Micro-Converter","item_Micro-Converter")
@@ -1289,7 +1306,9 @@ ft(pItems,"Auto Use Whirligig","item_Whirligig")
 section(pItems,"Auto Use")
 for _,it in ipairs({"Gumdrops","Gumdrops When Unlimited","Magic Bean","Festive Bean","Jelly Beans","Oil","Tropical Drink","Blue Extract","Red Extract","Stinger","Enzymes","Glue","Purple Potion","Super Smoothie","Instant Converter","Marshmallow Bee"}) do ft(pItems,"Auto "..it,"item_"..it) end
 
+end
 -- HIVE
+do
 local pHive=addTab("Hive","hive")
 section(pHive,"Bee Selector")
 local lSelBee=info(pHive,"Selected Bee: \u{2014}")
@@ -1332,7 +1351,9 @@ task.spawn(function()
     end
 end)
 
+end
 -- AMULETS
+do
 local pAm=addTab("Amulets","amulet")
 section(pAm,"Star Amulet Generator")
 local ddAm=dropdown(pAm,"Amulet",{"Bronze Star Amulet","Silver Star Amulet","Gold Star Amulet","Diamond Star Amulet","Supreme Star Amulet"},Cfg.flags.amulet or "Bronze Star Amulet",function(v) Cfg.flags.amulet=v end)
@@ -1368,7 +1389,9 @@ task.spawn(function() while lAmStatus.Parent do lAmStatus.Text="Status: "..tostr
 button(pAm,"Start Auto Star Amulet",function() flag("amuletRun",true) end)
 button(pAm,"Stop Auto Star Amulet",function() flag("amuletRun",false) end)
 
+end
 -- MISCELLANEOUS
+do
 local pMisc=addTab("Miscellaneous","misc")
 section(pMisc,"Performance")
 ft(pMisc,"Save CPU","savecpu")
@@ -1451,7 +1474,9 @@ section(pMisc,"Auto Field Dice")
 ft(pMisc,"Auto Use Dice","fielddice")
 dropdown(pMisc,"Dice",{"Field Dice","Smooth Dice","Loaded Dice","Precise Dice"},Cfg.flags.diceType or "Field Dice",function(v) Cfg.flags.diceType=v end)
 
+end
 -- SETTINGS
+do
 local pSet=addTab("Settings","gear")
 section(pSet,"Theme")
 local function applyTheme(name)
@@ -1543,7 +1568,9 @@ ft(pSet,"Hide name on Hive","hidename")
 local lCurName=info(pSet,"Current Name: "..tostring((Cfg.flags.anonname and Cfg.flags.anonname~="" and Cfg.flags.anonname) or plr.Name))
 input(pSet,"Name",Cfg.flags.anonname or "",function(v) Cfg.flags.anonname=v; lCurName.Text="Current Name: "..(v~="" and v or plr.Name) end)
 
+end
 -- WEBHOOK
+do
 local pWh=addTab("Webhook","webhook")
 section(pWh,"Webhook")
 ft(pWh,"Send Webhook","wh_send")
@@ -1566,12 +1593,16 @@ end)
 section(pWh,"Webhook Settings")
 for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
 
+end
 -- UI
+do
 local pUI=addTab("UI","window")
 section(pUI,"Hide UI")
 toggle(pUI,"Hide UI Button",false,function(on) win.Visible=not on end)
 
+end
 -- CONFIG
+do
 local pCfg=addTab("Config","wrench")
 section(pCfg,"Save Config")
 local cfgName="default"
@@ -1645,7 +1676,9 @@ dropdown(pCfg,"Load Config",savedConfigs,nil,function(v)
     end
 end)
 
+end
 -- SERVER HOP
+do
 local pHop=addTab("Server Hop","cloud")
 section(pHop,"Server Hop")
 button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end) end)
@@ -1654,6 +1687,7 @@ fs(pHop,"Hop Delay After Finished (If Continuous) (seconds)",0,120,15,"hopDelay"
 dropdown(pHop,"Hop For:",{"Night","Mountain Top Boost","Blue Boost","Red Boost","Any Boost","Ant Challenge","Vicious Bee","Low Player Count"},Cfg.flags.hopFor,function(v) Cfg.flags.hopFor=v end)
 info(pHop,"Ensure you have Pollenix in your auto exec!")
 
+end
 ----------------------------------------------------------------------
 -- INIT
 ----------------------------------------------------------------------
