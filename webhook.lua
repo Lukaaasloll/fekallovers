@@ -2,6 +2,7 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local S, A, Cfg = req("state"), req("actions"), req("config")
+local Hive = req("hive")
 local HttpService = game:GetService("HttpService")
 local plr = game:GetService("Players").LocalPlayer
 local W = {}
@@ -97,48 +98,89 @@ local function bar(p)
     return string.rep("\u{25B0}", n) .. string.rep("\u{25B1}", 10 - n) .. (" %d%%"):format(tonumber(p) or 0)
 end
 
+-- inventory snapshot for "Item Changes" (what you got / used since the last report, like Macroware)
+local lastItems
+local function itemSnapshot()
+    local st = Hive.stats(5)
+    local eggs = st and st.Eggs
+    if type(eggs) ~= "table" then return nil end
+    local t = {}
+    for k, v in pairs(eggs) do if tonumber(v) then t[tostring(k)] = tonumber(v) end end
+    return t
+end
+local function hms(sec)
+    sec = math.max(0, math.floor(sec or 0))
+    return ("%02d:%02d:%02d"):format(math.floor(sec / 3600), math.floor((sec % 3600) / 60), sec % 60)
+end
+local function code(v) return "`" .. tostring(v) .. "`" end
+
+-- the report: embed fields laid out like Macroware's "Honey Update" (session / current / rates side by side,
+-- planters, nectars, item changes in a code block) + the honey graph
 function W.send(title, extraLines)
     local f = Cfg.flags
     local cur, cap = S.pollen()
     local honey = S.honey()
-    local lines = {}
-    local anyShow = f["whs_Show Total Honey"] or f["whs_Show Honey Per Hour"] or f["whs_Show Daily Honey"] or f["whs_Show Balloon"]
-    if honey and (f["whs_Show Total Honey"] or not anyShow) then lines[#lines + 1] = "**Honey:** " .. fmt(honey) end
     local okS, St = pcall(req, "sessionstats")
     local sess = okS and St and St.session
     local base, dt = hBase, hBaseT and (os.clock() - hBaseT) or 0
     if sess and sess.startHoney and sess.start then base, dt = sess.startHoney, os.time() - sess.start end
-    if honey and base then
-        if f["whs_Show Daily Honey"] then lines[#lines + 1] = "**Honey this session:** " .. fmt(honey - base) .. (dt > 0 and (" (" .. math.floor(dt / 360) / 10 .. " h)") or "") end
-        if f["whs_Show Honey Per Hour"] and dt > 60 then
-            lines[#lines + 1] = "**Honey / hour:** " .. fmt((honey - base) / dt * 3600)
-        end
-    end
+    local st = Hive.stats(30) or {}
+    local daily
+    for k, v in pairs(st) do local lk = tostring(k):lower(); if lk:find("daily") and lk:find("honey") and tonumber(v) then daily = tonumber(v) end end
+    local total
+    pcall(function() total = st.Totals and tonumber(st.Totals.Honey) end)
+    local fields = {}
+    local function add(name, lines, inline) if #lines > 0 then fields[#fields + 1] = { name = name, value = table.concat(lines, "\n"), inline = inline } end end
+    -- session / current side by side
+    local sessL = {}
+    if honey and base then sessL[#sessL + 1] = "**Honey Gained:** " .. code(fmt(honey - base)) end
+    sessL[#sessL + 1] = "**Uptime:** " .. code(hms(dt))
+    add("\u{1F4CA} Session Stats", sessL, true)
+    local curL = {}
+    if total and f["whs_Show Total Honey"] ~= false then curL[#curL + 1] = "**Total Honey:** " .. code(fmt(total)) end
+    if honey then curL[#curL + 1] = "**Current Honey:** " .. code(fmt(honey)) end
+    if cur and cap then curL[#curL + 1] = "**Pollen:** " .. code(fmt(cur) .. " / " .. fmt(cap)) end
+    add("\u{1F3E6} Current Stats", curL, true)
+    local rateL = {}
+    if honey and base and dt > 60 and f["whs_Show Honey Per Hour"] ~= false then rateL[#rateL + 1] = "**Hourly Avg:** " .. code(fmt((honey - base) / dt * 3600)) end
+    if daily and f["whs_Show Daily Honey"] ~= false then rateL[#rateL + 1] = "**Daily Exact:** " .. code(fmt(daily)) end
     if f["whs_Show Balloon"] then
         local bp, part, bless = S.balloon()
-        lines[#lines + 1] = "**Hive Balloon:** " .. (part and (fmt(bp or 0) .. " pollen" .. (bless and (", blessing x" .. bless) or "")) or "none")
+        rateL[#rateL + 1] = "**Hive Balloon:** " .. code(part and (fmt(bp or 0) .. (bless and (" \u{2022} x" .. bless) or "")) or "none")
     end
-    if cur and cap then lines[#lines + 1] = ("**Pollen:** %s / %s"):format(fmt(cur), fmt(cap)) end
+    rateL[#rateL + 1] = "**Field:** " .. code(tostring(Cfg.field or "?"))
+    add("\u{1F4C8} Honey Rates", rateL, false)
+    if f["whs_Show Planters"] then
+        local ok, mine = pcall(A.myPlanters)
+        local pl = {}
+        if ok and mine then for _, p in ipairs(mine) do pl[#pl + 1] = ("%s %s"):format(tostring(p.type), code(math.floor((p.growth or 0) * 1000 + 0.5) / 10 .. "%")) end end
+        add("\u{1FAB4} Planters", #pl > 0 and pl or { "none" }, true)
+    end
     local core = getgenv and getgenv().Pollenix
     if f["whs_Show Nectars"] and core and core.nectarLevels then
         local ok, lv = pcall(core.nectarLevels)
+        local nl = {}
         if ok and lv then
-            lines[#lines + 1] = "**Nectars**"
             for _, n in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
-                lines[#lines + 1] = ("`%-12s` %s"):format(n, bar(lv[n]))
+                if (lv[n] or 0) > 0 then nl[#nl + 1] = ("%s %s"):format(n:sub(1, 4), code(math.floor(lv[n]) .. "%")) end
             end
         end
+        add("\u{1F33A} Nectars", #nl > 0 and nl or { "none" }, true)
     end
-    if f["whs_Show Planters"] then
-        local ok, mine = pcall(A.myPlanters)
-        if ok and mine then
-            local parts = {}
-            for _, pl in ipairs(mine) do parts[#parts + 1] = ("%s %d%%"):format(tostring(pl.type), math.floor((pl.growth or 0) * 100)) end
-            lines[#lines + 1] = "**Planters:** " .. (#parts > 0 and table.concat(parts, ", ") or "none")
+    if f["whs_Send Item Changes"] then
+        local now = itemSnapshot()
+        if now and lastItems then
+            local ch = {}
+            for k, v in pairs(now) do local d = v - (lastItems[k] or 0); if d ~= 0 then ch[#ch + 1] = { k, d } end end
+            for k, v in pairs(lastItems) do if now[k] == nil and v ~= 0 then ch[#ch + 1] = { k, -v } end end
+            table.sort(ch, function(x, y) return math.abs(x[2]) > math.abs(y[2]) end)
+            local ls = {}
+            for i = 1, math.min(25, #ch) do ls[#ls + 1] = ("%s: %s%d"):format(ch[i][1], ch[i][2] > 0 and "" or "", ch[i][2]) end
+            add("\u{26CF}\u{FE0F} Item Changes", { #ls > 0 and ("```\n" .. table.concat(ls, "\n") .. "\n```") or "no changes" }, false)
         end
+        if now then lastItems = now end
     end
-    lines[#lines + 1] = "**Field:** " .. tostring(Cfg.field or "?")
-    if extraLines then for _, l in ipairs(extraLines) do lines[#lines + 1] = l end end
+    if extraLines then add("\u{2139}\u{FE0F} Info", extraLines, false) end
     local content
     if f.wh_ping and f.wh_userid and f.wh_userid ~= "" then content = "<@" .. tostring(f.wh_userid) .. ">" end
     local hex = (tostring(f.wh_color or "")):gsub("#", "")
@@ -147,11 +189,12 @@ function W.send(title, extraLines)
         username = "Pollenix",
         content = content,
         embeds = { {
-            title = title or ("Pollenix \u{2014} " .. plr.Name),
-            description = table.concat(lines, "\n"),
+            title = title or "\u{1F36F} Honey Update",
+            description = (title == nil) and ("**" .. plr.Name .. "**") or nil,
+            fields = fields,
             color = color,
-            footer = { text = "Pollenix \u{2022} " .. os.date("%X") },
-            image = (f["whs_Show Graph"] ~= false) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
+            footer = { text = "Pollenix \u{2022} " .. os.date("%d.%m.%Y %H:%M") },
+            image = (f["whs_Show Graph"] ~= false and title == nil) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
         } },
     })
 end
