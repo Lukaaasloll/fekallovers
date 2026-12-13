@@ -623,7 +623,10 @@ end
 -- charges/lunges at you. No flying, no circling.
 local function kite(mon, maxTime)
     local t0 = os.clock()
-    local front = has(mon.name, "Mondo")     -- Mondo Chick: walk in front of it instead of flying over it
+    -- Mondo Chick: no flying - walk BEHIND it, a bit further out than its reach, and follow it around
+    -- (asked for; standing in front inside its reach killed you before: 2 hits, 100 -> 0 HP)
+    local front = has(mon.name, "Mondo")
+    if front then maxTime = maxTime or 900 end
     local rr = reach(mon)
     local near, far = rr + 4, rr + 14
     local _, root = S.char()
@@ -695,11 +698,11 @@ local function kite(mon, maxTime)
         elseif d < near then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- too close: back off
         elseif front then
-            -- stand in front of it, just outside its reach (where it's looking), walking there
+            -- stand behind it (opposite to where it's looking), just outside its reach, walking there
             local lk = mon.root.CFrame.LookVector
             lk = Vector3.new(lk.X, 0, lk.Z)
             lk = lk.Magnitude > 0.1 and lk.Unit or dir
-            local spot = Vector3.new(bp.X, y, bp.Z) + lk * (near + 5)
+            local spot = Vector3.new(bp.X, y, bp.Z) - lk * (near + 8)
             if (Vector3.new(spot.X, 0, spot.Z) - me).Magnitude > 4 then hum:MoveTo(spot) else hum:MoveTo(r.Position) end
         elseif d > far then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up
@@ -773,9 +776,9 @@ end
 
 -- kited on foot: Commando Chick and Mondo Chick. King Beetle is fought like the rest - fly straight
 -- above it and wait until it's dead (asked for: no running around)
--- Mondo Chick: kiting on the ground got you killed (verified: 2 hits, 100 -> 0 HP while standing in its
--- reach) - it's fought from the air like the other bosses now, extra high (see attack)
-local function dodges(mon) return has(mon.name, "Commando Chick") end
+-- Mondo Chick: on foot again, but BEHIND it and further out (in front, inside its reach, it killed you:
+-- 2 hits, 100 -> 0 HP); no hovering over it (asked for)
+local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
 -- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
