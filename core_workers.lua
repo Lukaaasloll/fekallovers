@@ -91,14 +91,22 @@ loop(function()
     end
 end)
 
--- Stickers: auto stack
+-- Stickers: auto stack. Only when the game says the stack is ready again (StickerStack.IsOffCooldown):
+-- its boost lasts 15 min + 10 s per stacked sticker (max 1 h) and an activation costs 25 Tickets, so
+-- firing it every 2 minutes (old behaviour) was pointless at best
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autostack then
-            pcall(A.useToy, "Sticker Stack"); task.wait(1)
-            pcall(A.stickerStack, Cfg.flags.stackMethod or "Tickets")
+            local ok, ready = pcall(function()
+                return require(game:GetService("ReplicatedStorage").StickerStack).IsOffCooldown(Hive.stats(0))
+            end)
+            if ok and ready then
+                pcall(A.useToy, "Sticker Stack"); task.wait(1)
+                pcall(A.stickerStack, Cfg.flags.stackMethod or "Tickets")
+                task.wait(5); Hive.stats(0)
+            end
         end
-        task.wait(120)
+        task.wait(30)
     end
 end)
 

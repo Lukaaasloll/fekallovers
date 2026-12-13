@@ -1198,7 +1198,22 @@ dropdown(pBl,"Quantity Method",{"Fixed","Fill Bag","Max"},Cfg.flags.blendQtyMeth
 local pSt=addTab("Stickers","sticker")
 section(pSt,"Auto Sticker Stack")
 ft(pSt,"Auto Stack","autostack")
-info(pSt,"Activates the Sticker Stack with Tickets every 2 min (spends tickets).")
+info(pSt,"Activates the Sticker Stack again as soon as its boost runs out (the game's own cooldown). Costs 25 Tickets each time; the boost lasts 15 min + 10 s per sticker in the stack, max 1 h.")
+local lStack=info(pSt,"Stack: \u{2014}")
+task.spawn(function()
+    while lStack.Parent do
+        pcall(function()
+            local SS=require(game:GetService("ReplicatedStorage").StickerStack)
+            local st=Hive.stats(10)
+            local d=SS.GetStackData(st)
+            local dur=math.min(SS.BOOST_DUR_MAX,SS.BOOST_DUR_BASE+SS.BOOST_DUR_PER_STICKER*#d.IDs)
+            local left=(tonumber(d.LastActivateTime) or 0)+dur-os.time()
+            lStack.Text=("Stack: %d stickers, boost %d min | %s"):format(#d.IDs,math.floor(dur/60),
+                SS.IsOffCooldown(st) and "ready to activate" or ("active, %d min left"):format(math.max(0,math.ceil(left/60))))
+        end)
+        task.wait(10)
+    end
+end)
 Cfg.flags.stackMethod="Tickets"
 section(pSt,"Auto Sticker Printer")
 ft(pSt,"Auto Print","autoprint")
