@@ -1345,6 +1345,20 @@ ft(pAm,"Require two passives","amuletTwoPassives")
 ft(pAm,"Must beat current amulet (chosen buffs higher, keep passives)","amuletBeatCurrent")
 ft(pAm,"Roll for 500B (SSA)","amulet500b")
 ft(pAm,"Auto Claim Matching Amulet","amuletAutoClaim")
+-- one click: the Supreme Star Amulet your hive colour wants (guides: Blue = Pop Star, Red = Scorching Star,
+-- White = Gummy Star) with that colour's pollen buff, never worse than the amulet you have. Rolling starts
+-- only when you press Start (an SSA roll costs 10B honey).
+local lAmPreset
+button(pAm,"Set up for my hive colour (SSA)",function()
+    local core=getgenv and getgenv().Pollenix
+    local col=core and core.hiveColor and core.hiveColor() or "blue"
+    local pass=({blue="Pop Star",red="Scorching Star",white="Gummy Star"})[col] or "Pop Star"
+    local buff=({blue="Blue Pollen",red="Red Pollen",white="White Pollen"})[col] or "Blue Pollen"
+    Cfg.flags.amulet="Supreme Star Amulet"; Cfg.flags.amuletPassive=pass
+    Cfg.flags.amuletBuffs=buff; Cfg.flags.amuletBuffs2="Any"; Cfg.flags.amuletBeatCurrent=true
+    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, must beat current. Reopen the tab to see the boxes; press Start to roll."):format(col,pass,buff) end
+end)
+lAmPreset=info(pAm,"Preset: \u{2014}")
 info(pAm,"")
 local lAmStatus=info(pAm,"Status: None")
 local Amulet=req("amulet")
