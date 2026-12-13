@@ -453,7 +453,7 @@ local function attack(mon, maxTime, noLoot, force)
         local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
         local hurt = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.5
         local onPad = false
-        if crabSpot and (Cfg.flags.crabStyle or "Above") == "Above" then
+        if crabSpot then   -- always the platform ("Above"); Circle + Dodge was removed
             -- Macroware style: an invisible platform (only on your screen) over the Coconut Field, above
             -- the crab's head: high enough that its coconuts don't reach you, low enough to stay in the
             -- fight. You stand on it (you could even walk on it) while the bees kill the crab.
