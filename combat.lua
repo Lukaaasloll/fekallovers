@@ -358,7 +358,7 @@ local function attack(mon, maxTime, noLoot, force)
             up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
         end
     end)
-    C.crabSpotOnPad, C.crabPadY = nil, nil
+    C.crabSpotOnPad, C.crabPadY, C.crabLanded = nil, nil, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -408,6 +408,12 @@ local function attack(mon, maxTime, noLoot, force)
             local spot = Vector3.new(box[1].X, 0, box[1].Z)
             goal = Vector3.new(spot.X, padY + 3, spot.Z)
             onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
+            -- once you've landed, the script lets go: you STAND on the platform (no flying, no hold) and can
+            -- walk around on it yourself; it only takes over again if you fall off below it
+            if onPad then C.crabLanded = true end
+            if C.crabLanded then
+                if root.Position.Y > padY - 3 then onPad = true else C.crabLanded = false end
+            end
             -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
             -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
             if not onPad and root.Position.Y < padY + 6 and flat(root.Position, goal) > 6 then
