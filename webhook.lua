@@ -220,6 +220,12 @@ task.spawn(function()
         if Cfg.flags.wh_send and os.time() - lastSent() >= every then
             markSent()
             W.send()
+            -- right behind the Honey Update: ask the SSB bot for the StatMonitor image of the same period
+            -- (it renders it on the PC and posts it through this webhook), so both arrive together
+            pcall(function()
+                local St = req("sessionstats")
+                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = math.max(0.5, every / 3600) }) end
+            end)
         end
         task.wait(20)
     end
