@@ -81,3 +81,9 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
 - Hatch owned eggs into empty hive slots / buy Basic Eggs (needs the hatch remote captured; can't test on a full hive).
 - Gear upgrades from shops when affordable (needs shop item list + prices).
 - Quest tasks the farm can't do (e.g. "Defeat Fire Ants" needs the Ant Challenge) should be skipped when picking the quest field.
+
+## Next (asked for, 2026-12-14)
+- [ ] Amulets: "Roll for 500B (SSA)" - the guaranteed double-passive Supreme Star Amulet roll. Capture how the game
+      offers it (generator option / remote args), then let Auto Star Amulet use it. Was removed from the menu
+      because it only stopped the roll with "not captured yet"; the user wants it back, working.
+- [ ] Memory Match "gets stuck": debug log is on (Pollenix_mm_debug.txt), check it after the next game.
