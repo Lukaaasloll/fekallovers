@@ -131,7 +131,10 @@ return function(req)
     pcall(function() rayP.CollisionGroup = "Players" end)   -- floors as the player collides with them
     local function ground(p)
         rayP.FilterDescendantsInstances = { Players.LocalPlayer.Character }
-        local r = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
+        -- the floor right at the point first (from 30 above it hit the hive's roof/decor and the walk ended
+        -- on top of the hive), only then from high above
+        local r = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -40, 0), rayP)
+            or workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
         return r and (r.Position + Vector3.new(0, 3, 0)) or p
     end
     local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
