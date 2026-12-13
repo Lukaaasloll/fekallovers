@@ -970,7 +970,7 @@ input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoal
 ft(pProg,"Go For Item Goal","itemGoalOn")
 ft(pProg,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
 fs(pProg,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
-button(pProg,"Check What's Missing",function() pcall(Goals.step) end)
+button(pProg,"Check What's Missing",function() pcall(Goals.step,true) end)
 local lIG=info(pProg,"Item Goal: off")
 local lIGl={}
 for i=1,6 do lIGl[i]=label(pProg,"") end

@@ -219,7 +219,8 @@ local function fmtH(x)
     return tostring(math.floor(x))
 end
 
-local function step()
+-- dry = only work out the plan and the status lines ("Check What's Missing"): no buying, blending or switching
+local function step(dry)
     local f = Cfg.flags
     local goal = f.itemGoal
     if not goal or goal == "" then G.status = "pick an item"; return end
@@ -229,7 +230,7 @@ local function step()
     if plan.owned then
         G.status = "done: you already have " .. goal
         G.lines = {}
-        if f.itemGoalOn then f.itemGoalOn = false; restore() end
+        if f.itemGoalOn and not dry then f.itemGoalOn = false; restore() end
         return
     end
     if plan.how == "unknown" then
@@ -249,7 +250,7 @@ local function step()
     local st = Hive.stats(5) or {}
     -- materials the shops sell for HONEY (Royal Jelly at the Jelly Dispenser 1M each, Treats 10K): buy what's
     -- missing with spare honey ("Buy materials with honey", keeps "Keep honey" in reserve). Never Tickets.
-    if f.itemGoalBuyMats ~= false then
+    if f.itemGoalBuyMats ~= false and not dry then
         local reserve = math.max(0, tonumber(f.itemGoalKeepHoney) or 0) * 1e9
         for _, m in ipairs(missing) do
             local unit = BUY_HONEY[m.k] and honeyPrice(m.k, 1)
@@ -270,7 +271,7 @@ local function step()
     end
     -- blend whatever we can now (deepest first, the blender has to be free)
     local blended
-    if blenderIdle(st) then
+    if not dry and blenderIdle(st) then
         local inv = st.Eggs or {}
         for _, b in ipairs(plan.blend) do
             local can = b.count
@@ -284,7 +285,9 @@ local function step()
     end
     -- the goal itself
     local honeyOk = (plan.honeyNow or 0) >= (plan.honey or 0)
-    if #missing == 0 and #plan.blend == 0 then
+    if dry then
+        -- nothing to do in a check
+    elseif #missing == 0 and #plan.blend == 0 then
         if plan.how == "blend" then
             if (plan.goalCount or 0) <= 0 then
                 G.status = "done: you have " .. tostring(plan.goalHave) .. "x " .. goal
@@ -315,8 +318,8 @@ local function step()
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
         boost[m.k] = true
-        if src then
-            focus = focus or m
+        if src then focus = focus or m end
+        if src and not dry then
             for _, d in ipairs(src.disp or {}) do
                 local sel = type(f.dispensers) == "table" and table.clone(f.dispensers) or {}
                 if not sel[d] then sel[d] = true; setFlag("dispensers", sel) end
@@ -326,11 +329,11 @@ local function step()
             for _, fl in ipairs(src.flags or {}) do if not f[fl] then setFlag(fl, true) end end
         end
     end
-    if core then core.goalField = focus and SOURCES[focus.k].field or nil end
+    if core and not dry then core.goalField = focus and SOURCES[focus.k].field or nil end
     -- their tokens first while farming
     local tb = {}
     for _, n in ipairs(Tok.names or {}) do if boost[key(n)] then tb[n] = 120 end end
-    Tok.boost = next(tb) and tb or nil
+    if not dry then Tok.boost = next(tb) and tb or nil end
     -- status
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
