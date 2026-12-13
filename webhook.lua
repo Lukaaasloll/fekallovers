@@ -10,20 +10,60 @@ local W = {}
 -- resolve the executor's HTTP request function
 local httpreq = (syn and syn.request) or (http and http.request) or http_request or request
 
-local function post(url, body)
+local function post(url, body, method)
     if not (httpreq and url and url ~= "") then return false end
     local ok, res = pcall(httpreq, {
-        Url = url, Method = "POST",
+        Url = url, Method = method or "POST",
         Headers = { ["Content-Type"] = "application/json" },
         Body = HttpService:JSONEncode(body),
     })
+    W.lastRes = ok and type(res) == "table" and res or nil
     -- remember how the last send went (shown in the Webhook tab): Discord answers 204/200 when it took it
     local code = ok and type(res) == "table" and tonumber(res.StatusCode) or nil
     local good = ok and (code == nil or (code >= 200 and code < 300))
     W.last = os.date("%H:%M:%S ") .. (good and "OK" or "FAILED") .. (code and (" (" .. code .. ")") or "")
         .. ((not good and type(res) == "table" and res.Body) and (": " .. tostring(res.Body):sub(1, 80)) or "")
         .. ((not ok) and (": " .. tostring(res):sub(1, 80)) or "")
+    return good, code
+end
+
+-- ONE live message instead of a new one every time (no spam): the first report is posted with ?wait=true
+-- so Discord returns its id, later reports and events EDIT that message. Deleted? -> a new one is posted.
+-- The id is kept per webhook URL in a file, so reloads / rejoins keep editing the same message.
+local MSG_FILE = "Pollenix_webhook_msg.json"
+local function baseUrl(url) return (tostring(url):gsub("%?.*$", "")) end
+local function urlQuery(url) return tostring(url):match("%?(.*)$") end
+local function loadMsg(url)
+    local ok, t = pcall(function() return HttpService:JSONDecode(readfile(MSG_FILE)) end)
+    if ok and type(t) == "table" and t.url == baseUrl(url) then return t.id end
+end
+local function saveMsg(url, id)
+    pcall(writefile, MSG_FILE, HttpService:JSONEncode({ url = baseUrl(url), id = id }))
+end
+W.messageId = function() return loadMsg(Cfg.flags.wh_url or "") end
+local function deliver(url, body)
+    if Cfg.flags.wh_edit == false then return post(url, body) end
+    local q = urlQuery(url)
+    local id = loadMsg(url)
+    if id then
+        local edit = baseUrl(url) .. "/messages/" .. id .. (q and ("?" .. q) or "")
+        local good, code = post(edit, { content = body.content, embeds = body.embeds }, "PATCH")
+        if good then return true end
+        if code ~= 404 then return false end         -- message deleted: post a new one below
+    end
+    local good = post(baseUrl(url) .. "?wait=true" .. (q and ("&" .. q) or ""), body)
+    if good and W.lastRes and W.lastRes.Body then
+        local ok, m = pcall(HttpService.JSONDecode, HttpService, W.lastRes.Body)
+        if ok and type(m) == "table" and m.id then saveMsg(url, tostring(m.id)) end
+    end
     return good
+end
+
+-- events (boss kill, blender done, quest done...) are written INTO the live message: newest first, last 8
+local function evList()
+    local g = getgenv and getgenv() or {}
+    g.PollenixWhEvents = g.PollenixWhEvents or {}
+    return g.PollenixWhEvents
 end
 
 local function short(n)
@@ -117,7 +157,7 @@ local function code(v) return "`" .. tostring(v) .. "`" end
 
 -- the report: embed fields laid out like Macroware's "Honey Update" (session / current / rates side by side,
 -- planters, nectars, item changes in a code block) + the honey graph
-function W.send(title, extraLines)
+function W.send(title, extraLines, keepItems)
     local f = Cfg.flags
     local cur, cap = S.pollen()
     local honey = S.honey()
@@ -179,23 +219,29 @@ function W.send(title, extraLines)
             for i = 1, math.min(25, #ch) do ls[#ls + 1] = ("%s: %s%d"):format(ch[i][1], ch[i][2] > 0 and "" or "", ch[i][2]) end
             add("\u{26CF}\u{FE0F} Item Changes", { #ls > 0 and ("```\n" .. table.concat(ls, "\n") .. "\n```") or "no changes" }, false)
         end
-        if now then lastItems = now end
+        if now and not keepItems then lastItems = now end
+    end
+    local evs = evList()
+    if #evs > 0 and f.wh_edit ~= false then
+        local ls = {}
+        for i = #evs, math.max(1, #evs - 7), -1 do ls[#ls + 1] = "`" .. evs[i][1] .. "` " .. evs[i][2] end
+        add("\u{1F514} Events", ls, false)
     end
     if extraLines then add("\u{2139}\u{FE0F} Info", extraLines, false) end
     local content
     if f.wh_ping and f.wh_userid and f.wh_userid ~= "" then content = "<@" .. tostring(f.wh_userid) .. ">" end
     local hex = (tostring(f.wh_color or "")):gsub("#", "")
     local color = tonumber(hex, 16) or 16755370
-    return post(f.wh_url, {
+    return deliver(f.wh_url, {
         username = "Pollenix",
         content = content,
         embeds = { {
-            title = title or "\u{1F36F} Honey Update",
-            description = (title == nil) and ("**" .. plr.Name .. "**") or nil,
+            title = (f.wh_edit ~= false and "\u{1F36F} Honey Update") or title or "\u{1F36F} Honey Update",
+            description = (title == nil or f.wh_edit ~= false) and ("**" .. plr.Name .. "**") or nil,
             fields = fields,
             color = color,
             footer = { text = "Pollenix \u{2022} " .. os.date("%d.%m.%Y %H:%M") },
-            image = (f["whs_Show Graph"] ~= false and title == nil) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
+            image = (f["whs_Show Graph"] ~= false and (title == nil or f.wh_edit ~= false)) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
         } },
     })
 end
@@ -224,7 +270,7 @@ task.spawn(function()
             -- (it renders it on the PC and posts it through this webhook), so both arrive together
             pcall(function()
                 local St = req("sessionstats")
-                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = math.max(0.5, every / 3600) }) end
+                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = math.max(0.5, every / 3600), message_id = (Cfg.flags.wh_edit ~= false) and W.messageId() or nil }) end
             end)
         end
         task.wait(20)
@@ -236,10 +282,10 @@ task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.wh_test then
             Cfg.flags.wh_test = false
-            W.send("Pollenix — Test Webhook", { "Webhook is working.", "StatMonitor image from the SSB bot follows (if the bot runs)." })
+            W.send("Pollenix — Test Webhook", { "Webhook is working (" .. os.date("%H:%M:%S") .. ").", "StatMonitor image from the SSB bot follows (if the bot runs)." })
             pcall(function()
                 local St = req("sessionstats")
-                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = 1 }) end
+                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = 1, message_id = (Cfg.flags.wh_edit ~= false) and W.messageId() or nil }) end
             end)
         end
         task.wait(0.5)
@@ -249,7 +295,15 @@ end)
 -- event helper for other modules (quest/blender/badge complete, etc.)
 -- events (boss kill, quest done, ...) go out whenever a URL is set and that event's switch is on -
 -- the periodic report ("Send Webhook") doesn't have to be on for them
-function W.event(text) local u = Cfg.flags.wh_url; if u and u ~= "" then W.send(nil, { text }) end end
+function W.event(text)
+    local u = Cfg.flags.wh_url
+    if not (u and u ~= "") then return end
+    if Cfg.flags.wh_edit == false then return W.send(nil, { text }) end
+    local evs = evList()
+    evs[#evs + 1] = { os.date("%H:%M"), tostring(text) }
+    while #evs > 20 do table.remove(evs, 1) end
+    W.send(nil, nil, true)       -- rewrite the live message with the new event on top (item changes untouched)
+end
 
 return W
 end
