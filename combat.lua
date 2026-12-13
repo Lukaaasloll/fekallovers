@@ -320,6 +320,23 @@ local function afterKill(mon, pos, radius, maxTime)
     grabLoot(pos, radius, maxTime)
 end
 
+-- too strong for your bees? measure its HP over 40 s; if killing it would take > 20 min, give up and leave it
+-- for 2 h (verified: Lvl 12 Coconut Crab 250k HP at ~60 HP/s, Lvl 14 Commando Chick 500k at ~290 HP/s)
+local function tooStrong(mon, st)
+    if not (mon.hum and mon.hum.MaxHealth > 0) then return false end
+    if not st.at then st.at, st.hp = os.clock(), mon.hum.Health; return false end
+    if os.clock() - st.at < 40 then return false end
+    local rate = (st.hp - mon.hum.Health) / (os.clock() - st.at)
+    local left = rate > 0 and mon.hum.Health / rate or math.huge
+    st.at, st.hp = os.clock(), mon.hum.Health
+    if left <= 1200 then return false end
+    local base = mon.name:gsub("%s*%(.*$", "")
+    C.skipUntil[base] = os.clock() + 7200
+    C.lastError = os.date("%H:%M ") .. ("%s too strong for now (~%s min to kill) - skipping it for 2 h")
+        :format(base, left == math.huge and "?" or tostring(math.floor(left / 60)))
+    return true
+end
+
 local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
@@ -327,7 +344,7 @@ local function attack(mon, maxTime, noLoot, force)
     local useStinger =
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
-    local dpsAt, dpsHp
+    local dps = {}
     local up = Vector3.new(0, reach(mon) + (has(mon.name, "Mondo") and 30 or 12), 0)
     -- under a roof (King Beetle's cave: ceiling ~23 studs over the beetle) stay UNDER it: hovering on top of
     -- the cave puts you outside the fight - the beetle drops you as its target and heals (verified)
@@ -414,23 +431,7 @@ local function attack(mon, maxTime, noLoot, force)
             -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
             steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
         end
-        -- too strong for your bees? measure its HP over 40 s; if killing it would take > 20 min, give up and
-        -- leave it for 2 h (verified: Lvl 12 Coconut Crab, 250k HP, lost ~60 HP/s = over an hour)
-        if mon.hum and mon.hum.MaxHealth > 0 then
-            if not dpsAt then dpsAt, dpsHp = os.clock(), mon.hum.Health
-            elseif os.clock() - dpsAt > 40 then
-                local rate = (dpsHp - mon.hum.Health) / (os.clock() - dpsAt)
-                local left = rate > 0 and mon.hum.Health / rate or math.huge
-                if left > 1200 then
-                    local base = mon.name:gsub("%s*%(.*$", "")
-                    C.skipUntil[base] = os.clock() + 7200
-                    C.lastError = os.date("%H:%M ") .. ("%s too strong for now (~%s min to kill) - skipping it for 2 h")
-                        :format(base, left == math.huge and "?" or tostring(math.floor(left / 60)))
-                    break
-                end
-                dpsAt, dpsHp = os.clock(), mon.hum.Health
-            end
-        end
+        if tooStrong(mon, dps) then break end
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
@@ -463,6 +464,7 @@ local function kite(mon, maxTime)
         flyTo(mon.root.Position + away * (near + 4))
     end
     local side = 1
+    local dps = {}
     local lastPos, stuckT, healing, groundY = nil, os.clock(), false, nil
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
@@ -537,6 +539,7 @@ local function kite(mon, maxTime)
         if not lastPos or (r.Position - lastPos).Magnitude >= 1 then stuckT = os.clock() end
         lastPos = r.Position
         pcall(A.collect)
+        if tooStrong(mon, dps) then break end
         if os.clock() - t0 > (maxTime or 300) then break end
         task.wait(0.15)
     end
