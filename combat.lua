@@ -378,7 +378,7 @@ local function padTokens(root, padY, box, crabPos)
         if o:IsA("BasePart") and o.Name == "C" and o.Orientation.Z == 0 and o:FindFirstChild("Sparkles") then
             local p = o.Position
             local inside = math.abs(p.X - box[1].X) < box[2].X - 3 and math.abs(p.Z - box[1].Z) < box[2].Z - 3
-            if inside and math.abs(p.Y - padY) < 8 and flat(p, crabPos) > 20 and flat(p, root.Position) < 60 then
+            if inside and p.Y > padY - 4 and p.Y < padY + 12 and flat(p, crabPos) > 20 and flat(p, root.Position) < 60 then
                 local n = Tok.name(o)
                 local w = (n and Tok.worth[n]) or 10
                 if n and Tok.boost and Tok.boost[n] then w = math.max(w, Tok.boost[n]) end
