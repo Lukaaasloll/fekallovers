@@ -983,7 +983,7 @@ dropdown(pProg,"Route",Route.list,Cfg.flags.routeName or "Pick a route",function
 ft(pProg,"Run Route","routeRun")
 ft(pProg,"Park purchases stuck on missing items (10 min)","routeSkipStuck",true)
 local lRoute=info(pProg,"Route: off")
-button(pProg,"Restart Route From Step 1",function() if Cfg.flags.routeName then Route.reset(Cfg.flags.routeName) end end)
+button(pProg,"Restart Route From Step 1",function() if Cfg.flags.routeName then Route.reset(Route.realName(Cfg.flags.routeName)) end end)
 task.spawn(function() while lRoute.Parent do lRoute.Text="Route: "..(Cfg.flags.routeRun and tostring(Route.status) or "off")..((Route.parked and #Route.parked>0) and (" | parked: "..table.concat(Route.parked,", ")) or "") task.wait(2) end end)
 task.spawn(function()
     while lProg.Parent do

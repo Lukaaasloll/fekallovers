@@ -12,7 +12,23 @@ local Cfg, A = req("config"), req("actions")
 local HttpService = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local plr = game:GetService("Players").LocalPlayer
-local R = { status = "off", step = 0, total = 0, BUNDLED = { "Tad", "Fuzzy", "Blue" } }
+local R = { status = "off", step = 0, total = 0,
+    BUNDLED = { "Auto (hive colour)", "Blue Hive", "Red Hive", "White Hive", "Tad", "Fuzzy", "Blue" } }
+-- "Auto (hive colour)" plays the Blue / Red / White Hive route that matches your hive (Hive tab colour, or
+-- what most of your bees are). The three routes follow the usual community gear order (Noob -> Pro shop ->
+-- Mountain Top at 25 bees -> Porcelain gear at 33-35 -> macro path Bubble Mask + guard -> Diamond Mask /
+-- Petal Belt -> Coconut gear at 45) and then each colour's endgame: Blue Tide Popper / Petal Planter, Red
+-- Dark Scythe / Demon Mask / Heat-Treated & Hydroponic planters, White Gummyballer / Gummy Mask / Boots.
+-- Their "Farming Field: Best" steps farm the best field you have unlocked for your colour (game field data).
+local function realName(name)
+    if name == "Auto (hive colour)" then
+        local core = getgenv and getgenv().Pollenix
+        local c = core and core.hiveColor and core.hiveColor() or "blue"
+        return (c == "red" and "Red Hive") or (c == "white" and "White Hive") or "Blue Hive"
+    end
+    return name
+end
+R.realName = realName
 local function live() return not getgenv or getgenv().PollenixSID == SID end
 
 local DIR = "Pollenix_routes"
@@ -39,7 +55,7 @@ function R.load(name)
         pcall(function() body = readfile(DIR .. "/" .. file .. ".json") end)
     else
         local base = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
-        pcall(function() body = game:HttpGet(base .. "routes/" .. name .. ".json") end)
+        pcall(function() body = game:HttpGet(base .. "routes/" .. name:gsub(" ", "%%20") .. ".json") end)
     end
     local ok, steps = pcall(function() return HttpService:JSONDecode(body) end)
     if ok and type(steps) == "table" then cache[name] = steps; return steps end
@@ -179,6 +195,14 @@ local function doStep(s, st)
         for _, c in ipairs(s.Codes or {}) do pcall(A.redeem, c); task.wait(0.6) end
         return true, "redeemed " .. #(s.Codes or {}) .. " codes"
     elseif s.Type == "Farming Field" then
+        if s.Field == "Best" then
+            -- the best field unlocked for your hive colour, kept up to date while the route runs
+            Cfg.flags.routeAutoField = true
+            local ok, best = pcall(function() return req("progression").best() end)
+            if ok and best then Cfg.field = best end
+            return true, "farming the best field (" .. tostring(Cfg.field) .. ")"
+        end
+        Cfg.flags.routeAutoField = false
         if s.Field then Cfg.field = s.Field end
         return true, "farming " .. tostring(s.Field)
     elseif s.Type == "Purchase" then
@@ -237,6 +261,13 @@ end
 function R.tick()
     local name = Cfg.flags.routeName
     if not name or name == "" then R.status = "pick a route"; return end
+    local picked = name
+    name = realName(name)
+    if Cfg.flags.routeAutoField and os.clock() - (R._bestAt or 0) > 60 then
+        R._bestAt = os.clock()
+        local ok, best = pcall(function() return req("progression").best() end)
+        if ok and best and Cfg.field ~= best then Cfg.field = best end
+    end
     local steps = R.load(name)
     if not steps then R.status = "can't load route " .. name; return end
     local prog = loadProgress()
@@ -275,7 +306,7 @@ function R.tick()
             table.insert(prog.parked[name], parked)
         end
         R.step = i
-        R.status = ("step %d/%d %s: %s"):format(i, #steps, tostring(s.Type), ok and tostring(msg) or ("error " .. tostring(done)))
+        R.status = ((picked ~= name) and (name .. " - ") or "") .. ("step %d/%d %s: %s"):format(i, #steps, tostring(s.Type), ok and tostring(msg) or ("error " .. tostring(done)))
         if not (ok and done) then break end
         i = i + 1
         prog[name] = i; saveProgress(prog)
