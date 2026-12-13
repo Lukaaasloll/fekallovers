@@ -326,6 +326,7 @@ return function(req)
         local VIM = game:GetService("VirtualInputManager")
         dbg("glide: %.0f studs above the target", drop)
         local t0, fallAt, opened, lastP, lastMoveT = os.clock(), nil, false, root.Position, os.clock()
+        local launched = false
         while os.clock() - t0 < 30 do
             if M._gen ~= myGen or M.stopped or M.method ~= "Walk" then break end
             root, hum = hrp(); if not (root and hum) then break end
@@ -344,13 +345,23 @@ return function(req)
                         VIM:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
                         task.delay(0.2, function() VIM:SendKeyEvent(false, Enum.KeyCode.Space, false, game) end)
                     end)
-                    opened = true
+                    opened, launched = true, true
                     dbg("glider open at %s", tostring(p))
                 end
-                if os.clock() - t0 > 15 then dbg("no edge to glide from"); return false end
+                if os.clock() - t0 > 15 and not launched then dbg("no edge to glide from"); return false end
             else
                 hum:Move(d.Unit, false)                               -- steer at the target
-                if (st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.Landed) and os.clock() - fallAt > 1 then break end
+                if (st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.Landed) and os.clock() - fallAt > 0.6 then
+                    hum:Move(Vector3.zero, false)
+                    pcall(function() if A and A.parachute then A.parachute("Close") end end)
+                    if p.Y - target.Y > 40 and os.clock() - t0 < 25 then
+                        opened, fallAt, lastP, lastMoveT = false, nil, p, os.clock()   -- landed on a ledge: run on, glide again
+                        dbg("landed on a ledge at %s, again", tostring(p))
+                        launched = true
+                    else
+                        break
+                    end
+                end
             end
             task.wait(0.05)
         end
@@ -358,7 +369,7 @@ return function(req)
         if hum then hum:Move(Vector3.zero, false) end
         pcall(function() if A and A.parachute then A.parachute("Close") end end)
         dbg("glide ended at %s", tostring(root and root.Position))
-        return opened
+        return launched
     end
 
     local function walkTo(goal, myGen)
