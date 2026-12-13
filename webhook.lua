@@ -236,7 +236,11 @@ task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.wh_test then
             Cfg.flags.wh_test = false
-            W.send("Pollenix — Test Webhook", { "Webhook is working." })
+            W.send("Pollenix — Test Webhook", { "Webhook is working.", "StatMonitor image from the SSB bot follows (if the bot runs)." })
+            pcall(function()
+                local St = req("sessionstats")
+                if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = 1 }) end
+            end)
         end
         task.wait(0.5)
     end
