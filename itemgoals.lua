@@ -15,6 +15,11 @@ local RS = game:GetService("ReplicatedStorage")
 local G = { status = "off", lines = {} }
 
 local function key(name) return (tostring(name):gsub("%s", "")) end
+-- goal reached / bought -> a line in the live webhook message ("Send on Auto Progress Update")
+local function hook(text)
+    if not Cfg.flags["whs_Send on Auto Progress Update"] then return end
+    pcall(function() req("webhook").event(text) end)
+end
 
 -- where base materials come from (inventory key -> sources). field = best field to farm for its tokens,
 -- disp = dispensers to run, boss = boss to fight, flags = extras to switch on
@@ -283,6 +288,7 @@ local function step()
         if plan.how == "blend" then
             if (plan.goalCount or 0) <= 0 then
                 G.status = "done: you have " .. tostring(plan.goalHave) .. "x " .. goal
+                hook("Item Goal done: " .. tostring(plan.goalHave) .. "x " .. goal)
                 f.itemGoalOn = false; restore(); return
             elseif blenderIdle(st) then
                 pcall(A.blend, key(goal), plan.goalCount)
@@ -293,6 +299,7 @@ local function step()
             local ok, res = pcall(A.buy, goal, f.itemGoalQty or 1, cat)
             if ok and res ~= false then
                 G.status = "bought " .. goal .. " (" .. tostring(cat) .. ")"
+                hook("Item Goal: bought " .. goal)
                 G.lines = {}
                 f.itemGoalOn = false; restore(); return
             end

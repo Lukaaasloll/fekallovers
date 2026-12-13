@@ -20,6 +20,11 @@ local R = { status = "off", step = 0, total = 0,
 -- Petal Belt -> Coconut gear at 45) and then each colour's endgame: Blue Tide Popper / Petal Planter, Red
 -- Dark Scythe / Demon Mask / Heat-Treated & Hydroponic planters, White Gummyballer / Gummy Mask / Boots.
 -- Their "Farming Field: Best" steps farm the best field you have unlocked for your colour (game field data).
+-- route milestones into the live webhook message ("Send on Auto Progress Update")
+local function hook(text)
+    if not Cfg.flags["whs_Send on Auto Progress Update"] then return end
+    pcall(function() req("webhook").event(text) end)
+end
 local function realName(name)
     if name == "Auto (hive colour)" then
         local core = getgenv and getgenv().Pollenix
@@ -223,6 +228,7 @@ local function doStep(s, st)
             if R.owned(item, st) then
                 if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
                 if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false; pcall(function() req("itemgoals").restore() end) end
+                hook("Route: bought " .. item)
                 return true, "bought " .. item
             end
             return false, "tried to buy " .. item
@@ -326,7 +332,10 @@ function R.tick()
     end
     -- run quick steps back to back; stop at the first one that has to wait
     for _ = 1, 20 do
-        if i > #steps then R.step = #steps; R.status = "route finished"; return end
+        if i > #steps then
+            if R.status ~= "route finished" then hook("Route " .. name .. " finished") end
+            R.step = #steps; R.status = "route finished"; return
+        end
         local s = steps[i]
         local ok, done, msg, parked = pcall(doStep, s, stats())
         if ok and parked then
