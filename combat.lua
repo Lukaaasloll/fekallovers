@@ -686,8 +686,13 @@ end
 -- returns true if it went somewhere (the main loop then looks for the spawned boss)
 local function visitSpawner(list)
     if visitMondo(list) then return true end
+    C.spawnInfo = C.spawnInfo or {}
     for _, b in ipairs(SPAWNERS) do
         local name, key, cd = b[1], b[2], b[3]
+        if Cfg.flags["boss_" .. name] then
+            C.spawnInfo[name] = (os.clock() < (nextTry[key] or 0)) and ("retry in " .. math.floor(nextTry[key] - os.clock()) .. "s")
+                or (not bossReady(key, cd) and "cooldown") or "ready"
+        end
         if Cfg.flags["boss_" .. name] and os.clock() >= (nextTry[key] or 0) and bossReady(key, cd) then
             local present = false
             for _, m in ipairs(list) do if has(m.name, name) then present = true end end
@@ -778,6 +783,7 @@ function C.run()
             C.antChallenge()
         end
         local list = monsters()
+        C.loopAt = os.clock()
         local target, snail, bestScore
         local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
         local _, myRoot = S.char()
