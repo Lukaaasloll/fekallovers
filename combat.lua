@@ -340,7 +340,7 @@ end
 local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
 -- landing on the pad = every kind of flying off: no hold/gyro, no leftover move velocity, tween cancelled,
 -- normal humanoid state - you just stand (and can walk) on the platform
-local function releaseFlight(root, hum)
+local function releaseFlight(root, hum, padY)
     hold(root, false)
     for _, n in ipairs({ "KSMove", "KSHold", "KSGyro" }) do local o = root:FindFirstChild(n); if o then o:Destroy() end end
     -- cancels a running tween and switches the flight noclip off (halt on + off = reset, nothing stays blocked)
@@ -352,6 +352,12 @@ local function releaseFlight(root, hum)
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
     end
     root.AssemblyLinearVelocity = Vector3.zero
+    -- put the feet ON the platform: it landed with the flight noclip still on and sank into it (verified:
+    -- HRP 111.6 with the top at 112.0 - torso stuck inside the pad, Freefall, couldn't walk at all)
+    if padY and hum then
+        local y = padY + hum.HipHeight + root.Size.Y / 2 + 0.2
+        root.CFrame = CFrame.new(root.Position.X, y, root.Position.Z) * (root.CFrame - root.CFrame.Position)
+    end
 end
 -- are YOU walking (keys / stick)? then the script keeps its hands off the character for a moment
 local walkKeys = { "W", "A", "S", "D", "Up", "Down", "Left", "Right", "Space" }
@@ -494,8 +500,12 @@ local function attack(mon, maxTime, noLoot, force)
         elseif onPad then
             -- standing on the platform: flying is OFF (once, on landing); from here on it only WALKS:
             -- to the tokens the bees make up here, then back to the middle. Your own walking wins.
-            if not C.crabReleased then releaseFlight(root, hum); C.crabReleased = true end
             local padY = C.crabPadY
+            if not C.crabReleased then releaseFlight(root, hum, padY); C.crabReleased = true; C.crabStandY = nil end
+            -- sunk into the platform anyway (stuck, can't walk)? lift the feet back on top of it
+            if hum and root.Position.Y < padY + hum.HipHeight - 0.5 and root.Position.Y > padY - 3 then
+                releaseFlight(root, hum, padY)
+            end
             local padBox = { box[1], box[2] - Vector3.new(4, 0, 4) }
             if hum and not safe(root.Position, 4) then
                 -- a coconut warning under you: walk out of it (always, even while you're walking yourself)
