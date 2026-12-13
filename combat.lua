@@ -410,6 +410,7 @@ local function attack(mon, maxTime, noLoot, force)
         end
     end)
     C.crabSpotOnPad, C.crabPadY, C.crabLanded, C.crabReleased, C.crabWalking = nil, nil, false, false, false
+    C.crabBox, C.crabBoxSaved = {}, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -494,12 +495,19 @@ local function attack(mon, maxTime, noLoot, force)
             -- standing on the platform: flying is OFF (once, on landing); from here on it only WALKS:
             -- to the tokens the bees make up here, then back to the middle. Your own walking wins.
             if not C.crabReleased then releaseFlight(root, hum); C.crabReleased = true end
-            if hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
+            local padY = C.crabPadY
+            local padBox = { box[1], box[2] - Vector3.new(4, 0, 4) }
+            if hum and not safe(root.Position, 4) then
+                -- a coconut warning under you: walk out of it (always, even while you're walking yourself)
+                local out = dodge(root.Position, root.Position, padBox)
+                hum:MoveTo(Vector3.new(out.X, padY, out.Z)); C.crabWalking = true; C.lastDodge = os.clock()
+            elseif hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
                 C.crabTickAt = os.clock()
-                local padY = C.crabPadY
                 local home = Vector3.new(box[1].X, padY + 3, box[1].Z)
+                if not safe(home) then home = dodge(home, root.Position, padBox) end
                 local list = padTokens(root, padY, box, mon.root.Position)
-                local t = list[1]
+                local t
+                for _, e in ipairs(list) do if safe(e.o.Position) then t = e; break end end
                 if t and t.o.Parent then
                     hum:MoveTo(Vector3.new(t.o.Position.X, padY, t.o.Position.Z))
                     C.crabWalking = true
@@ -517,6 +525,24 @@ local function attack(mon, maxTime, noLoot, force)
         else
             -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
             steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
+        end
+        if crabSpot then
+            C.crabBox = C.crabBox or {}
+            local cb = C.crabBox
+            if os.clock() - (C.crabBoxAt or 0) > 0.25 then
+                C.crabBoxAt = os.clock()
+                local _, csz = mon.model:GetBoundingBox()
+                cb[#cb + 1] = string.format("%.2f me=%.1f,%.1f,%.1f hp=%s crab=%.1f,%.1f,%.1f (h%.0f) d=%.1f pad=%s land=%s walk=%s safe=%s hz=%d",
+                    os.clock(), root.Position.X, root.Position.Y, root.Position.Z, hum and math.floor(hum.Health) or "?",
+                    mon.root.Position.X, mon.root.Position.Y, mon.root.Position.Z, csz.Y, flat(root.Position, mon.root.Position),
+                    tostring(C.crabPadY and math.floor(C.crabPadY)), tostring(C.crabLanded), tostring(C.crabWalking),
+                    tostring(safe(root.Position, 0)), #(C.hazards or {}))
+                if #cb > 100 then table.remove(cb, 1) end
+            end
+            if hum and hum.Health <= 0 and writefile and not C.crabBoxSaved then
+                C.crabBoxSaved = true
+                pcall(writefile, "Pollenix_crabdeath.txt", os.date("%Y-%m-%d %H:%M:%S") .. "\n" .. table.concat(cb, "\n"))
+            end
         end
         if tooStrong(mon, dps) then break end
         if useStinger and os.clock() - lastStinger > 20 then
