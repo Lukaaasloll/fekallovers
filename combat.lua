@@ -410,7 +410,7 @@ local function attack(mon, maxTime, noLoot, force)
         end
     end)
     C.crabSpotOnPad, C.crabPadY, C.crabLanded, C.crabReleased, C.crabWalking = nil, nil, false, false, false
-    C.crabBox, C.crabBoxSaved, C.crabNoclipOff = {}, false, false
+    C.crabBox, C.crabBoxSaved, C.crabNoclipOff, C.crabKilled = {}, false, false, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -429,8 +429,19 @@ local function attack(mon, maxTime, noLoot, force)
         -- instead of calling it dead (that ended the fight right after landing and ran the loot trip next
         -- to the living crab, verified 17:40)
         if crabSpot and not alive(mon) then
-            for _, m in ipairs(monsters()) do
-                if has(m.name, "Coconut Crab") and alive(m) and mine(m) then mon = m; break end
+            -- really killed? the game writes the kill time (MonsterTimes.CoconutCrab); otherwise wait up to 6 s
+            -- for the new model on the platform before giving up (no loot trip next to a living crab)
+            local t1 = os.clock()
+            while os.clock() - t1 < 6 and on() and S.alive() do
+                local st = Hive.stats(0)
+                local k = st and st.MonsterTimes and tonumber(st.MonsterTimes.CoconutCrab)
+                if k and os.time() - k < 120 then C.crabKilled = true; break end
+                local found
+                for _, m in ipairs(monsters()) do
+                    if has(m.name, "Coconut Crab") and alive(m) and mine(m) then found = m; break end
+                end
+                if found then mon = found; break end
+                task.wait(0.5)
             end
         end
         if not (alive(mon) and (force or wanted(mon))) then break end
@@ -448,8 +459,21 @@ local function attack(mon, maxTime, noLoot, force)
             local cf, size = mon.model:GetBoundingBox()
             -- the height is fixed for the whole fight: following its top moved the platform up when the crab
             -- jumped and threw you off (verified, 100 -> 3 HP)
-            C.crabPadY = C.crabPadY or (cf.Position.Y + size.Y / 2 + 20)   -- its jump reaches ~8 over its top
+            -- the platform height is fixed for the whole fight (following the crab's top moved it up when the
+            -- crab jumped and threw you off). 20 over its top (its jump reaches ~8 over it), BUT you must stay
+            -- inside its Territory box (top y ~116.9): standing above it the game resets the crab - new model,
+            -- full HP, "dead" to us (verified 17:40 / 17:47 with the pad at 117-118)
+            if not C.crabPadY then
+                local want = cf.Position.Y + size.Y / 2 + 20
+                local terr = workspace:FindFirstChild("Territories") and workspace.Territories:FindFirstChild("CoconutTerritory")
+                local hh = hum and hum.HipHeight or 2
+                if terr and terr:IsA("BasePart") then
+                    want = math.min(want, terr.Position.Y + terr.Size.Y / 2 - hh - root.Size.Y / 2 - 2.5)
+                end
+                C.crabPadY = want
+            end
             local padY = C.crabPadY
+            local standY = padY + (hum and hum.HipHeight or 2) + root.Size.Y / 2   -- HRP height standing on it
             if not crabPad or not crabPad.Parent then
                 crabPad = Instance.new("Part")
                 crabPad.Name = "PollenixCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
@@ -458,31 +482,27 @@ local function attack(mon, maxTime, noLoot, force)
             end
             crabPad.Size = Vector3.new(box[2].X * 2, 1, box[2].Z * 2)
             crabPad.CFrame = CFrame.new(box[1].X, padY - 0.5, box[1].Z)
-            -- solid only once you're above it, so flying up from the field doesn't bump into its underside
-            -- solid whenever you're not below it: the old "> top + 1.5" switched it off as soon as you stood on it
-            -- (HRP ~ top + 1..3) - you sank through, got pushed back up and bobbed up and down
-            crabPad.CanCollide = root.Position.Y > padY - 1
-            -- NOT straight over it: when it jumps it reaches the platform (verified: died standing right over it).
-            -- Keep a spot on the platform ~26 studs to the side, and only move when the crab comes within 16.
-            -- Macroware's spot: the MIDDLE of the Coconut Field on the platform, and you don't move from there
-            -- for the whole fight (no following the crab, no stepping aside) - the bees do the rest
+            -- solid only when your feet are above it: coming up from below with it solid got the torso stuck
+            -- INSIDE it (Freefall, couldn't walk or lift out, verified 17:47); standing on it (HRP = standY) it's solid
+            crabPad.CanCollide = root.Position.Y > standY - 1.2
+            -- Macroware's spot: the MIDDLE of the Coconut Field on the platform
             local spot = Vector3.new(box[1].X, 0, box[1].Z)
-            goal = Vector3.new(spot.X, padY + 3, spot.Z)
-            onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
+            goal = Vector3.new(spot.X, standY + 0.5, spot.Z)
+            onPad = flat(root.Position, goal) < 8 and root.Position.Y > standY - 1 and root.Position.Y < standY + 2.5
             -- once you've landed, the script lets go: you STAND on the platform (no flying, no hold) and can
             -- walk around on it yourself; it only takes over again if you fall off below it
             if onPad then C.crabLanded = true end
             if C.crabLanded then
                 if root.Position.Y > padY - 3 then onPad = true else C.crabLanded, C.crabReleased = false, false end
             end
-            -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
-            -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
             -- over the spot: flight noclip off BEFORE setting down, so you land ON the pad, not in it
             if not onPad and flat(root.Position, goal) < 10 and not C.crabNoclipOff then
                 C.crabNoclipOff = true
                 pcall(function() Move.halt(true); Move.halt(false) end)
             end
-            if not onPad and root.Position.Y < padY + 6 and flat(root.Position, goal) > 6 then
+            -- get there from ABOVE: below / level with the pad -> straight up first (it isn't solid from below),
+            -- then across high, then down onto it - gliding over at crab height killed you (verified)
+            if not onPad and root.Position.Y < padY + 6 then
                 goal = Vector3.new(root.Position.X, padY + 14, root.Position.Z)
             elseif not onPad and flat(root.Position, goal) > 6 then
                 goal = Vector3.new(goal.X, math.max(root.Position.Y, padY + 14), goal.Z)
@@ -593,7 +613,7 @@ local function attack(mon, maxTime, noLoot, force)
     if crabPad then crabPad:Destroy(); crabPad = nil end
     -- drop down and grab the loot where it died - only if it DID die (picking up tokens next to a crab you
     -- just gave up on flew you into it, verified)
-    if not noLoot and C.running and S.alive() and mon.root and not alive(mon) then
+    if not noLoot and C.running and S.alive() and mon.root and not alive(mon) and (not crabSpot or C.crabKilled) then
         afterKill(mon, mon.root.Position)
     end
 end
