@@ -303,7 +303,7 @@ task.spawn(function()
             was = true
             local ok, err = pcall(step)
             if not ok then G.status = "error: " .. tostring(err) end
-        elseif was then
+        elseif was or saved then          -- also when a route started / stopped it between two checks
             was = false
             restore()
             -- keep "done: ..." / "bought ..." visible after it switched itself off

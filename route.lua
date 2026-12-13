@@ -209,7 +209,7 @@ local function doStep(s, st)
         local item = s.Item
         if R.owned(item, st) then
             if Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoal == (R.resolve(item) or {}).Type then
-                Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false
+                Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false; pcall(function() req("itemgoals").restore() end)
             end
             return true, "have " .. item
         end
@@ -222,7 +222,7 @@ local function doStep(s, st)
             st = stats()
             if R.owned(item, st) then
                 if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
-                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false end
+                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false; pcall(function() req("itemgoals").restore() end) end
                 return true, "bought " .. item
             end
             return false, "tried to buy " .. item
@@ -258,7 +258,7 @@ local function doStep(s, st)
             R._stuckSince[item] = R._stuckSince[item] or os.clock()
             if os.clock() - R._stuckSince[item] > 600 then
                 R._stuckSince[item] = nil
-                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false end
+                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false; pcall(function() req("itemgoals").restore() end) end
                 return true, "parked " .. item .. " (missing " .. txt .. ")", item
             end
             return false, ("saving for %s - missing %s (parks it in %d min)"):format(item, txt, math.ceil((600 - (os.clock() - R._stuckSince[item])) / 60))
