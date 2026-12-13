@@ -660,10 +660,34 @@ local function kite(mon, maxTime)
         end
         return best
     end
+    -- a spot `dist` from the boss toward `pref` that has ground under it (Mondo's Mountain Top is a plateau:
+    -- backing straight away walked you off the edge, 100 studs down, and you stayed there - verified 21:07)
+    local function hasFloor(p, r)
+        rp.FilterDescendantsInstances = { r.Parent, workspace:FindFirstChild("Monsters") }
+        return workspace:Raycast(p + Vector3.new(0, 4, 0), Vector3.new(0, -14, 0), rp) ~= nil
+    end
+    local function groundSpot(bp, y, pref, dist, r)
+        local base = math.atan2(pref.Z, pref.X)
+        for _, off in ipairs({ 0, 25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180 }) do
+            local a = base + math.rad(off)
+            local p = Vector3.new(bp.X + math.cos(a) * dist, y, bp.Z + math.sin(a) * dist)
+            if hasFloor(p, r) then return p end
+        end
+        return nil
+    end
     while on() and alive(mon) and S.alive() and wanted(mon) do
         local _, r, hum = S.char()
         if not (r and hum) then break end
         local bp = mon.root.Position
+        if front and (r.Position.Y < bp.Y - 15 or (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude > far + 70) then
+            -- fell off the plateau / far behind: go back up, landing on our side of it
+            local away = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
+            away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
+            hold(r, false)
+            flyTo(groundSpot(bp, bp.Y, away, far + 6, r) or (bp + away * (far + 6)))
+            local _, r2 = S.char(); if r2 then hold(r2, false) end
+            task.wait(0.3)
+        else
         local me = Vector3.new(r.Position.X, 0, r.Position.Z)
         local flat = me - Vector3.new(bp.X, 0, bp.Z)
         local d = flat.Magnitude
@@ -683,7 +707,10 @@ local function kite(mon, maxTime)
         elseif healing and front then
             -- Mondo: no floating up to heal (hovering over it got you killed, 21:00) - walk away out of its
             -- reach and wait there until you're healed, then come back behind it
-            if d < far + 25 then hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (far + 30)) else hum:MoveTo(r.Position) end
+            if d < far + 25 then
+                local t = groundSpot(bp, y, dir, far + 30, r)
+                hum:MoveTo(t or r.Position)
+            else hum:MoveTo(r.Position) end
         elseif healing then
             groundY = groundY or y
             local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
@@ -702,13 +729,14 @@ local function kite(mon, maxTime)
             hum:MoveTo(Vector3.new(me.X, y, me.Z) + perp * 14)
             task.wait(0.6)
         elseif d < near then
-            hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- too close: back off
+            local t = front and groundSpot(bp, y, dir, near + 5, r) or (Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))
+            hum:MoveTo(t or r.Position)                                     -- too close: back off
         elseif front then
             -- stand behind it (opposite to where it's looking), just outside its reach, walking there
             local lk = mon.root.CFrame.LookVector
             lk = Vector3.new(lk.X, 0, lk.Z)
             lk = lk.Magnitude > 0.1 and lk.Unit or dir
-            local spot = Vector3.new(bp.X, y, bp.Z) - lk * (near + 6)
+            local spot = groundSpot(bp, y, -lk, near + 6, r) or r.Position
             if (Vector3.new(spot.X, 0, spot.Z) - me).Magnitude > 4 then hum:MoveTo(spot) else hum:MoveTo(r.Position) end
         elseif d > far then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up
@@ -721,6 +749,7 @@ local function kite(mon, maxTime)
         if tooStrong(mon, dps) then break end
         if os.clock() - t0 > (maxTime or 300) then break end
         task.wait(0.15)
+        end -- not fallen off
     end
     local _, r = S.char()
     if r then hold(r, false) end
