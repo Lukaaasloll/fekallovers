@@ -251,7 +251,17 @@ return function(req)
         local dLen = direct and pathLen(direct) or (target - from).Magnitude * 1.6
         local toC = compute(from, ground(plat.Position)); if not toC then return false end
         local fromL = compute(CANNON_LAND + Vector3.new(0, 3, 0), ground(target)); if not fromL then return false end
-        local tCannon = (pathLen(toC) + pathLen(fromL)) / ws + 5
+        -- after landing on Mountain Top we glide towards the target (verified: the cannon flight itself can't be
+        -- steered - it always lands on Mountain Top; the glider does ~70 studs/s and ~2.9 studs per stud of height)
+        local afterLand = pathLen(fromL) / ws
+        local glideOK = not (Cfg and Cfg.flags and Cfg.flags.walkGlide == false)
+        if glideOK and CANNON_LAND.Y - target.Y > 40 then
+            local flatD = ((target - CANNON_LAND) * flat).Magnitude
+            local range = (CANNON_LAND.Y - target.Y) * 2.9
+            local glided = math.min(flatD, range)
+            afterLand = math.min(afterLand, glided / 70 + 2 + math.max(0, flatD - glided) * 1.3 / ws)
+        end
+        local tCannon = pathLen(toC) / ws + 4 + afterLand
         local tWalk = dLen / ws
         dbg("cannon? walk %.0fs vs cannon %.0fs", tWalk, tCannon)
         if tCannon > tWalk * 0.8 then return false end
@@ -320,10 +330,10 @@ return function(req)
     -- Glide down instead of walking when the target is far below (Mountain Top -> hive etc.): run towards it,
     -- over the edge, open the glider (parachute remote + Space, like a player) and steer straight at the target.
     -- Measured with your glider: ~70 studs/s forward, sinks ~24 studs/s => ~2.9 studs forward per stud of height.
-    local function glideDown(target, myGen)
+    local function glideDown(target, myGen, minDrop)
         local root, hum = hrp(); if not (root and hum) then return false end
         local drop = root.Position.Y - target.Y
-        if drop < 80 then return false end
+        if drop < (minDrop or 80) then return false end
         if Cfg and Cfg.flags and Cfg.flags.walkGlide == false then return false end
         local A; pcall(function() A = req("actions") end)
         local VIM = game:GetService("VirtualInputManager")
@@ -381,7 +391,10 @@ return function(req)
         pcall(preparePass)
         pcall(glideDown, target, myGen)
         local okVia, usedRose = pcall(viaRose, target, myGen)
-        if not (okVia and usedRose) then pcall(tryCannon, target, myGen) end
+        if not (okVia and usedRose) then
+            local okC, shot = pcall(tryCannon, target, myGen)
+            if okC and shot then pcall(glideDown, target, myGen, 40) end   -- from Mountain Top glide on towards it
+        end
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
