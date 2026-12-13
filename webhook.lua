@@ -157,11 +157,27 @@ function W.send(title, extraLines)
 end
 
 -- periodic stats sender
+-- The time of the last report is kept across reloads and rejoins (file), so loading the script again does
+-- NOT send a report straight away - before, every reload/rejoin posted one at once (spam while testing).
+local LAST_FILE = "Pollenix_webhook_last.txt"
+local function lastSent()
+    local t = getgenv and getgenv().PollenixWhLast
+    if not t then pcall(function() if isfile and isfile(LAST_FILE) then t = tonumber(readfile(LAST_FILE)) end end) end
+    return t or 0
+end
+local function markSent()
+    local now = os.time()
+    if getgenv then getgenv().PollenixWhLast = now end
+    pcall(function() writefile(LAST_FILE, tostring(now)) end)
+end
 task.spawn(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.wh_send then W.send() end
-        local mins = tonumber(Cfg.flags.wh_freq) or 30
-        task.wait(math.max(60, mins * 60))
+        local every = math.max(60, (tonumber(Cfg.flags.wh_freq) or 30) * 60)
+        if Cfg.flags.wh_send and os.time() - lastSent() >= every then
+            markSent()
+            W.send()
+        end
+        task.wait(20)
     end
 end)
 
