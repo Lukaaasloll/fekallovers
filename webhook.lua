@@ -11,12 +11,18 @@ local httpreq = (syn and syn.request) or (http and http.request) or http_request
 
 local function post(url, body)
     if not (httpreq and url and url ~= "") then return false end
-    local ok = pcall(httpreq, {
+    local ok, res = pcall(httpreq, {
         Url = url, Method = "POST",
         Headers = { ["Content-Type"] = "application/json" },
         Body = HttpService:JSONEncode(body),
     })
-    return ok
+    -- remember how the last send went (shown in the Webhook tab): Discord answers 204/200 when it took it
+    local code = ok and type(res) == "table" and tonumber(res.StatusCode) or nil
+    local good = ok and (code == nil or (code >= 200 and code < 300))
+    W.last = os.date("%H:%M:%S ") .. (good and "OK" or "FAILED") .. (code and (" (" .. code .. ")") or "")
+        .. ((not good and type(res) == "table" and res.Body) and (": " .. tostring(res.Body):sub(1, 80)) or "")
+        .. ((not ok) and (": " .. tostring(res):sub(1, 80)) or "")
+    return good
 end
 
 local function short(n)
