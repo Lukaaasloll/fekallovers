@@ -401,28 +401,9 @@ local function attack(mon, maxTime, noLoot, force)
             crabPad.CanCollide = root.Position.Y > padY + 1.5
             -- NOT straight over it: when it jumps it reaches the platform (verified: died standing right over it).
             -- Keep a spot on the platform ~26 studs to the side, and only move when the crab comes within 16.
-            local cpos = Vector3.new(cf.Position.X, 0, cf.Position.Z)
-            local spot = C.crabSpotOnPad
-            if hurt then
-                -- low on health: the platform corner farthest from the crab until you've healed
-                local far, fd
-                for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-                    local c = Vector3.new(box[1].X + sx * (box[2].X - 3), 0, box[1].Z + sz * (box[2].Z - 3))
-                    if not fd or flat(c, cpos) > fd then far, fd = c, flat(c, cpos) end
-                end end
-                spot = far
-                C.crabSpotOnPad = spot
-            elseif not spot or flat(spot, cpos) < 16 then
-                local away = Vector3.new(box[1].X, 0, box[1].Z) - cpos            -- towards the field centre...
-                if away.Magnitude < 4 then away = Vector3.new(1, 0, 0) end
-                local cand = cpos + away.Unit * 26
-                -- ...kept inside the platform
-                cand = Vector3.new(math.clamp(cand.X, box[1].X - box[2].X + 3, box[1].X + box[2].X - 3), 0,
-                    math.clamp(cand.Z, box[1].Z - box[2].Z + 3, box[1].Z + box[2].Z - 3))
-                if flat(cand, cpos) < 16 then cand = cpos - away.Unit * 26 end
-                spot = cand
-                C.crabSpotOnPad = spot
-            end
+            -- Macroware's spot: the MIDDLE of the Coconut Field on the platform, and you don't move from there
+            -- for the whole fight (no following the crab, no stepping aside) - the bees do the rest
+            local spot = Vector3.new(box[1].X, 0, box[1].Z)
             goal = Vector3.new(spot.X, padY + 3, spot.Z)
             onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
             -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
