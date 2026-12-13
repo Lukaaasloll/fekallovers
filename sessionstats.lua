@@ -130,7 +130,7 @@ task.delay(12, function()
 end)
 
 -- ===== StatMonitor log for the SSB bot's dashboard image (one line every 10 s, last 24 h) =====
--- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills   state: G gather / C convert / O other
+-- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills,buffs   state: G gather / C convert / O other
 local LOG = DIR .. "/stats_log" .. TAG .. ".csv"
 local necCache, necAt, logLines = { 0, 0, 0, 0, 0 }, 0, 0
 local function fieldOf(pos)
@@ -139,6 +139,53 @@ local function fieldOf(pos)
         if z:IsA("BasePart") and math.abs(pos.X - z.Position.X) <= z.Size.X / 2 + 4 and math.abs(pos.Z - z.Position.Z) <= z.Size.Z / 2 + 4 then return z.Name end
     end
 end
+-- active buffs (for the StatMonitor's BUFF UPTIME panel): the buff tiles at the top of the screen, matched by
+-- icon id against the game's Buffs module; stacks = the tile's "xN" (1 without a number). Any field's
+-- "<field> Boost" counts as "Field Boost". Written as name=stacks|name=stacks...
+local BUFFS = { "Haste", "Focus", "Bomb Combo", "Balloon Aura", "Inspire", "Melody", "Precision", "Baby Love",
+    "Blue Boost", "Red Boost", "White Boost", "Super Smoothie", "Stinger", "Pop Star Aura", "Scorching Star Aura",
+    "Gummy Star Aura", "Guiding Star Aura" }
+local buffIcons
+local function buffString()
+    if not buffIcons then
+        buffIcons = {}
+        pcall(function()
+            local B = require(game:GetService("ReplicatedStorage").Buffs)
+            local st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
+            local function add(name, as)
+                local ok, t = pcall(B.Get, name, st)
+                local id = ok and type(t) == "table" and tostring(t.Icon or ""):match("%d+$")
+                if id then buffIcons[id] = as or name end
+            end
+            for _, n in ipairs(BUFFS) do add(n) end
+            for _, f in ipairs(workspace.FlowerZones:GetChildren()) do add(f.Name .. " Boost", "Field Boost") end
+        end)
+    end
+    local have = {}
+    pcall(function()
+        local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+        for _, tg in ipairs(sg and sg:GetChildren() or {}) do
+            if tg.Name == "TileGrid" then
+                for _, t in ipairs(tg:GetChildren()) do
+                    local icon = t:FindFirstChild("Icon", true)
+                    local name = icon and buffIcons[tostring(icon.Image):match("%d+$") or ""]
+                    if name then
+                        local n = 1
+                        for _, d in ipairs(t:GetDescendants()) do
+                            if d:IsA("TextLabel") then n = tonumber((d.Text or ""):match("^x(%d+)")) or n end
+                        end
+                        have[name] = math.max(have[name] or 0, n)
+                    end
+                end
+            end
+        end
+    end)
+    local parts = {}
+    for name, n in pairs(have) do parts[#parts + 1] = name:gsub(" ", "") .. "=" .. n end
+    table.sort(parts)
+    return table.concat(parts, "|")
+end
+
 local function statLog(now, hn)
     local C = Core.Combat or {}
     local p = S.position and S.position()
@@ -158,7 +205,7 @@ local function statLog(now, hn)
     pcall(function() cur, cap = S.pollen() end)
     local line = table.concat({ now, string.format("%.0f", hn or 0), string.format("%.0f", cur or 0), string.format("%.0f", cap or 1),
         state, math.floor(necCache[1]), math.floor(necCache[2]), math.floor(necCache[3]), math.floor(necCache[4]),
-        math.floor(necCache[5]), kills }, ",") .. "\n"
+        math.floor(necCache[5]), kills, buffString() }, ",") .. "\n"
     ensureDir()
     pcall(function()
         if appendfile and isfile(LOG) then appendfile(LOG, line) else writefile(LOG, ((isfile(LOG) and readfile(LOG)) or "") .. line) end
