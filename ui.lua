@@ -662,9 +662,10 @@ section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
 section(pPl,"Active Planters")
 local lPlant={info(pPl,"1: \u{2014}"),info(pPl,"2: \u{2014}"),info(pPl,"3: \u{2014}")}
--- active planters: workspace.Planters (bulbs skipped), field by position, age from PlayerActiveTimes
+-- active planters: YOUR planters from the game's own planter list (A.myPlanters - workspace.Planters also holds
+-- other players' planters, so the list showed someone's Ticket Planter), growth %, age from PlayerActiveTimes
 local function fieldAt(pos)
-    local z=workspace:FindFirstChild("FlowerZones"); if not z then return "?" end
+    local z=workspace:FindFirstChild("FlowerZones"); if not (z and pos) then return "?" end
     for _,p in ipairs(z:GetChildren()) do
         if p:IsA("BasePart") and math.abs(pos.X-p.Position.X)<=p.Size.X/2 and math.abs(pos.Z-p.Position.Z)<=p.Size.Z/2 then return p.Name end
     end
@@ -673,23 +674,15 @@ end
 task.spawn(function()
     while lPlant[1].Parent do
         local list={}
-        local pf=workspace:FindFirstChild("Planters")
-        if pf then
-            for _,m in ipairs(pf:GetChildren()) do
-                if not m.Name:find("Bulb") then
-                    local part=m:IsA("BasePart") and m or m:FindFirstChildWhichIsA("BasePart",true)
-                    if part then list[#list+1]={name=m.Name,field=fieldAt(part.Position)} end
-                end
-            end
-        end
+        pcall(function() list=A.myPlanters() end)
         local st=Hive.stats(60)
         local times=st and st.PlayerActiveTimes
         for i=1,3 do
             local p=list[i]
             if p then
-                local placed=times and tonumber(times[p.name])
+                local placed=times and tonumber(times[tostring(p.type).." Planter"])
                 local age=placed and (math.floor((os.time()-placed)/3600).."h "..(math.floor((os.time()-placed)/60)%60).."m") or "?"
-                lPlant[i].Text=("%d: %s | %s | placed %s ago"):format(i,p.name:gsub(" Planter",""),p.field,age)
+                lPlant[i].Text=("%d: %s | %s | %d%% grown | placed %s ago"):format(i,tostring(p.type),fieldAt(p.pos),math.floor((p.growth or 0)*100+0.5),age)
             else
                 lPlant[i].Text=i..": \u{2014}"
             end
