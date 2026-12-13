@@ -333,7 +333,7 @@ return function(req)
     local function glideDown(target, myGen, minDrop)
         local root, hum = hrp(); if not (root and hum) then return false end
         local drop = root.Position.Y - target.Y
-        if drop < (minDrop or 80) then return false end
+        if drop < (minDrop or 100) then return false end   -- from lower hills (Stump: 92) the glide kept landing on ledges = slower than walking
         if Cfg and Cfg.flags and Cfg.flags.walkGlide == false then return false end
         local A; pcall(function() A = req("actions") end)
         local VIM = game:GetService("VirtualInputManager")
