@@ -1,4 +1,4 @@
--- ui.lua — KittySense menu (single draggable window), Macroware-style layout 1:1 <3
+-- ui.lua - Pollenix dashboard and settings (dark plum + honey; outline icons drawn from GUI frames)
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
@@ -25,6 +25,7 @@ local function flag(name, on) Cfg.flags[name] = on end
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
 local THEMES = {
+    ["Pollenix"]      = {"1C1620","211922","3A2D2A","2C222F","4C3D4D","F8EDE0","C1B0BF","FFC354","EDB968","5E5061"},
     ["Matcha"]        = {"1B1F1C","1E2320","2A312C","232925","2E3530","E6EAE4","8F988F","9CC3A5","7FA388","38403A"},
     ["Lavender mist"] = {"1D1E26","20212A","2C2D3A","25262F","30323F","E7E6EE","9493A6","B4A7E6","9A8FCB","3A3B4A"},
     ["Dusty rose"]    = {"1E1A20","221D24","2E272F","262027","332B34","EDE6EA","9E929A","D9A5B8","B98A9C","3D343E"},
@@ -35,21 +36,246 @@ local THEMES = {
     ["Mono soft"]     = {"1A1A1B","1D1D1E","2D2D2F","232324","2F2F31","ECECEE","99999E","D9D9DC","B4B4B8","3A3A3D"},
     ["Mint frost"]    = {"191E1E","1C2222","2A3232","212828","2D3535","E5EDEA","90A19B","A6DCC6","86BBA5","344040"},
 }
-local THEME_NAMES = {"Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
+local DEFAULT_THEME = "Pollenix"
+local THEME_NAMES = {DEFAULT_THEME,"Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
-    local t, src = {}, THEMES[name] or THEMES["Matcha"]
+    local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
     for i, k in ipairs(KEYS) do t[k] = hex(src[i]) end
     t.on = t.accent
     return t
 end
-if not THEMES[Cfg.flags.theme or ""] then Cfg.flags.theme = "Matcha" end
+-- the new look is plum + honey: switch everyone over once (picking another theme afterwards sticks)
+if Cfg.flags.themeV ~= 2 then Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 2 end
+if not THEMES[Cfg.flags.theme or ""] then Cfg.flags.theme = DEFAULT_THEME end
 local T = palette(Cfg.flags.theme)
 local FONT, FONTB = Enum.Font.GothamMedium, Enum.Font.GothamBold
 local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=i; return c end
-local function stroke(i,col,th) local s=Instance.new("UIStroke"); s.Color=col or T.stroke; s.Thickness=th or 1; s.Parent=i; return s end
+local function stroke(i,col,th)
+    local s=Instance.new("UIStroke")
+    s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    s.Color=col or T.stroke
+    s.Thickness=th or 1
+    s.Parent=i
+    return s
+end
 local function grad(i,c1,c2,rot) local g=Instance.new("UIGradient"); g.Color=ColorSequence.new(c1,c2); g.Rotation=rot or 0; g.Parent=i; return g end
 local function make(class,props,parent) local x=Instance.new(class); for k,v in pairs(props or {}) do x[k]=v end; if parent then x.Parent=parent end; return x end
+local function divider(parent, size, pos)
+    return make("Frame", {Size = size, Position = pos, BackgroundColor3 = T.stroke, BorderSizePixel = 0}, parent)
+end
+
+----------------------------------------------------------------------
+-- ICONS: one outline style for every tab, drawn from frames (lines = thin rotated frames with round
+-- ends, circles / boxes = UIStroke outlines) on a 24 x 24 grid, so they take any theme colour and
+-- need no uploaded images. icon:setColor(c) recolours one.
+----------------------------------------------------------------------
+local ICONS = {}
+local function pt(cx, cy, r, deg) local a = math.rad(deg); return cx + r * math.cos(a), cy - r * math.sin(a) end
+local function drawIcon(parent, name, size, color, pos)
+    local s = size / 24
+    local th = math.max(1.25, 1.8 * s)
+    local holder = make("Frame", {Size = UDim2.fromOffset(size, size), Position = pos or UDim2.new(), BackgroundTransparency = 1, Name = "Icon"}, parent)
+    local fills, strokes = {}, {}
+    local d = {}
+    function d.line(x1, y1, x2, y2)
+        local dx, dy = x2 - x1, y2 - y1
+        local len = math.sqrt(dx * dx + dy * dy) * s
+        local f = make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((x1 + x2) / 2 * s, (y1 + y2) / 2 * s),
+            Size = UDim2.fromOffset(len + th, th), Rotation = math.deg(math.atan2(dy, dx)), BackgroundColor3 = color, BorderSizePixel = 0}, holder)
+        make("UICorner", {CornerRadius = UDim.new(1, 0)}, f)
+        fills[#fills + 1] = f
+    end
+    function d.poly(closed, ...)
+        local p = {...}
+        for i = 1, #p - 2, 2 do d.line(p[i], p[i + 1], p[i + 2], p[i + 3]) end
+        if closed then d.line(p[#p - 1], p[#p], p[1], p[2]) end
+    end
+    function d.arc(cx, cy, r, a0, a1, arrow)
+        local n = math.max(3, math.ceil(math.abs(a1 - a0) / 18))
+        local px, py = pt(cx, cy, r, a0)
+        for i = 1, n do
+            local x, y = pt(cx, cy, r, a0 + (a1 - a0) * i / n)
+            d.line(px, py, x, y); px, py = x, y
+        end
+        if arrow then   -- arrow head at the end, pointing along the arc
+            local dir = a1 > a0 and 1 or -1
+            local tx, ty = -math.sin(math.rad(a1)) * dir, -math.cos(math.rad(a1)) * dir   -- screen tangent
+            local bx, by = px - tx * 3.2, py - ty * 3.2
+            d.line(px, py, bx - ty * 2.6, by + tx * 2.6)
+            d.line(px, py, bx + ty * 2.6, by - tx * 2.6)
+        end
+    end
+    local function outline(f, radius)
+        make("UICorner", {CornerRadius = radius}, f)
+        strokes[#strokes + 1] = make("UIStroke", {Color = color, Thickness = th, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, f)
+        return f
+    end
+    function d.circle(cx, cy, r)
+        local w = 2 * r * s - th
+        outline(make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx * s, cy * s), Size = UDim2.fromOffset(w, w), BackgroundTransparency = 1}, holder), UDim.new(1, 0))
+    end
+    function d.rect(x, y, w, h, rad)
+        outline(make("Frame", {Position = UDim2.fromOffset(x * s + th / 2, y * s + th / 2), Size = UDim2.fromOffset(w * s - th, h * s - th), BackgroundTransparency = 1}, holder), UDim.new(0, (rad or 2) * s))
+    end
+    function d.rrect(cx, cy, w, h, rot, rad)
+        outline(make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx * s, cy * s), Size = UDim2.fromOffset(w * s - th, h * s - th), Rotation = rot or 0, BackgroundTransparency = 1}, holder), UDim.new(0, (rad or 2) * s))
+    end
+    function d.dot(cx, cy, r)
+        local f = make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx * s, cy * s), Size = UDim2.fromOffset(2 * r * s, 2 * r * s), BackgroundColor3 = color, BorderSizePixel = 0}, holder)
+        make("UICorner", {CornerRadius = UDim.new(1, 0)}, f)
+        fills[#fills + 1] = f
+    end
+    function d.ngon(cx, cy, r, n, start)       -- closed regular polygon outline
+        local p = {}
+        for i = 0, n - 1 do local x, y = pt(cx, cy, r, (start or 90) + 360 * i / n); p[#p + 1] = x; p[#p + 1] = y end
+        d.poly(true, table.unpack(p))
+    end
+    function d.star(cx, cy, ro, ri, n, start)  -- closed star / scalloped badge outline
+        local p = {}
+        for i = 0, 2 * n - 1 do local x, y = pt(cx, cy, i % 2 == 0 and ro or ri, (start or 90) + 180 * i / n); p[#p + 1] = x; p[#p + 1] = y end
+        d.poly(true, table.unpack(p))
+    end
+    local fn = ICONS[name]
+    if fn then pcall(fn, d) end
+    local icon = {frame = holder}
+    function icon.setColor(c)
+        for _, f in ipairs(fills) do f.BackgroundColor3 = c end
+        for _, st in ipairs(strokes) do st.Color = c end
+    end
+    return icon
+end
+
+ICONS.home = function(d)
+    d.poly(false, 3, 11, 12, 3.5, 21, 11)
+    d.poly(false, 5, 9.5, 5, 20.5, 19, 20.5, 19, 9.5)
+    d.poly(false, 10, 20.5, 10, 14.5, 14, 14.5, 14, 20.5)
+end
+ICONS.pin = function(d)
+    d.arc(12, 9.5, 6.8, -25, 205)
+    local x1, y1 = pt(12, 9.5, 6.8, -25); local x2, y2 = pt(12, 9.5, 6.8, 205)
+    d.line(x1, y1, 12, 20); d.line(x2, y2, 12, 20)
+    d.circle(12, 9.5, 2.5)
+    d.line(7, 21.5, 17, 21.5)
+end
+ICONS.progress = function(d)
+    d.arc(12, 12, 8.5, 20, 160, true)
+    d.arc(12, 12, 8.5, 200, 340, true)
+    d.poly(true, 10, 8.6, 15.6, 12, 10, 15.4)
+end
+ICONS.tractor = function(d)
+    d.circle(7.5, 16, 4.3)
+    d.dot(7.5, 16, 1)
+    d.circle(18.3, 17.6, 2.7)
+    d.poly(false, 4, 11.5, 4, 5, 10.5, 5, 12, 11.5)
+    d.poly(false, 12, 11.5, 20.5, 11.5, 20.5, 15)
+    d.line(11.8, 16, 15.6, 16)
+    d.line(17, 11.5, 17, 7.5)
+end
+ICONS.planter = function(d)
+    d.line(4.5, 13, 19.5, 13)
+    d.poly(false, 6, 13, 7.5, 21, 16.5, 21, 18, 13)
+    d.line(12, 13, 12, 7.5)
+    d.poly(false, 12, 10, 8.8, 9.6, 7, 7.2, 7.2, 5, 9.8, 5.6, 12, 8.6)
+    d.poly(false, 12, 8.6, 13.8, 5, 17, 3.6, 17.6, 6.4, 15.6, 8.6, 12, 9.4)
+end
+ICONS.quest = function(d)
+    d.poly(false, 14.5, 3, 6.5, 3, 5, 4.5, 5, 19.5, 6.5, 21, 17.5, 21, 19, 19.5, 19, 7.5, 14.5, 3)
+    d.poly(false, 14, 3.5, 14, 8, 18.5, 8)
+    d.poly(false, 8.6, 14.2, 11, 16.6, 15.6, 11.6)
+end
+ICONS.blender = function(d)
+    d.poly(true, 6.5, 3, 17, 3, 15.5, 13, 8, 13)
+    d.poly(false, 17, 5, 19.8, 5, 19.8, 10.5, 16.2, 10.5)
+    d.rect(6.5, 13, 11, 8, 2)
+    d.dot(12, 17, 1.2)
+    d.line(10, 7, 14, 7)
+end
+ICONS.sticker = function(d)
+    d.poly(true, 12.5, 3, 21, 3, 21, 11.5, 11.5, 21, 3, 12.5)
+    d.circle(16.5, 7.5, 1.6)
+    d.arc(11.5, 12, 3, 210, 330)
+    d.dot(10, 10.2, 0.8); d.dot(13, 10.2, 0.8)
+end
+ICONS.swords = function(d)
+    d.poly(false, 3.5, 3.5, 7, 3.5, 17.5, 14)
+    d.line(3.5, 3.5, 3.5, 7); d.line(3.5, 7, 14, 17.5)
+    d.line(13, 19.5, 19.5, 13); d.line(17, 17, 20.5, 20.5)
+    d.poly(false, 20.5, 3.5, 17, 3.5, 6.5, 14)
+    d.line(20.5, 3.5, 20.5, 7); d.line(20.5, 7, 10, 17.5)
+    d.line(4.5, 13, 11, 19.5); d.line(7, 17, 3.5, 20.5)
+end
+ICONS.toolbox = function(d)
+    d.rect(3, 7, 18, 13.5, 2)
+    d.poly(false, 9, 7, 9, 4, 15, 4, 15, 7)
+    d.line(3.5, 12.8, 10.3, 12.8); d.line(13.7, 12.8, 20.5, 12.8)
+    d.rect(10.3, 11.2, 3.4, 3.4, 0.8)
+end
+ICONS.hive = function(d)
+    local r = 3.9
+    local w = r * math.sqrt(3)
+    d.ngon(12, 7.2, r, 6, 90)
+    d.ngon(12 - w / 2 - 0.3, 13.4 + 0.3, r, 6, 90)
+    d.ngon(12 + w / 2 + 0.3, 13.4 + 0.3, r, 6, 90)
+end
+ICONS.amulet = function(d)
+    d.star(12, 12, 9.4, 8.1, 8, 90)
+    d.star(12, 12.3, 4.6, 2.0, 5, 90)
+end
+ICONS.misc = function(d)
+    d.poly(false, 13, 20, 6.5, 20, 5, 18.5, 5, 4.5, 6.5, 3, 15.5, 3, 17, 4.5, 17, 10)
+    d.line(8, 7, 14, 7); d.line(8, 10.5, 14, 10.5); d.line(8, 14, 10.5, 14)
+    d.rect(12.5, 12.5, 9, 6.5, 1.8)
+    d.line(15, 19, 14, 21.3)
+end
+ICONS.gear = function(d)
+    local p = {}
+    for k = 0, 7 do
+        local b = k * 45
+        for _, q in ipairs({{7.2, b - 17}, {9.6, b - 9}, {9.6, b + 9}, {7.2, b + 17}}) do
+            local x, y = pt(12, 12, q[1], q[2]); p[#p + 1] = x; p[#p + 1] = y
+        end
+    end
+    d.poly(true, table.unpack(p))
+    d.circle(12, 12, 3)
+end
+ICONS.webhook = function(d)
+    d.circle(12, 6.5, 2.6); d.circle(6, 17.5, 2.6); d.circle(18, 17.5, 2.6)
+    d.line(10.7, 8.8, 7.3, 15.2)
+    d.line(8.6, 17.5, 15.4, 17.5)
+    d.line(13.3, 8.8, 16.7, 15.2)
+end
+ICONS.window = function(d)
+    d.rect(3, 4, 18, 16, 2)
+    d.line(3.5, 8.8, 20.5, 8.8)
+    d.dot(6.2, 6.4, 0.85); d.dot(8.8, 6.4, 0.85)
+end
+ICONS.wrench = function(d)
+    d.arc(16, 8, 4.6, 75, 375 - 60)
+    local x1, y1 = pt(16, 8, 4.6, 75); local x2, y2 = pt(16, 8, 4.6, 15)
+    d.line(x1, y1, 15.6, 7.6); d.line(x2, y2, 15.6, 7.6)
+    d.rrect(8.6, 15.4, 12.5, 4.2, -45, 2)
+end
+ICONS.cloud = function(d)
+    d.arc(7.5, 14.5, 3.5, 90, 270)
+    d.arc(12.5, 10.5, 5, 0, 180)
+    d.arc(17.5, 14, 4, 90, -90)
+    d.line(7.5, 18, 9.6, 18); d.line(14.4, 18, 17.5, 18)
+    d.line(12, 21, 12, 13.2)
+    d.poly(false, 9.4, 15.6, 12, 13, 14.6, 15.6)
+end
+ICONS.chevron = function(d) d.poly(false, 7, 9.5, 12, 14.5, 17, 9.5) end
+ICONS.search = function(d) d.circle(10.5, 10.5, 6.2); d.line(15.2, 15.2, 20.5, 20.5) end
+ICONS.play = function(d) d.poly(true, 7.5, 5, 18.5, 12, 7.5, 19) end
+ICONS.stop = function(d) d.rect(6, 6, 12, 12, 2) end
+
+-- Pollenix logo: three filled honey hexagons (each = three rotated bars, so no image is needed)
+local function hexFill(parent, cx, cy, r, color)
+    for _, rot in ipairs({0, 60, 120}) do
+        make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(r * math.sqrt(3), r),
+            Rotation = rot, BackgroundColor3 = color, BorderSizePixel = 0}, parent)
+    end
+end
 
 ----------------------------------------------------------------------
 -- ROOT
@@ -64,12 +290,46 @@ do local sid=getgenv and getgenv().PollenixSID
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 
-local win = make("Frame",{Size=UDim2.fromOffset(600,440),Position=UDim2.new(0.5,-300,0.5,-220),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
+local WIDTH, HEIGHT, TOP, NAV = 760, 536, 56, 200
+local CONTENT_X = NAV + 20
+local win = make("Frame",{
+    Size=UDim2.fromOffset(WIDTH,HEIGHT), Position=UDim2.fromScale(0.5,0.5),
+    AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=T.panel, BorderSizePixel=0, ClipsDescendants=false,
+},gui)
 corner(win,16); stroke(win,T.stroke,1)
+-- small screens: shrink the whole window to fit
+local uiScale = make("UIScale", {}, win)
+local function fitWindow()
+    local size = gui.AbsoluteSize
+    if size.X > 0 and size.Y > 0 then
+        uiScale.Scale = math.max(0.1, math.min(1, (size.X - 20) / WIDTH, (size.Y - 20) / HEIGHT))
+    end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindow)
+fitWindow()
 
-local topbar = make("Frame",{Size=UDim2.new(1,0,0,46),BackgroundTransparency=1},win)
-make("TextLabel",{Size=UDim2.new(0,240,1,0),Position=UDim2.fromOffset(18,0),BackgroundTransparency=1,Text="\u{273F} Pollenix \u{273F}",TextColor3=T.accent,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left},topbar)
-make("TextLabel",{Size=UDim2.new(0,240,1,0),Position=UDim2.new(1,-258,0,0),BackgroundTransparency=1,Text="press \u{016F} to hide",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},topbar)
+local topbar = make("Frame",{Size=UDim2.new(1,0,0,TOP),BackgroundTransparency=1,Active=true},win)
+do
+    local logo = make("Frame",{Size=UDim2.fromOffset(30,30),Position=UDim2.fromOffset(18,13),BackgroundTransparency=1},topbar)
+    hexFill(logo, 15, 7.5, 7, T.accent)
+    hexFill(logo, 8.6, 19, 7, T.accent)
+    hexFill(logo, 21.4, 19, 7, T.accent)
+end
+make("TextLabel",{Size=UDim2.fromOffset(120,TOP),Position=UDim2.fromOffset(56,0),BackgroundTransparency=1,Text="Pollenix",TextColor3=T.text,Font=FONTB,TextSize=22,TextXAlignment=Enum.TextXAlignment.Left},topbar)
+local VERSION = (tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or (getgenv and getgenv().PollenixBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")
+make("TextLabel",{Size=UDim2.fromOffset(120,TOP),Position=UDim2.fromOffset(160,2),BackgroundTransparency=1,Text="v1 \u{00B7} "..VERSION,TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},topbar)
+do
+local hide = make("TextButton",{Size=UDim2.fromOffset(118,32),Position=UDim2.new(1,-134,0,12),BackgroundColor3=T.row,Text="Hide UI  [\u{016F}]",TextColor3=T.text,Font=FONTB,TextSize=12,BorderSizePixel=0,AutoButtonColor=true},topbar)
+corner(hide,8); stroke(hide,T.stroke)
+hide.Activated:Connect(function() win.Visible = false end)
+-- hidden: a small button in the corner brings it back (the ů key still works too)
+local reopen = make("TextButton",{Name="ReopenPollenix",Size=UDim2.fromOffset(106,34),Position=UDim2.new(1,-14,1,-14),AnchorPoint=Vector2.new(1,1),
+    BackgroundColor3=T.panel,Text="Pollenix",TextColor3=T.accent,Font=FONTB,TextSize=13,BorderSizePixel=0,Visible=false},gui)
+corner(reopen,8); stroke(reopen,T.stroke)
+win:GetPropertyChangedSignal("Visible"):Connect(function() reopen.Visible = not win.Visible end)
+reopen.Activated:Connect(function() win.Visible = true end)
+end
+divider(win, UDim2.new(1,0,0,1), UDim2.fromOffset(0,TOP))
 do
     local dragging,sp,so
     topbar.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true; sp=i.Position; so=win.Position end end)
@@ -78,48 +338,124 @@ do
 end
 
 ----------------------------------------------------------------------
--- NAV
+-- SIDEBAR: search on top, the tabs, your profile at the bottom
 ----------------------------------------------------------------------
-local nav = make("Frame",{Size=UDim2.new(0,186,1,-56),Position=UDim2.fromOffset(10,50),BackgroundColor3=T.nav,BorderSizePixel=0},win)
-corner(nav,12)
-local card = make("Frame",{Size=UDim2.new(1,-16,0,58),Position=UDim2.fromOffset(8,8),BackgroundColor3=T.panel2,BorderSizePixel=0},nav)
-corner(card,10); stroke(card,T.stroke)
-local avH = make("Frame",{Size=UDim2.fromOffset(40,40),Position=UDim2.fromOffset(9,9),BackgroundColor3=T.accent,BorderSizePixel=0,ClipsDescendants=true},card)
-corner(avH,20); grad(avH,T.accent,T.accent2,45)
+local nav = make("Frame",{Size=UDim2.fromOffset(NAV,HEIGHT-TOP-1),Position=UDim2.fromOffset(0,TOP+1),BackgroundColor3=T.nav,BorderSizePixel=0},win)
+corner(nav,16)
+-- square off the top-right / right edge (only the window's bottom-left corner stays round)
+make("Frame",{Size=UDim2.new(0,16,1,0),Position=UDim2.new(1,-16,0,0),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
+make("Frame",{Size=UDim2.new(1,0,0,16),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
+divider(win, UDim2.fromOffset(1,HEIGHT-TOP-1), UDim2.fromOffset(NAV,TOP+1))
+
+local searchWrap = make("Frame",{Size=UDim2.new(1,-28,0,36),Position=UDim2.fromOffset(14,14),BackgroundColor3=T.row,BorderSizePixel=0},nav)
+corner(searchWrap,9); stroke(searchWrap,T.stroke)
+drawIcon(searchWrap,"search",15,T.sub,UDim2.fromOffset(11,10.5))
+local searchBox = make("TextBox",{Size=UDim2.new(1,-40,1,0),Position=UDim2.fromOffset(34,0),BackgroundTransparency=1,PlaceholderText="Search modules",PlaceholderColor3=T.sub,Text="",TextColor3=T.text,Font=FONT,TextSize=13,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left},searchWrap)
+
+local PROFILE_H = 74
+local navScroll = make("ScrollingFrame",{Size=UDim2.new(1,-16,1,-(62+PROFILE_H+8)),Position=UDim2.fromOffset(8,60),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
+make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},navScroll)
+make("UIPadding",{PaddingTop=UDim.new(0,4),PaddingRight=UDim.new(0,6)},navScroll)
+
+divider(nav, UDim2.new(1,-28,0,1), UDim2.new(0,14,1,-PROFILE_H))
+local card = make("Frame",{Size=UDim2.new(1,-28,0,PROFILE_H-14),Position=UDim2.new(0,14,1,-PROFILE_H+7),BackgroundTransparency=1},nav)
+local avH = make("Frame",{Size=UDim2.fromOffset(44,44),Position=UDim2.fromOffset(2,8),BackgroundColor3=T.accent2,BorderSizePixel=0,ClipsDescendants=true},card)
+corner(avH,22)
+make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=(plr.DisplayName:sub(1,1)):lower(),TextColor3=T.panel,Font=FONTB,TextSize=18},avH)
 make("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image="rbxthumb://type=AvatarHeadShot&id="..plr.UserId.."&w=150&h=150"},avH)
-make("TextLabel",{Size=UDim2.new(1,-58,0,20),Position=UDim2.fromOffset(56,10),BackgroundTransparency=1,Text=plr.DisplayName,TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
-make("TextLabel",{Size=UDim2.new(1,-58,0,16),Position=UDim2.fromOffset(56,31),BackgroundTransparency=1,Text="@"..plr.Name,TextColor3=T.accent,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
-local searchBox = make("TextBox",{Size=UDim2.new(1,-16,0,30),Position=UDim2.fromOffset(8,74),BackgroundColor3=T.row,PlaceholderText="Search",PlaceholderColor3=T.sub,Text="",TextColor3=T.text,Font=FONT,TextSize=13,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left},nav)
-corner(searchBox,8); stroke(searchBox,T.stroke); make("UIPadding",{PaddingLeft=UDim.new(0,10)},searchBox)
-local navScroll = make("ScrollingFrame",{Size=UDim2.new(1,-12,1,-142),Position=UDim2.fromOffset(6,112),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
-make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navScroll)
-make("TextLabel",{Size=UDim2.new(1,-16,0,22),Position=UDim2.new(0,10,1,-26),BackgroundTransparency=1,Text="\u{273F} Pollenix \u{273F} v1 \u{00B7} "..(tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or (getgenv and getgenv().PollenixBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main"),TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},nav)
+make("TextLabel",{Size=UDim2.new(1,-56,0,20),Position=UDim2.fromOffset(56,10),BackgroundTransparency=1,Text=plr.DisplayName,TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
+make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(56,31),BackgroundTransparency=1,Text="@"..plr.Name,TextColor3=T.accent,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
 
-local header = make("TextLabel",{Size=UDim2.new(1,-220,0,30),Position=UDim2.fromOffset(208,52),BackgroundTransparency=1,Text="Home",TextColor3=T.text,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left},win)
+----------------------------------------------------------------------
+-- CONTENT: page title (+ Start/Stop and the state on Home), one scrolling page per tab
+----------------------------------------------------------------------
+local header = make("TextLabel",{Size=UDim2.new(1,-CONTENT_X-260,0,40),Position=UDim2.fromOffset(CONTENT_X,TOP+14),BackgroundTransparency=1,Text="Home",TextColor3=T.text,Font=FONTB,TextSize=26,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},win)
+local headerRight = make("Frame",{Size=UDim2.fromOffset(250,40),Position=UDim2.new(1,-268,0,TOP+14),BackgroundTransparency=1},win)
 
-local pages, navItems = {}, {}
-local function showPage(name) for n,p in pairs(pages) do p.Visible=(n==name) end header.Text=name end
-local function setActive(rec)
-    for _,it in ipairs(navItems) do it.btn.BackgroundColor3=T.nav; it.ico.TextColor3=T.sub; it.lbl.TextColor3=T.sub end
-    rec.btn.BackgroundColor3=T.panel2; rec.ico.TextColor3=T.text; rec.lbl.TextColor3=T.text
+-- tab order in the sidebar; Auto Planters sits (indented) in the Auto Farm group
+local NAV_ORDER = {"Home","Teleports","Auto Progression","Auto Farm","Auto Planters","Auto Quest","Auto Blender","Stickers","Combat",
+    "Items","Hive","Amulets","Miscellaneous","Settings","Webhook","UI","Config","Server Hop"}
+local NAV_PARENT = {["Auto Planters"]="Auto Farm"}
+local orderOf = {}
+for i, n in ipairs(NAV_ORDER) do orderOf[n] = i end
+
+local pages, navItems, navByName = {}, {}, {}
+local current = "Home"
+local expanded = {}
+local refreshNav
+local function showPage(name)
+    current = name
+    for n,p in pairs(pages) do p.Visible=(n==name) end
+    header.Text=name
+    headerRight.Visible = (name == "Home")
 end
-local function addTab(name, icon)
-    local btn=make("TextButton",{Size=UDim2.new(1,0,0,34),BackgroundColor3=T.nav,AutoButtonColor=false,Text="",BorderSizePixel=0},navScroll)
+local function paint(rec, on)
+    rec.btn.BackgroundColor3 = on and T.panel2 or T.nav
+    rec.btn.BackgroundTransparency = on and 0 or 1
+    rec.stripe.Visible = on
+    rec.icon.setColor(on and T.accent or T.sub)
+    rec.lbl.TextColor3 = on and T.text or T.sub
+end
+local function setActive(rec)
+    for _,it in ipairs(navItems) do paint(it, it == rec) end
+end
+local function addTab(name, iconName)
+    local child = NAV_PARENT[name] ~= nil
+    local indent = child and 18 or 0
+    local btn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.nav,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0,LayoutOrder=orderOf[name] or 99},navScroll)
     corner(btn,9)
-    local ico=make("TextLabel",{Size=UDim2.fromOffset(28,34),Position=UDim2.fromOffset(6,0),BackgroundTransparency=1,Text=icon,TextColor3=T.sub,Font=FONT,TextSize=15},btn)
-    local lbl=make("TextLabel",{Size=UDim2.new(1,-38,1,0),Position=UDim2.fromOffset(36,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},btn)
-    local page=make("ScrollingFrame",{Size=UDim2.new(1,-216,1,-96),Position=UDim2.fromOffset(208,86),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Visible=false},win)
+    local stripe=make("Frame",{Size=UDim2.fromOffset(3,22),Position=UDim2.new(0,0,0.5,-11),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
+    corner(stripe,2)
+    local icon=drawIcon(btn, iconName or "", 20, T.sub, UDim2.fromOffset(14+indent,10))
+    local lbl=make("TextLabel",{Size=UDim2.new(1,-(46+indent+26),1,0),Position=UDim2.fromOffset(44+indent,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},btn)
+    local page=make("ScrollingFrame",{Size=UDim2.new(1,-CONTENT_X-16,1,-(TOP+70)),Position=UDim2.fromOffset(CONTENT_X,TOP+64),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Visible=false},win)
     make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
-    make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,12)},page)
+    make("UIPadding",{PaddingRight=UDim.new(0,10),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
     pages[name]=page
-    local rec={btn=btn,ico=ico,lbl=lbl,name=name}; navItems[#navItems+1]=rec
-    btn.MouseButton1Click:Connect(function() setActive(rec); showPage(name) end)
+    local rec={btn=btn,icon=icon,lbl=lbl,stripe=stripe,name=name,parent=NAV_PARENT[name]}
+    navItems[#navItems+1]=rec; navByName[name]=rec
+    -- a tab with children (Auto Farm): the row opens its page and unfolds the group, the arrow folds it
+    for c, p in pairs(NAV_PARENT) do
+        if p == name and not rec.chev then
+            rec.chevOpen = drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-24,0.5,-7))
+            rec.chevShut = drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-24,0.5,-7))
+            rec.chevShut.frame.Rotation = -90
+            rec.chev = make("TextButton",{Size=UDim2.fromOffset(30,40),Position=UDim2.new(1,-32,0,0),BackgroundTransparency=1,Text="",ZIndex=3},btn)
+            rec.chev.MouseButton1Click:Connect(function() expanded[name] = not expanded[name]; refreshNav() end)
+        end
+    end
+    btn.MouseButton1Click:Connect(function()
+        if rec.chev then expanded[name] = true end
+        setActive(rec); showPage(name); refreshNav()
+    end)
+    if refreshNav then refreshNav() end
     return page
 end
-searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-    local q=searchBox.Text:lower()
-    for _,it in ipairs(navItems) do it.btn.Visible=(q=="" or it.name:lower():find(q,1,true)~=nil) end
-end)
+-- which rows show: no search -> top level + the children of unfolded groups; searching -> every match,
+-- a match inside a folded group too (Auto Planters), with its group row above it
+refreshNav = function()
+    local q = searchBox.Text:lower()
+    local hit = {}
+    for _, it in ipairs(navItems) do hit[it.name] = (q == "" or it.name:lower():find(q, 1, true) ~= nil) end
+    for _, it in ipairs(navItems) do
+        local show
+        if q == "" then
+            show = (not it.parent) or expanded[it.parent] == true
+        else
+            show = hit[it.name]
+            if not show then
+                for _, c in ipairs(navItems) do if c.parent == it.name and hit[c.name] then show = true end end
+            end
+        end
+        it.btn.Visible = show
+        if it.chev then
+            local open = expanded[it.name] == true or (q ~= "" and show)
+            it.chevOpen.frame.Visible = open
+            it.chevShut.frame.Visible = not open
+        end
+    end
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(refreshNav)
 
 ----------------------------------------------------------------------
 -- CONTROLS
@@ -142,12 +478,14 @@ local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18
 local function toggle(page,text,default,cb,get)
     local r,t=baseRow(page); t.Text=text
     if get then default=get() and true or false end
-    local tr=make("Frame",{Size=UDim2.fromOffset(42,22),Position=UDim2.new(1,-54,0.5,-11),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,11)
+    local tr=make("Frame",{Size=UDim2.fromOffset(42,22),Position=UDim2.new(1,-96,0.5,-11),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,11)
+    local onoff=make("TextLabel",{Size=UDim2.fromOffset(40,22),Position=UDim2.new(1,-48,0.5,-11),BackgroundTransparency=1,Text=default and "ON" or "OFF",TextColor3=default and T.accent or T.sub,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},r)
     local dot=make("Frame",{Size=UDim2.fromOffset(16,16),Position=default and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,8)
     local st=default or false
     local function show(v)
         Tween:Create(tr,TweenInfo.new(0.15),{BackgroundColor3=v and T.on or T.off}):Play()
         Tween:Create(dot,TweenInfo.new(0.15),{Position=v and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8)}):Play()
+        onoff.Text=v and "ON" or "OFF"; onoff.TextColor3=v and T.accent or T.sub
     end
     make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text=""},r).MouseButton1Click:Connect(function()
         st=not st
@@ -296,22 +634,140 @@ local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,fun
 -- TABS (1:1 structure from the Macroware screenshots)
 ----------------------------------------------------------------------
 -- HOME
-local pHome=addTab("Home","🏠")
-section(pHome,"Pollenix")
-info(pHome,"made with love \u{2661}")
-local lNow=info(pHome,"Now: idle")
+local pHome=addTab("Home","home")
+local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
+local t0=os.clock()
+do
+local Prog; pcall(function() Prog=req("progression") end)
+-- what is it doing right now (one line, shared by the Activity card)
+local function activity()
+    if Core.stopped then return "Stopped" end
+    if Combat.busy then return "Fighting "..tostring(Combat.fightName or "a monster") end
+    if Core.roboRound then return "Robo Bear round" end
+    if Core.converting then return "Converting honey" end
+    if Core.paused then return "Fetching something" end
+    if Core.running then return "Farming "..tostring(Combat.fieldOverride or Core.questField or Core.goalField or Cfg.field or "") end
+    return "Idle"
+end
+
+-- Start / Stop (= Auto Farm, the same switch as on the Auto Farm page) and the run state, next to the title
+local startBtn=make("TextButton",{Size=UDim2.fromOffset(150,40),Position=UDim2.fromOffset(0,0),BackgroundColor3=T.accent,Text="",AutoButtonColor=true,BorderSizePixel=0},headerRight)
+corner(startBtn,10)
+local startIco=drawIcon(startBtn,"play",14,T.panel,UDim2.new(0,44,0.5,-7))
+local stopIco=drawIcon(startBtn,"stop",14,T.panel,UDim2.new(0,44,0.5,-7))
+local startLbl=make("TextLabel",{Size=UDim2.new(1,-66,1,0),Position=UDim2.fromOffset(64,0),BackgroundTransparency=1,Text="Start",TextColor3=T.panel,Font=FONTB,TextSize=16,TextXAlignment=Enum.TextXAlignment.Left},startBtn)
+local statePill=make("TextLabel",{Size=UDim2.fromOffset(88,40),Position=UDim2.fromOffset(162,0),BackgroundColor3=T.row,Text="Idle",TextColor3=T.text,Font=FONTB,TextSize=13,BorderSizePixel=0},headerRight)
+corner(statePill,10); stroke(statePill,T.stroke)
+startBtn.MouseButton1Click:Connect(function()
+    if Core.stopped then return end      -- Stop Everything is on: switch that off first
+    task.spawn(Core.toggle, not Core.farmOn)
+end)
+
+-- the stat card: hive, activity, session time
+local statCard=make("Frame",{Size=UDim2.new(1,0,0,84),BackgroundColor3=T.row,BorderSizePixel=0},pHome)
+corner(statCard,12); stroke(statCard,T.stroke)
+local statVals={}
+for i,name in ipairs({"Hive","Activity","Session"}) do
+    local col=make("Frame",{Size=UDim2.new(1/3,0,1,0),Position=UDim2.new((i-1)/3,0,0,0),BackgroundTransparency=1},statCard)
+    make("TextLabel",{Size=UDim2.new(1,-36,0,18),Position=UDim2.fromOffset(18,16),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},col)
+    statVals[name]=make("TextLabel",{Size=UDim2.new(1,-36,0,26),Position=UDim2.fromOffset(18,42),BackgroundTransparency=1,Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},col)
+    if i>1 then divider(col,UDim2.new(0,1,0,48),UDim2.fromOffset(0,18)) end
+end
+-- bees in the hive / hive slots (ClientStatCache Honeycomb: a cell table per slot, Type when a bee is in it)
+local function beeCount()
+    local bees,slots=0,0
+    pcall(function()
+        local st=Hive.stats(30)
+        for _,col in pairs(st and st.Honeycomb or {}) do
+            if type(col)=="table" then
+                for _,cell in pairs(col) do
+                    if type(cell)=="table" then slots=slots+1; if cell.Type then bees=bees+1 end end
+                end
+            end
+        end
+    end)
+    if slots==0 and Prog then pcall(function() bees=Prog.beeCount() end) end
+    return bees,slots
+end
+task.spawn(function()
+    local lastBees=0
+    while statCard.Parent do
+        local running=Core.farmOn or Core.running
+        startLbl.Text=running and "Stop" or "Start"
+        startIco.frame.Visible=not running; stopIco.frame.Visible=running
+        startBtn.BackgroundTransparency=Core.stopped and 0.5 or 0
+        statePill.Text=Core.stopped and "Stopped" or (Combat.busy and "Fighting") or (running and "Running") or "Idle"
+        statePill.TextColor3=(running and not Core.stopped) and T.accent or T.text
+        statVals.Activity.Text=activity()
+        statVals.Session.Text=hms(os.clock()-t0)
+        if os.clock()-lastBees>10 then
+            lastBees=os.clock()
+            local b,s=beeCount()
+            statVals.Hive.Text=s>0 and ("%d / %d bees"):format(b,s) or (b.." bees")
+        end
+        task.wait(1)
+    end
+end)
+
+end
+
+-- quick switches: the very same settings as on the Auto Farm / Auto Quest / Auto Planters pages
+make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Quick controls",TextColor3=T.text,Font=FONTB,TextSize=17,TextXAlignment=Enum.TextXAlignment.Left},pHome)
+toggle(pHome,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
+ft(pHome,"Auto Quest","autoquests")
+ft(pHome,"Auto Planters","autoplanters")
+
+-- Diagnostics: folded away, one click opens it
+local diag
+do
+local diagBtn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.panel2,Text="Diagnostics  \u{203A}",TextColor3=T.accent,Font=FONTB,TextSize=14,BorderSizePixel=0,AutoButtonColor=true},pHome)
+corner(diagBtn,10); stroke(diagBtn,T.stroke)
+diag=make("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},pHome)
+make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},diag)
+diagBtn.MouseButton1Click:Connect(function()
+    diag.Visible=not diag.Visible
+    diagBtn.Text=diag.Visible and "Diagnostics  \u{2039}" or "Diagnostics  \u{203A}"
+end)
+end
+
+-- (everything below that is diagnostics goes into `diag`)
+section(diag,"Script")
+info(diag,"Script version: Pollenix v1 ("..VERSION..")")
+local lTask=info(diag,"Current Task: Stopped")
+section(diag,"Stats Tracker")
+local lUp=info(diag,"Uptime: 00:00:00")
+local lSrv=info(diag,"Server Uptime: 00:00:00")
+local lDaily=info(diag,"Daily Honey: ?")
+local lHourly=info(diag,"Hourly Honey: ?")
+section(diag,"Debug")
+local lDbgId
+button(diag,"Upload Debug Info",function()
+    local out={}
+    local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
+    out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
+    out[#out+1]="Uptime: "..hms(os.clock()-t0).." | Farming: "..tostring(Core.running).." | Field: "..tostring(Cfg.field)
+    pcall(function() out[#out+1]="Config: "..HttpSvc:JSONEncode(Cfg) end)
+    pcall(function()
+        local hist=game:GetService("LogService"):GetLogHistory()
+        out[#out+1]="--- last console messages ---"
+        for i=math.max(1,#hist-30),#hist do out[#out+1]=hist[i].message end
+    end)
+    local txt=table.concat(out,"\n")
+    local f=setclipboard or toclipboard or writeclipboard
+    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
+end)
+lDbgId=info(diag,"ID: Waiting for upload..")
+info(diag,"Data Uploaded:")
+info(diag,"\u{2192} Executor Name")
+info(diag,"\u{2192} Console messages")
+info(diag,"\u{2192} Config currently in memory")
+info(diag,"\u{2192} Script State (uptime, etc)")
+
+section(pHome,"Session details")
 local lErr=info(pHome,"Last error: none")
 local lKills=info(pHome,"Kills this session: none")
 task.spawn(function()
-    while lNow.Parent do
-        local now="idle"
-        if Combat.busy then now="fighting "..tostring(Combat.fightName or "a monster")
-        elseif Core.roboRound then now="Robo Bear round"
-        elseif Core.converting then now="converting honey"
-        elseif Core.paused then now="fetching something"
-        elseif Core.running then now="farming "..tostring(Combat.fieldOverride or Core.questField or Cfg.field or "")
-        end
-        lNow.Text="Now: "..now
+    while lErr.Parent do
         local e=Core.lastError
         if Combat.lastError and (not e or Combat.lastError>e) then e=Combat.lastError end
         lErr.Text="Last error: "..(e and e:sub(1,90) or "none")
@@ -321,26 +777,11 @@ task.spawn(function()
         task.wait(1)
     end
 end)
-section(pHome,"Session Stats")
-local Stats; pcall(function() Stats=req("sessionstats") end)
-local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.AutomaticSize=Enum.AutomaticSize.Y
-task.spawn(function()
-    while statLbl.Parent do
-        if Stats and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
-        task.wait(5)
-    end
-end)
-button(pHome,"Reset Session Stats",function() if Stats then Stats.reset() end end)
-ft(pHome,"Send Stats to Discord (SSB bot)","statsDiscord")
-fs(pHome,"Stats every (minutes)",5,240,60,"statsEvery")
-ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
-info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
-button(pHome,"Redeem Codes",function() A.redeemAll() end)
 -- Stop Everything: a pause switch. ON = every feature off and all movement blocked (the speed hack,
 -- walk/tween speed and the safety/cosmetic settings stay as they are); OFF = everything you had on comes back.
 -- While stopped nothing is auto-saved, so the stop never overwrites your config.
 local STOP_KEEP={speedhack=true,autosave=true,hidename=true,anonmode=true,hidefx=true,hidetokens=true,savecpu=true,
-    reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true}
+    reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true,themeV=true}
 local stopBackup
 toggle(pHome,"Stop Everything",false,function(on)
     if on then
@@ -369,8 +810,21 @@ toggle(pHome,"Stop Everything",false,function(on)
         stopBackup=nil
     end
 end,function() return Core.stopped end)
-info(pHome,"Script version: Pollenix v1 ("..(tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or getgenv().PollenixBase or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")..")")
-local lTask=info(pHome,"Current Task: Stopped")
+section(pHome,"Session Stats")
+local Stats; pcall(function() Stats=req("sessionstats") end)
+local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.AutomaticSize=Enum.AutomaticSize.Y
+task.spawn(function()
+    while statLbl.Parent do
+        if Stats and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
+        task.wait(5)
+    end
+end)
+button(pHome,"Reset Session Stats",function() if Stats then Stats.reset() end end)
+ft(pHome,"Send Stats to Discord (SSB bot)","statsDiscord")
+fs(pHome,"Stats every (minutes)",5,240,60,"statsEvery")
+ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
+info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
+button(pHome,"Redeem Codes",function() A.redeemAll() end)
 local bFavor
 bFavor=button(pHome,"Check Windy Favor",function()
     local st=Hive.stats(0)
@@ -378,41 +832,11 @@ bFavor=button(pHome,"Check Windy Favor",function()
     bFavor.Text=wf and ("Windy Favor: "..tostring(wf)) or "Windy Favor: ?"
     task.delay(6,function() bFavor.Text="Check Windy Favor" end)
 end)
-section(pHome,"Stats Tracker")
-local lUp=info(pHome,"Uptime: 00:00:00")
-local lSrv=info(pHome,"Server Uptime: 00:00:00")
-local lDaily=info(pHome,"Daily Honey: ?")
-local lHourly=info(pHome,"Hourly Honey: ?")
 section(pHome,"Boss Timers")
 -- {label, spawner key in stats.MonsterTimes, respawn cooldown in seconds}
 local BOSSES={{"Commando Chick","Commando Chick",1800},{"Coconut Crab","CoconutCrab",129600},{"Tunnel Bear","TunnelBear",172800},{"Stump Snail","StumpSnail",345600},{"King Beetle","King Beetle Cave",86400}}
 local lBoss={}
 for _,b in ipairs(BOSSES) do lBoss[b[1]]=info(pHome,b[1]..": \u{2014}") end
-section(pHome,"Debug")
-local lDbgId
-local t0=os.clock()
-local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
-button(pHome,"Upload Debug Info",function()
-    local out={}
-    local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
-    out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
-    out[#out+1]="Uptime: "..hms(os.clock()-t0).." | Farming: "..tostring(Core.running).." | Field: "..tostring(Cfg.field)
-    pcall(function() out[#out+1]="Config: "..HttpSvc:JSONEncode(Cfg) end)
-    pcall(function()
-        local hist=game:GetService("LogService"):GetLogHistory()
-        out[#out+1]="--- last console messages ---"
-        for i=math.max(1,#hist-30),#hist do out[#out+1]=hist[i].message end
-    end)
-    local txt=table.concat(out,"\n")
-    local f=setclipboard or toclipboard or writeclipboard
-    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
-end)
-lDbgId=info(pHome,"ID: Waiting for upload..")
-info(pHome,"Data Uploaded:")
-info(pHome,"\u{2192} Executor Name")
-info(pHome,"\u{2192} Console messages")
-info(pHome,"\u{2192} Config currently in memory")
-info(pHome,"\u{2192} Script State (uptime, etc)")
 local function shortN(n) n=tonumber(n); if not n then return "?" end local u={"","K","M","B","T","Qa"} local i=1 while n>=1000 and i<#u do n=n/1000 i=i+1 end return (i==1 and tostring(math.floor(n)) or string.format("%.2f%s",n,u[i])) end
 -- boss timer: last kill time (stats.MonsterTimes) + respawn cooldown; spawner label as fallback
 local function bossTimer(b)
@@ -478,7 +902,7 @@ task.spawn(function()
 end)
 
 -- TELEPORTS
-local pTp=addTab("Teleports","📍")
+local pTp=addTab("Teleports","pin")
 section(pTp,"Teleports")
 -- teleport to any named object in the workspace (exact first, then case-insensitive contains)
 local function tpTo(name)
@@ -526,7 +950,7 @@ dropdown(pTp,"Shops",folderNames("Shops",SHOPS_TP),nil,function(v) tpIn("Shops",
 
 -- AUTO PROGRESSION
 local Prog=req("progression")
-local pProg=addTab("Auto Progression","\u{25B6}\u{FE0F}")
+local pProg=addTab("Auto Progression","progress")
 section(pProg,"Auto Progression")
 ft(pProg,"Auto Progression","autoprog")
 info(pProg,"Farms the best field you have unlocked for your hive colour and keeps the story quests going. Buys nothing.")
@@ -578,7 +1002,7 @@ task.spawn(function()
 end)
 
 -- AUTO FARM
-local pFarm=addTab("Auto Farm","🌻")
+local pFarm=addTab("Auto Farm","tractor")
 section(pFarm,"Auto Farm")
 dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
@@ -649,7 +1073,7 @@ task.spawn(function()
 end)
 
 -- AUTO QUEST
-local pQ=addTab("Auto Quest","📜")
+local pQ=addTab("Auto Quest","quest")
 section(pQ,"Status")
 local lQuest=info(pQ,"Quest: None")
 info(pQ,"")
@@ -674,7 +1098,7 @@ dropdown(pQ,"Best Red Pollen Field",fieldNames,Cfg.flags.bestRed,function(v) Cfg
 dropdown(pQ,"Best White Pollen Field",fieldNames,Cfg.flags.bestWhite,function(v) Cfg.flags.bestWhite=v end)
 
 -- AUTO PLANTERS
-local pPl=addTab("Auto Planters","🪴")
+local pPl=addTab("Auto Planters","planter")
 section(pPl,"Auto Planters")
 ft(pPl,"Auto Planters","autoplanters")
 section(pPl,"Active Planters")
@@ -752,7 +1176,7 @@ info(pPl,"To use harvest at %, set harvest every to 0")
 ft(pPl,"Use Glitter After Planting","glitter")
 
 -- AUTO BLENDER
-local pBl=addTab("Auto Blender","🧪")
+local pBl=addTab("Auto Blender","blender")
 section(pBl,"Blender Queue")
 multiselect(pBl,"Queue (blended in turn)",A.RECIPES,"blendQueueSet")
 local lBl=info(pBl,"Blender: \u{2014}")
@@ -769,7 +1193,7 @@ ft(pBl,"Use Tickets","blendtickets")
 dropdown(pBl,"Quantity Method",{"Fixed","Fill Bag","Max"},Cfg.flags.blendQtyMethod,function(v) Cfg.flags.blendQtyMethod=v end)
 
 -- STICKERS
-local pSt=addTab("Stickers","🏷️")
+local pSt=addTab("Stickers","sticker")
 section(pSt,"Auto Sticker Stack")
 ft(pSt,"Auto Stack","autostack")
 info(pSt,"Activates the Sticker Stack with Tickets every 2 min (spends tickets).")
@@ -781,7 +1205,7 @@ section(pSt,"Hidden Stickers")
 ft(pSt,"Collect Hidden Stickers","hiddenstickers")
 
 -- COMBAT
-local pCombat=addTab("Combat","⚔️")
+local pCombat=addTab("Combat","swords")
 section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
@@ -822,7 +1246,7 @@ button(pCombat,"Start Robo Bear (auto)",function() RoboBear.start() end)
 button(pCombat,"Stop Robo Bear",function() RoboBear.stop() end)
 
 -- ITEMS
-local pItems=addTab("Items","🎒")
+local pItems=addTab("Items","toolbox")
 section(pItems,"Use When Converting Bag")
 ft(pItems,"Auto Use Micro-Converter","item_Micro-Converter")
 ft(pItems,"Auto Use Whirligig","item_Whirligig")
@@ -830,7 +1254,7 @@ section(pItems,"Auto Use")
 for _,it in ipairs({"Gumdrops","Gumdrops When Unlimited","Magic Bean","Festive Bean","Jelly Beans","Oil","Tropical Drink","Blue Extract","Red Extract","Stinger","Enzymes","Glue","Purple Potion","Super Smoothie","Instant Converter","Marshmallow Bee"}) do ft(pItems,"Auto "..it,"item_"..it) end
 
 -- HIVE
-local pHive=addTab("Hive","🍯")
+local pHive=addTab("Hive","hive")
 section(pHive,"Bee Selector")
 local lSelBee=info(pHive,"Selected Bee: \u{2014}")
 fi(pHive,"Left \u{2192} Right","1","beeCol")
@@ -873,7 +1297,7 @@ task.spawn(function()
 end)
 
 -- AMULETS
-local pAm=addTab("Amulets","⭐")
+local pAm=addTab("Amulets","amulet")
 section(pAm,"Star Amulet Generator")
 dropdown(pAm,"Amulet",{"Bronze Star Amulet","Silver Star Amulet","Gold Star Amulet","Diamond Star Amulet","Supreme Star Amulet"},Cfg.flags.amulet or "Bronze Star Amulet",function(v) Cfg.flags.amulet=v end)
 dropdown(pAm,"Passives for selected Amulet",{"Any","Any passive","Star Shower","Pop Star","Gummy Star","Guiding Star","Scorching Star","Star Saw"},Cfg.flags.amuletPassive or "Any",function(v) Cfg.flags.amuletPassive=v end)
@@ -893,7 +1317,7 @@ button(pAm,"Start Auto Star Amulet",function() flag("amuletRun",true) end)
 button(pAm,"Stop Auto Star Amulet",function() flag("amuletRun",false) end)
 
 -- MISCELLANEOUS
-local pMisc=addTab("Miscellaneous","🧰")
+local pMisc=addTab("Miscellaneous","misc")
 section(pMisc,"Performance")
 ft(pMisc,"Save CPU","savecpu")
 ft(pMisc,"Hide Tokens","hidetokens")
@@ -976,7 +1400,7 @@ ft(pMisc,"Auto Use Dice","fielddice")
 dropdown(pMisc,"Dice",{"Field Dice","Smooth Dice","Loaded Dice","Precise Dice"},Cfg.flags.diceType or "Field Dice",function(v) Cfg.flags.diceType=v end)
 
 -- SETTINGS
-local pSet=addTab("Settings","⚙️")
+local pSet=addTab("Settings","gear")
 section(pSet,"Theme")
 local function applyTheme(name)
     local new = palette(name)
@@ -1068,7 +1492,7 @@ local lCurName=info(pSet,"Current Name: "..tostring((Cfg.flags.anonname and Cfg.
 input(pSet,"Name",Cfg.flags.anonname or "",function(v) Cfg.flags.anonname=v; lCurName.Text="Current Name: "..(v~="" and v or plr.Name) end)
 
 -- WEBHOOK
-local pWh=addTab("Webhook","🔗")
+local pWh=addTab("Webhook","webhook")
 section(pWh,"Webhook")
 ft(pWh,"Send Webhook","wh_send")
 fs(pWh,"Webhook frequency (mins)",1,120,30,"wh_freq")
@@ -1089,12 +1513,12 @@ section(pWh,"Webhook Settings")
 for _,w in ipairs({"Show Graph","Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
 
 -- UI
-local pUI=addTab("UI","🖥️")
+local pUI=addTab("UI","window")
 section(pUI,"Hide UI")
 toggle(pUI,"Hide UI Button",false,function(on) win.Visible=not on end)
 
 -- CONFIG
-local pCfg=addTab("Config","💾")
+local pCfg=addTab("Config","wrench")
 section(pCfg,"Save Config")
 local cfgName="default"
 input(pCfg,"Name","default",function(v) cfgName=v end)
@@ -1168,7 +1592,7 @@ dropdown(pCfg,"Load Config",savedConfigs,nil,function(v)
 end)
 
 -- SERVER HOP
-local pHop=addTab("Server Hop","☁️")
+local pHop=addTab("Server Hop","cloud")
 section(pHop,"Server Hop")
 button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end) end)
 ft(pHop,"Continuous Hop","continuoushop")
@@ -1179,7 +1603,7 @@ info(pHop,"Ensure you have Pollenix in your auto exec!")
 ----------------------------------------------------------------------
 -- INIT
 ----------------------------------------------------------------------
-setActive(navItems[1]); showPage("Home")
+setActive(navByName["Home"]); showPage("Home"); refreshNav()
 UIS.InputBegan:Connect(function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then win.Visible=not win.Visible end end)
 return { gui=gui, win=win }
 end
