@@ -1335,10 +1335,10 @@ end)
 -- AMULETS
 local pAm=addTab("Amulets","amulet")
 section(pAm,"Star Amulet Generator")
-dropdown(pAm,"Amulet",{"Bronze Star Amulet","Silver Star Amulet","Gold Star Amulet","Diamond Star Amulet","Supreme Star Amulet"},Cfg.flags.amulet or "Bronze Star Amulet",function(v) Cfg.flags.amulet=v end)
-dropdown(pAm,"Passives for selected Amulet",{"Any","Any passive","Star Shower","Pop Star","Gummy Star","Guiding Star","Scorching Star","Star Saw"},Cfg.flags.amuletPassive or "Any",function(v) Cfg.flags.amuletPassive=v end)
-dropdown(pAm,"Buffs (all required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs or "Any",function(v) Cfg.flags.amuletBuffs=v end)
-dropdown(pAm,"Second Buff (also required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs2 or "Any",function(v) Cfg.flags.amuletBuffs2=v end)
+local ddAm=dropdown(pAm,"Amulet",{"Bronze Star Amulet","Silver Star Amulet","Gold Star Amulet","Diamond Star Amulet","Supreme Star Amulet"},Cfg.flags.amulet or "Bronze Star Amulet",function(v) Cfg.flags.amulet=v end)
+local ddPass=dropdown(pAm,"Passives for selected Amulet",{"Any","Any passive","Star Shower","Pop Star","Gummy Star","Guiding Star","Scorching Star","Star Saw"},Cfg.flags.amuletPassive or "Any",function(v) Cfg.flags.amuletPassive=v end)
+local ddBuff=dropdown(pAm,"Buffs (all required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs or "Any",function(v) Cfg.flags.amuletBuffs=v end)
+local ddBuff2=dropdown(pAm,"Second Buff (also required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs2 or "Any",function(v) Cfg.flags.amuletBuffs2=v end)
 slider(pAm,"Min Buff Value (%, Convert x1.15 = 15)",0,70,Cfg.flags.amuletBuffMin or 0,function(v) Cfg.flags.amuletBuffMin=v end)
 slider(pAm,"Max Rolls per Start (0 = no limit)",0,1000,Cfg.flags.amuletMaxRolls or 100,function(v) Cfg.flags.amuletMaxRolls=v end)
 ft(pAm,"Require two passives","amuletTwoPassives")
@@ -1356,7 +1356,9 @@ button(pAm,"Set up for my hive colour (SSA)",function()
     local buff=({blue="Blue Pollen",red="Red Pollen",white="White Pollen"})[col] or "Blue Pollen"
     Cfg.flags.amulet="Supreme Star Amulet"; Cfg.flags.amuletPassive=pass
     Cfg.flags.amuletBuffs=buff; Cfg.flags.amuletBuffs2="Any"; Cfg.flags.amuletBeatCurrent=true
-    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, must beat current. Reopen the tab to see the boxes; press Start to roll."):format(col,pass,buff) end
+    local function setBox(row,v) pcall(function() for _,c in ipairs(row:GetChildren()) do if c:IsA("TextButton") and c.Size.X.Offset==150 then c.Text=v end end end) end
+    setBox(ddAm,"Supreme Star Amulet"); setBox(ddPass,pass); setBox(ddBuff,buff); setBox(ddBuff2,"Any")
+    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, must beat current. Press Start to roll (10B a roll)."):format(col,pass,buff) end
 end)
 lAmPreset=info(pAm,"Preset: \u{2014}")
 info(pAm,"")
