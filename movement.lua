@@ -199,7 +199,7 @@ return function(req)
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
             end
             local toEnd = ((wps[#wps].Position - p) * flat).Magnitude
-            if toEnd < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 20 then
+            if toEnd < 4 and math.abs(wps[#wps].Position.Y + 3 - p.Y) < 8 then
                 hum:MoveTo(p)                      -- stop right here (no leftover walking/jumping onto the hive)
                 return true
             end
@@ -395,7 +395,7 @@ return function(req)
             if ok and (not wps or rest) then ok = stepTo(target, myGen) end   -- the last bit straight into the field
             if ok then
                 root = hrp()
-                return root ~= nil and math.abs(root.Position.Y - target.Y) < 25 and ((root.Position - target) * flat).Magnitude < 8
+                return root ~= nil and math.abs(root.Position.Y - target.Y) < 10 and ((root.Position - target) * flat).Magnitude < 8
             end
             if os.clock() - t0 > M.maxSeconds * 4 then break end
         end
