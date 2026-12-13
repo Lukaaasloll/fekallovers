@@ -5,6 +5,8 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None", _activeAt = {} }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
+-- ordinary trips wait while a boss fight owns the character (see Move.blocker)
+Move.blocker = function() return Combat.busy == true end
 Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
 
 -- background loops: an error restarts the loop after 3 s instead of silently killing the feature

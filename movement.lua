@@ -3,6 +3,9 @@ return function(req)
     local RunService = game:GetService("RunService")
     local TweenService = game:GetService("TweenService")
     local M = {}
+    -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
+    -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
+    local function blocked() local b = M.blocker; return b and b() end
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
     M.skyRoute, M.skyMin, M.skyHeight = false, 180, 45  -- "Fly High On Long Trips" (off: straight line)
@@ -163,7 +166,7 @@ return function(req)
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
         while ((root.Position - pos) * flat).Magnitude > 3.5 do
-            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
             local d = ((root.Position - pos) * flat).Magnitude
@@ -185,7 +188,7 @@ return function(req)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local t0 = os.clock()
         while true do
-            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             local root, hum = hrp(); if not (root and hum) then return false end
             local p = root.Position
             local best, bi = math.huge, idx
@@ -397,7 +400,7 @@ return function(req)
         end
         local t0 = os.clock()
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
-            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             root = hrp(); if not root then return false end
             local wps, rest = plan(root.Position, target)
             local nl = 0
@@ -416,7 +419,7 @@ return function(req)
     end
     M._gen = 0
     function M.tweenTo(goal)
-        if M.stopped then return false end
+        if M.stopped or blocked() then return false end
         M._gen = M._gen + 1
         local myGen = M._gen
         if M.log then pcall(M.log, "trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300))) end
