@@ -358,6 +358,7 @@ local function attack(mon, maxTime, noLoot, force)
             up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
         end
     end)
+    C.crabSpotOnPad = nil
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -395,7 +396,22 @@ local function attack(mon, maxTime, noLoot, force)
             crabPad.CFrame = CFrame.new(box[1].X, padY - 0.5, box[1].Z)
             -- solid only once you're above it, so flying up from the field doesn't bump into its underside
             crabPad.CanCollide = root.Position.Y > padY + 1.5
-            goal = Vector3.new(cf.Position.X, padY + 3, cf.Position.Z)
+            -- NOT straight over it: when it jumps it reaches the platform (verified: died standing right over it).
+            -- Keep a spot on the platform ~26 studs to the side, and only move when the crab comes within 16.
+            local cpos = Vector3.new(cf.Position.X, 0, cf.Position.Z)
+            local spot = C.crabSpotOnPad
+            if not spot or flat(spot, cpos) < 16 then
+                local away = Vector3.new(box[1].X, 0, box[1].Z) - cpos            -- towards the field centre...
+                if away.Magnitude < 4 then away = Vector3.new(1, 0, 0) end
+                local cand = cpos + away.Unit * 26
+                -- ...kept inside the platform
+                cand = Vector3.new(math.clamp(cand.X, box[1].X - box[2].X + 3, box[1].X + box[2].X - 3), 0,
+                    math.clamp(cand.Z, box[1].Z - box[2].Z + 3, box[1].Z + box[2].Z - 3))
+                if flat(cand, cpos) < 16 then cand = cpos - away.Unit * 26 end
+                spot = cand
+                C.crabSpotOnPad = spot
+            end
+            goal = Vector3.new(spot.X, padY + 3, spot.Z)
             onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
             -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
             -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
