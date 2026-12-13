@@ -1605,5 +1605,5 @@ info(pHop,"Ensure you have Pollenix in your auto exec!")
 ----------------------------------------------------------------------
 setActive(navByName["Home"]); showPage("Home"); refreshNav()
 UIS.InputBegan:Connect(function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then win.Visible=not win.Visible end end)
-return { gui=gui, win=win }
+return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS }
 end
