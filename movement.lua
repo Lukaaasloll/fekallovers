@@ -314,10 +314,58 @@ return function(req)
         return walkPath(RAMP_FOOT, myGen)
     end
 
+    -- Glide down instead of walking when the target is far below (Mountain Top -> hive etc.): run towards it,
+    -- over the edge, open the glider (parachute remote + Space, like a player) and steer straight at the target.
+    -- Measured with your glider: ~70 studs/s forward, sinks ~24 studs/s => ~2.9 studs forward per stud of height.
+    local function glideDown(target, myGen)
+        local root, hum = hrp(); if not (root and hum) then return false end
+        local drop = root.Position.Y - target.Y
+        if drop < 80 then return false end
+        if Cfg and Cfg.flags and Cfg.flags.walkGlide == false then return false end
+        local A; pcall(function() A = req("actions") end)
+        local VIM = game:GetService("VirtualInputManager")
+        dbg("glide: %.0f studs above the target", drop)
+        local t0, fallAt, opened, lastP, lastMoveT = os.clock(), nil, false, root.Position, os.clock()
+        while os.clock() - t0 < 30 do
+            if M._gen ~= myGen or M.stopped or M.method ~= "Walk" then break end
+            root, hum = hrp(); if not (root and hum) then break end
+            local p = root.Position
+            local d = (target - p) * flat
+            if d.Magnitude < 10 then break end
+            local st = hum:GetState()
+            if not opened then
+                hum:MoveTo(p + d.Unit * 50)                           -- run at it (off the edge)
+                if (p - lastP).Magnitude > 2 then lastP, lastMoveT = p, os.clock()
+                elseif os.clock() - lastMoveT > 0.8 then hum.Jump = true; lastMoveT = os.clock() end
+                if st == Enum.HumanoidStateType.Freefall then fallAt = fallAt or os.clock() else fallAt = nil end
+                if fallAt and os.clock() - fallAt > 0.2 and p.Y > target.Y + 25 then
+                    pcall(function() if A and A.parachute then A.parachute("Open") end end)
+                    pcall(function()
+                        VIM:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+                        task.delay(0.2, function() VIM:SendKeyEvent(false, Enum.KeyCode.Space, false, game) end)
+                    end)
+                    opened = true
+                    dbg("glider open at %s", tostring(p))
+                end
+                if os.clock() - t0 > 15 then dbg("no edge to glide from"); return false end
+            else
+                hum:Move(d.Unit, false)                               -- steer at the target
+                if (st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.Landed) and os.clock() - fallAt > 1 then break end
+            end
+            task.wait(0.05)
+        end
+        root, hum = hrp()
+        if hum then hum:Move(Vector3.zero, false) end
+        pcall(function() if A and A.parachute then A.parachute("Close") end end)
+        dbg("glide ended at %s", tostring(root and root.Position))
+        return opened
+    end
+
     local function walkTo(goal, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
+        pcall(glideDown, target, myGen)
         local okVia, usedRose = pcall(viaRose, target, myGen)
         if not (okVia and usedRose) then pcall(tryCannon, target, myGen) end
         local t0 = os.clock()
