@@ -28,6 +28,7 @@ end
 
 local function short(n)
     n = tonumber(n); if not n then return nil end
+    if n < 0 then return "-" .. short(-n) end   -- the graph title showed "+-871712838183" (spent honey)
     local u = { "", "K", "M", "B", "T", "Qa" }; local i = 1
     while n >= 1000 and i < #u do n = n / 1000; i = i + 1 end
     return (i == 1 and tostring(math.floor(n)) or string.format("%.2f%s", n, u[i]))
@@ -83,10 +84,10 @@ local function graphUrl()
             backgroundColor = "rgba(245,197,66,0.25)", fill = true, pointRadius = 0, lineTension = 0.3,
         } } },
         options = {
-            title = { display = true, text = "Honey - last " .. math.floor((hist[#hist][1] - hist[first][1]) / 360 + 0.5) / 10 .. " h  (+" .. short(made) .. ")", fontColor = "#eee" },
+            title = { display = true, text = "Honey - last " .. math.floor((hist[#hist][1] - hist[first][1]) / 360 + 0.5) / 10 .. " h  (" .. (made >= 0 and "+" or "") .. short(made) .. ")", fontColor = "#eee" },
             legend = { display = false },
             scales = { xAxes = { { ticks = { fontColor = "#bbb", maxTicksLimit = 8 } } },
-                yAxes = { { ticks = { fontColor = "#bbb" } } } },
+                yAxes = { { ticks = { fontColor = "#bbb" }, scaleLabel = { display = unit ~= "", labelString = unit, fontColor = "#bbb" } } } },
         },
     }
     local url = "https://quickchart.io/chart?bkg=%232b2d31&w=700&h=300&c=" .. HttpService:UrlEncode(HttpService:JSONEncode(cfg))
