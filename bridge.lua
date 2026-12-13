@@ -50,8 +50,7 @@ pcall(function()
     if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
 end)
 
-task.spawn(function()
-    while B.running and env.PollenixBridge == B do
+local function scan()
         local ok, files = pcall(listfiles, DIR)
         if ok then
             table.sort(files)
@@ -76,7 +75,18 @@ task.spawn(function()
                 end
             end
         end
+end
+-- one bad scan (an odd file name, a busy file...) must never kill the loop: it stopped once without a trace
+task.spawn(function()
+    local lastBeat = 0
+    while B.running and env.PollenixBridge == B do
+        local ok, err = pcall(scan)
+        if not ok then log("scan error: " .. tostring(err)) end
+        if os.clock() - lastBeat > 10 then
+            lastBeat = os.clock()
+            pcall(writefile, DIR .. "/bridge_alive.txt", os.date("%Y-%m-%d %H:%M:%S"))
+        end
         task.wait(1)
     end
-    log("bridge stopped")
+    log("bridge stopped" .. ((env.PollenixBridge ~= B) and " (another bridge took over)" or ""))
 end)
