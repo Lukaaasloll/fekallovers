@@ -1265,7 +1265,9 @@ fs(pCombat,"Crab Platform Height (studs over the crab)",3,25,10,"crabPadHeight")
 info(pCombat,"Above: flies to the Wind Shrine corner, then over the Coconut Field and lands in the middle on an invisible platform over the crab (Macroware style). There flying is switched off - you stand and can walk on it yourself; the script walks to the tokens your bees make up there and comes back to the middle.")
 info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
-dropdown(pCombat,"Stinger Bosses",{"Tunnel Bear","King Beetle","Stump Snail","Commando Chick","Coconut Crab","Werewolf","Mondo Chick"},Cfg.flags.stingerBoss,function(v) Cfg.flags.stingerBoss=v end)
+-- bosses only (Werewolf is an ordinary mob - it was in this list by mistake)
+if Cfg.flags.stingerBoss=="Werewolf" then Cfg.flags.stingerBoss="Tunnel Bear" end
+dropdown(pCombat,"Stinger Bosses",{"Tunnel Bear","King Beetle","Stump Snail","Commando Chick","Coconut Crab","Mondo Chick"},Cfg.flags.stingerBoss,function(v) Cfg.flags.stingerBoss=v end)
 section(pCombat,"Auto Monsters")
 for _,m in ipairs({"Ladybug","Rhino Beetle","Spider","Mantis","Scorpion","Werewolf"}) do ft(pCombat,"Auto kill "..m,"mob_"..m) end
 ft(pCombat,"Only Kill When All Available","killallavail")
