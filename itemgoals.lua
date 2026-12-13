@@ -146,6 +146,15 @@ function G.plan(goal, qty)
         for _, it in ipairs(c.items) do expand(it.type, it.amount, inv, plan, 1) end
     end
     plan.honeyNow = honeyNow
+    -- the same item needed in several places (Enzymes for Tropical Drinks AND Hard Wax...): one entry,
+    -- at its deepest level, so it's blended before everything that needs it
+    local merged, byName = {}, {}
+    for _, b in ipairs(plan.blend) do
+        local m = byName[b.recipe]
+        if m then m.count = m.count + b.count; m.depth = math.max(m.depth, b.depth)
+        else m = { recipe = b.recipe, count = b.count, depth = b.depth, ings = b.ings }; byName[b.recipe] = m; merged[#merged + 1] = m end
+    end
+    plan.blend = merged
     table.sort(plan.blend, function(a, b) return a.depth > b.depth end)   -- deepest first
     return plan
 end
