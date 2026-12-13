@@ -649,6 +649,12 @@ local function spawnerPos(key)
     if not sp then return end
     -- the boss spawns when you enter its Territory (e.g. Coconut Crab: the Coconut Field), not at the
     -- spawner marker (that one sits outside the field) - verified in game
+    -- a spawner that names its field (Coconut Crab: Zone = "Coconut Field"): its centre, just above the
+    -- flowers. The Territory part's centre is up in the cliff (y 94) - flying there killed the player (verified)
+    local zone = sp:FindFirstChild("Zone")
+    local fz = workspace:FindFirstChild("FlowerZones")
+    local field = zone and zone:IsA("StringValue") and fz and fz:FindFirstChild(zone.Value)
+    if field and field:IsA("BasePart") then return field.Position + Vector3.new(0, 2, 0) end
     local terr = sp:FindFirstChild("Territory")
     local tv = terr and terr.Value
     if tv and tv:IsA("BasePart") then return tv.Position end
