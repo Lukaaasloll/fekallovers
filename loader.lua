@@ -74,6 +74,7 @@ local plr = Players.LocalPlayer
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
 -- bg, row, text, sub, accent, accent2 (same palettes as the menu themes)
 local SPLASH = {
+    ["Pollenix"]      = {"1C1620","2C222F","F8EDE0","C1B0BF","FFC354","EDB968"},
     ["Matcha"]        = {"1B1F1C","232925","E6EAE4","8F988F","9CC3A5","7FA388"},
     ["Lavender mist"] = {"1D1E26","25262F","E7E6EE","9493A6","B4A7E6","9A8FCB"},
     ["Dusty rose"]    = {"1E1A20","262027","EDE6EA","9E929A","D9A5B8","B98A9C"},
@@ -84,10 +85,11 @@ local SPLASH = {
     ["Mono soft"]     = {"1A1A1B","232324","ECECEE","99999E","D9D9DC","B4B4B8"},
     ["Mint frost"]    = {"191E1E","212828","E5EDEA","90A19B","A6DCC6","86BBA5"},
 }
-local themeName = "Matcha"
+local themeName = "Pollenix"
 pcall(function()
     local Cfg = req("config")
-    if Cfg.flags and SPLASH[Cfg.flags.theme or ""] then themeName = Cfg.flags.theme end
+    -- same rule as the menu: everyone moves to the plum + honey look once, a theme picked after that sticks
+    if Cfg.flags and Cfg.flags.themeV == 2 and SPLASH[Cfg.flags.theme or ""] then themeName = Cfg.flags.theme end
 end)
 local c = {}
 for i, k in ipairs({ "bg", "row", "text", "sub", "accent", "accent2" }) do c[k] = hex(SPLASH[themeName][i]) end
@@ -137,14 +139,25 @@ task.spawn(function()
     end
 end)
 
--- spinning, bobbing flower
-local flower = make("TextLabel", { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0.5, 0, 0, 40), AnchorPoint = Vector2.new(0.5, 0.5),
-    BackgroundTransparency = 1, Text = "\u{273F}", TextColor3 = c.accent, Font = Enum.Font.GothamBold, TextSize = 34 }, card)
+-- the Pollenix logo (three honey hexagons, like the menu's top bar): bobs gently, the cells light up in turn
+local function hexFill(parent, cx, cy, r, color)
+    local cell = make("Frame", { Size = UDim2.fromOffset(r * 2, r * 2), Position = UDim2.fromOffset(cx, cy), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }, parent)
+    for _, rot in ipairs({ 0, 60, 120 }) do
+        make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(r * math.sqrt(3), r),
+            Rotation = rot, BackgroundColor3 = color, BorderSizePixel = 0 }, cell)
+    end
+    return cell
+end
+local logo = make("Frame", { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0.5, 0, 0, 40), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }, card)
+local cells = { hexFill(logo, 22, 11, 10, c.accent), hexFill(logo, 12.6, 28, 10, c.accent), hexFill(logo, 31.4, 28, 10, c.accent) }
 local t0 = os.clock()
 local spin = RunService.RenderStepped:Connect(function()
     local t = os.clock() - t0
-    flower.Rotation = (t * 70) % 360
-    flower.Position = UDim2.new(0.5, 0, 0, 40 + math.sin(t * 2.4) * 3)
+    logo.Position = UDim2.new(0.5, 0, 0, 40 + math.sin(t * 2.4) * 3)
+    for i, cell in ipairs(cells) do
+        local a = 0.5 + 0.5 * math.sin(t * 3 - i * 2.1)       -- 0..1, one after another
+        for _, b in ipairs(cell:GetChildren()) do b.BackgroundTransparency = 0.45 * (1 - a) end
+    end
 end)
 
 -- name typed in letter by letter
@@ -224,7 +237,7 @@ for i, s in ipairs(STEPS) do
     if not ok and s[1] == "core" then status.Text = "Couldn't load core - check console (F9)" end
     task.wait(0.06)
 end
-progress(1, okUI and "Ready \u{273F}" or "Loaded without menu")
+progress(1, okUI and "Ready" or "Loaded without menu")
 task.wait(0.55)
 
 if superseded or not current() then

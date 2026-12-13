@@ -368,10 +368,15 @@ make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(56,31),Ba
 local header = make("TextLabel",{Size=UDim2.new(1,-CONTENT_X-260,0,40),Position=UDim2.fromOffset(CONTENT_X,TOP+14),BackgroundTransparency=1,Text="Home",TextColor3=T.text,Font=FONTB,TextSize=26,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},win)
 local headerRight = make("Frame",{Size=UDim2.fromOffset(250,40),Position=UDim2.new(1,-268,0,TOP+14),BackgroundTransparency=1},win)
 
--- tab order in the sidebar; Auto Planters sits (indented) in the Auto Farm group
-local NAV_ORDER = {"Home","Teleports","Auto Progression","Auto Farm","Auto Planters","Auto Quest","Auto Blender","Stickers","Combat",
-    "Items","Hive","Amulets","Miscellaneous","Settings","Webhook","UI","Config","Server Hop"}
-local NAV_PARENT = {["Auto Planters"]="Auto Farm"}
+-- tab order in the sidebar, in groups (a group row opens its own page and unfolds its sub-tabs):
+--   Auto Farm  > Auto Planters, Auto Quest, Auto Blender, Auto Progression
+--   Hive       > Items, Amulets, Stickers
+--   Settings   > UI, Webhook, Config, Server Hop
+local NAV_ORDER = {"Home","Auto Farm","Auto Planters","Auto Quest","Auto Blender","Auto Progression","Combat",
+    "Hive","Items","Amulets","Stickers","Teleports","Miscellaneous","Settings","UI","Webhook","Config","Server Hop"}
+local NAV_PARENT = {["Auto Planters"]="Auto Farm",["Auto Quest"]="Auto Farm",["Auto Blender"]="Auto Farm",["Auto Progression"]="Auto Farm",
+    ["Items"]="Hive",["Amulets"]="Hive",["Stickers"]="Hive",
+    ["UI"]="Settings",["Webhook"]="Settings",["Config"]="Settings",["Server Hop"]="Settings"}
 local orderOf = {}
 for i, n in ipairs(NAV_ORDER) do orderOf[n] = i end
 
@@ -422,6 +427,7 @@ local function addTab(name, iconName)
     end
     btn.MouseButton1Click:Connect(function()
         if rec.chev then expanded[name] = true end
+        if rec.parent then expanded[rec.parent] = true end
         setActive(rec); showPage(name); refreshNav()
     end)
     if refreshNav then refreshNav() end
