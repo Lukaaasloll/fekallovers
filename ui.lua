@@ -371,12 +371,12 @@ local headerRight = make("Frame",{Size=UDim2.fromOffset(250,40),Position=UDim2.n
 -- tab order in the sidebar, in groups (a group row opens its own page and unfolds its sub-tabs):
 --   Auto Farm  > Auto Planters, Auto Quest, Auto Blender, Auto Progression
 --   Hive       > Items, Amulets, Stickers
---   Settings   > UI, Webhook, Config, Server Hop
+--   Settings   > Webhook, Config, Server Hop
 local NAV_ORDER = {"Home","Auto Farm","Auto Planters","Auto Quest","Auto Blender","Auto Progression","Combat",
-    "Hive","Items","Amulets","Stickers","Teleports","Miscellaneous","Settings","UI","Webhook","Config","Server Hop"}
+    "Hive","Items","Amulets","Stickers","Teleports","Miscellaneous","Settings","Webhook","Config","Server Hop"}
 local NAV_PARENT = {["Auto Planters"]="Auto Farm",["Auto Quest"]="Auto Farm",["Auto Blender"]="Auto Farm",["Auto Progression"]="Auto Farm",
     ["Items"]="Hive",["Amulets"]="Hive",["Stickers"]="Hive",
-    ["UI"]="Settings",["Webhook"]="Settings",["Config"]="Settings",["Server Hop"]="Settings"}
+    ["Webhook"]="Settings",["Config"]="Settings",["Server Hop"]="Settings"}
 local orderOf = {}
 for i, n in ipairs(NAV_ORDER) do orderOf[n] = i end
 
@@ -1252,6 +1252,10 @@ ft(pSt,"Auto Print","autoprint")
 dropdown(pSt,"Egg",{"Basic Egg","Silver Egg","Gold Egg","Diamond Egg","Mythic Egg","Star Egg"},Cfg.flags.printEgg or "Basic Egg",function(v) Cfg.flags.printEgg=v end)
 section(pSt,"Hidden Stickers")
 ft(pSt,"Collect Hidden Stickers","hiddenstickers")
+button(pSt,"Collect Hidden Stickers Now",function()
+    local St=getgenv().Pollenix and getgenv().Pollenix.Stickers
+    if St then task.spawn(St.collectAll) end
+end)
 
 end
 -- COMBAT
@@ -1366,7 +1370,7 @@ slider(pAm,"Min Buff Value (%, Convert x1.15 = 15)",0,70,Cfg.flags.amuletBuffMin
 slider(pAm,"Max Rolls per Start (0 = no limit)",0,1000,Cfg.flags.amuletMaxRolls or 100,function(v) Cfg.flags.amuletMaxRolls=v end)
 ft(pAm,"Require two passives","amuletTwoPassives")
 ft(pAm,"Must beat current amulet (chosen buffs higher, keep passives)","amuletBeatCurrent")
-ft(pAm,"Roll for 500B (SSA)","amulet500b")
+Cfg.flags.amulet500b=false
 ft(pAm,"Auto Claim Matching Amulet","amuletAutoClaim")
 -- one click: the Supreme Star Amulet your hive colour wants (guides: Blue = Pop Star, Red = Scorching Star,
 -- White = Gummy Star) with that colour's pollen buff, never worse than the amulet you have. Rolling starts
@@ -1404,12 +1408,6 @@ ft(pMisc,"Hide FX","hidefx")
 section(pMisc,"TP to Rare")
 ft(pMisc,"TP To Rares \u{26A0}\u{FE0F}","tprares")
 dropdown(pMisc,"Rares",{"Any","Star Jelly","Diamond Egg","Gold Egg","Royal Jelly","Glitter","Glue","Loaded Dice","Smooth Dice","Ticket","Enzymes","Broken Drive","Cloud Vial","Micro-Converter","Soft Wax","Whirligig","Honeysuckle","Ant Pass","Robo Pass"},Cfg.flags.shopRares or "Any",function(v) Cfg.flags.shopRares=v end)
-section(pMisc,"Stickers")
-ft(pMisc,"Collect Hidden Stickers","hiddenstickers")
-button(pMisc,"Collect Hidden Stickers Now",function()
-    local St=getgenv().Pollenix and getgenv().Pollenix.Stickers
-    if St then task.spawn(St.collectAll) end
-end)
 section(pMisc,"Auto Donate Windshrine")
 ft(pMisc,"Auto Donate Windshrine","donatewind")
 dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","Sunflower Seed","Royal Jelly","Gumdrops","Ticket"},Cfg.flags.donateItem,function(v) Cfg.flags.donateItem=v end)
@@ -1417,7 +1415,6 @@ fs(pMisc,"Quantity to Donate",0,100,5,"donateQty")
 section(pMisc,"Miscellaneous")
 ft(pMisc,"Auto Reconnect","reconnect")
 ft(pMisc,"Reconnect: Allow Public Server","reconnectPublic")
-button(pMisc,"Retro Swarm",function() flag("retroswarm",true) end)
 section(pMisc,"Automation")
 multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
 ft(pMisc,"Auto Use Selected Dispensers","autoDispensers")
@@ -1593,14 +1590,7 @@ task.spawn(function()
     end
 end)
 section(pWh,"Webhook Settings")
-for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Position on Leaderboards","Show Planters","Send on quest complete","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
-
-end
--- UI
-do
-local pUI=addTab("UI","window")
-section(pUI,"Hide UI")
-toggle(pUI,"Hide UI Button",false,function(on) win.Visible=not on end)
+for _,w in ipairs({"Shorten Numbers","Show Daily Honey","Show Honey Per Hour","Show Total Honey","Show Balloon","Show Nectars","Show Planters","Send on quest complete","Send Item Changes","Send on Auto Blender Complete","Send on Auto Progress Update","Send on boss kill"}) do ft(pWh,w,"whs_"..w) end
 
 end
 -- CONFIG
