@@ -431,6 +431,13 @@ return function(req)
     -- aliases (same travel everywhere)
     M.skimTo = M.tweenTo
     M.flyToField = M.tweenTo
+    -- always fly, whatever the Movement Method (boss fights: spawners/targets sit in the air, e.g. the Coconut
+    -- Crab spawner 25 studs over its field - walking there got stuck at the cliff)
+    function M.fly(goal)
+        if M.stopped then return false end
+        M._gen = M._gen + 1
+        return tween(goal, M._gen)
+    end
 
     return M
 end

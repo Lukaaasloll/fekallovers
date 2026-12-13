@@ -4,6 +4,8 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
+-- combat always flies (see Move.fly), whatever the Movement Method
+local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
@@ -260,7 +262,7 @@ local function grabLoot(pos, radius, maxTime)
                 local _, r2, hum = S.char()
                 local far = (part.Position - root.Position).Magnitude > 60 or math.abs(part.Position.Y - root.Position.Y) > 12
                 if far or not hum then
-                    pcall(Move.tweenTo, part.Position)
+                    pcall(flyTo, part.Position)
                 else
                     hum:MoveTo(part.Position)
                     local tw = os.clock()
@@ -305,13 +307,13 @@ local function afterKill(mon, pos, radius, maxTime)
         local f = fz and name and fz:FindFirstChild(name)
         if f then
             local c = f.Position
-            Move.tweenTo(c)
+            flyTo(c)
             task.wait(1.5)
             grabLoot(c, math.max(f.Size.X, f.Size.Z) / 2 + 10, 90)
             return
         end
     end
-    Move.tweenTo(pos)
+    flyTo(pos)
     task.wait(0.8)            -- tokens pop out a moment after the kill
     grabLoot(pos, radius, maxTime)
 end
@@ -397,7 +399,7 @@ local function attack(mon, maxTime, noLoot, force)
             hold(root, false)                  -- standing on the platform: no flying, no velocity tricks
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
-            Move.tweenTo(goal)                 -- long trip: the normal smooth flight
+            flyTo(goal)                 -- long trip: the normal smooth flight
         else
             -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
             steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
@@ -431,7 +433,7 @@ local function kite(mon, maxTime)
         local away = (root.Position - mon.root.Position)
         away = Vector3.new(away.X, 0, away.Z)
         away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
-        Move.tweenTo(mon.root.Position + away * (near + 4))
+        flyTo(mon.root.Position + away * (near + 4))
     end
     local side = 1
     local lastPos, stuckT, healing, groundY = nil, os.clock(), false, nil
@@ -553,7 +555,7 @@ local function tunnelFight(mon)
         local goal = Vector3.new(gx, roofY + 3, z)
         local onRoof = math.abs(root.Position.Y - goal.Y) < 4
         if not onRoof or (goal - root.Position).Magnitude > 120 then
-            hold(root, false); Move.tweenTo(goal)
+            hold(root, false); flyTo(goal)
         elseif math.abs(root.Position.X - gx) > 15 then
             steer(root, goal, 45, bp)        -- walk/glide along the roof after it
         else
@@ -671,7 +673,7 @@ local function visitMondo(list)
     if not mt then return false end
     nextTry.Mondo = os.clock() + 120
     C.busy = true
-    Move.tweenTo(mt.Position + Vector3.new(0, 4, 0))
+    flyTo(mt.Position + Vector3.new(0, 4, 0))
     local t0 = os.clock()
     while on() and os.clock() - t0 < 10 do
         for _, m in ipairs(monsters()) do if has(m.name, "Mondo") then return true end end
@@ -694,7 +696,7 @@ local function visitSpawner(list)
                 if pos then
                     nextTry[key] = os.clock() + 600  -- didn't spawn? try again in 10 min
                     C.busy = true
-                    Move.tweenTo(pos + Vector3.new(0, 4, 0))
+                    flyTo(pos + Vector3.new(0, 4, 0))
                     local t0 = os.clock()
                     while on() and os.clock() - t0 < 12 do
                         for _, m in ipairs(monsters()) do if has(m.name, name) then return true end end
@@ -715,7 +717,7 @@ function C.antChallenge()
     local part = pad and (pad:IsA("BasePart") and pad or pad:FindFirstChildWhichIsA("BasePart", true))
     if not part then return end
     C.busy = true
-    Move.tweenTo(part.Position + Vector3.new(0, 4, 0)); task.wait(0.5)
+    flyTo(part.Position + Vector3.new(0, 4, 0)); task.wait(0.5)
     if Cfg.flags.sparkstaff then pcall(A.equip, "Spark Staff", "Tool") end
     pcall(A.antChallenge)
     task.wait(18) -- "Spend 1 Ant Pass to Play" countdown, must stay on the pad
@@ -745,7 +747,7 @@ function mobFieldVisit(fieldName)
     local center = f.Position
     local _, root = S.char()
     if not root then return end
-    if flat(root.Position, center) > 6 then Move.tweenTo(center) end
+    if flat(root.Position, center) > 6 then flyTo(center) end
     local t0, lastSeen, sawAny = os.clock(), os.clock(), false
     while on() and S.alive() and os.clock() - t0 < 120 do
         local here = false
