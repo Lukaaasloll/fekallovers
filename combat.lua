@@ -779,25 +779,32 @@ local function tunnelFight(mon)
         local bp = mon.root.Position
         local landed = bp.Y < 40
         if landed then floorY = bp.Y end
-        -- like Macroware: stand ON the tunnel's roof (above the white ceiling, y 43.5 verified) right over
-        -- the bear - it can't reach you there, the bees fly down to it. Move along the roof only when it
-        -- has walked away (no more running backwards and squeezing past it at the end of the tunnel)
-        local roofY = ROOF_Y
-        pcall(function()
-            local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
-            rp.FilterDescendantsInstances = { root.Parent, workspace:FindFirstChild("Monsters"), workspace:FindFirstChild("Bees") }
-            local r = workspace:Raycast(Vector3.new(bp.X, 150, z), Vector3.new(0, -140, 0), rp)
-            if r and r.Position.Y > 35 then roofY = r.Position.Y end
-        end)
-        local gx = math.clamp(bp.X, minX, maxX)
-        local goal = Vector3.new(gx, roofY + 3, z)
-        local onRoof = math.abs(root.Position.Y - goal.Y) < 4
-        if not onRoof or (goal - root.Position).Magnitude > 120 then
-            hold(root, false); flyTo(goal)
-        elseif math.abs(root.Position.X - gx) > 15 then
-            steer(root, goal, 45, bp)        -- walk/glide along the roof after it
+        -- INSIDE the tunnel, on its floor, ~35 studs ahead (east) of the bear, backing off as it walks.
+        -- The roof (y 43.5) is outside its Territory box (y 2..34): standing there despawned the bear right
+        -- away (verified 21:38: gone in 3 s at full HP, nothing killed). Its reach is 15, it walks ~6 studs/s,
+        -- the bees kill its 10k HP in seconds.
+        if not landed then
+            -- still dropping in at the west end: wait inside the tunnel a bit east of where it lands
+            local spot = Vector3.new(math.clamp(bp.X + 45, minX, maxX), 8, z)
+            if (root.Position - spot).Magnitude > 12 then hold(root, false); flyTo(spot) else hold(root, false) end
         else
-            hold(root, false)                -- standing still on the roof
+            local gx = math.clamp(bp.X + 35, minX, maxX)
+            local fy = floorY or 6
+            pcall(function()
+                local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
+                rp.FilterDescendantsInstances = { root.Parent, workspace:FindFirstChild("Monsters"), workspace:FindFirstChild("Bees") }
+                local r = workspace:Raycast(Vector3.new(gx, 28, z), Vector3.new(0, -40, 0), rp)
+                if r then fy = r.Position.Y end
+            end)
+            local goal = Vector3.new(gx, fy + 3, z)
+            local inside = root.Position.Y < 34 and root.Position.Y > fy - 3
+            if not inside or (goal - root.Position).Magnitude > 120 then
+                hold(root, false); flyTo(goal)
+            else
+                hold(root, false)
+                local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+                if hum and math.abs(root.Position.X - gx) > 4 then hum:MoveTo(goal) end
+            end
         end
         task.wait(0.1)
     end
@@ -1093,7 +1100,20 @@ function C.run()
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil
             end
-            if not alive(target) and S.alive() then
+            -- a boss with a spawn timer only counts as killed when the game wrote the kill time (a despawned
+            -- Tunnel Bear counted as a kill before)
+            local confirmed = true
+            for bname, k in pairs(BOSS_KEY) do
+                if has(target.name, bname) then
+                    task.wait(1)
+                    local st = Hive.stats(0)
+                    local last = st and st.MonsterTimes and tonumber(st.MonsterTimes[k[1]])
+                    confirmed = last ~= nil and os.time() - last < 180
+                end
+            end
+            if not alive(target) and S.alive() and not confirmed then
+                C.lastError = os.date("%H:%M ") .. target.name:gsub("%s*%(.*$", "") .. " vanished without being killed (it reset)"
+            elseif not alive(target) and S.alive() then
                 C.kills[base] = (C.kills[base] or 0) + 1
                 if Hook and Hook.event and Cfg.flags["whs_Send on boss kill"] then
                     pcall(Hook.event, ("Killed %s (%d this session)"):format(target.name, C.kills[base]))
