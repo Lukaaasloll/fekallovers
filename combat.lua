@@ -29,11 +29,13 @@ pcall(function()
 end)
 local function deathGuard(name)
     local n = 0
-    for _, d in ipairs(C.deaths) do if d.name == name and os.clock() - d.t < 600 then n = n + 1 end end
-    if n >= 2 then
-        C.skipUntil[name] = os.clock() + 1800
-        C.lastError = os.date("%H:%M ") .. "died to " .. name .. " twice - skipping it for 30 min"
-        C.deaths = {}
+    for _, d in ipairs(C.deaths) do if d.name == name and os.clock() - d.t < 3600 then n = n + 1 end end
+    -- one death: leave it alone for 30 min (going straight back just dies again), the second: 3 hours
+    if n >= 1 then
+        local mins = n >= 2 and 180 or 30
+        C.skipUntil[name] = os.clock() + mins * 60
+        C.lastError = os.date("%H:%M ") .. "died to " .. name .. " - skipping it for " .. mins .. " min"
+        if n >= 2 then C.deaths = {} end
         return true
     end
 end
@@ -325,6 +327,7 @@ local function attack(mon, maxTime, noLoot, force)
     local useStinger =
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
+    local dpsAt, dpsHp
     local up = Vector3.new(0, reach(mon) + (has(mon.name, "Mondo") and 30 or 12), 0)
     -- under a roof (King Beetle's cave: ceiling ~23 studs over the beetle) stay UNDER it: hovering on top of
     -- the cave puts you outside the fight - the beetle drops you as its target and heals (verified)
@@ -410,6 +413,23 @@ local function attack(mon, maxTime, noLoot, force)
         else
             -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
             steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
+        end
+        -- too strong for your bees? measure its HP over 40 s; if killing it would take > 20 min, give up and
+        -- leave it for 2 h (verified: Lvl 12 Coconut Crab, 250k HP, lost ~60 HP/s = over an hour)
+        if mon.hum and mon.hum.MaxHealth > 0 then
+            if not dpsAt then dpsAt, dpsHp = os.clock(), mon.hum.Health
+            elseif os.clock() - dpsAt > 40 then
+                local rate = (dpsHp - mon.hum.Health) / (os.clock() - dpsAt)
+                local left = rate > 0 and mon.hum.Health / rate or math.huge
+                if left > 1200 then
+                    local base = mon.name:gsub("%s*%(.*$", "")
+                    C.skipUntil[base] = os.clock() + 7200
+                    C.lastError = os.date("%H:%M ") .. ("%s too strong for now (~%s min to kill) - skipping it for 2 h")
+                        :format(base, left == math.huge and "?" or tostring(math.floor(left / 60)))
+                    break
+                end
+                dpsAt, dpsHp = os.clock(), mon.hum.Health
+            end
         end
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
@@ -706,7 +726,10 @@ local function visitSpawner(list)
             C.spawnInfo[name] = (os.clock() < (nextTry[key] or 0)) and ("retry in " .. math.floor(nextTry[key] - os.clock()) .. "s")
                 or (not bossReady(key, cd) and "cooldown") or "ready"
         end
-        if Cfg.flags["boss_" .. name] and os.clock() >= (nextTry[key] or 0) and bossReady(key, cd) then
+        local skipped = false
+        for base, untilT in pairs(C.skipUntil) do if has(base, name) and os.clock() < untilT then skipped = true end end
+        if skipped and Cfg.flags["boss_" .. name] then C.spawnInfo[name] = "skipped (died / too strong)" end
+        if not skipped and Cfg.flags["boss_" .. name] and os.clock() >= (nextTry[key] or 0) and bossReady(key, cd) then
             local present = false
             for _, m in ipairs(list) do if has(m.name, name) then present = true end end
             if not present then
