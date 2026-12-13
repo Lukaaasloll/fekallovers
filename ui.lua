@@ -982,7 +982,24 @@ info(pProg,"Steps: codes, farming field, purchases (only when the game says you 
 dropdown(pProg,"Route",Route.list,Cfg.flags.routeName or "Pick a route",function(v) Cfg.flags.routeName=v end)
 ft(pProg,"Run Route","routeRun")
 ft(pProg,"Park purchases stuck on missing items (10 min)","routeSkipStuck",true)
+ft(pProg,"Collect missing materials with Item Goals","routeUseGoals",true)
+info(pProg,"When a route purchase is short of items (not honey), Item Goals takes it over: works out the materials from the game's recipes and farms / blends / fights for them, then buys it. Parks it only when a material has no known source.")
 local lRoute=info(pProg,"Route: off")
+-- 40 discovered gifted bee types unlock the Supreme Star Amulet - the point where guides say to commit to a colour
+local lGift=info(pProg,"Gifted bee types: \u{2014}")
+task.spawn(function()
+    while lGift.Parent do
+        pcall(function()
+            local st=Hive.stats(60)
+            local n=0; for _ in pairs(st.DiscGiftTypes or {}) do n=n+1 end
+            local core=getgenv and getgenv().Pollenix
+            local col=core and core.hiveColor and core.hiveColor() or "?"
+            lGift.Text=n>=40 and ("Gifted bee types: %d/40 - Supreme Star Amulet unlocked, %s hive route fits"):format(n,col)
+                or ("Gifted bee types: %d/40 - stay with a mixed hive until 40 (unlocks the Supreme Star Amulet), then pick a colour"):format(n)
+        end)
+        task.wait(30)
+    end
+end)
 button(pProg,"Restart Route From Step 1",function() if Cfg.flags.routeName then Route.reset(Route.realName(Cfg.flags.routeName)) end end)
 task.spawn(function() while lRoute.Parent do lRoute.Text="Route: "..(Cfg.flags.routeRun and tostring(Route.status) or "off")..((Route.parked and #Route.parked>0) and (" | parked: "..table.concat(Route.parked,", ")) or "") task.wait(2) end end)
 task.spawn(function()

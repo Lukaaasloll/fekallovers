@@ -207,7 +207,12 @@ local function doStep(s, st)
         return true, "farming " .. tostring(s.Field)
     elseif s.Type == "Purchase" then
         local item = s.Item
-        if R.owned(item, st) then return true, "have " .. item end
+        if R.owned(item, st) then
+            if Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoal == (R.resolve(item) or {}).Type then
+                Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false
+            end
+            return true, "have " .. item
+        end
         local pack = R.resolve(item)
         if not pack then return true, "skipped " .. item .. " (not sold anywhere)" end
         local buy = { Category = pack.Category, Type = pack.Type, Amount = 1 }
@@ -217,12 +222,35 @@ local function doStep(s, st)
             st = stats()
             if R.owned(item, st) then
                 if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
+                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false end
                 return true, "bought " .. item
             end
             return false, "tried to buy " .. item
         end
         -- short of honey: the farm keeps earning it; short of items: say which (quests / farming bring them)
         local txt = (tostring(missing):gsub("honey (%d+)", function(n) return "honey " .. fmt(n) end))
+        -- items missing: hand the item to Item Goals, which works out the materials (recipes, blender) and
+        -- goes for them - fields with their tokens, dispensers, Coconut Crab, sprouts... - and buys it
+        local G
+        if Cfg.flags.routeUseGoals ~= false and not tostring(missing):find("^requirements") then
+            local okG, g = pcall(req, "itemgoals"); G = okG and g or nil
+        end
+        local goalStuck = false
+        if G and not tostring(missing):match("^honey [%d]+$") then
+            if Cfg.flags.itemGoal ~= pack.Type or not Cfg.flags.itemGoalOn then
+                Cfg.flags.itemGoal, Cfg.flags.itemGoalQty, Cfg.flags.itemGoalOn = pack.Type, 1, true
+                Cfg.flags.itemGoalByRoute = true
+                pcall(G.step)
+            end
+            local gs = tostring(G.status)
+            for _, l in ipairs(G.lines or {}) do if tostring(l):find("no known source") then goalStuck = true end end
+            if gs:find("up to you") or gs:find("can't find") then goalStuck = true end
+            txt = txt .. " | Item Goal: " .. gs
+            -- Item Goals is actively collecting the materials: don't park the purchase
+            if not goalStuck then
+                return false, ("collecting for %s - missing %s"):format(item, txt)
+            end
+        end
         -- "Skip Stuck Purchases": only items missing (not honey) for 10 min -> park it and go on; parked
         -- purchases are retried in the background and bought as soon as the items are there
         if Cfg.flags.routeSkipStuck ~= false and not tostring(missing):find("honey") then
@@ -230,6 +258,7 @@ local function doStep(s, st)
             R._stuckSince[item] = R._stuckSince[item] or os.clock()
             if os.clock() - R._stuckSince[item] > 600 then
                 R._stuckSince[item] = nil
+                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false end
                 return true, "parked " .. item .. " (missing " .. txt .. ")", item
             end
             return false, ("saving for %s - missing %s (parks it in %d min)"):format(item, txt, math.ceil((600 - (os.clock() - R._stuckSince[item])) / 60))
