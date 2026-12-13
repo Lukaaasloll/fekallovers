@@ -324,6 +324,18 @@ local function attack(mon, maxTime, noLoot, force)
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
     local up = Vector3.new(0, reach(mon) + 12, 0)
+    -- under a roof (King Beetle's cave: ceiling ~23 studs over the beetle) stay UNDER it: hovering on top of
+    -- the cave puts you outside the fight - the beetle drops you as its target and heals (verified)
+    pcall(function()
+        local rp = RaycastParams.new()
+        rp.FilterType = Enum.RaycastFilterType.Exclude
+        rp.FilterDescendantsInstances = { mon.model, plr.Character, workspace:FindFirstChild("Monsters") }
+        rp.RespectCanCollide = true
+        local hit = workspace:Raycast(mon.root.Position, up + Vector3.new(0, 8, 0), rp)
+        if hit and not has(mon.name, "Tunnel Bear") then
+            up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
+        end
+    end)
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
