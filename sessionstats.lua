@@ -53,11 +53,13 @@ for _ = 1, 5 do h0 = honey(); if h0 then break end task.wait(1) end
 if sess and h0 and tonumber(sess.honeyNow) then
     -- honey made while we were away (offline / rejoining) is not counted as farmed
     sess.startHoney = (tonumber(sess.startHoney) or h0) + (h0 - sess.honeyNow)
-    sess.rejoins = (tonumber(sess.rejoins) or 0) + 1
+    -- a reload of the script in the same server is not a rejoin (the counter showed 60 "rejoins" in a day of testing)
+    if sess.job ~= game.JobId then sess.rejoins = (tonumber(sess.rejoins) or 0) + 1 end
 else
     sess = { start = os.time(), startHoney = h0 or 0, fields = {}, rejoins = 0, farmSecs = 0 }
 end
 sess.fields = type(sess.fields) == "table" and sess.fields or {}
+sess.job = game.JobId
 -- honey history for the webhook graph: one point every 5 min, last 24 h (kept across rejoins)
 sess.hist = type(sess.hist) == "table" and sess.hist or {}
 if h0 then table.insert(sess.hist, { os.time(), h0 }) end
