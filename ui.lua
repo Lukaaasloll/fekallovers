@@ -533,6 +533,23 @@ info(pProg,"Farms the best field you have unlocked for your hive colour and keep
 local lProg=info(pProg,"Status: off")
 local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
+local Goals=req("itemgoals")
+section(pProg,"Item Goals")
+info(pProg,"Pick an item (e.g. Coconut Belt, Turpentine). Pollenix reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
+dropdown(pProg,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
+input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
+ft(pProg,"Go For Item Goal","itemGoalOn")
+button(pProg,"Check What's Missing",function() pcall(Goals.step) end)
+local lIG=info(pProg,"Item Goal: off")
+local lIGl={}
+for i=1,6 do lIGl[i]=label(pProg,"") end
+task.spawn(function()
+    while lIG.Parent do
+        lIG.Text="Item Goal: "..(Cfg.flags.itemGoalOn and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
+        for i=1,6 do lIGl[i].Text=(Goals.lines and Goals.lines[i]) and ("  \u{2022} "..Goals.lines[i]) or "" end
+        task.wait(2)
+    end
+end)
 local Route=req("route")
 section(pProg,"Route (Macroware style)")
 info(pProg,"Steps: codes, farming field, purchases (only when the game says you can afford it), bee count (hatch / hive slot / Basic Egg). Your own route files: workspace/Pollenix_routes/*.json")

@@ -1,0 +1,292 @@
+-- itemgoals.lua — Item Goals ("Auto Progression for items"): pick an item (Coconut Belt, Turpentine, ...),
+-- Pollenix reads what it costs straight from the game - shop price via ItemPackages.GetCost, blender
+-- recipes via BlenderRecipes.Get - breaks it down to base materials, subtracts what you already have and
+-- then works on what's missing:
+--   * base materials: farms the field that drops them (their tokens get top priority while farming),
+--     switches on the dispensers / bosses / extras that give them (Coconut Crab, sprouts, ...)
+--   * blender items: blends them (deepest first) as soon as the ingredients are there and the blender is free
+--   * the goal itself: blends it or buys it once everything is together (honey + materials only)
+-- It never spends Tickets or Robux items. Everything it switched on is switched back off when you stop it
+-- or the goal is done.
+return function(req)
+local SID = getgenv and getgenv().PollenixSID
+local Cfg, A, Hive, Tok = req("config"), req("actions"), req("hive"), req("tokens")
+local RS = game:GetService("ReplicatedStorage")
+local G = { status = "off", lines = {} }
+
+local function key(name) return (tostring(name):gsub("%s", "")) end
+
+-- where base materials come from (inventory key -> sources). field = best field to farm for its tokens,
+-- disp = dispensers to run, boss = boss to fight, flags = extras to switch on
+local SOURCES = {
+    Coconut       = { field = "Coconut Field", disp = { "Coconut Dispenser" }, boss = "Crab", flags = { "coconuts" } },
+    Pineapple     = { field = "Pineapple Patch" },
+    Strawberry    = { field = "Strawberry Field", disp = { "Strawberry Dispenser" } },
+    Blueberry     = { field = "Blue Flower Field", disp = { "Blueberry Dispenser" } },
+    SunflowerSeed = { field = "Sunflower Field" },
+    Treat         = { disp = { "Treat Dispenser" } },
+    RoyalJelly    = { disp = { "Free Royal Jelly Dispenser" } },
+    Glue          = { disp = { "Glue Dispenser" } },
+    MagicBean     = { flags = { "sprouts" } },
+    Stinger       = { field = "Pepper Patch", flags = { "vicious" } },
+    Gumdrops      = { field = "Clover Field" },
+    MoonCharm     = { field = "Clover Field" },
+    SpiritPetal   = { field = "Rose Field" },
+}
+G.SOURCES = SOURCES
+local NEVER = { Ticket = true, Tickets = true, Robux = true, StarJelly = false }
+
+-- ---------- what does it cost? ----------
+local IP
+local function itemPackages()
+    if not IP then pcall(function() IP = require(RS.ItemPackages) end) end
+    return IP
+end
+-- blender recipe of an inventory item: list of { type, amount } or nil
+local function recipeOf(k)
+    local r = A.recipe(k)
+    if not (r and type(r.Ingredients) == "table") then return nil end
+    local out = {}
+    for _, ing in ipairs(r.Ingredients) do out[#out + 1] = { type = key(ing.Type), amount = tonumber(ing.Amount) or 1 } end
+    return #out > 0 and out or nil
+end
+-- shop price: honey + list of { type, amount } + anything we won't spend
+local function shopCost(name)
+    local ip = itemPackages(); if not ip then return nil end
+    local ok, c = pcall(ip.GetCost, name)
+    if not ok or type(c) ~= "table" then return nil end
+    if c.Category then c = { c } end
+    local honey, items, other = 0, {}, {}
+    for _, e in ipairs(c) do
+        local cat = tostring(e.Category)
+        if cat == "Honey" then honey = honey + (tonumber(e.Amount) or 0)
+        elseif cat == "Eggs" and e.Type then items[#items + 1] = { type = key(e.Type), amount = tonumber(e.Amount) or 1 }
+        else other[#other + 1] = cat .. (e.Type and (" " .. tostring(e.Type)) or "") .. " x" .. tostring(e.Amount) end
+    end
+    return { honey = honey, items = items, other = other }
+end
+-- shop category of an item (for the purchase call): the ItemPackages sub-module that knows it
+local function categoryOf(name)
+    local ip = itemPackages(); if not ip then return nil end
+    for _, m in ipairs(RS.ItemPackages:GetChildren()) do
+        if m:IsA("ModuleScript") then
+            local ok, sub = pcall(require, m)
+            if ok and type(sub) == "table" and sub.Exists then
+                local ok2, yes = pcall(sub.Exists, name)
+                if ok2 and yes then return m.Name end
+            end
+        end
+    end
+end
+G.shopCost, G.recipeOf, G.categoryOf = shopCost, recipeOf, categoryOf
+
+-- ---------- the plan ----------
+-- expand(k, qty): reserve what you have, the rest is blended (recipe) or a base material to collect
+local function expand(k, qty, inv, plan, depth)
+    local have = inv[k] or 0
+    local use = math.min(have, qty)
+    inv[k] = have - use
+    local missing = qty - use
+    if missing <= 0 then return end
+    local r = depth < 7 and recipeOf(k)
+    if r then
+        plan.blend[#plan.blend + 1] = { recipe = k, count = missing, depth = depth, ings = r }
+        for _, ing in ipairs(r) do expand(ing.type, ing.amount * missing, inv, plan, depth + 1) end
+    else
+        plan.base[k] = (plan.base[k] or 0) + missing
+    end
+end
+function G.plan(goal, qty)
+    qty = math.max(1, tonumber(qty) or 1)
+    local st = Hive.stats(5) or {}
+    local inv = {}
+    for k, v in pairs(st.Eggs or {}) do if tonumber(v) then inv[key(k)] = tonumber(v) end end
+    local honeyNow = tonumber(st.Honey) or 0
+    pcall(function() honeyNow = req("state").honey() or honeyNow end)
+    local plan = { goal = goal, qty = qty, base = {}, blend = {}, honey = 0, other = {}, how = nil }
+    local gk = key(goal)
+    local r = recipeOf(gk)
+    if r then
+        plan.how = "blend"
+        local haveGoal = inv[gk] or 0
+        plan.goalHave = haveGoal
+        local need = math.max(0, qty - haveGoal)
+        inv[gk] = 0
+        for _, ing in ipairs(r) do expand(ing.type, ing.amount * need, inv, plan, 1) end
+        plan.goalCount = need
+    else
+        local c = shopCost(goal)
+        if not c then plan.how = "unknown"; return plan end
+        plan.how = "buy"
+        plan.honey = c.honey * qty
+        plan.other = c.other
+        for _, it in ipairs(c.items) do expand(it.type, it.amount * qty, inv, plan, 1) end
+    end
+    plan.honeyNow = honeyNow
+    table.sort(plan.blend, function(a, b) return a.depth > b.depth end)   -- deepest first
+    return plan
+end
+
+-- ---------- doing it ----------
+local saved      -- flags we changed, to put back
+local function setFlag(k, v)
+    saved = saved or {}
+    if saved[k] == nil then saved[k] = { v = Cfg.flags[k] } end
+    Cfg.flags[k] = v
+end
+local function restore()
+    if saved then for k, s in pairs(saved) do Cfg.flags[k] = s.v end end
+    saved = nil
+    Tok.boost = nil
+    local core = getgenv and getgenv().Pollenix
+    if core then core.goalField = nil end
+end
+G.restore = restore
+
+-- blender free? a finished order is collected first (StopOrder), like Auto Blender does
+local function blenderIdle(st)
+    local b = st and st.BlenderState
+    if not (b and b.Recipe) then return true end
+    local r = A.recipe(b.Recipe)
+    local total = ((r and r.Time) or 0) * (tonumber(b.Count) or 1)
+    local now = (tonumber(st.PlaytimeAtLoad) or 0) + (os.time() - (tonumber(st.LoadTime) or os.time()))
+    local left = total - (now - (tonumber(b.StartTime) or now))
+    if left <= 0 then pcall(A.blendStop); task.wait(1); Hive.stats(0); return false end
+    G.blending = ("%sx %s, %d min left"):format(tostring(b.Count), tostring(b.Recipe), math.ceil(left / 60))
+    return false
+end
+
+local function step()
+    local f = Cfg.flags
+    local goal = f.itemGoal
+    if not goal or goal == "" then G.status = "pick an item"; return end
+    local plan = G.plan(goal, f.itemGoalQty)
+    local lines = {}
+    G.lastPlan, G.blending = plan, nil
+    if plan.how == "unknown" then
+        G.status = "can't find a price or recipe for " .. goal
+        G.lines = {}
+        return
+    end
+    local blocked = {}
+    for _, o in ipairs(plan.other or {}) do
+        lines[#lines + 1] = "also costs " .. o .. " - Pollenix doesn't spend that"
+        if NEVER[(o:match("^(%S+)"))] or o:find("Ticket") or o:find("Robux") then blocked[#blocked + 1] = o end
+    end
+    -- base materials still missing
+    local missing = {}
+    for k, n in pairs(plan.base) do missing[#missing + 1] = { k = k, n = n } end
+    table.sort(missing, function(a, b) return (SOURCES[a.k] and 0 or 1) < (SOURCES[b.k] and 0 or 1) end)
+    local st = Hive.stats(5) or {}
+    -- blend whatever we can now (deepest first, the blender has to be free)
+    local blended
+    if blenderIdle(st) then
+        local inv = st.Eggs or {}
+        for _, b in ipairs(plan.blend) do
+            local can = b.count
+            for _, ing in ipairs(b.ings) do can = math.min(can, math.floor((tonumber(inv[ing.type]) or 0) / ing.amount)) end
+            if can > 0 then
+                pcall(A.blend, b.recipe, can)
+                blended = ("blending %dx %s"):format(can, b.recipe)
+                break
+            end
+        end
+    end
+    -- the goal itself
+    local honeyOk = (plan.honeyNow or 0) >= (plan.honey or 0)
+    if #missing == 0 and #plan.blend == 0 then
+        if plan.how == "blend" then
+            if (plan.goalCount or 0) <= 0 then
+                G.status = "done: you have " .. tostring(plan.goalHave) .. "x " .. goal
+                f.itemGoalOn = false; restore(); return
+            elseif blenderIdle(st) then
+                pcall(A.blend, key(goal), plan.goalCount)
+                blended = ("blending %dx %s (the goal)"):format(plan.goalCount, goal)
+            end
+        elseif honeyOk and #blocked == 0 then
+            local cat = categoryOf(goal)
+            local ok, res = pcall(A.buy, goal, f.itemGoalQty or 1, cat)
+            if ok and res ~= false then
+                G.status = "bought " .. goal .. " (" .. tostring(cat) .. ")"
+                G.lines = {}
+                f.itemGoalOn = false; restore(); return
+            end
+            lines[#lines + 1] = "buying failed: " .. tostring(res)
+        elseif #blocked > 0 then
+            G.status = "everything else is ready - " .. table.concat(blocked, ", ") .. " is up to you"
+        end
+    end
+    -- go get the first base material that has a known source
+    local core = getgenv and getgenv().Pollenix
+    local boost = {}
+    local focus
+    for _, m in ipairs(missing) do
+        local src = SOURCES[m.k]
+        boost[m.k] = true
+        if src then
+            focus = focus or m
+            for _, d in ipairs(src.disp or {}) do
+                local sel = type(f.dispensers) == "table" and table.clone(f.dispensers) or {}
+                if not sel[d] then sel[d] = true; setFlag("dispensers", sel) end
+                if not f.autoDispensers then setFlag("autoDispensers", true) end
+            end
+            if src.boss and not f["boss_" .. src.boss] then setFlag("boss_" .. src.boss, true) end
+            for _, fl in ipairs(src.flags or {}) do if not f[fl] then setFlag(fl, true) end end
+        end
+    end
+    if core then core.goalField = focus and SOURCES[focus.k].field or nil end
+    -- their tokens first while farming
+    local tb = {}
+    for _, n in ipairs(Tok.names or {}) do if boost[key(n)] then tb[n] = 120 end end
+    Tok.boost = next(tb) and tb or nil
+    -- status
+    for _, m in ipairs(missing) do
+        local src = SOURCES[m.k]
+        lines[#lines + 1] = ("need %s x%d%s"):format(m.k, m.n, src and (src.field and (" - farming " .. src.field) or "")
+            .. ((src.disp and (" + " .. table.concat(src.disp, ", "))) or "") .. (src.boss and (" + " .. src.boss) or "") or " - no known source, farm it yourself")
+    end
+    for _, b in ipairs(plan.blend) do lines[#lines + 1] = ("blend %s x%d"):format(b.recipe, b.count) end
+    if (plan.honey or 0) > 0 then
+        lines[#lines + 1] = ("honey %s / %s"):format(tostring(math.floor((plan.honeyNow or 0) / 1e6)) .. "M", tostring(math.floor(plan.honey / 1e6)) .. "M")
+    end
+    G.lines = lines
+    if #blocked > 0 and #missing == 0 and #plan.blend == 0 then G.lines = lines; return end
+    G.status = blended or (G.blending and ("blender busy: " .. G.blending)) or (focus and ("collecting " .. focus.k) or (#missing > 0 and "missing items with no known source")
+        or (not honeyOk and "waiting for honey") or "working")
+end
+G.step = step
+
+task.spawn(function()
+    local was = false
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.itemGoalOn then
+            was = true
+            local ok, err = pcall(step)
+            if not ok then G.status = "error: " .. tostring(err) end
+        elseif was then
+            was = false
+            restore()
+            G.status = "off"
+        end
+        task.wait(20)
+    end
+end)
+
+-- every item you can aim for: shop items + blender recipes
+function G.targets()
+    local out, seen = {}, {}
+    local function add(n) if n and not seen[n] then seen[n] = true; out[#out + 1] = n end end
+    pcall(function()
+        for _, shop in ipairs(workspace.Shops:GetChildren()) do
+            local items = shop:FindFirstChild("Items")
+            for _, it in ipairs(items and items:GetChildren() or {}) do if it.Name ~= "Part" then add(it.Name) end end
+        end
+    end)
+    for _, r in ipairs(A.RECIPES or {}) do add(r) end
+    for _, r in ipairs({ "Turpentine", "TropicalDrink", "SuperSmoothie", "PurplePotion", "MagicBean" }) do if recipeOf(r) then add(r) end end
+    table.sort(out)
+    return out
+end
+
+return G
+end

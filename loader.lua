@@ -205,6 +205,7 @@ local STEPS = {
     { "stickers", "Peeling stickers..." },
     { "progression", "Planning the route..." },
     { "route", "Reading the route..." },
+    { "itemgoals", "Reading recipes..." },
     { "core",     "Starting the farm brain..." },
     { "sessionstats", "Counting honey..." },
     { "webhook",  "Connecting webhook..." },

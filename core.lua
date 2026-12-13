@@ -98,6 +98,7 @@ local function sortedTokens(list, p, all)
         local d = (o.Position - p).Magnitude
         if not (n == "Honey" and Cfg.flags.ignorehoney) then
             local w = n and Tok.worth[n] or 0
+            if n and Tok.boost and Tok.boost[n] then w = math.max(w, Tok.boost[n]) end  -- Item Goal needs it
             if o.Name ~= "C" then w = math.max(w, 50) end  -- duped token (already filtered)
             if all and d <= MAXDIST then
                 out[#out + 1] = { o = o, w = w, d = d }
@@ -253,7 +254,7 @@ end
 
 -- what the farm walks right now (for the menu): field, pattern, size and its real footprint in studs
 function Core.patternInfo()
-    local fld = Core.Combat and Core.Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field
+    local fld = Core.Combat and Core.Combat.fieldOverride or Core.questField or Core.goalField or Core._boostField or Cfg.field
     local cfg = fieldCfg(fld)
     local ok, pts = pcall(Pat.build, cfg)
     local w, d = 0, 0
@@ -647,7 +648,7 @@ function Core.run()
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
         -- Robo round > fight / mob field > quest field > boosted field (if on) > your field
-        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field end
+        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Core.goalField or Core._boostField or Cfg.field end
         local fld = wantField()
         local center, size = fieldInfo(fld)
         if not center then
