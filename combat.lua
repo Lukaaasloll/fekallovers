@@ -364,7 +364,7 @@ local function attack(mon, maxTime, noLoot, force)
             -- fight. You stand on it (you could even walk on it) while the bees kill the crab.
             -- Falls back to circling + dodging below 50 % health.
             local cf, size = mon.model:GetBoundingBox()
-            local padY = cf.Position.Y + size.Y / 2 + 4
+            local padY = cf.Position.Y + size.Y / 2 + 10      -- well clear of its claws (+4 was in reach)
             if not crabPad or not crabPad.Parent then
                 crabPad = Instance.new("Part")
                 crabPad.Name = "PollenixCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
@@ -377,6 +377,13 @@ local function attack(mon, maxTime, noLoot, force)
             crabPad.CanCollide = root.Position.Y > padY + 1.5
             goal = Vector3.new(cf.Position.X, padY + 3, cf.Position.Z)
             onPad = (root.Position - goal).Magnitude < 8 and math.abs(root.Position.Y - goal.Y) < 4
+            -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
+            -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
+            if not onPad and root.Position.Y < padY + 6 and flat(root.Position, goal) > 6 then
+                goal = Vector3.new(root.Position.X, padY + 14, root.Position.Z)
+            elseif not onPad and flat(root.Position, goal) > 6 then
+                goal = Vector3.new(goal.X, math.max(root.Position.Y, padY + 14), goal.Z)
+            end
         elseif crabSpot then
             if crabPad then crabPad:Destroy(); crabPad = nil end     -- hurt: off the platform, dodge
             local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
