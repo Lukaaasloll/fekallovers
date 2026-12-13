@@ -399,9 +399,16 @@ return function(req)
             if okC and shot then pcall(glideDown, target, myGen, 40) end   -- from Mountain Top glide on towards it
         end
         local t0 = os.clock()
+        local lastD, noGain = nil, 0
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             root = hrp(); if not root then return false end
+            -- two re-plans in a row without getting 8 studs closer: stuck (a 50 s stall on the way to Pine Tree
+            -- was seen) - give up walking, the caller flies the rest
+            local d = (root.Position - target).Magnitude
+            if lastD and d > lastD - 8 then noGain = noGain + 1 else noGain = 0 end
+            lastD = d
+            if noGain >= 2 then dbg("walk stuck at %s, flying the rest", tostring(root.Position)); break end
             local wps, rest = plan(root.Position, target)
             local nl = 0
             for _, wp in ipairs(wps or {}) do if wp.Action == Enum.PathWaypointAction.Custom then nl = nl + 1 end end
@@ -413,7 +420,7 @@ return function(req)
                 root = hrp()
                 return root ~= nil and math.abs(root.Position.Y - target.Y) < 10 and ((root.Position - target) * flat).Magnitude < 8
             end
-            if os.clock() - t0 > M.maxSeconds * 4 then break end
+            if os.clock() - t0 > M.maxSeconds * 2 then break end
         end
         return false
     end
