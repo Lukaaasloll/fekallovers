@@ -1366,6 +1366,10 @@ local ddAm=dropdown(pAm,"Amulet",{"Bronze Star Amulet","Silver Star Amulet","Gol
 local ddPass=dropdown(pAm,"Passives for selected Amulet",{"Any","Any passive","Star Shower","Pop Star","Gummy Star","Guiding Star","Scorching Star","Star Saw"},Cfg.flags.amuletPassive or "Any",function(v) Cfg.flags.amuletPassive=v end)
 local ddBuff=dropdown(pAm,"Buffs (all required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs or "Any",function(v) Cfg.flags.amuletBuffs=v end)
 local ddBuff2=dropdown(pAm,"Second Buff (also required)",{"Any","Capacity","Pollen","Blue Pollen","Red Pollen","White Pollen","Convert Rate","Instant Conversion","Critical Chance","Bee Ability Rate","Bee Gather Pollen"},Cfg.flags.amuletBuffs2 or "Any",function(v) Cfg.flags.amuletBuffs2=v end)
+section(pAm,"Good stats for your hive (X/5)")
+local ddHive=dropdown(pAm,"Roll for hive",{"Off","Blue","Red","White"},Cfg.flags.amuletHive or "Off",function(v) Cfg.flags.amuletHive=v end)
+fs(pAm,"Good stats needed (out of 5)",0,5,0,"amuletGoodMin")
+info(pAm,"Counts the amulet's 5 random stats that suit the colour - Blue: Blue Pollen, Convert Rate / Instant Conversion, Bee Ability Rate, Crit Chance, Pollen. Red: Red Pollen, Crit Chance, Pollen, Instant Conversion, Bee Ability Rate / Bee Gather. White: White Pollen, Pollen, Crit Chance, Bee Ability Rate, Bee Gather Pollen. Passives are set above.")
 slider(pAm,"Min Buff Value (%, Convert x1.15 = 15)",0,70,Cfg.flags.amuletBuffMin or 0,function(v) Cfg.flags.amuletBuffMin=v end)
 slider(pAm,"Max Rolls per Start (0 = no limit)",0,1000,Cfg.flags.amuletMaxRolls or 100,function(v) Cfg.flags.amuletMaxRolls=v end)
 ft(pAm,"Require two passives","amuletTwoPassives")
@@ -1384,8 +1388,11 @@ button(pAm,"Set up for my hive colour (SSA)",function()
     Cfg.flags.amulet="Supreme Star Amulet"; Cfg.flags.amuletPassive=pass
     Cfg.flags.amuletBuffs=buff; Cfg.flags.amuletBuffs2="Any"; Cfg.flags.amuletBeatCurrent=true
     local function setBox(row,v) pcall(function() for _,c in ipairs(row:GetChildren()) do if c:IsA("TextButton") and c.Size.X.Offset==150 then c.Text=v end end end) end
-    setBox(ddAm,"Supreme Star Amulet"); setBox(ddPass,pass); setBox(ddBuff,buff); setBox(ddBuff2,"Any")
-    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, must beat current. Press Start to roll (10B a roll)."):format(col,pass,buff) end
+    local H=({blue="Blue",red="Red",white="White"})[col] or "Blue"
+    Cfg.flags.amuletHive=H
+    if (tonumber(Cfg.flags.amuletGoodMin) or 0)<3 then Cfg.flags.amuletGoodMin=3 end
+    setBox(ddAm,"Supreme Star Amulet"); setBox(ddPass,pass); setBox(ddBuff,buff); setBox(ddBuff2,"Any"); setBox(ddHive,H)
+    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, at least %d/5 good stats, must beat current. Press Start to roll (10B a roll)."):format(col,pass,buff,tonumber(Cfg.flags.amuletGoodMin) or 3) end
 end)
 lAmPreset=info(pAm,"Preset: \u{2014}")
 info(pAm,"")

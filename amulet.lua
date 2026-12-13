@@ -60,6 +60,25 @@ local function parse(ls)
     return passives, buffs
 end
 
+-- "X/5": how many of the amulet's 5 random stat lines (Capacity is the guaranteed one, not counted) are the
+-- right ones for your hive colour - community SSA lists:
+--   Blue:  Blue Pollen, Convert Rate or Instant Conversion, Bee Ability Rate, Critical Chance, Pollen
+--   Red:   Red Pollen, Critical Chance, Pollen, Instant Conversion, Bee Ability Rate (or Bee Gather Pollen)
+--   White: White Pollen, Pollen, Critical Chance, Bee Ability Rate, Bee Gather Pollen
+-- Passives are chosen separately.
+local GOOD = {
+    Blue = { ["Blue Pollen"] = true, ["Convert Rate"] = true, ["Instant Conversion"] = true, ["Bee Ability Rate"] = true, ["Critical Chance"] = true, ["Pollen"] = true },
+    Red = { ["Red Pollen"] = true, ["Critical Chance"] = true, ["Pollen"] = true, ["Instant Conversion"] = true, ["Bee Ability Rate"] = true, ["Bee Gather Pollen"] = true },
+    White = { ["White Pollen"] = true, ["Pollen"] = true, ["Critical Chance"] = true, ["Bee Ability Rate"] = true, ["Bee Gather Pollen"] = true },
+}
+M.GOOD = GOOD
+function M.goodCount(ls, hive)
+    local set = GOOD[hive or ""]; if not set then return 0 end
+    local _, buffs = parse(ls)
+    local n = 0
+    for name in pairs(buffs) do if set[name] then n = n + 1 end end
+    return n
+end
 -- is anything asked for at all? With every filter on "Any" every roll would "match" and the loop
 -- stopped after one roll (reported: had to press Start again and again)
 function M.hasCriteria()
@@ -68,6 +87,7 @@ function M.hasCriteria()
         or (f.amuletPassive and f.amuletPassive ~= "Any")
         or (f.amuletBuffs and f.amuletBuffs ~= "Any") or (f.amuletBuffs2 and f.amuletBuffs2 ~= "Any")
         or (tonumber(f.amuletBuffMin) or 0) > 0
+        or (GOOD[f.amuletHive or ""] and (tonumber(f.amuletGoodMin) or 0) > 0)
 end
 
 -- does the offer satisfy Passives / Buffs / Min value / Require two passives / Beat current?
@@ -76,6 +96,9 @@ function M.matches(o)
     local passives, buffs = parse(o.lines)
     local oldPassives, oldBuffs = parse(o.old)
     if f.amuletTwoPassives and #passives < 2 then return false end
+    -- X/5 good stat lines for the chosen hive colour
+    local need = tonumber(f.amuletGoodMin) or 0
+    if GOOD[f.amuletHive or ""] and need > 0 and M.goodCount(o.lines, f.amuletHive) < need then return false end
     local want = f.amuletPassive
     if want == "Any passive" then
         if #passives == 0 then return false end
