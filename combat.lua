@@ -707,12 +707,15 @@ local function visitSpawner(list)
                 if pos then
                     nextTry[key] = os.clock() + 600  -- didn't spawn? try again in 10 min
                     C.busy = true
-                    flyTo(pos + Vector3.new(0, 4, 0))
+                    local tf = os.clock()
+                    local okFly = flyTo(pos + Vector3.new(0, 4, 0))
+                    C.visitLog = ("%s %s: flew ok=%s in %.1fs"):format(os.date("%H:%M:%S"), name, tostring(okFly), os.clock() - tf)
                     local t0 = os.clock()
                     while on() and os.clock() - t0 < 12 do
-                        for _, m in ipairs(monsters()) do if has(m.name, name) then return true end end
+                        for _, m in ipairs(monsters()) do if has(m.name, name) then C.visitLog = C.visitLog .. ", spawned"; return true end end
                         task.wait(0.5)
                     end
+                    C.visitLog = C.visitLog .. (", waited %.1fs on=%s"):format(os.clock() - t0, tostring(on()))
                     C.busy = false
                 end
             end
