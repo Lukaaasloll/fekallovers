@@ -323,7 +323,7 @@ local function attack(mon, maxTime, noLoot, force)
     local useStinger =
         (f.stingerboss and f.stingerBoss and f.stingerBoss ~= "" and has(mon.name, f.stingerBoss))
         or (f.windystinger and has(mon.name, "Windy"))
-    local up = Vector3.new(0, reach(mon) + 12, 0)
+    local up = Vector3.new(0, reach(mon) + (has(mon.name, "Mondo") and 30 or 12), 0)
     -- under a roof (King Beetle's cave: ceiling ~23 studs over the beetle) stay UNDER it: hovering on top of
     -- the cave puts you outside the fight - the beetle drops you as its target and heals (verified)
     pcall(function()
@@ -571,7 +571,9 @@ end
 
 -- kited on foot: Commando Chick and Mondo Chick. King Beetle is fought like the rest - fly straight
 -- above it and wait until it's dead (asked for: no running around)
-local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") end
+-- Mondo Chick: kiting on the ground got you killed (verified: 2 hits, 100 -> 0 HP while standing in its
+-- reach) - it's fought from the air like the other bosses now, extra high (see attack)
+local function dodges(mon) return has(mon.name, "Commando Chick") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
 -- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
