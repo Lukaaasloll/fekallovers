@@ -822,8 +822,8 @@ task.spawn(function()
     end
 end)
 button(pHome,"Reset Session Stats",function() if Stats then Stats.reset() end end)
-ft(pHome,"Send Stats to Discord (SSB bot)","statsDiscord")
-fs(pHome,"Stats every (minutes)",5,240,60,"statsEvery")
+-- (the separate SSB text stats are gone: the webhook message + StatMonitor image cover them)
+Cfg.flags.statsDiscord=false
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
 info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
 button(pHome,"Redeem Codes",function() A.redeemAll() end)
