@@ -42,6 +42,13 @@ local function itemPackages()
     if not IP then pcall(function() IP = require(RS.ItemPackages) end) end
     return IP
 end
+-- items worth making in the blender on the way to a goal. Star Jelly, Moon Charms, Gumdrops, Royal Jelly
+-- have recipes too, but you collect those (blending 387 Star Jelly out of Glitter / Moon Charms was the
+-- first plan for 5 Turpentine - nonsense); they count as materials to collect unless they ARE the goal
+local BLENDABLE = { RedExtract = true, BlueExtract = true, Oil = true, Enzymes = true, Glue = true, TropicalDrink = true,
+    PurplePotion = true, SuperSmoothie = true, SoftWax = true, HardWax = true, CausticWax = true, SwirledWax = true,
+    Turpentine = true, Glitter = true }
+G.BLENDABLE = BLENDABLE
 -- blender recipe of an inventory item: list of { type, amount } or nil
 local function recipeOf(k)
     local r = A.recipe(k)
@@ -50,33 +57,42 @@ local function recipeOf(k)
     for _, ing in ipairs(r.Ingredients) do out[#out + 1] = { type = key(ing.Type), amount = tonumber(ing.Amount) or 1 } end
     return #out > 0 and out or nil
 end
--- shop price: honey + list of { type, amount } + anything we won't spend
-local function shopCost(name)
+-- shop items: Workspace.Shops.<shop>.Items.<item> carry ItemType + ItemCategory values (the part's own
+-- name isn't always the item, e.g. Demon Mask is "Part")
+local function shopItems()
+    local out = {}
+    pcall(function()
+        for _, shop in ipairs(workspace.Shops:GetChildren()) do
+            local items = shop:FindFirstChild("Items")
+            for _, it in ipairs(items and items:GetChildren() or {}) do
+                local t, c = it:FindFirstChild("ItemType"), it:FindFirstChild("ItemCategory")
+                if t and c and t.Value ~= "" then out[#out + 1] = { type = tostring(t.Value), cat = tostring(c.Value), shop = shop.Name } end
+            end
+        end
+    end)
+    return out
+end
+G.shopItems = shopItems
+local function categoryOf(name)
+    for _, it in ipairs(shopItems()) do if it.type == name then return it.cat end end
+end
+-- shop price: ItemPackages.GetCost({Category, Type, Amount}, stats) (verified: the plain name gives nil)
+-- -> honey + list of { type, amount } + anything we won't spend
+local function shopCost(name, qty)
     local ip = itemPackages(); if not ip then return nil end
-    local ok, c = pcall(ip.GetCost, name)
+    local cat = categoryOf(name); if not cat then return nil end
+    local st = Hive.stats(5)
+    local ok, c = pcall(ip.GetCost, { Category = cat, Type = name, Amount = qty or 1 }, st)
     if not ok or type(c) ~= "table" then return nil end
     if c.Category then c = { c } end
     local honey, items, other = 0, {}, {}
     for _, e in ipairs(c) do
-        local cat = tostring(e.Category)
-        if cat == "Honey" then honey = honey + (tonumber(e.Amount) or 0)
-        elseif cat == "Eggs" and e.Type then items[#items + 1] = { type = key(e.Type), amount = tonumber(e.Amount) or 1 }
-        else other[#other + 1] = cat .. (e.Type and (" " .. tostring(e.Type)) or "") .. " x" .. tostring(e.Amount) end
+        local cc = tostring(e.Category)
+        if cc == "Honey" then honey = honey + (tonumber(e.Amount) or 0)
+        elseif cc == "Eggs" and e.Type then items[#items + 1] = { type = key(e.Type), amount = tonumber(e.Amount) or 1 }
+        else other[#other + 1] = cc .. (e.Type and (" " .. tostring(e.Type)) or "") .. " x" .. tostring(e.Amount) end
     end
-    return { honey = honey, items = items, other = other }
-end
--- shop category of an item (for the purchase call): the ItemPackages sub-module that knows it
-local function categoryOf(name)
-    local ip = itemPackages(); if not ip then return nil end
-    for _, m in ipairs(RS.ItemPackages:GetChildren()) do
-        if m:IsA("ModuleScript") then
-            local ok, sub = pcall(require, m)
-            if ok and type(sub) == "table" and sub.Exists then
-                local ok2, yes = pcall(sub.Exists, name)
-                if ok2 and yes then return m.Name end
-            end
-        end
-    end
+    return { honey = honey, items = items, other = other, cat = cat }
 end
 G.shopCost, G.recipeOf, G.categoryOf = shopCost, recipeOf, categoryOf
 
@@ -88,7 +104,7 @@ local function expand(k, qty, inv, plan, depth)
     inv[k] = have - use
     local missing = qty - use
     if missing <= 0 then return end
-    local r = depth < 7 and recipeOf(k)
+    local r = depth < 7 and BLENDABLE[k] and recipeOf(k)
     if r then
         plan.blend[#plan.blend + 1] = { recipe = k, count = missing, depth = depth, ings = r }
         for _, ing in ipairs(r) do expand(ing.type, ing.amount * missing, inv, plan, depth + 1) end
@@ -115,12 +131,19 @@ function G.plan(goal, qty)
         for _, ing in ipairs(r) do expand(ing.type, ing.amount * need, inv, plan, 1) end
         plan.goalCount = need
     else
-        local c = shopCost(goal)
-        if not c then plan.how = "unknown"; return plan end
+        local c = shopCost(goal, qty)
+        if not c then plan.how = "unknown"; plan.honeyNow = honeyNow; return plan end
         plan.how = "buy"
-        plan.honey = c.honey * qty
+        plan.cat = c.cat
+        -- one-off items (accessories, collectors...): already yours = done
+        if c.cat ~= "Eggs" and c.cat ~= "Bundle" then
+            local ip = itemPackages()
+            local okH, has = pcall(ip.PlayerHas, { Category = c.cat, Type = goal }, Hive.stats(5))
+            plan.owned = okH and has == true
+        end
+        plan.honey = c.honey
         plan.other = c.other
-        for _, it in ipairs(c.items) do expand(it.type, it.amount * qty, inv, plan, 1) end
+        for _, it in ipairs(c.items) do expand(it.type, it.amount, inv, plan, 1) end
     end
     plan.honeyNow = honeyNow
     table.sort(plan.blend, function(a, b) return a.depth > b.depth end)   -- deepest first
@@ -163,6 +186,12 @@ local function step()
     local plan = G.plan(goal, f.itemGoalQty)
     local lines = {}
     G.lastPlan, G.blending = plan, nil
+    if plan.owned then
+        G.status = "done: you already have " .. goal
+        G.lines = {}
+        if f.itemGoalOn then f.itemGoalOn = false; restore() end
+        return
+    end
     if plan.how == "unknown" then
         G.status = "can't find a price or recipe for " .. goal
         G.lines = {}
@@ -204,7 +233,7 @@ local function step()
                 blended = ("blending %dx %s (the goal)"):format(plan.goalCount, goal)
             end
         elseif honeyOk and #blocked == 0 then
-            local cat = categoryOf(goal)
+            local cat = plan.cat or categoryOf(goal)
             local ok, res = pcall(A.buy, goal, f.itemGoalQty or 1, cat)
             if ok and res ~= false then
                 G.status = "bought " .. goal .. " (" .. tostring(cat) .. ")"
@@ -276,13 +305,8 @@ end)
 function G.targets()
     local out, seen = {}, {}
     local function add(n) if n and not seen[n] then seen[n] = true; out[#out + 1] = n end end
-    pcall(function()
-        for _, shop in ipairs(workspace.Shops:GetChildren()) do
-            local items = shop:FindFirstChild("Items")
-            for _, it in ipairs(items and items:GetChildren() or {}) do if it.Name ~= "Part" then add(it.Name) end end
-        end
-    end)
-    for _, r in ipairs(A.RECIPES or {}) do add(r) end
+    for _, it in ipairs(shopItems()) do add(it.type) end
+    for r in pairs(BLENDABLE) do add(r) end
     for _, r in ipairs({ "Turpentine", "TropicalDrink", "SuperSmoothie", "PurplePotion", "MagicBean" }) do if recipeOf(r) then add(r) end end
     table.sort(out)
     return out
