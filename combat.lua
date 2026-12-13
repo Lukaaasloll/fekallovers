@@ -539,18 +539,12 @@ local function attack(mon, maxTime, noLoot, force)
             elseif not C.crabReleased then
                 releaseFlight(root, hum, padY); C.crabReleased = true
             end
-            local padBox = { box[1], box[2] - Vector3.new(4, 0, 4) }
-            if hum and not safe(root.Position, 4) then
-                -- a coconut warning under you: walk out of it (always, even while you're walking yourself)
-                local out = dodge(root.Position, root.Position, padBox)
-                hum:MoveTo(Vector3.new(out.X, padY, out.Z)); C.crabWalking = true; C.lastDodge = os.clock()
-            elseif hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
+            -- no dodging up here: the coconuts don't hurt you on the platform over the crab (told by the user,
+            -- matches the trace: 100 HP for the whole fight) - walking out of the warnings only dragged you around
+            if hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
                 C.crabTickAt = os.clock()
                 local home = Vector3.new(box[1].X, padY + 3, box[1].Z)
-                if not safe(home) then home = dodge(home, root.Position, padBox) end
-                local list = padTokens(root, padY, box, mon.root.Position)
-                local t
-                for _, e in ipairs(list) do if safe(e.o.Position) then t = e; break end end
+                local t = padTokens(root, padY, box, mon.root.Position)[1]
                 if t and t.o.Parent then
                     hum:MoveTo(Vector3.new(t.o.Position.X, padY, t.o.Position.Z))
                     C.crabWalking = true
@@ -591,7 +585,8 @@ local function attack(mon, maxTime, noLoot, force)
         if useStinger and os.clock() - lastStinger > 20 then
             pcall(A.useActive, "Stinger"); lastStinger = os.clock()
         end
-        if os.clock() - t0 > (maxTime or 300) then break end
+        -- the crab gets no time limit: leaving the platform heals it to full (verified: 124k left -> 247k)
+        if os.clock() - t0 > (maxTime or (crabSpot and 3600 or 300)) then break end
         task.wait(crabSpot and 0.05 or 0.1)
     end
     local _, root = S.char()
@@ -600,7 +595,7 @@ local function attack(mon, maxTime, noLoot, force)
     -- why did the fight stop? (status line + the crab black box)
     local why = (not on() and "stopped") or (not alive(mon) and "it died") or (not S.alive() and "you died")
         or (not (force or wanted(mon)) and ("not wanted any more (mine=" .. tostring(mine(mon)) .. ")"))
-        or (os.clock() - t0 > (maxTime or 300) and "time limit") or "too strong / other"
+        or (os.clock() - t0 > (maxTime or (crabSpot and 3600 or 300)) and "time limit") or "too strong / other"
     C.lastExit = os.date("%H:%M ") .. mon.name .. ": " .. why
     if crabSpot and writefile and C.crabBox then
         pcall(writefile, "Pollenix_crabfight.txt", os.date("%Y-%m-%d %H:%M:%S ") .. "exit: " .. why .. "\n" .. table.concat(C.crabBox, "\n"))
@@ -1051,7 +1046,7 @@ function C.run()
             if dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
             else attack(target) end
-            if alive(target) and os.clock() - C.fightStart > 720 then
+            if alive(target) and os.clock() - C.fightStart > 720 and not has(target.name, "Coconut Crab") then
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil
             end
