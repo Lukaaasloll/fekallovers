@@ -352,12 +352,6 @@ local function releaseFlight(root, hum, padY)
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
     end
     root.AssemblyLinearVelocity = Vector3.zero
-    -- put the feet ON the platform: it landed with the flight noclip still on and sank into it (verified:
-    -- HRP 111.6 with the top at 112.0 - torso stuck inside the pad, Freefall, couldn't walk at all)
-    if padY and hum then
-        local y = padY + hum.HipHeight + root.Size.Y / 2 + 0.2
-        root.CFrame = CFrame.new(root.Position.X, y, root.Position.Z) * (root.CFrame - root.CFrame.Position)
-    end
 end
 -- are YOU walking (keys / stick)? then the script keeps its hands off the character for a moment
 local walkKeys = { "W", "A", "S", "D", "Up", "Down", "Left", "Right", "Space" }
@@ -416,7 +410,7 @@ local function attack(mon, maxTime, noLoot, force)
         end
     end)
     C.crabSpotOnPad, C.crabPadY, C.crabLanded, C.crabReleased, C.crabWalking = nil, nil, false, false, false
-    C.crabBox, C.crabBoxSaved = {}, false
+    C.crabBox, C.crabBoxSaved, C.crabNoclipOff = {}, false, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -430,7 +424,16 @@ local function attack(mon, maxTime, noLoot, force)
     -- the crab drops coconuts on where you are (r=22 warning disk, ~2 s to land, 180 attack vs 100 health):
     -- circle over the field and step out of every warning disk (dodge)
     local CIRCLE_R, CIRCLE_SPEED = 20, 22          -- studs, studs per second
-    while on() and alive(mon) and S.alive() and (force or wanted(mon)) do
+    while on() and S.alive() do
+        -- the game sometimes swaps the crab's model mid-fight (new model, same crab): follow the new one
+        -- instead of calling it dead (that ended the fight right after landing and ran the loot trip next
+        -- to the living crab, verified 17:40)
+        if crabSpot and not alive(mon) then
+            for _, m in ipairs(monsters()) do
+                if has(m.name, "Coconut Crab") and alive(m) and mine(m) then mon = m; break end
+            end
+        end
+        if not (alive(mon) and (force or wanted(mon))) then break end
         local _, root = S.char()
         if not root then break end
         local goal = mon.root.Position + up
@@ -474,6 +477,11 @@ local function attack(mon, maxTime, noLoot, force)
             end
             -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
             -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
+            -- over the spot: flight noclip off BEFORE setting down, so you land ON the pad, not in it
+            if not onPad and flat(root.Position, goal) < 10 and not C.crabNoclipOff then
+                C.crabNoclipOff = true
+                pcall(function() Move.halt(true); Move.halt(false) end)
+            end
             if not onPad and root.Position.Y < padY + 6 and flat(root.Position, goal) > 6 then
                 goal = Vector3.new(root.Position.X, padY + 14, root.Position.Z)
             elseif not onPad and flat(root.Position, goal) > 6 then
@@ -501,10 +509,15 @@ local function attack(mon, maxTime, noLoot, force)
             -- standing on the platform: flying is OFF (once, on landing); from here on it only WALKS:
             -- to the tokens the bees make up here, then back to the middle. Your own walking wins.
             local padY = C.crabPadY
-            if not C.crabReleased then releaseFlight(root, hum, padY); C.crabReleased = true; C.crabStandY = nil end
-            -- sunk into the platform anyway (stuck, can't walk)? lift the feet back on top of it
-            if hum and root.Position.Y < padY + hum.HipHeight - 0.5 and root.Position.Y > padY - 3 then
-                releaseFlight(root, hum, padY)
+            local standY = padY + (hum and hum.HipHeight or 2) + root.Size.Y / 2
+            if root.Position.Y < standY - 1 then
+                -- sunk into the platform (landed with the flight noclip on: torso stuck inside it, Freefall,
+                -- couldn't walk - verified). Lift out with velocity, NOT a teleport (a CFrame snap made the
+                -- game reset the crab: new model at full HP, verified 17:40)
+                steer(root, Vector3.new(root.Position.X, standY + 2, root.Position.Z), 20)
+                C.crabReleased = false
+            elseif not C.crabReleased then
+                releaseFlight(root, hum, padY); C.crabReleased = true
             end
             local padBox = { box[1], box[2] - Vector3.new(4, 0, 4) }
             if hum and not safe(root.Position, 4) then
