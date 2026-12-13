@@ -629,12 +629,14 @@ local function kite(mon, maxTime)
     if front then maxTime = maxTime or 900 end
     local rr = reach(mon)
     local near, far = rr + 4, rr + 14
+    -- Mondo (47 a hit, 100 HP = 2 hits, it lunges at you): keep well clear (verified: hit at 14 studs)
+    if front then near, far = rr + 10, rr + 24 end
     local _, root = S.char()
     if root and (root.Position - mon.root.Position).Magnitude > far + 30 then
         local away = (root.Position - mon.root.Position)
         away = Vector3.new(away.X, 0, away.Z)
         away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
-        flyTo(mon.root.Position + away * (near + 4))
+        flyTo(mon.root.Position + away * (front and (far + 10) or (near + 4)))   -- land on OUR side of it, not over it
     end
     local side = 1
     local dps = {}
@@ -678,6 +680,10 @@ local function kite(mon, maxTime)
             local t = dodge(r.Position, r.Position)
             hum:MoveTo(Vector3.new(t.X, y, t.Z))
             task.wait(0.15)
+        elseif healing and front then
+            -- Mondo: no floating up to heal (hovering over it got you killed, 21:00) - walk away out of its
+            -- reach and wait there until you're healed, then come back behind it
+            if d < far + 25 then hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (far + 30)) else hum:MoveTo(r.Position) end
         elseif healing then
             groundY = groundY or y
             local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
@@ -702,7 +708,7 @@ local function kite(mon, maxTime)
             local lk = mon.root.CFrame.LookVector
             lk = Vector3.new(lk.X, 0, lk.Z)
             lk = lk.Magnitude > 0.1 and lk.Unit or dir
-            local spot = Vector3.new(bp.X, y, bp.Z) - lk * (near + 8)
+            local spot = Vector3.new(bp.X, y, bp.Z) - lk * (near + 6)
             if (Vector3.new(spot.X, 0, spot.Z) - me).Magnitude > 4 then hum:MoveTo(spot) else hum:MoveTo(r.Position) end
         elseif d > far then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up
