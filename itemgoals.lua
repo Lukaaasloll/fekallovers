@@ -34,6 +34,8 @@ local SOURCES = {
     SpiritPetal   = { field = "Rose Field" },
     -- Neonberries: Puffshrooms and the Ant Challenge (also meteor showers, Pesticide Planter, Robo Bear)
     Neonberry     = { flags = { "puffshrooms", "antchallenge" } },
+    -- Honeysuckles: Puffshrooms and Ladybugs drop them
+    Honeysuckle   = { flags = { "puffshrooms", "mob_Ladybug" } },
 }
 G.SOURCES = SOURCES
 local NEVER = { Ticket = true, Tickets = true, Robux = true, StarJelly = false }
@@ -44,12 +46,12 @@ local function itemPackages()
     if not IP then pcall(function() IP = require(RS.ItemPackages) end) end
     return IP
 end
--- items worth making in the blender on the way to a goal. Star Jelly, Moon Charms, Gumdrops, Royal Jelly
+-- items worth making in the blender on the way to a goal (Star Jelly too - you craft it). Moon Charms, Gumdrops, Royal Jelly
 -- have recipes too, but you collect those (blending 387 Star Jelly out of Glitter / Moon Charms was the
 -- first plan for 5 Turpentine - nonsense); they count as materials to collect unless they ARE the goal
 local BLENDABLE = { RedExtract = true, BlueExtract = true, Oil = true, Enzymes = true, Glue = true, TropicalDrink = true,
     PurplePotion = true, SuperSmoothie = true, SoftWax = true, HardWax = true, CausticWax = true, SwirledWax = true,
-    Turpentine = true, Glitter = true }
+    Turpentine = true, Glitter = true, StarJelly = true }
 G.BLENDABLE = BLENDABLE
 -- blender recipe of an inventory item: list of { type, amount } or nil
 local function recipeOf(k)
