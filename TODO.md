@@ -83,7 +83,9 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
 - Quest tasks the farm can't do (e.g. "Defeat Fire Ants" needs the Ant Challenge) should be skipped when picking the quest field.
 
 ## Next (asked for, 2026-12-14)
-- [ ] Amulets: "Roll for 500B (SSA)" - the guaranteed double-passive Supreme Star Amulet roll. Capture how the game
+- [ ] Amulets: "Roll for 500B (SSA)" - client code has no 500B option (searched all 942 scripts, toys have only the
+      10B CostAmount): it must be in the prompt you get standing at the Supreme generator. Look at it with the user.
+      Was: - the guaranteed double-passive Supreme Star Amulet roll. Capture how the game
       offers it (generator option / remote args), then let Auto Star Amulet use it. Was removed from the menu
       because it only stopped the roll with "not captured yet"; the user wants it back, working.
 - [ ] Memory Match "gets stuck": debug log is on (Pollenix_mm_debug.txt), check it after the next game.
