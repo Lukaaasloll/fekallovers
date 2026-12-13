@@ -358,7 +358,7 @@ local function attack(mon, maxTime, noLoot, force)
             up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
         end
     end)
-    C.crabSpotOnPad = nil
+    C.crabSpotOnPad, C.crabPadY = nil, nil
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -379,13 +379,16 @@ local function attack(mon, maxTime, noLoot, force)
         local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
         local hurt = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.5
         local onPad = false
-        if crabSpot and (Cfg.flags.crabStyle or "Above") == "Above" and not hurt then
+        if crabSpot and (Cfg.flags.crabStyle or "Above") == "Above" then
             -- Macroware style: an invisible platform (only on your screen) over the Coconut Field, above
             -- the crab's head: high enough that its coconuts don't reach you, low enough to stay in the
             -- fight. You stand on it (you could even walk on it) while the bees kill the crab.
             -- Falls back to circling + dodging below 50 % health.
             local cf, size = mon.model:GetBoundingBox()
-            local padY = cf.Position.Y + size.Y / 2 + 10      -- well clear of its claws (+4 was in reach)
+            -- the height is fixed for the whole fight: following its top moved the platform up when the crab
+            -- jumped and threw you off (verified, 100 -> 3 HP)
+            C.crabPadY = C.crabPadY or (cf.Position.Y + size.Y / 2 + 10)
+            local padY = C.crabPadY
             if not crabPad or not crabPad.Parent then
                 crabPad = Instance.new("Part")
                 crabPad.Name = "PollenixCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
@@ -400,7 +403,16 @@ local function attack(mon, maxTime, noLoot, force)
             -- Keep a spot on the platform ~26 studs to the side, and only move when the crab comes within 16.
             local cpos = Vector3.new(cf.Position.X, 0, cf.Position.Z)
             local spot = C.crabSpotOnPad
-            if not spot or flat(spot, cpos) < 16 then
+            if hurt then
+                -- low on health: the platform corner farthest from the crab until you've healed
+                local far, fd
+                for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+                    local c = Vector3.new(box[1].X + sx * (box[2].X - 3), 0, box[1].Z + sz * (box[2].Z - 3))
+                    if not fd or flat(c, cpos) > fd then far, fd = c, flat(c, cpos) end
+                end end
+                spot = far
+                C.crabSpotOnPad = spot
+            elseif not spot or flat(spot, cpos) < 16 then
                 local away = Vector3.new(box[1].X, 0, box[1].Z) - cpos            -- towards the field centre...
                 if away.Magnitude < 4 then away = Vector3.new(1, 0, 0) end
                 local cand = cpos + away.Unit * 26
