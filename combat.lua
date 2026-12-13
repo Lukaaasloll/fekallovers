@@ -338,6 +338,57 @@ local function tooStrong(mon, st)
 end
 
 local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
+-- landing on the pad = every kind of flying off: no hold/gyro, no leftover move velocity, tween cancelled,
+-- normal humanoid state - you just stand (and can walk) on the platform
+local function releaseFlight(root, hum)
+    hold(root, false)
+    for _, n in ipairs({ "KSMove", "KSHold", "KSGyro" }) do local o = root:FindFirstChild(n); if o then o:Destroy() end end
+    -- cancels a running tween and switches the flight noclip off (halt on + off = reset, nothing stays blocked)
+    pcall(function() Move.halt(true); Move.halt(false) end)
+    Move._gen = (Move._gen or 0) + 1                   -- any trip still running gives up
+    root.Anchored = false
+    if hum then
+        hum.PlatformStand = false
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+    end
+    root.AssemblyLinearVelocity = Vector3.zero
+end
+-- are YOU walking (keys / stick)? then the script keeps its hands off the character for a moment
+local walkKeys = { "W", "A", "S", "D", "Up", "Down", "Left", "Right", "Space" }
+local userWalkAt = -1e9
+local function userWalking()
+    local UIS = game:GetService("UserInputService")
+    for _, k in ipairs(walkKeys) do
+        if UIS:IsKeyDown(Enum.KeyCode[k]) then userWalkAt = os.clock(); break end
+    end
+    pcall(function()
+        for _, i in ipairs(UIS:GetGamepadState(Enum.UserInputType.Gamepad1)) do
+            if i.KeyCode == Enum.KeyCode.Thumbstick1 and i.Position.Magnitude > 0.3 then userWalkAt = os.clock() end
+        end
+    end)
+    return os.clock() - userWalkAt < 3
+end
+-- tokens the bees make while you stand on the pad: the ones up on the pad (not down on the field), inside
+-- it (not near the edge) and not near the crab (its jump reaches the pad right over it) - best first
+local function padTokens(root, padY, box, crabPos)
+    local col = workspace:FindFirstChild("Collectibles"); if not col then return {} end
+    local Tok = req("tokens")
+    local out = {}
+    for _, o in ipairs(col:GetChildren()) do
+        if o:IsA("BasePart") and o.Name == "C" and o.Orientation.Z == 0 and o:FindFirstChild("Sparkles") then
+            local p = o.Position
+            local inside = math.abs(p.X - box[1].X) < box[2].X - 3 and math.abs(p.Z - box[1].Z) < box[2].Z - 3
+            if inside and math.abs(p.Y - padY) < 8 and flat(p, crabPos) > 20 and flat(p, root.Position) < 60 then
+                local n = Tok.name(o)
+                local w = (n and Tok.worth[n]) or 10
+                if n and Tok.boost and Tok.boost[n] then w = math.max(w, Tok.boost[n]) end
+                out[#out + 1] = { o = o, w = w, d = flat(p, root.Position) }
+            end
+        end
+    end
+    table.sort(out, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.d < b.d end)
+    return out
+end
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -358,7 +409,7 @@ local function attack(mon, maxTime, noLoot, force)
             up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
         end
     end)
-    C.crabSpotOnPad, C.crabPadY, C.crabLanded = nil, nil, false
+    C.crabSpotOnPad, C.crabPadY, C.crabLanded, C.crabReleased, C.crabWalking = nil, nil, false, false, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
         local fz = workspace:FindFirstChild("FlowerZones")
@@ -412,7 +463,7 @@ local function attack(mon, maxTime, noLoot, force)
             -- walk around on it yourself; it only takes over again if you fall off below it
             if onPad then C.crabLanded = true end
             if C.crabLanded then
-                if root.Position.Y > padY - 3 then onPad = true else C.crabLanded = false end
+                if root.Position.Y > padY - 3 then onPad = true else C.crabLanded, C.crabReleased = false, false end
             end
             -- get there from ABOVE: straight up first, across high, then down onto the pad - gliding over
             -- at crab height ran into its body and killed you on the spot (verified, HP 100 -> 0)
@@ -440,7 +491,26 @@ local function attack(mon, maxTime, noLoot, force)
         if onPad and not crabSpot then
             hold(root, true)                   -- hovering still above the mob
         elseif onPad then
-            hold(root, false)                  -- standing on the platform: no flying, no velocity tricks
+            -- standing on the platform: flying is OFF (once, on landing); from here on it only WALKS:
+            -- to the tokens the bees make up here, then back to the middle. Your own walking wins.
+            if not C.crabReleased then releaseFlight(root, hum); C.crabReleased = true end
+            if hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
+                C.crabTickAt = os.clock()
+                local padY = C.crabPadY
+                local home = Vector3.new(box[1].X, padY + 3, box[1].Z)
+                local list = padTokens(root, padY, box, mon.root.Position)
+                local t = list[1]
+                if t and t.o.Parent then
+                    hum:MoveTo(Vector3.new(t.o.Position.X, padY, t.o.Position.Z))
+                    C.crabWalking = true
+                elseif flat(root.Position, home) > 3 then
+                    hum:MoveTo(Vector3.new(home.X, padY, home.Z))
+                    C.crabWalking = true
+                elseif C.crabWalking then
+                    hum:MoveTo(root.Position)      -- back in the middle: stand still
+                    C.crabWalking = false
+                end
+            end
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
             flyTo(goal)                 -- long trip: the normal smooth flight
