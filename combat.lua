@@ -564,9 +564,23 @@ local function attack(mon, maxTime, noLoot, force)
     local _, root = S.char()
     if root then hold(root, false) end
     C.holdAt = nil
+    -- why did the fight stop? (status line + the crab black box)
+    local why = (not on() and "stopped") or (not alive(mon) and "it died") or (not S.alive() and "you died")
+        or (not (force or wanted(mon)) and ("not wanted any more (mine=" .. tostring(mine(mon)) .. ")"))
+        or (os.clock() - t0 > (maxTime or 300) and "time limit") or "too strong / other"
+    C.lastExit = os.date("%H:%M ") .. mon.name .. ": " .. why
+    if crabSpot and writefile and C.crabBox then
+        pcall(writefile, "Pollenix_crabfight.txt", os.date("%Y-%m-%d %H:%M:%S ") .. "exit: " .. why .. "\n" .. table.concat(C.crabBox, "\n"))
+    end
+    if crabSpot and alive(mon) and S.alive() and root and C.crabLanded then
+        -- left the fight while the crab lives: go UP before the platform disappears (dropping onto the
+        -- field next to a living crab killed you, verified 17:34)
+        flyTo(root.Position + Vector3.new(0, 40, 0))
+    end
     if crabPad then crabPad:Destroy(); crabPad = nil end
-    -- drop down and grab the loot where it died
-    if not noLoot and C.running and S.alive() and mon.root then
+    -- drop down and grab the loot where it died - only if it DID die (picking up tokens next to a crab you
+    -- just gave up on flew you into it, verified)
+    if not noLoot and C.running and S.alive() and mon.root and not alive(mon) then
         afterKill(mon, mon.root.Position)
     end
 end
