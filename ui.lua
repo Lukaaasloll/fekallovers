@@ -971,7 +971,7 @@ local lIGl={}
 for i=1,6 do lIGl[i]=label(pProg,"") end
 task.spawn(function()
     while lIG.Parent do
-        lIG.Text="Item Goal: "..(Cfg.flags.itemGoalOn and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
+        lIG.Text="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
         for i=1,6 do lIGl[i].Text=(Goals.lines and Goals.lines[i]) and ("  \u{2022} "..Goals.lines[i]) or "" end
         task.wait(2)
     end

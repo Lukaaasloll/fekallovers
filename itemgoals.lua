@@ -304,7 +304,8 @@ task.spawn(function()
         elseif was then
             was = false
             restore()
-            G.status = "off"
+            -- keep "done: ..." / "bought ..." visible after it switched itself off
+            if not (tostring(G.status):find("^done") or tostring(G.status):find("^bought")) then G.status = "off" end
         end
         task.wait(20)
     end
