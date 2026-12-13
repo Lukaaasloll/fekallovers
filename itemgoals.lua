@@ -192,6 +192,28 @@ local function blenderIdle(st)
     return false
 end
 
+-- honey-only shop price of n of a material (nil if it isn't sold for honey alone)
+local BUY_HONEY = { RoyalJelly = true, Treat = true }
+G.BUY_HONEY = BUY_HONEY
+local function honeyPrice(k, n)
+    local ip = itemPackages(); if not ip then return nil end
+    local ok, c = pcall(ip.GetCost, { Category = "Eggs", Type = k, Amount = n }, Hive.stats(5))
+    if not ok or type(c) ~= "table" then return nil end
+    if c.Category then c = { c } end
+    local h = 0
+    for _, e in ipairs(c) do
+        if tostring(e.Category) ~= "Honey" then return nil end   -- tickets etc.: never
+        h = h + (tonumber(e.Amount) or 0)
+    end
+    return h
+end
+G.honeyPrice = honeyPrice
+local function fmtH(x)
+    x = tonumber(x) or 0
+    for _, u in ipairs({ { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }) do if x >= u[1] then return ("%.2f%s"):format(x / u[1], u[2]) end end
+    return tostring(math.floor(x))
+end
+
 local function step()
     local f = Cfg.flags
     local goal = f.itemGoal
@@ -220,6 +242,27 @@ local function step()
     for k, n in pairs(plan.base) do missing[#missing + 1] = { k = k, n = n } end
     table.sort(missing, function(a, b) return (SOURCES[a.k] and 0 or 1) < (SOURCES[b.k] and 0 or 1) end)
     local st = Hive.stats(5) or {}
+    -- materials the shops sell for HONEY (Royal Jelly at the Jelly Dispenser 1M each, Treats 10K): buy what's
+    -- missing with spare honey ("Buy materials with honey", keeps "Keep honey" in reserve). Never Tickets.
+    if f.itemGoalBuyMats ~= false then
+        local reserve = math.max(0, tonumber(f.itemGoalKeepHoney) or 0) * 1e9
+        for _, m in ipairs(missing) do
+            local unit = BUY_HONEY[m.k] and honeyPrice(m.k, 1)
+            if unit and unit > 0 then
+                local have = (tonumber(st.Honey) or 0) - reserve
+                local n = math.min(m.n, math.floor(have / unit), 1000)
+                if n >= 1 then
+                    local total = honeyPrice(m.k, n)
+                    if total and total <= have then
+                        pcall(A.buy, m.k, n, "Eggs")
+                        lines[#lines + 1] = ("bought %dx %s for %s honey"):format(n, m.k, fmtH(total))
+                        task.wait(1); st = Hive.stats(0) or st
+                        m.n = m.n - n
+                    end
+                end
+            end
+        end
+    end
     -- blend whatever we can now (deepest first, the blender has to be free)
     local blended
     if blenderIdle(st) then
@@ -284,8 +327,11 @@ local function step()
     -- status
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
-        lines[#lines + 1] = ("need %s x%d%s"):format(m.k, m.n, src and (src.field and (" - farming " .. src.field) or "")
-            .. ((src.disp and (" + " .. table.concat(src.disp, ", "))) or "") .. (src.boss and (" + " .. src.boss) or "") or " - no known source, farm it yourself")
+        if m.n > 0 then
+            lines[#lines + 1] = ("need %s x%d%s%s"):format(m.k, m.n, src and (src.field and (" - farming " .. src.field) or "")
+                .. ((src.disp and (" + " .. table.concat(src.disp, ", "))) or "") .. (src.boss and (" + " .. src.boss) or "") or (BUY_HONEY[m.k] and "" or " - no known source, farm it yourself"),
+                BUY_HONEY[m.k] and " (buying it with honey as it comes in)" or "")
+        end
     end
     for _, b in ipairs(plan.blend) do lines[#lines + 1] = ("blend %s x%d"):format(b.recipe, b.count) end
     if (plan.honey or 0) > 0 then

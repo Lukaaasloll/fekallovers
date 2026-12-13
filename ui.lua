@@ -965,6 +965,8 @@ info(pProg,"Pick an item (e.g. Coconut Belt, Turpentine). Pollenix reads its pri
 dropdown(pProg,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
 input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
 ft(pProg,"Go For Item Goal","itemGoalOn")
+ft(pProg,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
+fs(pProg,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
 button(pProg,"Check What's Missing",function() pcall(Goals.step) end)
 local lIG=info(pProg,"Item Goal: off")
 local lIGl={}
