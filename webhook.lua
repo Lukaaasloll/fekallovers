@@ -241,7 +241,6 @@ function W.send(title, extraLines, keepItems)
             fields = fields,
             color = color,
             footer = { text = "Pollenix \u{2022} " .. os.date("%d.%m.%Y %H:%M") },
-            image = (f["whs_Show Graph"] ~= false and (title == nil or f.wh_edit ~= false)) and (function() local ok, u = pcall(graphUrl); return ok and u and { url = u } or nil end)() or nil,
         } },
     })
 end
