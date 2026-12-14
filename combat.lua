@@ -627,6 +627,9 @@ local function kite(mon, maxTime)
     -- (asked for; standing in front inside its reach killed you before: 2 hits, 100 -> 0 HP)
     local front = has(mon.name, "Mondo")
     if front then maxTime = maxTime or 900 end
+    -- King Beetle: the same on foot behind it, at the normal distance (asked for: no hovering over it)
+    local behind = front or has(mon.name, "King Beetle")
+    if behind then maxTime = maxTime or 900 end
     local rr = reach(mon)
     local near, far = rr + 4, rr + 14
     -- Mondo (47 a hit, 100 HP = 2 hits, it lunges at you): keep well clear (verified: hit at 14 studs)
@@ -704,7 +707,7 @@ local function kite(mon, maxTime)
             local t = dodge(r.Position, r.Position)
             hum:MoveTo(Vector3.new(t.X, y, t.Z))
             task.wait(0.15)
-        elseif healing and front then
+        elseif healing and behind then
             -- Mondo: no floating up to heal (hovering over it got you killed, 21:00) - walk away out of its
             -- reach and wait there until you're healed, then come back behind it
             if d < far + 25 then
@@ -729,9 +732,9 @@ local function kite(mon, maxTime)
             hum:MoveTo(Vector3.new(me.X, y, me.Z) + perp * 14)
             task.wait(0.6)
         elseif d < near then
-            local t = front and groundSpot(bp, y, dir, near + 5, r) or (Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))
+            local t = behind and groundSpot(bp, y, dir, near + 5, r) or (Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))
             hum:MoveTo(t or r.Position)                                     -- too close: back off
-        elseif front then
+        elseif behind then
             -- stand behind it (opposite to where it's looking), just outside its reach, walking there
             local lk = mon.root.CFrame.LookVector
             lk = Vector3.new(lk.X, 0, lk.Z)
@@ -816,11 +819,11 @@ local function tunnelFight(mon)
     end
 end
 
--- kited on foot: Commando Chick and Mondo Chick. King Beetle is fought like the rest - fly straight
--- above it and wait until it's dead (asked for: no running around)
+-- kited on foot: Commando Chick, Mondo Chick and King Beetle (behind it; hovering over the beetle under
+-- the cave roof was asked to go, 14.12.)
 -- Mondo Chick: on foot again, but BEHIND it and further out (in front, inside its reach, it killed you:
 -- 2 hits, 100 -> 0 HP); no hovering over it (asked for)
-local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") end
+local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") or has(mon.name, "King Beetle") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
 -- are near, walk to you and the bees kill them. Field = where a live wanted mob is, else the
