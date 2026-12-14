@@ -195,6 +195,7 @@ local function flipRemember(ts)
         if not findBoard() then break end
         local ch = M.chances and M.chances()
         if ch and ch <= 0 then dbg("no chances left"); break end
+        local ch0 = ch
         local a, b = knownPair()
         if not a then
             a = unknown()
@@ -212,10 +213,14 @@ local function flipRemember(ts)
             (fa and fa == fb) and "MATCH" or "miss"))
         if fa and fa == fb then
             matched[a], matched[b] = true, true
-            task.wait(0.4)
         else
             turnedBack(a, b)
         end
+        -- the game books the turn ~1-2 s later (chances counter drops, also on a match); a click
+        -- before that is ignored and had to be repeated (seen in the debug log) - wait for it
+        local tw = os.clock()
+        while ch0 and os.clock() - tw < 2.5 and M.chances and M.chances() == ch0 do task.wait(0.1) end
+        task.wait(0.15)
     end
 end
 

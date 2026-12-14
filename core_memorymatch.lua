@@ -24,6 +24,13 @@ local function playMemoryMatch(name)
     local pad = toy and (toy:FindFirstChild("Platform") or toy:FindFirstChildWhichIsA("BasePart", true))
     if not pad then return end
     mmTried[name] = os.time()
+    local dbg = Mem.dbg or function() end
+    local function lastPlayed()
+        local st = Hive.stats(0)
+        return st and st.ToyTimes and tonumber(st.ToyTimes[name])
+    end
+    local before = lastPlayed()
+    dbg("start " .. name)
     pcall(function()
         Move.tweenTo(pad.Position + Vector3.new(0, 1, 0)); task.wait(1.2)  -- stand on the pad
         -- press E like a player (the "Spend X Honey to Play ..." prompt): the game's client opens
@@ -32,6 +39,7 @@ local function playMemoryMatch(name)
         local btn = sg and sg:FindFirstChild("ActivateButton")
         local tw = os.clock()
         while btn and not btn.Visible and os.clock() - tw < 3 do task.wait(0.2) end
+        dbg(("on pad, prompt %s"):format(btn and btn.Visible and "visible" or "not shown"))
         if btn and btn.Visible then
             local vim = game:GetService("VirtualInputManager")
             pcall(function() vim:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
@@ -40,6 +48,13 @@ local function playMemoryMatch(name)
         end
         local t0 = os.clock()
         while os.clock() - t0 < 8 and not boardOpen() do task.wait(0.25) end
+        if not boardOpen() then
+            -- not charged (ToyTimes unchanged) = nothing lost: try again in 2 min instead of 10
+            task.wait(1.5)
+            local now = lastPlayed()
+            dbg(("board did not open (%s)"):format(now ~= before and "honey taken" or "not charged, retry in 2 min"))
+            if now == before then mmTried[name] = os.time() - 480 end
+        end
         if boardOpen() then
             Core.mmPlayed = (Core.mmPlayed or 0) + 1
             -- our menu must not cover the board (the solver clicks the tiles with the mouse)
@@ -52,6 +67,7 @@ local function playMemoryMatch(name)
             local t1 = os.clock()
             while boardOpen() and os.clock() - t1 < 240 do pcall(Mem.solve); task.wait(1) end
             for _, g in ipairs(hidden) do g.Enabled = true end
+            dbg(("%s finished in %d s"):format(name, math.floor(os.clock() - t1)))
         end
     end)
 end
