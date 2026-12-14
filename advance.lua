@@ -1,6 +1,6 @@
 -- advance.lua — the part of progression the gear route doesn't do: a better hive and Star Amulets.
 -- Runs while Auto Progression or a route runs ("Improve hive & amulets", on by default):
---   * from 35 bees (mid game; a mixed hive is best before that) Royal Jelly you have rolls your weakest
+--   * once you have the Petal Wand (a mixed hive is best before that) Royal Jelly you have rolls your weakest
 --     non-gifted bees (Common / Rare / Epic only - never a Legendary, Mythic or Event bee) until they turn gifted: gifted bees farm more, and every new gifted TYPE counts for
 --     the Star Amulets (Bronze 5 types, Silver 10, Gold 20, Diamond 30, Supreme 40).
 --   * Treats you have beyond a reserve level your lowest bee.
@@ -65,14 +65,14 @@ local function bees()
     return out
 end
 
--- Royal Jelly: roll the weakest non-gifted bee (a few jellies per minute) - from mid game only: until 35 bees
--- a mixed hive is best and the jelly is kept (asked for; the guides convert to one colour after that)
-local MID_GAME = 35
+-- Royal Jelly: roll the weakest non-gifted bee (a few jellies per minute) - only once you have the Petal Wand:
+-- until then a mixed hive is best and the jelly is kept (asked for: at 35 bees the Spirit Bear quests for the
+-- Spirit Petals still need the mixed hive; Petal Wand = those are through)
 local function rollJelly()
     local have = Hive.count("RoyalJelly") or 0
     if have <= 0 then return end
-    local n = #bees()
-    if n < MID_GAME then X.status = ("keeping %d Royal Jelly - mixed hive until %d bees (%d now)"):format(have, MID_GAME, n); return end
+    local okR, ready = pcall(function() return req("route").owned("Petal Wand") end)
+    if not (okR and ready) then X.status = ("keeping %d Royal Jelly - mixed hive until you have the Petal Wand"):format(have); return end
     local pick
     for _, b in ipairs(bees()) do
         local r = ROLLABLE[b.rarity or ""]

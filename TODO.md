@@ -89,7 +89,7 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
       * "Hive" step: level bees by feeding, Royal Jelly rolls for gifted / new gifted types (for the Supreme) and for
         the colour's bees; honey and farmed materials only, never Tickets / Robux
       Test it on the alt (gprim3) as it gets there.
-      Done 14.12.: advance.lua (Royal Jelly -> gifted from 35 bees, Treats, Star Amulet tiers, Moon Amulet).
+      Done 14.12.: advance.lua (Royal Jelly -> gifted once the Petal Wand is owned, Treats, Star Amulet tiers, Moon Amulet).
       Still open: accept amulet offers from King Beetle / Ant / Stump Snail / Robo Bear (new kind or higher tier);
       after the Supreme: convert to one colour (Royal Jelly on bees of the other colours) and roll for Pop Star /
       Scorching Star / Gummy Star; Star Eggs kept until a gifted common, rare, epic and legendary.
