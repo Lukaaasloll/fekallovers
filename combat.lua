@@ -1050,13 +1050,16 @@ function mobFieldVisit(fieldName)
     local _, root = S.char()
     if not root then return end
     if flat(root.Position, center) > 6 then flyTo(center) end
-    local t0, lastSeen, sawAny = os.clock(), os.clock(), false
+    local t0, lastSeen, sawAny, jumpAt = os.clock(), os.clock(), false, 0
     while on() and S.alive() and os.clock() - t0 < 120 do
-        -- jump on the spot like Macroware: ground mobs (Ladybug, Rhino Beetle, Spider...) can't hit you in the air
-        pcall(function()
-            local _, _, hum = S.char()
-            if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true end
-        end)
+        -- jump on the spot like Macroware: ground mobs (Ladybug, Rhino Beetle, Spider...) can't hit you in the air;
+        -- one jump every ~1.5 s, not non-stop (asked for)
+        if os.clock() - jumpAt > 1.5 then
+            pcall(function()
+                local _, _, hum = S.char()
+                if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true; jumpAt = os.clock() end
+            end)
+        end
         local here = false
         for _, m in ipairs(monsters()) do
             if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then here = true; break end
