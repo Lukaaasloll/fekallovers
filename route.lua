@@ -13,7 +13,7 @@ local HttpService = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local plr = game:GetService("Players").LocalPlayer
 local R = { status = "off", step = 0, total = 0,
-    BUNDLED = { "Auto (hive colour)", "Blue Hive", "Red Hive", "White Hive", "Tad", "Fuzzy", "Blue" } }
+    BUNDLED = { "Auto (hive colour)", "Blue Hive", "Red Hive", "White Hive", "Tad", "Fuzzy" } }
 -- "Auto (hive colour)" plays the Blue / Red / White Hive route that matches your hive (Hive tab colour, or
 -- what most of your bees are). The three routes follow the usual community gear order (Noob -> Pro shop ->
 -- Mountain Top at 25 bees -> Porcelain gear at 33-35 -> macro path Bubble Mask + guard -> Diamond Mask /
@@ -31,6 +31,8 @@ local function realName(name)
         local c = core and core.hiveColor and core.hiveColor() or "blue"
         return (c == "red" and "Red Hive") or (c == "white" and "White Hive") or "Blue Hive"
     end
+    -- the old "Blue" route (Macroware import) was replaced by "Blue Hive"; saved settings still say "Blue"
+    if name == "Blue" then return "Blue Hive" end
     return name
 end
 R.realName = realName
