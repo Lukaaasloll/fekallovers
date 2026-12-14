@@ -106,6 +106,9 @@ end
 A.getQuest       = function(npc) fire("GiveQuestFromPool", npc) end
 A.completeQuest  = function(npc) fire("CompleteQuestFromPool", npc) end
 A.npcState       = function(npc, i, s) fire("UpdatePlayerNPCState", npc, i, s) end
+-- story quests (no pool): what the NPC dialogue fires, by quest name (verified)
+A.giveStory      = function(name) fire("GiveQuest", name) end
+A.completeStory  = function(name) fire("CompleteQuest", name) end
 
 -- lists
 A.PROMO = { "Wax","Roof","Nectar","Crawlers","Connoisseur","Bopmaster","38217","ClubBean","BeesBuzz123","15MMembers" }

@@ -38,12 +38,67 @@ local function doQuest(npc)
         task.wait(0.3)
     end
 end
+-- Story quests (Sunflower Start -> Dandelion Deed -> Pollen Fetcher ...): not in a pool, the NPC dialogue
+-- gives them by name (Events.GiveQuest / CompleteQuest, verified 14.12.: the server refuses one whose
+-- requirements aren't met). Taking only pool quests skipped the whole story line - a new account got
+-- "Black Bear: Any Pollen" (2,000,000 pollen) instead of the next story quest.
+local QMod
+local storyCache = {}
+local function storyFor(npc)
+    if storyCache[npc] then return storyCache[npc] end
+    local list = {}
+    pcall(function()
+        QMod = QMod or require(game:GetService("ReplicatedStorage"):WaitForChild("Quests", 5))
+        for _, q in pairs(QMod:GetAllQuests()) do
+            if type(q) == "table" and q.NPC == npc and not q.Repeatable and not q.Pool then
+                local event = false
+                for _, r in ipairs(q.Requirements or {}) do if r.Type == "Before Deadline" then event = true end end
+                if not event then list[#list + 1] = q end
+            end
+        end
+    end)
+    table.sort(list, function(a, b) return (a.ID or 0) < (b.ID or 0) end)
+    storyCache[npc] = list
+    return list
+end
+local function doStory(npc)
+    local st = Hive.stats(0)
+    local qs = st and st.Quests
+    if not (qs and QMod ~= false) then return end
+    local done, active = {}, {}
+    for _, n in pairs(qs.Completed or {}) do done[tostring(n)] = true end
+    for _, a in ipairs(qs.Active or {}) do active[a.Name] = true end
+    local busy = false
+    for _, q in ipairs(storyFor(npc)) do
+        if active[q.Name] then
+            busy = true
+            local ok, can = pcall(function() return QMod:CanComplete(q.Name, st) end)
+            if ok and can then pcall(A.completeStory, q.Name); done[q.Name] = true; busy = false; task.wait(0.5) end
+        end
+    end
+    if busy then return end
+    -- the next one: the first not done whose "Completed Quests" are all done (the server checks the rest)
+    for _, q in ipairs(storyFor(npc)) do
+        if not done[q.Name] and not active[q.Name] then
+            local ready = true
+            for _, r in ipairs(q.Requirements or {}) do
+                if r.Type == "Completed Quests" then
+                    for _, need in ipairs(r.Quests or {}) do if not done[need] then ready = false end end
+                end
+            end
+            if ready then pcall(A.giveStory, q.Name); return end
+        end
+    end
+end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
                 -- repeatable givers are handled ONLY by the Auto Repeatable Quests loop below
-                if not isRepeat[npc] and (Cfg.flags.acceptall or Cfg.flags["quest_" .. npc]) then doQuest(npc) end
+                if not isRepeat[npc] and (Cfg.flags.acceptall or Cfg.flags["quest_" .. npc]) then
+                    pcall(doStory, npc)
+                    doQuest(npc)
+                end
             end
             -- Dapper Bear quests usually need a beequip bought — do it with the Dapper quest
             -- (throttled, so enabling the quest doesn't drain honey every cycle)
