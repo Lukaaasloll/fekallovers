@@ -861,14 +861,24 @@ local function readySpawner(names)
         end
     end
 end
+-- a field your bee count has unlocked (the mob trip flies there itself: a Rhino Beetle quest sent a
+-- 5-bee account to Pineapple Patch, 10 bees, 14.12.)
+local function open(field)
+    local core = getgenv and getgenv().Pollenix
+    return not field or not (core and core.fieldOpen) or core.fieldOpen(field)
+end
 local function mobField(list, mobsOk)
     if not mobsOk then return nil end
     for _, m in ipairs(list) do
-        if wanted(m) == "mob" then return fieldOf(m.root.Position) end
+        if wanted(m) == "mob" then
+            local f = fieldOf(m.root.Position)
+            if open(f) then return f end
+        end
     end
     for name, pats in pairs(MOB_SPAWNERS) do
         if Cfg.flags["mob_" .. name] then
             local sp, pos = readySpawner(pats)
+            if sp and not open(fieldOf(pos)) then sp = nil end
             if sp then
                 -- went there and nothing spawned for 45 s? leave that spawner alone for 10 min
                 mobVisit[sp] = mobVisit[sp] or os.clock()
