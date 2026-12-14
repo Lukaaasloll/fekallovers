@@ -197,6 +197,10 @@
   },
   {
     "Type": "Purchase",
+    "Item": "Candy"
+  },
+  {
+    "Type": "Purchase",
     "Item": "Blue Clay"
   },
   {

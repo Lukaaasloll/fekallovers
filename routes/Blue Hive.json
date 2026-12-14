@@ -205,6 +205,10 @@
   },
   {
     "Type": "Purchase",
+    "Item": "Candy"
+  },
+  {
+    "Type": "Purchase",
     "Item": "Golden Gushers"
   },
   {
