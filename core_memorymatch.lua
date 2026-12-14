@@ -33,7 +33,10 @@ local function playMemoryMatch(name)
     local before = lastPlayed()
     dbg("start " .. name)
     pcall(function()
-        Move.tweenTo(pad.Position + Vector3.new(0, 1, 0)); task.wait(1.2)  -- stand on the pad
+        -- always fly to the pad: with Movement Method "Walk" it glided off the Night pad, died on the way
+        -- and then walked into the tunnel behind the Ticket shop looking for a way up to the Extreme pad (14.12.)
+        local go = Move.fly or Move.tweenTo
+        go(pad.Position + Vector3.new(0, 3, 0)); task.wait(1.2)  -- stand on the pad
         -- press E like a player (the "Spend X Honey to Play ..." prompt): the game's client opens
         -- the board itself; firing ToyEvent directly only charges honey (verified)
         local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
