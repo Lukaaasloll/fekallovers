@@ -251,6 +251,18 @@ function questTasksRaw(frame)
 end
 
 local BIG_HIVE = { blue = "Pine Tree Forest", red = "Pepper Patch", white = "Coconut Field" }
+-- only fields your bee count has unlocked: a new account (3 bees) walked to Pepper Patch (35-bee zone) for a
+-- "Collect red pollen" story quest and got stuck at the gate (14.12.)
+local Prog
+local function beesNow() Prog = Prog or req("progression"); return Prog.beeCount() end
+local function bestFor(colour)
+    local set = Cfg.flags["best" .. colour:sub(1, 1):upper() .. colour:sub(2)]
+    Prog = Prog or req("progression")
+    local bees = beesNow()
+    if set and (Prog.fieldNeeds(set) or 0) <= bees then return set end
+    local r = Prog.rank(colour, bees)
+    return (r[1] and r[1][1]) or (bees >= 35 and BIG_HIVE[colour]) or nil
+end
 local function fieldForTask(desc)
     local zones = workspace:FindFirstChild("FlowerZones")
     if zones then
@@ -261,17 +273,20 @@ local function fieldForTask(desc)
                 if z:IsA("BasePart") and (math.abs(z.Position.X) > 5000 or math.abs(z.Position.Z) > 5000) then
                     return nil, "unreachable"
                 end
+                Prog = Prog or req("progression")
+                local need = Prog.fieldNeeds(z.Name)
+                if need and need > beesNow() then return nil, "locked" end
                 return z.Name
             end
         end
     end
     local d = desc:lower()
     if d:find("goo") or d:find("blue") or d:find("blueberr") or d:find("bomb") then
-        return Cfg.flags.bestBlue or BIG_HIVE.blue
+        return bestFor("blue")
     elseif d:find("%f[%a]red%f[%A]") or d:find("rage") or d:find("strawberr") then
-        return Cfg.flags.bestRed or BIG_HIVE.red
+        return bestFor("red")
     elseif d:find("white") then
-        return Cfg.flags.bestWhite or BIG_HIVE.white
+        return bestFor("white")
     end
     return nil
 end

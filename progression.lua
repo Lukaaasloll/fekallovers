@@ -57,6 +57,10 @@ function P.beeCount()
     return n
 end
 
+-- bees a field needs (nil = not one of the zone fields, e.g. Hive Hub / event fields)
+function P.fieldNeeds(name)
+    for _, zone in ipairs(ZONES) do for _, n in ipairs(zone[2]) do if n == name then return zone[1] end end end
+end
 function P.unlockedZone(bees)
     local z = 0
     for _, zone in ipairs(ZONES) do if bees >= zone[1] then z = zone[1] end end
