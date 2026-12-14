@@ -53,8 +53,8 @@ local function playMemoryMatch(name)
         if not boardOpen() then
             task.wait(1.5)
             local now = lastPlayed()
-            -- not charged after the prompt showed: a hiccup, try again in 2 min; no prompt at all (Night Memory
-            -- Match in the day, ...) or again and again: wait longer each time (10, 20, 30 min)
+            -- not charged after the prompt showed: a hiccup, try again in 2 min; no prompt at all (not on the pad,
+            -- not enough honey, ...) or again and again: wait longer each time (10, 20, 30 min)
             mmFails[name] = (mmFails[name] or 0) + 1
             mmWait[name] = (now == before and shown and mmFails[name] == 1) and 120 or 600 * math.min(mmFails[name], 3)
             dbg(("board did not open (%s), next try in %d min"):format(now ~= before and "honey taken" or "not charged", math.floor(mmWait[name] / 60)))
