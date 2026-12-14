@@ -154,6 +154,47 @@ local function moonAmulet(st)
     if o then Am.accept(o); X.status = os.date("%H:%M ") .. "got a Moon Amulet" end
 end
 
+-- amulets the game offers after a boss / challenge (King Beetle, Ant Challenge, Stump Snail, Robo Bear, Stick
+-- Bug...): taken when you don't wear that kind yet or the offer is a higher tier; anything else is left for you
+local RANK = { Bronze = 1, Silver = 2, Gold = 3, Diamond = 4, Supreme = 5 }
+local function tierOf(name)
+    for w, r in pairs(RANK) do if tostring(name):find(w, 1, true) then return r end end
+    return 0
+end
+local function wearing(st, kind)
+    if type(st.Amulets) ~= "table" then return nil end
+    local found
+    local function scan(t, d)
+        if d > 3 or found then return end
+        for k, v in pairs(t) do
+            if type(v) == "table" then
+                local n = v.Type or v.Name
+                if (tostring(k) == kind or tostring(n or ""):find(kind, 1, true)) and n then found = n; return end
+                scan(v, d + 1)
+            elseif type(v) == "string" and v:find(kind, 1, true) then found = v; return end
+        end
+    end
+    scan(st.Amulets, 1)
+    return found or false   -- false = readable, none of that kind
+end
+local seenOffer
+local function bossOffers(st)
+    local o = Am.offer()
+    if not o or o.kind == "Star" or o.kind == "Moon" then return end   -- those two are handled above / by you
+    local key = tostring(o.kind) .. "|" .. tostring(o.name) .. "|" .. table.concat(o.lines or {}, ",")
+    if seenOffer == key then return end
+    seenOffer = key
+    local cur = wearing(st, tostring(o.kind))
+    local take = (cur == false and #(o.old or {}) == 0) or (cur and tierOf(o.name) > tierOf(cur))
+    if take then
+        Am.accept(o)
+        X.status = os.date("%H:%M ") .. "took " .. tostring(o.name) .. (cur and (" (was " .. cur .. ")") or "")
+        pcall(function() req("webhook").event("New " .. tostring(o.name)) end)
+    else
+        X.status = os.date("%H:%M ") .. tostring(o.name) .. " offered - same or lower tier than yours, left for you"
+    end
+end
+
 task.spawn(function()
     task.wait(20)
     while not getgenv or getgenv().PollenixSID == SID do
@@ -164,6 +205,7 @@ task.spawn(function()
                 pcall(feedTreats)
                 pcall(starAmulet, st)
                 pcall(moonAmulet, st)
+                pcall(bossOffers, st)
                 local gt = giftedTypes(st)
                 local nxt
                 for _, tier in ipairs(TIERS) do if gt < tier[2] then nxt = tier; break end end
