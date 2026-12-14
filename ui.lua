@@ -1425,6 +1425,7 @@ ft(pMisc,"Reconnect: Allow Public Server","reconnectPublic")
 section(pMisc,"Automation")
 multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
 ft(pMisc,"Auto Use Selected Dispensers","autoDispensers")
+ft(pMisc,"Auto Claim Badges","autobadges",true)
 info(pMisc,"Uses each one the moment its cooldown ends (reads the game's own toy timers).")
 local dispLbl=label(pMisc,"Timers: …"); dispLbl.Size=UDim2.new(1,0,0,0); dispLbl.AutomaticSize=Enum.AutomaticSize.Y
 task.spawn(function()

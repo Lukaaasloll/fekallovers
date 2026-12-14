@@ -184,6 +184,30 @@ loop(function()
     end
 end)
 
+-- Auto Claim Badges: a badge tier you have reached (Bamboo Badge - Junior, ...) is claimed like pressing its
+-- button in the Badges menu (Badges.ClientCollect = BadgeEvent "Collect"; the game's GetSetData says when)
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.autobadges ~= false then
+            pcall(function()
+                local RS = game:GetService("ReplicatedStorage")
+                local B = require(RS.Badges)
+                local st = Hive.stats(0)
+                for k, v in pairs(B.GetSets()) do
+                    local name = type(k) == "string" and k or tostring(v)
+                    local ok, d = pcall(B.GetSetData, name, st)
+                    if ok and type(d) == "table" and d.Collectible then
+                        B.ClientCollect(name)
+                        Core.badgeStatus = os.date("%H:%M ") .. "claimed " .. tostring(d.TierName or name)
+                        task.wait(1.5)
+                    end
+                end
+            end)
+        end
+        task.wait(60)
+    end
+end)
+
 -- TP To Rares: jump to a rare token anywhere on the map, grab it, come back (farm pauses)
 local RARE = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jelly"]=1, ["Glitter"]=1, ["Glue"]=1,
     ["Loaded Dice"]=1, ["Smooth Dice"]=1, ["Ticket"]=1, ["Enzymes"]=1, ["Broken Drive"]=1, ["Cloud Vial"]=1,
