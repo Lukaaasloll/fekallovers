@@ -103,8 +103,8 @@ Tested in game (2026-12-10):
 - [x] Stump Snail — spawns, Pollenix farms Stump Field while it lives (30M HP: hours; its HP is saved)
 - [x] Robo Bear — rounds fly straight to the task's field; rewards claimed via the end screen (claim fix not re-tested yet)
 - [x] Combat: smooth gliding (no teleports), death guard, kill stats on Home, webhook "Send on boss kill"
-- [x] Auto Planters — nectar cycle: reads nectar levels from the buff tiles, plants ticked nectars under Min % by Priority (verified: Red Clay in Mushroom Field for Motivating)
-- [x] Memory Match — waits for each tile to turn; flip-and-remember rewritten (verified on Extreme)
+- [x] Auto Planters — nectar cycle: reads nectar levels from the buff tiles, plants ticked nectars under Min % by Priority with the best planter you own for that nectar (verified: Red Clay in Mushroom Field for Motivating); never plants Ticket / Sticker / Paper / Festive planters unless you allow them
+- [x] Memory Match — waits for each tile to turn and for the game to book each turn; flip-and-remember (verified on Extreme and on a normal board 2026-12-14); failed starts are logged and retried with a back-off
 - [x] Auto Star Amulet — keeps rolling until a real match; Any passive / Beat current / Max Rolls
 - [x] Farm pauses cleanly (Memory Match, fights, pickups) - no convert trips mid-minigame
 - [x] Patterns: Pineshift Redux (Pine Tree Forest default)
@@ -112,7 +112,7 @@ Tested in game (2026-12-10):
 - [x] Farm Boosted Fields — active field boosts from the buff tiles, most stacks of your hive colour (verified: went to the x3 field)
 - [x] Hive colour from the bees in the hive (Settings > Hive Colour to override)
 - [x] Settings auto-save; menu settings show their stored value; 25 settings with no code removed (see TODO)
-- [x] Blender queue multi-select; Wind Shrine donation verified
+- [x] Blender queue multi-select (nothing ticked = nothing blended; only orders you can pay for); Wind Shrine donation verified
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
 - [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
