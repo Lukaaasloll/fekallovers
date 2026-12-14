@@ -767,6 +767,10 @@ function Core.run()
                 -- there, then farm (the pattern starts from the same spot). Once per arrival.
                 local off = sprinklerSpot(cfg)
                 if not live() then break end   -- farm turned off meanwhile: don't fly anywhere any more
+                -- something took the character since the top of this loop (planting, Memory Match, a fight):
+                -- a flight from here cancelled theirs, so the planter flew towards Spider Field every 45 s
+                -- and got pulled back to the farm field halfway (verified: "could not plant" over and over)
+                if Core.paused or Combat.busy or Core.converting then task.wait(0.2); continue end
                 if Move.log then pcall(Move.log, ("farm %s (running=%s) -> field %s"):format(tostring(Core._id), tostring(Core.running), tostring(fld))) end
                 Move.tweenTo(center + off)
                 local here = S.position()
