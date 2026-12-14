@@ -26,21 +26,27 @@ return function(req)
         flags = {},                        -- toggles for not-yet-wired features
     }
 
-    -- one settings file per account: the main account (Pollenix_main.txt = its UserId; the first account
-    -- to run Pollenix claims it) keeps KittySense_default.json, any other account gets its own
-    -- KittySense_acct_<name>.json and starts from the defaults (an alt loaded the main's settings, 14.12.)
+    -- one settings file per account, KittySense_acct_<name>.json, for every account; the shared
+    -- KittySense_default.json is no longer written (an alt loaded the main's settings from it, 14.12.).
+    -- The main account (Pollenix_main.txt) takes its settings over from it once, the first time.
     local env = (getgenv and getgenv()) or _G
     local plr = game:GetService("Players").LocalPlayer
-    local tag = ""
+    local tag = "_" .. plr.Name
+    local isMain = false
     pcall(function()
-        if env.PollenixAlt then tag = "_" .. plr.Name; return end
         local main
         if isfile and isfile("Pollenix_main.txt") then main = tonumber(readfile("Pollenix_main.txt"):match("%d+")) end
         if not main then writefile("Pollenix_main.txt", tostring(plr.UserId)); main = plr.UserId end
-        if main ~= plr.UserId then tag = "_" .. plr.Name end
+        isMain = (main == plr.UserId) and not env.PollenixAlt
     end)
-    env.PollenixAcctTag = tag
-    env.PollenixCfgFile = tag == "" and "KittySense_default.json" or ("KittySense_acct" .. tag .. ".json")
+    -- session / webhook files: the main account keeps its old names, others get the name tag
+    env.PollenixAcctTag = isMain and "" or tag
+    env.PollenixCfgFile = "KittySense_acct" .. tag .. ".json"
+    pcall(function()
+        if isMain and isfile and not isfile(env.PollenixCfgFile) and isfile("KittySense_default.json") then
+            writefile(env.PollenixCfgFile, readfile("KittySense_default.json"))
+        end
+    end)
     -- auto-load this account's saved config on startup so the UI reflects it
     pcall(function()
         if readfile and isfile and isfile(env.PollenixCfgFile) then

@@ -1624,8 +1624,8 @@ local function saveTo(name)
 end
 button(pCfg,"Save Config",function() saveTo(cfgName) end)
 -- auto-save: settings survive a restart / teleport / rejoin without pressing Save (loaded back on start;
--- the main account's file is "default", other accounts have their own); written only when something changed
-ft(pCfg,"Auto Save Settings (to default)","autosave",true)
+-- every account has its own file, KittySense_acct_<name>.json); written only when something changed
+ft(pCfg,"Auto Save Settings (this account)","autosave",true)
 local lSaved=info(pCfg,"Last auto-save: \u{2014}")
 task.spawn(function()
     local sid=getgenv and getgenv().PollenixSID
