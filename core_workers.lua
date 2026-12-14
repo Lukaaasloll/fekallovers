@@ -236,14 +236,15 @@ end)
 local function blendCount(recipe, st)
     local method = Cfg.flags.blendQtyMethod or "Fixed"
     local fixed = math.max(1, tonumber(Cfg.flags.blendQty) or 1)
-    if method == "Fixed" then return fixed end
     local r = A.recipe(recipe); if not r then return fixed end
+    -- how many you can afford: a Fixed order you can't pay was sent every 30 s and showed "blending"
     local eggs = (st and st.Eggs) or {}
     local n = math.huge
     for _, ing in ipairs(r.Ingredients or {}) do
         n = math.min(n, math.floor((tonumber(eggs[ing.Type]) or 0) / math.max(1, ing.Amount or 1)))
     end
     if n == math.huge then n = fixed end
+    if method == "Fixed" then n = math.min(n, fixed) end
     return math.clamp(n, 0, 1000)
 end
 loop(function()
@@ -271,8 +272,12 @@ loop(function()
                     if type(Cfg.flags.blendQueueSet) == "table" then
                         for _, name in ipairs(A.RECIPES) do if Cfg.flags.blendQueueSet[name] then q[#q + 1] = name end end
                     end
-                    if #q == 0 then q = { Cfg.flags.blendQueue or Cfg.flags.blendMat or "RedExtract" } end
+                    -- nothing picked = nothing blended (it used to blend Red Extract, using up Strawberries and
+                    -- Royal Jelly nobody asked for); finished orders are still collected above
+                    if #q == 0 and Cfg.flags.blendQueue then q = { Cfg.flags.blendQueue } end
+                    if #q == 0 then Core.blenderStatus = "nothing in the queue - tick recipes in Blender Queue" end
                     Core._blendIdx = Core._blendIdx or 0
+                    local placed = false
                     for _ = 1, #q do
                         Core._blendIdx = Core._blendIdx % #q + 1
                         local recipe = q[Core._blendIdx]
@@ -280,9 +285,11 @@ loop(function()
                         if n > 0 then
                             A.blend(recipe, n); Hive.stats(0)
                             Core.blenderStatus = os.date("%H:%M ") .. "blending " .. n .. "x " .. recipe
+                            placed = true
                             break
                         end
                     end
+                    if #q > 0 and not placed then Core.blenderStatus = "not enough materials for the queue" end
                 end
             end)
         end
