@@ -270,18 +270,17 @@ local function grabLoot(pos, radius, maxTime, box)
                 else
                     hum:MoveTo(part.Position)
                     local tw = os.clock()
-                    while best.Parent and os.clock() - tw < 2.5 do
-                        if (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(r2.Position.X, 0, r2.Position.Z)).Magnitude < 2.5 then break end
-                        task.wait(0.05)
+                    while best.Parent and os.clock() - tw < 2 do
+                        if (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(r2.Position.X, 0, r2.Position.Z)).Magnitude < 3 then break end
+                        task.wait(0.03)
                     end
                 end
-                local tw = os.clock()
-                while best.Parent and os.clock() - tw < 0.25 do task.wait(0.05) end
+                -- on to the next one straight away (picked up on touch; a missed one comes up again)
             end
         else
             idleSince = idleSince or os.clock()
-            if os.clock() - idleSince > 3 then break end
-            task.wait(0.2)
+            if os.clock() - idleSince > 1.5 then break end
+            task.wait(0.1)
         end
     end
 end

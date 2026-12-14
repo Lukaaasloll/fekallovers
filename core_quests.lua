@@ -296,7 +296,8 @@ local questOn = {}   -- flags we switched on for a quest (switched back off when
 Core.questOn = questOn  -- (auto-save leaves these out)
 local questUsed = {} -- throttle for quest toy/item use
 local function questUse(fn, name)
-    if os.clock() - (questUsed[name] or -1e9) > 60 then questUsed[name] = os.clock(); pcall(fn, name) end
+    local wait = tostring(name):find("^feed:") and 300 or 60
+    if os.clock() - (questUsed[name] or -1e9) > wait then questUsed[name] = os.clock(); pcall(fn, name) end
 end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
@@ -337,9 +338,21 @@ loop(function()
                 -- whole word: "Defeat Mantises" contains "ant" and used to start the Ant Challenge (spends a pass)
                 if f["qtask_Kill Ants"] and d:find("%f[%a]ants?%f[%A]") and d:find("defeat", 1, true) then want.antchallenge = true end
                 if f["qtask_Feed Bees"] and d:find("feed", 1, true) then
-                    local n = tonumber((desc:gsub(",", "")):match("(%d+)")) or 1
-                    local x, y = Hive.selected()
-                    questUse(function() A.feedBee(x, y, Hive.key(f.treatType or "Treat"), math.min(n, 100), false) end, "feed")
+                    -- feed what the quest names ("Feed 5 Treats", "... Blueberries"), only the cheap treats and only
+                    -- what you have; once per task (it fed the full amount again every minute before)
+                    local item
+                    for k, v in pairs({ treat = "Treat", blueberr = "Blueberry", strawberr = "Strawberry", pineapple = "Pineapple", ["sunflower seed"] = "Sunflower Seed" }) do
+                        if d:find(k, 1, true) and not d:find("star treat", 1, true) then item = v end
+                    end
+                    if item then
+                        local n = tonumber((desc:gsub(",", "")):match("(%d+)")) or 1
+                        local st = Hive.stats(30)
+                        local have = tonumber(st and st.Eggs and st.Eggs[Hive.key(item)]) or 0
+                        local x, y = Hive.selected()
+                        if have > 0 then
+                            questUse(function() A.feedBee(x, y, Hive.key(item), math.min(n, have, 100), false) end, "feed:" .. desc)
+                        end
+                    end
                 end
                 if f["qtask_Donate To Wind Shrine"] and d:find("wind shrine", 1, true) then want.donatewind = true end
                 if f["qtask_Do Memory Match Quests"] and d:find("memory match", 1, true) then want.memorymatch = true end

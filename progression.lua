@@ -19,7 +19,7 @@ local ZONES = {
 -- (repeatable givers - Polar, Bucko, Riley, Honey Bee - run through "Auto Repeatable Quests")
 local STAGES = {
     { bees = 0,  name = "Starter",     goal = "story quests, first bees",
-      quests = { "Black Bear", "Brown Bear", "Mother Bear" }, tasks = { "Collect Pollen", "Defeat Monsters" } },
+      quests = { "Black Bear", "Brown Bear", "Mother Bear" }, tasks = { "Collect Pollen", "Defeat Monsters", "Feed Bees" } },
     { bees = 5,  name = "5 Bee Zone",  goal = "Panda and Science Bear quests",
       quests = { "Panda Bear", "Science Bear" }, tasks = { "Collect Goo", "Use Toys" } },
     { bees = 15, name = "15 Bee Zone", goal = "Polar Bear quests (honey, Royal Jelly)",
@@ -115,7 +115,7 @@ task.spawn(function()
                     Cfg.field = best
                     msg = msg .. " (switched)"
                 end
-                -- quests of every stage reached so far (never ones that spend items: feeding, using items)
+                -- quests of every stage reached so far (no item use; feeding only the cheap treats the quest names)
                 local function on(k) if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end end
                 on("autoquests")
                 -- the farm has to run for any of this to happen (reported: switched on, nothing moved)
