@@ -1,0 +1,170 @@
+-- advance.lua — the part of progression the gear route doesn't do: a better hive and Star Amulets.
+-- Runs while Auto Progression or a route runs ("Improve hive & amulets", on by default):
+--   * Royal Jelly you have rolls your weakest non-gifted bees (Common / Rare / Epic only - never a Legendary,
+--     Mythic or Event bee) until they turn gifted: gifted bees farm more, and every new gifted TYPE counts for
+--     the Star Amulets (Bronze 5 types, Silver 10, Gold 20, Diamond 30, Supreme 40).
+--   * Treats you have beyond a reserve level your lowest bee.
+--   * the best Star Amulet you qualify for (gifted types + honey, keeping a honey reserve) is generated once
+--     per tier and kept - a higher tier is always better; the Moon Amulet as soon as you have 100 Moon Charms.
+-- Spends only Royal Jelly, Treats, Moon Charms and honey - never Tickets, Star Treats or Robux.
+return function(req)
+local SID = getgenv and getgenv().PollenixSID
+local A, Cfg, Hive = req("actions"), req("config"), req("hive")
+local Am = req("amulet")
+local X = { status = "off" }
+
+local TIERS = {
+    { "Bronze Star Amulet", 5, 25e6 }, { "Silver Star Amulet", 10, 50e6 }, { "Gold Star Amulet", 20, 250e6 },
+    { "Diamond Star Amulet", 30, 1e9 }, { "Supreme Star Amulet", 40, 10e9 },
+}
+local RARITY = Hive.RARITY or {}
+local ROLLABLE = { Common = 1, Rare = 2, Epic = 3 }
+local TREAT_RESERVE = 20          -- kept for quests ("Feed 10 Treats ...")
+
+local function on()
+    local f = Cfg.flags
+    return f.progHive ~= false and (f.autoprog or f.routeRun)
+end
+local function giftedTypes(st)
+    local n = 0
+    for _ in pairs(st.DiscGiftTypes or {}) do n = n + 1 end
+    return n
+end
+local S = req("state")
+local function honey() return tonumber(S.honey()) or 0 end
+-- the Star Amulet you wear: any tier name found in stats.Amulets (nil = can't tell -> generate nothing)
+local function starTier(st)
+    if type(st.Amulets) ~= "table" then return nil end
+    local best = 0
+    local function scan(t, d)
+        if d > 4 then return end
+        for k, v in pairs(t) do
+            for _, s in ipairs({ k, v }) do
+                if type(s) == "string" then
+                    for i, tier in ipairs(TIERS) do if s == tier[1] and i > best then best = i end end
+                end
+            end
+            if type(v) == "table" then scan(v, d + 1) end
+        end
+    end
+    scan(st.Amulets, 1)
+    return best
+end
+
+-- every bee: { x, y, type, gifted, level, rarity }
+local function bees()
+    local out = {}
+    for x = 1, A.HIVE_COLS or 5 do
+        for y = 1, A.HIVE_ROWS or 10 do
+            local i = Hive.cellInfo(x, y)
+            if i and i.name ~= "Empty" then
+                out[#out + 1] = { x = x, y = y, type = i.type, gifted = i.gifted, level = i.level or 0, rarity = RARITY[tostring(i.type):lower()] }
+            end
+        end
+    end
+    return out
+end
+
+-- Royal Jelly: roll the weakest non-gifted bee (a few jellies per minute)
+local function rollJelly()
+    local have = Hive.count("RoyalJelly") or 0
+    if have <= 0 then return end
+    local pick
+    for _, b in ipairs(bees()) do
+        local r = ROLLABLE[b.rarity or ""]
+        if not b.gifted and r and (not pick or r < pick.r or (r == pick.r and b.level < pick.level)) then
+            pick = { x = b.x, y = b.y, r = r, level = b.level }
+        end
+    end
+    if not pick then X.status = "hive: every bee is gifted or too good to reroll"; return end
+    for _ = 1, math.min(have, 5) do
+        pcall(A.feedBee, pick.x, pick.y, "RoyalJelly", 1, false)
+        task.wait(1.6)
+        local i = Hive.cellInfo(pick.x, pick.y)
+        X.status = os.date("%H:%M ") .. "Royal Jelly on cell " .. pick.x .. "," .. pick.y .. ": " .. (i and ((i.gifted and "gifted " or "") .. i.name) or "?")
+        if i and i.gifted then return end
+        local r = i and ROLLABLE[RARITY[tostring(i.type):lower()] or ""]
+        if not r then return end   -- rolled into something better than Epic: keep it
+    end
+end
+
+-- Treats over the reserve: the lowest-level bee
+local function feedTreats()
+    local have = Hive.count("Treat") or 0
+    if have <= TREAT_RESERVE then return end
+    local low
+    for _, b in ipairs(bees()) do if not low or b.level < low.level then low = b end end
+    if not low then return end
+    local n = math.min(have - TREAT_RESERVE, 50)
+    pcall(A.feedBee, low.x, low.y, "Treat", n, false)
+    X.status = os.date("%H:%M ") .. ("fed %d Treats to the level %d bee"):format(n, low.level)
+end
+
+-- Star Amulet: the best tier you qualify for, once
+local tried = {}
+local function starAmulet(st)
+    local cur = starTier(st)
+    if not cur then return end
+    local gt, h = giftedTypes(st), honey()
+    local keep = (tonumber(Cfg.flags.itemGoalKeepHoney) or 0) * 1e9
+    local best
+    for i, tier in ipairs(TIERS) do
+        if i > cur and gt >= tier[2] and h - tier[3] >= keep and h >= tier[3] * 1.5 then best = i end
+    end
+    if not best or (tried[best] and os.clock() - tried[best] < 1800) then return end
+    tried[best] = os.clock()
+    if Am.offer() then return end   -- an offer is already open (yours to decide or Auto Star Amulet's)
+    local name = TIERS[best][1]
+    X.status = os.date("%H:%M ") .. "generating a " .. name
+    pcall(A.useToy, name .. " Generator")
+    local t0 = os.clock()
+    local o
+    repeat task.wait(0.5); o = Am.offer() until o or os.clock() - t0 > 10
+    if o and o.name ~= name then
+        X.status = os.date("%H:%M ") .. "offer is a " .. tostring(o.name) .. ", not " .. name .. " - left it for you"
+    elseif o then
+        Am.accept(o)
+        X.status = os.date("%H:%M ") .. "got a " .. name .. " (" .. table.concat(o.lines or {}, ", ") .. ")"
+        pcall(function() req("webhook").event("New " .. name) end)
+    else
+        X.status = os.date("%H:%M ") .. name .. ": no offer (requirements?)"
+    end
+end
+
+local function moonAmulet(st)
+    local has = st.Amulets and (st.Amulets.Moon or st.Amulets["Moon Amulet"])
+    if has or (Hive.count("MoonCharm") or 0) < 100 or tried.moon and os.clock() - tried.moon < 1800 then return end
+    tried.moon = os.clock()
+    if Am.offer() then return end
+    pcall(A.useToy, "Moon Amulet Generator")
+    local t0, o = os.clock(), nil
+    repeat task.wait(0.5); o = Am.offer() until o or os.clock() - t0 > 10
+    if o then Am.accept(o); X.status = os.date("%H:%M ") .. "got a Moon Amulet" end
+end
+
+task.spawn(function()
+    task.wait(20)
+    while not getgenv or getgenv().PollenixSID == SID do
+        if on() and not Cfg.flags.amuletRun then
+            local st = Hive.stats(0)
+            if st then
+                pcall(rollJelly)
+                pcall(feedTreats)
+                pcall(starAmulet, st)
+                pcall(moonAmulet, st)
+                local gt = giftedTypes(st)
+                local nxt
+                for _, tier in ipairs(TIERS) do if gt < tier[2] then nxt = tier; break end end
+                X.summary = ("gifted types %d%s | Star Amulet: %s"):format(gt,
+                    nxt and (" (next: " .. nxt[1]:gsub(" Star Amulet", "") .. " at " .. nxt[2] .. ")") or "",
+                    (starTier(st) or 0) > 0 and TIERS[starTier(st)][1] or "none")
+            end
+        else
+            X.status = "off"
+        end
+        task.wait(60)
+    end
+end)
+
+return X
+end

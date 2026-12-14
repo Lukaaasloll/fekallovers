@@ -78,6 +78,7 @@ for r, list in pairs({
     Mythic = { "Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector" },
     Event = { "Bear", "Cobalt", "Crimson", "Digital", "Festive", "Gummy", "Photon", "Puppy", "Tabby", "Vicious", "Windy" },
 }) do for _, b in ipairs(list) do RARITY[b:lower() .. "bee"] = r end end
+H.RARITY = RARITY
 
 -- does the bee in the cell satisfy the Royal Jelly targets?
 local function rjHit(info)

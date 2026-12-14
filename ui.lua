@@ -959,6 +959,16 @@ local pProg=addTab("Auto Progression","progress")
 section(pProg,"Auto Progression")
 ft(pProg,"Auto Progression","autoprog")
 info(pProg,"Farms the best field you have unlocked for your hive colour and keeps the story quests going. Buys nothing.")
+ft(pProg,"Improve hive & amulets","progHive",true)
+info(pProg,"With Auto Progression or a route: Royal Jelly makes your weakest bees gifted (never rerolls Legendary / Mythic / Event bees), spare Treats level your lowest bee, and the best Star Amulet you qualify for is generated once (gifted types + honey), the Moon Amulet at 100 Moon Charms. No Tickets / Robux.")
+local lAdv=info(pProg,"Hive: \u{2014}")
+task.spawn(function()
+    local Adv; pcall(function() Adv=req("advance") end)
+    while lAdv.Parent do
+        if Adv then lAdv.Text="Hive: "..tostring(Adv.summary or "\u{2014}").."  |  "..tostring(Adv.status) end
+        task.wait(3)
+    end
+end)
 local lProg=info(pProg,"Status: off")
 local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}

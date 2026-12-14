@@ -219,6 +219,7 @@ local STEPS = {
     { "progression", "Planning the route..." },
     { "route", "Reading the route..." },
     { "itemgoals", "Reading recipes..." },
+    { "advance", "Checking the hive..." },
     { "core",     "Starting the farm brain..." },
     { "sessionstats", "Counting honey..." },
     { "webhook",  "Connecting webhook..." },
