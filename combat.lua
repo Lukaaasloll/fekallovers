@@ -1039,8 +1039,9 @@ function C.antChallenge()
     C.busy = false
 end
 
--- mob field visit: center of the field, wait on the spot while its mobs are alive (they spawn when you
--- arrive), then walk the field's tokens. Leaves after 45 s if nothing spawned.
+-- mob field visit: center of the field, jump on the spot while its mobs are alive (they spawn when you
+-- arrive; jumping keeps them from hitting you), then walk through the tokens they dropped. Leaves after 45 s
+-- if nothing spawned.
 function mobFieldVisit(fieldName)
     local fz = workspace:FindFirstChild("FlowerZones")
     local f = fz and fz:FindFirstChild(fieldName)
@@ -1051,6 +1052,11 @@ function mobFieldVisit(fieldName)
     if flat(root.Position, center) > 6 then flyTo(center) end
     local t0, lastSeen, sawAny = os.clock(), os.clock(), false
     while on() and S.alive() and os.clock() - t0 < 120 do
+        -- jump on the spot like Macroware: ground mobs (Ladybug, Rhino Beetle, Spider...) can't hit you in the air
+        pcall(function()
+            local _, _, hum = S.char()
+            if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true end
+        end)
         local here = false
         for _, m in ipairs(monsters()) do
             if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then here = true; break end
@@ -1059,7 +1065,7 @@ function mobFieldVisit(fieldName)
         if sawAny and os.clock() - lastSeen > 3 then break end          -- all dead
         if not sawAny and os.clock() - t0 > 45 then return end          -- nothing came
         pcall(A.collect)
-        task.wait(0.3)
+        task.wait(0.15)
     end
     task.wait(0.8)            -- tokens pop out a moment after the last kill
     grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 40)
