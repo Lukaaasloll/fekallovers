@@ -62,16 +62,19 @@ end
 
 -- "X/5": how many of the amulet's 5 random stat lines (Capacity is the guaranteed one, not counted) are the
 -- right ones for your hive colour - community SSA lists:
---   Blue:  Blue Pollen, Convert Rate or Instant Conversion, Bee Ability Rate, Critical Chance, Pollen
+--   Blue:  Blue Pollen, Convert Rate, Bee Ability Rate, Pollen, Critical Chance (blue hive guide; never keep one
+--          without both Blue Pollen and Convert Rate)
 --   Red:   Red Pollen, Critical Chance, Pollen, Instant Conversion, Bee Ability Rate (or Bee Gather Pollen)
 --   White: White Pollen, Pollen, Critical Chance, Bee Ability Rate, Bee Gather Pollen
 -- Passives are chosen separately.
 local GOOD = {
-    Blue = { ["Blue Pollen"] = true, ["Convert Rate"] = true, ["Instant Conversion"] = true, ["Bee Ability Rate"] = true, ["Critical Chance"] = true, ["Pollen"] = true },
+    Blue = { ["Blue Pollen"] = true, ["Convert Rate"] = true, ["Bee Ability Rate"] = true, ["Critical Chance"] = true, ["Pollen"] = true },
     Red = { ["Red Pollen"] = true, ["Critical Chance"] = true, ["Pollen"] = true, ["Instant Conversion"] = true, ["Bee Ability Rate"] = true, ["Bee Gather Pollen"] = true },
     White = { ["White Pollen"] = true, ["Pollen"] = true, ["Critical Chance"] = true, ["Bee Ability Rate"] = true, ["Bee Gather Pollen"] = true },
 }
 M.GOOD = GOOD
+-- stats an amulet for that colour must have to be kept at all
+local MUST = { Blue = { "Blue Pollen", "Convert Rate" } }
 function M.goodCount(ls, hive)
     local set = GOOD[hive or ""]; if not set then return 0 end
     local _, buffs = parse(ls)
@@ -99,6 +102,7 @@ function M.matches(o)
     -- X/5 good stat lines for the chosen hive colour
     local need = tonumber(f.amuletGoodMin) or 0
     if GOOD[f.amuletHive or ""] and need > 0 and M.goodCount(o.lines, f.amuletHive) < need then return false end
+    for _, m in ipairs(MUST[f.amuletHive or ""] or {}) do if not buffs[m] then return false end end
     local want = f.amuletPassive
     if want == "Any passive" then
         if #passives == 0 then return false end

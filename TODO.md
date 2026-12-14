@@ -90,7 +90,14 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
         the colour's bees; honey and farmed materials only, never Tickets / Robux
       Test it on the alt (gprim3) as it gets there.
       Done 14.12.: advance.lua (Royal Jelly -> gifted once the Petal Wand is owned, Treats, Star Amulet tiers, Moon Amulet).
-      Still open: accept amulet offers from King Beetle / Ant / Stump Snail / Robo Bear (new kind or higher tier);
+      Blue hive guide (user's link, docs 1NmaLoy...): SSA Blue Pollen > Convert Rate > Bee Ability Rate > Pollen >=
+      Crit, never without Blue Pollen + Convert Rate (done in amulet.lua); Ant: Crit Chance, Crit Power, Blue Pollen,
+      Pollen, +3 Movespeed; King Beetle: Convert Rate + Blue Flower pollen; Moon: Bond from Treats until Lv20, then
+      Honey Per Pollen; Shell: 4-5% Pollen; Stick Bug Gold (Blue Pollen) by Lv14, Diamond Lv16; Cog Gold (Blue Pollen +
+      Bubble Pollen) by Lv16, Diamond Lv18; nectar Comforting >= Motivating >= Satisfying > Refreshing (done);
+      Hydroponic / Heat-Treated / Petal planters early; don't level the hive until 50 slots and placeholders replaced.
+      Still open: accept amulet offers from King Beetle / Ant / Stump Snail / Robo Bear (new kind or higher tier;
+      use the guide's stats above to keep or not);
       after the Supreme: convert to one colour (Royal Jelly on bees of the other colours) and roll for Pop Star /
       Scorching Star / Gummy Star; Star Eggs kept until a gifted common, rare, epic and legendary.
 - [ ] Amulets: "Roll for 500B (SSA)" - client code has no 500B option (searched all 942 scripts, toys have only the

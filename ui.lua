@@ -1187,7 +1187,7 @@ end)
 -- presets: the nectars that boost that hive colour (from the nectar buffs in game), best first
 local NECTAR_PRESETS={
     Red={Invigorating={1,80},Refreshing={2,80},Satisfying={3,60}},     -- x1.5 red pollen, x1.5 red pollen, x2 red bee convert
-    Blue={Comforting={1,80},Motivating={2,80},Refreshing={3,60}},      -- x1.5 blue pollen, x1.5 blue pollen, x2 blue bee convert
+    Blue={Comforting={1,80},Motivating={2,80},Satisfying={3,70},Refreshing={4,60}},  -- blue hive guide: Comforting >= Motivating >= Satisfying > Refreshing > Invigorating
     White={Satisfying={1,80},Comforting={2,60},Motivating={3,50}},     -- x2 white pollen, x2 colorless convert, x1.5 convert
 }
 dropdown(pPl,"Preset",{"Custom","Red","Blue","White"},Cfg.flags.nectarPreset or "Custom",function(v)
