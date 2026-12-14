@@ -90,49 +90,6 @@ task.spawn(function()
     while not hBase do hBase = S.honey(); hBaseT = os.clock(); task.wait(2) end
 end)
 
--- honey graph like the macros (Natro / Macroware): a QuickChart image in the embed. Bars = honey made in
--- each 30-min slot, line = honey made this session; from the session history (sessionstats.lua)
-local function unitFor(v)
-    local u = { { 1e15, "Qa" }, { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }
-    for _, x in ipairs(u) do if v >= x[1] then return x[1], x[2] end end
-    return 1, ""
-end
-local function graphUrl()
-    local ok, St = pcall(req, "sessionstats")
-    local hist = ok and St and St.history and St.history()
-    if type(hist) ~= "table" or #hist < 3 then return nil end
-    -- one simple line like the macros: how much honey you had over the last 12 h, at most 24 points
-    -- (Discord drops image links longer than ~2000 characters)
-    local first = math.max(1, #hist - 144)
-    local pts = {}
-    local step = math.max(1, math.floor((#hist - first + 1) / 24))
-    for i = first, #hist, step do pts[#pts + 1] = hist[i] end
-    if pts[#pts] ~= hist[#hist] then pts[#pts + 1] = hist[#hist] end
-    local lo, hi = math.huge, 0
-    for _, p in ipairs(pts) do lo = math.min(lo, p[2]); hi = math.max(hi, p[2]) end
-    local div, unit = unitFor(hi)
-    local labels, vals = {}, {}
-    for _, p in ipairs(pts) do
-        labels[#labels + 1] = os.date("%H:%M", p[1])
-        vals[#vals + 1] = math.floor(p[2] / div * 100) / 100
-    end
-    local made = hist[#hist][2] - hist[first][2]
-    local cfg = {
-        type = "line",
-        data = { labels = labels, datasets = { {
-            label = "Honey (" .. unit .. ")", data = vals, borderColor = "#f5c542",
-            backgroundColor = "rgba(245,197,66,0.25)", fill = true, pointRadius = 0, lineTension = 0.3,
-        } } },
-        options = {
-            title = { display = true, text = "Honey - last " .. math.floor((hist[#hist][1] - hist[first][1]) / 360 + 0.5) / 10 .. " h  (" .. (made >= 0 and "+" or "") .. short(made) .. ")", fontColor = "#eee" },
-            legend = { display = false },
-            scales = { xAxes = { { ticks = { fontColor = "#bbb", maxTicksLimit = 8 } } },
-                yAxes = { { ticks = { fontColor = "#bbb" }, scaleLabel = { display = unit ~= "", labelString = unit, fontColor = "#bbb" } } } },
-        },
-    }
-    local url = "https://quickchart.io/chart?bkg=%232b2d31&w=700&h=300&c=" .. HttpService:UrlEncode(HttpService:JSONEncode(cfg))
-    return #url < 2000 and url or nil
-end
 -- nectar as a little bar, like the macros
 local function bar(p)
     local n = math.floor((tonumber(p) or 0) / 10 + 0.5)
@@ -175,6 +132,7 @@ function W.send(title, extraLines, keepItems)
     -- session / current side by side
     local sessL = {}
     if honey and base then sessL[#sessL + 1] = "**Honey Gained:** " .. code(fmt(honey - base)) end
+    if sess and (tonumber(sess.spent) or 0) > 0 then sessL[#sessL + 1] = "**Honey Spent:** " .. code(fmt(sess.spent)) end
     sessL[#sessL + 1] = "**Uptime:** " .. code(hms(dt))
     add("\u{1F4CA} Session Stats", sessL, true)
     local curL = {}

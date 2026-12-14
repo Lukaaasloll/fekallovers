@@ -52,9 +52,12 @@ local h0
 for _ = 1, 5 do h0 = honey(); if h0 then break end task.wait(1) end
 if sess and h0 and tonumber(sess.honeyNow) then
     -- honey made while we were away (offline / rejoining) is not counted as farmed
-    sess.startHoney = (tonumber(sess.startHoney) or h0) + (h0 - sess.honeyNow)
-    -- a reload of the script in the same server is not a rejoin (the counter showed 60 "rejoins" in a day of testing)
-    if sess.job ~= game.JobId then sess.rejoins = (tonumber(sess.rejoins) or 0) + 1 end
+    -- (a reload of the script in the same server is not a rejoin - the counter showed 60 "rejoins" in a day of
+    -- testing - and the honey made since the last save there was farmed)
+    if sess.job ~= game.JobId then
+        sess.startHoney = (tonumber(sess.startHoney) or h0) + (h0 - sess.honeyNow)
+        sess.rejoins = (tonumber(sess.rejoins) or 0) + 1
+    end
 else
     sess = { start = os.time(), startHoney = h0 or 0, fields = {}, rejoins = 0, farmSecs = 0 }
 end
@@ -65,7 +68,10 @@ sess.hist = type(sess.hist) == "table" and sess.hist or {}
 if h0 then table.insert(sess.hist, { os.time(), h0 }) end
 function St.history() return sess.hist end
 St.session = sess
-local samples = { { t = os.time(), h = h0 or 0 } }   -- one per minute, last hour
+-- honey made this session: honey now minus the start, spending left out (buying gear / Royal Jelly does
+-- not make the farm look slower: every drop of honey goes to sess.spent and moves the start down)
+local function madeNow(hn) return (hn or 0) - (sess.startHoney or hn or 0) end
+local samples = { { t = os.time(), m = madeNow(h0) } }   -- one per minute, last hour
 
 local function currentField()
     local C = Core.Combat or {}
@@ -82,7 +88,7 @@ function St.lines()
         (sess.rejoins or 0) > 0 and (" (" .. sess.rejoins .. " rejoin" .. (sess.rejoins > 1 and "s" or "") .. ")") or "")
     local perH = secs > 60 and made / secs * 3600 or 0
     local first = samples[1]
-    local lastH = (now - first.t) > 120 and (hn - first.h) / (now - first.t) * 3600 or nil
+    local lastH = (now - first.t) > 120 and (made - first.m) / (now - first.t) * 3600 or nil
     lines[#lines + 1] = ("Honey / hour: %s session%s"):format(short(perH), lastH and (" · " .. short(lastH) .. " last hour") or "")
     local list = {}
     for name, f in pairs(sess.fields) do
@@ -93,14 +99,15 @@ function St.lines()
         local f = list[i]
         lines[#lines + 1] = ("%s %s: %s/h (%s)"):format(i == 1 and "Best field" or "Field", f.name, short(f.rate), dur(f.secs))
     end
+    if (tonumber(sess.spent) or 0) > 0 then lines[#lines + 1] = "Honey spent: " .. short(sess.spent) end
     lines[#lines + 1] = "Honey now: " .. short(hn)
     return lines
 end
 
 function St.reset()
     local hn = honey() or 0
-    sess.start, sess.startHoney, sess.fields, sess.rejoins, sess.hist = os.time(), hn, {}, 0, { { os.time(), hn } }
-    samples = { { t = os.time(), h = hn } }
+    sess.start, sess.startHoney, sess.fields, sess.rejoins, sess.hist, sess.spent = os.time(), hn, {}, 0, { { os.time(), hn } }, 0
+    samples = { { t = os.time(), m = 0 } }
 end
 
 -- ===== disconnect detection (the error dialog "Disconnected / kicked ...") =====
@@ -255,12 +262,16 @@ task.spawn(function()
             local d = hn - lastH
             if d > 0 and lastField and sess.fields[lastField] then
                 sess.fields[lastField].honey = (sess.fields[lastField].honey or 0) + d
+            elseif d < 0 then
+                -- honey only goes down by spending it
+                sess.spent = (tonumber(sess.spent) or 0) - d
+                sess.startHoney = (sess.startHoney or hn) + d
             end
             lastH = hn
         end
         if hn then pcall(statLog, now, hn) end
         if tick % 6 == 0 and hn then
-            samples[#samples + 1] = { t = now, h = hn }
+            samples[#samples + 1] = { t = now, m = madeNow(hn) }
             while #samples > 61 do table.remove(samples, 1) end
         end
         if tick % 30 == 0 and hn then
