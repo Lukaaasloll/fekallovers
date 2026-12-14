@@ -357,6 +357,11 @@ local BLUE_BEES = { Blue=1, Bumble=1, Cool=1, Frosty=1, Bubble=1, Diamond=1, Nin
     Bucko=1, Vicious=1, Cobalt=1 }
 local RED_BEES = { Red=1, Rad=1, Rage=1, Fire=1, Demon=1, Riley=1, Crimson=1, Spicy=1, Precise=1, Shy=1,
     Festive=1, Rascal=1 }
+-- a bee type's colour ("BuckoBee" / "Bucko" -> "blue"; everything not blue or red is white/colourless)
+function Core.beeColour(t)
+    local b = tostring(t or ""):gsub("Bee$", "")
+    return (BLUE_BEES[b] and "blue") or (RED_BEES[b] and "red") or "white"
+end
 function Core.hiveColor()
     local set = Cfg.flags.hiveColorSet
     if set and set ~= "Auto" then return tostring(set):lower() end

@@ -7,6 +7,7 @@
 --   * the Supreme Star Amulet once you qualify (40 gifted types + 10B honey, keeping a honey reserve) - the
 --     guides say not to spend honey on the lower tiers; the Moon Amulet at 100 Moon Charms once you have the
 --     Petal Belt, Diamond Mask and Bubble Mask.
+--   * after the Supreme: Royal Jelly converts Common/Rare/Epic bees of the other colours to your hive colour.
 -- Spends only Royal Jelly, Treats, Moon Charms and honey - never Tickets, Star Treats or Robux.
 return function(req)
 local SID = getgenv and getgenv().PollenixSID
@@ -69,9 +70,31 @@ end
 -- Royal Jelly: roll the weakest non-gifted bee (a few jellies per minute) - only once you have the Petal Wand:
 -- until then a mixed hive is best and the jelly is kept (asked for: at 35 bees the Spirit Bear quests for the
 -- Spirit Petals still need the mixed hive; Petal Wand = those are through)
+local wearsSupreme   -- set each loop
 local function rollJelly()
     local have = Hive.count("RoyalJelly") or 0
     if have <= 0 then return end
+    -- after the Supreme Star Amulet: convert to your colour - roll Common/Rare/Epic bees of the other colours
+    -- (gifted ones too) until they are your colour; Legendary / Mythic / Event bees stay
+    local core = getgenv and getgenv().Pollenix
+    if wearsSupreme and core and core.beeColour and core.hiveColor then
+        local want = core.hiveColor()
+        local pick
+        for _, b in ipairs(bees()) do
+            local r = ROLLABLE[b.rarity or ""]
+            if r and core.beeColour(b.type) ~= want and (not pick or r < pick.r) then pick = { x = b.x, y = b.y, r = r } end
+        end
+        if pick then
+            for _ = 1, math.min(have, 5) do
+                pcall(A.feedBee, pick.x, pick.y, "RoyalJelly", 1, false)
+                task.wait(1.6)
+                local i = Hive.cellInfo(pick.x, pick.y)
+                X.status = os.date("%H:%M ") .. "converting to " .. want .. ": cell " .. pick.x .. "," .. pick.y .. " -> " .. (i and ((i.gifted and "gifted " or "") .. i.name) or "?")
+                if not i or core.beeColour(i.type) == want or not ROLLABLE[RARITY[tostring(i.type):lower()] or ""] then return end
+            end
+            return
+        end
+    end
     local okR, ready = pcall(function() return req("route").owned("Petal Wand") end)
     if not (okR and ready) then X.status = ("keeping %d Royal Jelly - mixed hive until you have the Petal Wand"):format(have); return end
     local pick
@@ -202,6 +225,7 @@ task.spawn(function()
             local st = Hive.stats(0)
             if X.status == "off" then X.status = "running" end
             if st then
+                wearsSupreme = (starTier(st) or 0) >= #TIERS
                 pcall(rollJelly)
                 pcall(feedTreats)
                 pcall(starAmulet, st)
