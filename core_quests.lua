@@ -213,7 +213,7 @@ local function fieldForTask(desc)
     local d = desc:lower()
     if d:find("goo") or d:find("blue") or d:find("blueberr") or d:find("bomb") then
         return Cfg.flags.bestBlue or BIG_HIVE.blue
-    elseif d:find("red") or d:find("rage") or d:find("strawberr") then
+    elseif d:find("%f[%a]red%f[%A]") or d:find("rage") or d:find("strawberr") then
         return Cfg.flags.bestRed or BIG_HIVE.red
     elseif d:find("white") then
         return Cfg.flags.bestWhite or BIG_HIVE.white
@@ -264,7 +264,8 @@ loop(function()
                 if f["qtask_Defeat Monsters"] then
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                 end
-                if f["qtask_Kill Ants"] and d:find("ant", 1, true) and d:find("defeat", 1, true) then want.antchallenge = true end
+                -- whole word: "Defeat Mantises" contains "ant" and used to start the Ant Challenge (spends a pass)
+                if f["qtask_Kill Ants"] and d:find("%f[%a]ants?%f[%A]") and d:find("defeat", 1, true) then want.antchallenge = true end
                 if f["qtask_Feed Bees"] and d:find("feed", 1, true) then
                     local n = tonumber((desc:gsub(",", "")):match("(%d+)")) or 1
                     local x, y = Hive.selected()

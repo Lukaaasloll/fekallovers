@@ -88,4 +88,6 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
       Was: - the guaranteed double-passive Supreme Star Amulet roll. Capture how the game
       offers it (generator option / remote args), then let Auto Star Amulet use it. Was removed from the menu
       because it only stopped the roll with "not captured yet"; the user wants it back, working.
-- [ ] Memory Match "gets stuck": debug log is on (Pollenix_mm_debug.txt), check it after the next game.
+- [x] Memory Match "gets stuck": the 01:48 game ran fine (30 s, back to the farm). Each turn costs a chance, also a
+      match; clicks before the game booked the turn were ignored and repeated. Now waits for the turn, logs every
+      attempt, and a board that did not open without charging honey is retried in 2 min (was 10).
