@@ -18,6 +18,26 @@ local function zoneAt(pos)
         if f:IsA("BasePart") and math.abs(pos.X - f.Position.X) <= f.Size.X / 2 and math.abs(pos.Z - f.Position.Z) <= f.Size.Z / 2 then return f.Name end
     end
 end
+-- nectar bonus of each planter (wiki / Natro planter tables); ties go to the stronger planter (later in BASE)
+local NECTAR_BONUS = {
+    ["Planter Of Plenty"] = { Comforting = 1.5, Motivating = 1.5, Satisfying = 1.5, Refreshing = 1.5, Invigorating = 1.5 },
+    ["Petal Planter"] = { Satisfying = 1.5, Comforting = 1.5 },
+    ["Heat-Treated Planter"] = { Invigorating = 1.4, Motivating = 1.4 },
+    ["Hydroponic Planter"] = { Refreshing = 1.4, Comforting = 1.4 },
+    ["Pesticide Planter"] = { Motivating = 1.3, Satisfying = 1.3 },
+    ["Tacky Planter"] = { Satisfying = 1.25, Comforting = 1.25 },
+    ["Red Clay Planter"] = { Invigorating = 1.2, Satisfying = 1.2 },
+    ["Blue Clay Planter"] = { Refreshing = 1.2, Comforting = 1.2 },
+    ["Candy Planter"] = { Motivating = 1.2 },
+}
+local BASE = { "Plastic Planter", "Candy Planter", "Red Clay Planter", "Blue Clay Planter", "Tacky Planter",
+    "Pesticide Planter", "Heat-Treated Planter", "Hydroponic Planter", "Petal Planter", "Planter Of Plenty" }
+local function planterScore(n, nectar)
+    local b = NECTAR_BONUS[n] and NECTAR_BONUS[n][nectar] or 1
+    local r = 0
+    for i, x in ipairs(BASE) do if x == n then r = i end end
+    return b * 100 + r
+end
 local function plantFor(nectar, mine)
     local f = Cfg.flags
     local allowedF = setOf(f.allowedFields)
@@ -33,10 +53,14 @@ local function plantFor(nectar, mine)
     local eggs = (st and st.Eggs) or {}
     local out = {}
     for _, pl in ipairs(mine) do out[tostring(pl.type) .. " Planter"] = true end
-    local pick
+    -- the best planter you own for this nectar (was: the first in the list = the weakest, e.g. Plastic)
+    local pick, best
     for _, n in ipairs(A.PLANTERS) do
         local ok = (allowedP and allowedP[n]) or (not allowedP and not (A.CONSUMABLE_PLANTERS or {})[n])
-        if ok and not out[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 then pick = n; break end
+        if ok and not out[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 then
+            local sc = planterScore(n, nectar)
+            if not best or sc > best then pick, best = n, sc end
+        end
     end
     if not pick then return false, "no allowed planter left" end
     local center = fieldInfo(field)
