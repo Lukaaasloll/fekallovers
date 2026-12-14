@@ -149,6 +149,10 @@
   },
   {
     "Type": "Purchase",
+    "Item": "Glider"
+  },
+  {
+    "Type": "Purchase",
     "Item": "Silver Soakers"
   },
   {
@@ -186,6 +190,10 @@
   {
     "Type": "Purchase",
     "Item": "Cobalt Guard"
+  },
+  {
+    "Type": "Purchase",
+    "Item": "Crimson Guard"
   },
   {
     "Type": "Purchase",

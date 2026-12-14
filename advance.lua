@@ -4,8 +4,9 @@
 --     non-gifted bees (Common / Rare / Epic only - never a Legendary, Mythic or Event bee) until they turn gifted: gifted bees farm more, and every new gifted TYPE counts for
 --     the Star Amulets (Bronze 5 types, Silver 10, Gold 20, Diamond 30, Supreme 40).
 --   * Treats you have beyond a reserve level your lowest bee.
---   * the best Star Amulet you qualify for (gifted types + honey, keeping a honey reserve) is generated once
---     per tier and kept - a higher tier is always better; the Moon Amulet as soon as you have 100 Moon Charms.
+--   * the Supreme Star Amulet once you qualify (40 gifted types + 10B honey, keeping a honey reserve) - the
+--     guides say not to spend honey on the lower tiers; the Moon Amulet at 100 Moon Charms once you have the
+--     Petal Belt, Diamond Mask and Bubble Mask.
 -- Spends only Royal Jelly, Treats, Moon Charms and honey - never Tickets, Star Treats or Robux.
 return function(req)
 local SID = getgenv and getgenv().PollenixSID
@@ -97,24 +98,27 @@ local function feedTreats()
     local have = Hive.count("Treat") or 0
     if have <= TREAT_RESERVE then return end
     local low
-    for _, b in ipairs(bees()) do if not low or b.level < low.level then low = b end end
+    for _, b in ipairs(bees()) do
+        -- never on a Basic Bee (guides: honey and Basic Eggs for those, not treats)
+        if tostring(b.type) ~= "BasicBee" and (not low or b.level < low.level) then low = b end
+    end
     if not low then return end
     local n = math.min(have - TREAT_RESERVE, 50)
     pcall(A.feedBee, low.x, low.y, "Treat", n, false)
     X.status = os.date("%H:%M ") .. ("fed %d Treats to the level %d bee"):format(n, low.level)
 end
 
--- Star Amulet: the best tier you qualify for, once
+-- Star Amulet: the Supreme, once
 local tried = {}
 local function starAmulet(st)
     local cur = starTier(st)
     if not cur then return end
     local gt, h = giftedTypes(st), honey()
     local keep = (tonumber(Cfg.flags.itemGoalKeepHoney) or 0) * 1e9
+    -- only the Supreme: the guides say not to spend honey on Bronze..Diamond (the gifted types are what counts)
     local best
-    for i, tier in ipairs(TIERS) do
-        if i > cur and gt >= tier[2] and h - tier[3] >= keep and h >= tier[3] * 1.5 then best = i end
-    end
+    local i, tier = #TIERS, TIERS[#TIERS]
+    if i > cur and gt >= tier[2] and h - tier[3] >= keep and h >= tier[3] * 1.5 then best = i end
     if not best or (tried[best] and os.clock() - tried[best] < 1800) then return end
     tried[best] = os.clock()
     if Am.offer() then return end   -- an offer is already open (yours to decide or Auto Star Amulet's)
@@ -138,6 +142,10 @@ end
 local function moonAmulet(st)
     local has = st.Amulets and (st.Amulets.Moon or st.Amulets["Moon Amulet"])
     if has or (Hive.count("MoonCharm") or 0) < 100 or tried.moon and os.clock() - tried.moon < 1800 then return end
+    -- after Petal Belt, Diamond Mask and Bubble Mask (Moon Charms go to Glitter before that - early game guide)
+    local okR, R = pcall(req, "route")
+    if not okR then return end
+    for _, item in ipairs({ "Petal Belt", "Diamond Mask", "Bubble Mask" }) do if not R.owned(item) then return end end
     tried.moon = os.clock()
     if Am.offer() then return end
     pcall(A.useToy, "Moon Amulet Generator")

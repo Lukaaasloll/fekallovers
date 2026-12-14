@@ -109,7 +109,7 @@ local function has(list, v) if type(list) ~= "table" then return false end for _
 function R.owned(item, st)
     st = st or stats()
     local it = R.resolve(item)
-    if has(st.Accessories, item) or has(st.Collectors, item) or has(st.Sprinklers, item) or has(st.Backpacks, item) then return true end
+    if has(st.Accessories, item) or has(st.Collectors, item) or has(st.Sprinklers, item) or has(st.Backpacks, item) or has(st.Parachutes, item) then return true end
     if it and it.Category == "Eggs" and it.Type:find("Planter$") then
         -- planters are counted in Eggs while in the bag; one that's planted is out - any time owned counts
         if (tonumber(st.Eggs and st.Eggs[it.Type]) or 0) > 0 then return true end
@@ -184,7 +184,9 @@ local function emptyCell(st)
         if not (type(cell) == "table" and cell.Type) then return x, y end
     end
 end
-local EGGS = { "Basic", "Silver", "Gold", "Diamond", "Mythic" }   -- hatch the cheapest you hold first
+-- hatch the cheapest you hold first; never Diamond Eggs (5 of them buy the Diamond Mask - early game guide) or
+-- Star Eggs (only when they're sure to give a gifted mythic)
+local EGGS = { "Basic", "Silver", "Gold", "Mythic" }
 local function ownedEgg(st)
     for _, e in ipairs(EGGS) do if (tonumber(st.Eggs and st.Eggs[e]) or 0) > 0 then return e end end
 end

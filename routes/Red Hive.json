@@ -149,6 +149,10 @@
   },
   {
     "Type": "Purchase",
+    "Item": "Glider"
+  },
+  {
+    "Type": "Purchase",
     "Item": "Silver Soakers"
   },
   {
