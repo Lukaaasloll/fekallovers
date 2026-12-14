@@ -83,6 +83,12 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
 - Quest tasks the farm can't do (e.g. "Defeat Fire Ants" needs the Ant Challenge) should be skipped when picking the quest field.
 
 ## Next (asked for, 2026-12-14)
+- [ ] Routes to real endtier (Blue / Red / White Hive): the 67 steps end at the colour's gear. Still missing:
+      * "Amulet" step: Star Amulets Bronze -> Silver -> Gold -> Diamond -> Supreme (Supreme needs 40 gifted types),
+        Moon Amulet; roll stats for the hive colour (Auto Star Amulet already does the rolling, the route must start it)
+      * "Hive" step: level bees by feeding, Royal Jelly rolls for gifted / new gifted types (for the Supreme) and for
+        the colour's bees; honey and farmed materials only, never Tickets / Robux
+      Test it on the alt (gprim3) as it gets there.
 - [ ] Amulets: "Roll for 500B (SSA)" - client code has no 500B option (searched all 942 scripts, toys have only the
       10B CostAmount): it must be in the prompt you get standing at the Supreme generator. Look at it with the user.
       Was: - the guaranteed double-passive Supreme Star Amulet roll. Capture how the game
