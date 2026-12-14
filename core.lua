@@ -149,7 +149,16 @@ local function collectNearby(all)
     local col = workspace:FindFirstChild("Collectibles"); if not col then return end
     local p = S.position(); if not p then return end
     local list = {}
-    for _, o in ipairs(col:GetChildren()) do if isToken(o) then list[#list + 1] = o end end
+    -- only tokens in this field (and not up on a ledge above it): "Farm In Field When Full" walked to tokens
+    -- behind the wall next to Bamboo / Blue Flower Field and stood there pushing against it (14.12.)
+    local box = Core._fieldBox
+    local function inBox(o)
+        if not box then return true end
+        local c, sz = box[1], box[2]
+        return math.abs(o.Position.X - c.X) <= sz.X / 2 + 2 and math.abs(o.Position.Z - c.Z) <= sz.Z / 2 + 2
+            and math.abs(o.Position.Y - c.Y) < 12
+    end
+    for _, o in ipairs(col:GetChildren()) do if isToken(o) and inBox(o) then list[#list + 1] = o end end
     for _, o in ipairs(dupedTokens()) do list[#list + 1] = o end
     for _, t in ipairs(sortedTokens(list, p, all)) do
         if not live() then return end
@@ -563,6 +572,33 @@ local function dodgeProjectile(p)
         task.wait(0.05)
     end
 end
+-- mobs in the field you farm (Ladybug, Rhino Beetle, Spider, ...): stop and let the bees kill them first,
+-- jumping on the spot so they can't hit you (asked for: a new account kept dying to them mid-pattern)
+local FIELD_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
+local function mobsIn(center, size)
+    local mons = workspace:FindFirstChild("Monsters")
+    for _, m in ipairs(mons and mons:GetChildren() or {}) do
+        local hum = m:FindFirstChildOfClass("Humanoid")
+        local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+        if part and (not hum or hum.Health > 0) then
+            for _, n in ipairs(FIELD_MOBS) do
+                if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4) then return true end
+            end
+        end
+    end
+    return false
+end
+local function clearMobs(center, size)
+    local t0, jumpAt = os.clock(), 0
+    while live() and S.alive() and not Core.paused and not Combat.busy and os.clock() - t0 < 60 and mobsIn(center, size) do
+        if os.clock() - jumpAt > 1.5 then
+            local _, _, hum = S.char()
+            if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true; jumpAt = os.clock() end
+        end
+        pcall(A.collect)
+        task.wait(0.15)
+    end
+end
 local function walkStep(pt)
     moveTo(pt)
     local t0 = os.clock()
@@ -770,6 +806,7 @@ function Core.run()
                     local pt = base + off
                     local mx, mz = size.X / 2 - 6, size.Z / 2 - 6
                     pt = V(math.clamp(pt.X, center.X - mx, center.X + mx), pt.Y, math.clamp(pt.Z, center.Z - mz, center.Z + mz))
+                    if mobsIn(center, size) then clearMobs(center, size) end
                     walkStep(pt)
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles(center, size) -- bubbles inside this field only

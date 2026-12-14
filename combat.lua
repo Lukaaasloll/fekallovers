@@ -234,7 +234,7 @@ end
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
 -- boss loot: walk over every token that dropped around where it died (tokens are picked up on
 -- touch), nearest first, until none are left within reach or ~20 s passed
-local function grabLoot(pos, radius, maxTime)
+local function grabLoot(pos, radius, maxTime, box)
     if not pos then return end
     radius, maxTime = radius or 70, maxTime or 60
     -- walk over EVERY token around the kill: nearest first, re-try ones we passed but didn't pick up
@@ -249,7 +249,9 @@ local function grabLoot(pos, radius, maxTime)
         for _, c in ipairs(col:GetChildren()) do
             local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
             if part and (tries[c] or 0) < 3 and part.Transparency < 0.95
-                and (Vector3.new(part.Position.X - pos.X, 0, part.Position.Z - pos.Z)).Magnitude < radius then
+                and (Vector3.new(part.Position.X - pos.X, 0, part.Position.Z - pos.Z)).Magnitude < radius
+                and (not box or (math.abs(part.Position.X - pos.X) <= box.X / 2 + 3 and math.abs(part.Position.Z - pos.Z) <= box.Z / 2 + 3
+                    and math.abs(part.Position.Y - pos.Y) < 12)) then
                 local d = (part.Position - root.Position).Magnitude
                 if not bd or d < bd then best, bd = c, d end
             end
@@ -1071,7 +1073,8 @@ function mobFieldVisit(fieldName)
         task.wait(0.15)
     end
     task.wait(0.8)            -- tokens pop out a moment after the last kill
-    grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 40)
+    -- the field's tokens only: a round radius took one up on the ledge behind Clover Field (y 65)
+    grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 40, f.Size)
 end
 
 function C.run()
