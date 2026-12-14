@@ -247,6 +247,10 @@ local function doStep(s, st)
         end
         local goalStuck = false
         if G and not tostring(missing):match("^honey [%d]+$") then
+            -- Item Goals already collects for an earlier (parked) purchase: park this one too, its turn comes
+            if Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoalOn and Cfg.flags.itemGoal ~= pack.Type then
+                return true, ("parked %s (missing %s; Item Goals is busy with %s)"):format(item, txt, tostring(Cfg.flags.itemGoal)), item
+            end
             if Cfg.flags.itemGoal ~= pack.Type or not Cfg.flags.itemGoalOn then
                 Cfg.flags.itemGoal, Cfg.flags.itemGoalQty, Cfg.flags.itemGoalOn = pack.Type, 1, true
                 Cfg.flags.itemGoalByRoute = true
@@ -256,9 +260,11 @@ local function doStep(s, st)
             for _, l in ipairs(G.lines or {}) do if tostring(l):find("no known source") then goalStuck = true end end
             if gs:find("up to you") or gs:find("can't find") then goalStuck = true end
             txt = txt .. " | Item Goal: " .. gs
-            -- Item Goals is actively collecting the materials: don't park the purchase
+            -- Item Goals collects the materials in the background; the route goes on with the next steps
+            -- meanwhile (it stood 20+ min on 5 Sunflower Seeds for the Belt Pocket) and buys this one as soon
+            -- as it can (parked purchases are retried every tick)
             if not goalStuck then
-                return false, ("collecting for %s - missing %s"):format(item, txt)
+                return true, ("parked %s - Item Goals collects: %s"):format(item, txt), item
             end
         end
         -- "Skip Stuck Purchases": only items missing (not honey) for 10 min -> park it and go on; parked
@@ -319,14 +325,36 @@ function R.tick()
         for j = #pk, 1, -1 do
             local item = pk[j]
             local pack = R.resolve(item)
-            if R.owned(item, st) then table.remove(pk, j)
+            local function done()
+                table.remove(pk, j)
+                -- its Item Goal is finished: free Item Goals for the next parked purchase
+                if pack and Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoal == pack.Type then
+                    Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false
+                    pcall(function() req("itemgoals").restore() end)
+                end
+            end
+            if R.owned(item, st) then done()
             elseif pack and afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st) then
                 pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
                 if R.owned(item) then
                     if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
-                    table.remove(pk, j)
+                    hook("Route: bought " .. item)
+                    done()
                 end
                 st = stats()
+            end
+        end
+        -- nothing being collected: Item Goals takes the oldest parked purchase that's short of items
+        if Cfg.flags.routeUseGoals ~= false and not (Cfg.flags.itemGoalOn and Cfg.flags.itemGoalByRoute) then
+            for _, item in ipairs(pk) do
+                local pack = R.resolve(item)
+                local ok, missing = false, nil
+                if pack then ok, missing = afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st) end
+                if pack and not ok and not tostring(missing):match("^honey [%d]+$") and not tostring(missing):find("^requirements") then
+                    Cfg.flags.itemGoal, Cfg.flags.itemGoalQty, Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = pack.Type, 1, true, true
+                    pcall(function() req("itemgoals").step() end)
+                    break
+                end
             end
         end
         saveProgress(prog)
