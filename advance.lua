@@ -200,6 +200,7 @@ task.spawn(function()
     while not getgenv or getgenv().PollenixSID == SID do
         if on() and not Cfg.flags.amuletRun then
             local st = Hive.stats(0)
+            if X.status == "off" then X.status = "running" end
             if st then
                 pcall(rollJelly)
                 pcall(feedTreats)

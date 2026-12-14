@@ -360,6 +360,12 @@ local RED_BEES = { Red=1, Rad=1, Rage=1, Fire=1, Demon=1, Riley=1, Crimson=1, Sp
 function Core.hiveColor()
     local set = Cfg.flags.hiveColorSet
     if set and set ~= "Auto" then return tostring(set):lower() end
+    -- a running Blue / Red / White Hive route says which colour you're going for (a new mixed hive counted as
+    -- "white" and Auto Progression farmed white fields and took the white quests)
+    if Cfg.flags.routeRun then
+        local rn = tostring(Cfg.flags.routeName or "")
+        for _, c in ipairs({ "Blue", "Red", "White" }) do if rn:find(c, 1, true) then return c:lower() end end
+    end
     local r, b, w = 0, 0, 0
     pcall(function()
         local st = require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
