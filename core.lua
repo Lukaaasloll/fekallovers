@@ -716,7 +716,10 @@ function Core.run()
             if Core.roboRound and Core.questField then return Core.questField end
             -- the first wish your bee count has unlocked: a quest, a mob, an Item Goal or the route could ask for
             -- Pineapple Patch / Pepper Patch on a 4-bee account and it walked to the gate (14.12.)
-            for _, f in ipairs({ Combat.fieldOverride or false, Core.questField or false, Core.goalField or false, Core._boostField or false, Cfg.field or false }) do
+            -- materials a route purchase waits for come before quest fields (the route stood 20 min on 5
+            -- Sunflower Seeds while quests kept it in other fields)
+            local goalFirst = Cfg.flags.itemGoalByRoute and Core.goalField
+            for _, f in ipairs({ Combat.fieldOverride or false, goalFirst or false, Core.questField or false, Core.goalField or false, Core._boostField or false, Cfg.field or false }) do
                 if f and Core.fieldOpen(f) then return f end
             end
             return Core.bestOpenField() or Cfg.field
