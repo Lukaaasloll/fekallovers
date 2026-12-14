@@ -684,7 +684,19 @@ function Core.run()
                         for _, pl in ipairs(mine) do used[tostring(pl.type) .. " Planter"] = true end
                         local function ok(n) return n and not used[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 end
                         local pick = ok(Cfg.flags.planterType) and Cfg.flags.planterType
-                        if not pick then for _, n in ipairs(A.PLANTERS) do if ok(n) then pick = n break end end end
+                        -- else the best reusable one for this field's nectar (never Ticket / Sticker / Paper /
+                        -- Festive: those are used up, Ticket and Sticker ones cost Robux)
+                        if not pick then
+                            local nectar
+                            for n, fl in pairs(NECTAR_FIELDS) do for _, x in ipairs(fl) do if x == fld then nectar = n end end end
+                            local best
+                            for _, n in ipairs(A.PLANTERS) do
+                                if ok(n) and not (A.CONSUMABLE_PLANTERS or {})[n] then
+                                    local sc = Core.planterScore and Core.planterScore(n, nectar) or 0
+                                    if not best or sc > best then pick, best = n, sc end
+                                end
+                            end
+                        end
                         if pick then
                             A.placePlanter(pick)
                             if Cfg.flags.glitter then task.wait(1); pcall(A.useActive, "Glitter") end

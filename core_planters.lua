@@ -38,6 +38,7 @@ local function planterScore(n, nectar)
     for i, x in ipairs(BASE) do if x == n then r = i end end
     return b * 100 + r
 end
+Core.planterScore = planterScore
 local function plantFor(nectar, mine)
     local f = Cfg.flags
     local allowedF = setOf(f.allowedFields)
