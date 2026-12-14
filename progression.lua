@@ -30,6 +30,27 @@ local STAGES = {
       quests = { "Spirit Bear" }, tasks = { "Farm Blooms" } },
 }
 P.STAGES = STAGES
+local BOSS_STAGES = {
+    { name = "King Beetle", bees = 20, level = 6 },
+    { name = "Commando Chick", bees = 25, level = 7 },
+    { name = "Tunnel Bear", bees = 35, level = 9 },
+    { name = "Crab", bees = 40, level = 11 },
+    { name = "Stump Snail", bees = 45, level = 12, supreme = true },
+}
+P.BOSS_STAGES = BOSS_STAGES
+local Hive
+pcall(function() Hive = req("hive") end)
+-- average bee level (the number on each hive cell)
+function P.avgLevel()
+    local sum, n = 0, 0
+    pcall(function()
+        for x = 1, 5 do for y = 1, 10 do
+            local i = Hive and Hive.cellInfo(x, y)
+            if i and i.name ~= "Empty" and i.level then sum = sum + i.level; n = n + 1 end
+        end end
+    end)
+    return n > 0 and sum / n or 0
+end
 function P.stage(bees)
     local cur
     for _, st in ipairs(STAGES) do if bees >= st.bees then cur = st end end
@@ -133,8 +154,24 @@ task.spawn(function()
                         end
                     end
                 end
+                -- bosses once the hive can take them (combat still skips one it can't hurt fast enough):
+                -- King Beetle and Commando Chick early (King Beetle Amulet, Mythic Egg at 50 Commando kills),
+                -- Tunnel Bear mid, Coconut Crab late (guides: not before a strong hive / Vicious Lv12), Stump Snail
+                -- only after the Supreme Star Amulet (its Shell Amulet - guides), Mondo Chick never on its own
+                local lvl = P.avgLevel()
+                local stats = Hive and Hive.stats(60)
+                local supreme = false
+                pcall(function()
+                    local function scan(t, d) if d > 3 then return end for k, v in pairs(t) do
+                        if v == "Supreme Star Amulet" or k == "Supreme Star Amulet" then supreme = true end
+                        if type(v) == "table" then scan(v, d + 1) end end end
+                    scan(stats.Amulets or {}, 1)
+                end)
+                for _, b in ipairs(BOSS_STAGES) do
+                    if bees >= b.bees and lvl >= b.level and (not b.supreme or supreme) then on("boss_" .. b.name) end
+                end
                 P.goal = cur and (cur.name .. ": " .. cur.goal) or nil
-                P.status = os.date("%H:%M ") .. msg
+                P.status = os.date("%H:%M ") .. msg .. (" | avg bee level %.1f"):format(lvl)
             end
         elseif next(turnedOn) then
             -- switched off: undo only what progression turned on itself
