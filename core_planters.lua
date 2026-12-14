@@ -66,7 +66,7 @@ local function plantFor(nectar, mine)
     if not pick then return false, "no allowed planter left" end
     local center = fieldInfo(field)
     if not center then return false, "unknown field " .. field end
-    Core.paused = true
+    Core.paused, Core.pauseWhat = true, "Planting " .. pick .. " in " .. field
     local okRun = pcall(function()
         Move.tweenTo(center); task.wait(0.6)
         A.placePlanter(pick); task.wait(2)

@@ -198,7 +198,7 @@ loop(function()
                 local n = isToken(o) and Tok.name(o)
                 if n and RARE[n] and (want == "Any" or want == n) then
                     local back = S.position()
-                    Core.paused = true   -- pauses the farm loop while we fetch it
+                    Core.paused, Core.pauseWhat = true, "Fetching " .. n   -- pauses the farm loop while we fetch it
                     pcall(function()
                         Move.tweenTo(o.Position)
                         local t0 = os.clock()

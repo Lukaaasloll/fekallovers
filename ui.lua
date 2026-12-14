@@ -647,7 +647,7 @@ local function activity()
     if Combat.busy then return "Fighting "..tostring(Combat.fightName or "a monster") end
     if Core.roboRound then return "Robo Bear round" end
     if Core.converting then return "Converting honey" end
-    if Core.paused then return "Fetching something" end
+    if Core.paused then return tostring(Core.pauseWhat or "Fetching something") end
     if Core.running then return "Farming "..tostring(Combat.fieldOverride or Core.questField or Core.goalField or Cfg.field or "") end
     return "Idle"
 end

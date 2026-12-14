@@ -87,7 +87,7 @@ loop(function()
                 local want = Cfg.flags.mmType or "Memory Match"
                 for _, name in ipairs(MM_ORDER) do
                     if (want == "All" or want == name) and mmReady(name) and S.alive() then
-                        Core.paused = true
+                        Core.paused, Core.pauseWhat = true, "Playing " .. name
                         Core.questStatus = "Memory Match: " .. name
                         playMemoryMatch(name)
                     end
