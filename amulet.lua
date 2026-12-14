@@ -73,6 +73,7 @@ local GOOD = {
     White = { ["White Pollen"] = true, ["Pollen"] = true, ["Critical Chance"] = true, ["Bee Ability Rate"] = true, ["Bee Gather Pollen"] = true },
 }
 M.GOOD = GOOD
+M.parse = function(ls) return parse(ls) end
 -- stats an amulet for that colour must have to be kept at all
 local MUST = { Blue = { "Blue Pollen", "Convert Rate" } }
 function M.goodCount(ls, hive)

@@ -98,7 +98,9 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
       Hydroponic / Heat-Treated / Petal planters early; don't level the hive until 50 slots and placeholders replaced.
       Done 14.12.: amulet offers from bosses / challenges are taken when it's a new kind or a higher tier (advance.lua).
       Done 14.12.: bosses switched on by hive strength (progression BOSS_STAGES), colour conversion after the Supreme.
-      Still open: same-tier offers by the guide's stats above;
+      Done 14.12.: same-tier offers by the guide's stats (advance.lua WANT); route parks purchases while Item Goals
+      collects their materials.
+      Still open:
       after the Supreme: convert to one colour (Royal Jelly on bees of the other colours) and roll for Pop Star /
       Scorching Star / Gummy Star; Star Eggs kept until a gifted common, rare, epic and legendary.
 - [ ] Amulets: "Roll for 500B (SSA)" - client code has no 500B option (searched all 942 scripts, toys have only the

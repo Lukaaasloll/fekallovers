@@ -178,7 +178,8 @@ local function moonAmulet(st)
 end
 
 -- amulets the game offers after a boss / challenge (King Beetle, Ant Challenge, Stump Snail, Robo Bear, Stick
--- Bug...): taken when you don't wear that kind yet or the offer is a higher tier; anything else is left for you
+-- Bug...): taken when you don't wear that kind yet, the offer is a higher tier, or the same tier with clearly better
+-- stats for that kind (guides: King Beetle Convert Rate, Ant Crit, Shell Pollen, ...); anything else is left for you
 local RANK = { Bronze = 1, Silver = 2, Gold = 3, Diamond = 4, Supreme = 5 }
 local function tierOf(name)
     for w, r in pairs(RANK) do if tostring(name):find(w, 1, true) then return r end end
@@ -200,6 +201,30 @@ local function wearing(st, kind)
     scan(st.Amulets, 1)
     return found or false   -- false = readable, none of that kind
 end
+-- same tier: compare the stats the guides want for each kind (blue hive guide; the colour's pollen for red / white)
+local WANT = {
+    ["King Beetle"] = { ["Convert Rate"] = 3, ["%C Flower Field Pollen"] = 1, ["Bamboo Field Pollen"] = 1, ["Pine Tree Forest Pollen"] = 1 },
+    Ant = { ["Critical Chance"] = 3, ["Critical Power"] = 2, ["%C Pollen"] = 1, Pollen = 1 },
+    Shell = { Pollen = 3 },
+    ["Stick Bug"] = { ["%C Pollen"] = 2, Pollen = 1 },
+    Cog = { ["%C Pollen"] = 2, ["Bubble Pollen"] = 1, Pollen = 1 },
+}
+local function score(kind, ls)
+    local w
+    for k, t in pairs(WANT) do if tostring(kind):find(k, 1, true) then w = t end end
+    if not w then return nil end
+    local core = getgenv and getgenv().Pollenix
+    local col = core and core.hiveColor and core.hiveColor() or "blue"
+    local C = col:sub(1, 1):upper() .. col:sub(2)
+    local passives, buffs = Am.parse(ls)
+    local sc = 0
+    for name, weight in pairs(w) do
+        local n = name:gsub("%%C", C)
+        if n == "Blue Flower Field Pollen" and C ~= "Blue" then n = "" end
+        sc = sc + (buffs[n] or 0) * weight
+    end
+    return sc, #passives
+end
 local seenOffer
 local function bossOffers(st)
     local o = Am.offer()
@@ -209,6 +234,12 @@ local function bossOffers(st)
     seenOffer = key
     local cur = wearing(st, tostring(o.kind))
     local take = (cur == false and #(o.old or {}) == 0) or (cur and tierOf(o.name) > tierOf(cur))
+    -- same tier: better on the stats that matter for this kind, and no passive lost
+    if not take and cur and tierOf(o.name) == tierOf(cur) and #(o.old or {}) > 0 then
+        local ns, np = score(o.kind, o.lines)
+        local os_, op = score(o.kind, o.old)
+        if ns and os_ and np >= op and ns > os_ * 1.05 + 0.5 then take = true end
+    end
     if take then
         Am.accept(o)
         X.status = os.date("%H:%M ") .. "took " .. tostring(o.name) .. (cur and (" (was " .. cur .. ")") or "")
