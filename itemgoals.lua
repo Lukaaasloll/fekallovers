@@ -36,7 +36,10 @@ local SOURCES = {
     Stinger       = { field = "Pepper Patch", flags = { "vicious" } },
     Gumdrops      = { field = "Clover Field" },
     MoonCharm     = { field = "Clover Field" },
-    SpiritPetal   = { field = "Rose Field" },
+    -- Spirit Petals come from Spirit Bear's quests (Petal Belt / Petal Wand / Petal Planter), Diamond Eggs from
+    -- the Black / Brown Bear lines (5 make the Diamond Mask)
+    SpiritPetal   = { flags = { "autoquests", "quest_Spirit Bear" } },
+    DiamondEgg    = { flags = { "autoquests", "quest_Black Bear", "quest_Brown Bear" } },
     -- Neonberries: Puffshrooms and the Ant Challenge (also meteor showers, Pesticide Planter, Robo Bear)
     Neonberry     = { flags = { "puffshrooms", "antchallenge" } },
     -- Honeysuckles: Puffshrooms and Ladybugs drop them
