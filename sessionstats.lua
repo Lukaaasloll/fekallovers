@@ -16,7 +16,9 @@ local DIR = "Pollenix_bridge"
 -- Alt account in the same executor: set getgenv().PollenixAlt = true before loading. Its session, heartbeat
 -- and StatMonitor files then get the player's name, so they don't mix with the main account's.
 local TAG = (getgenv and getgenv().PollenixAlt) and ("_" .. game:GetService("Players").LocalPlayer.Name) or ""
-local SESSION_FILE = "Pollenix_session" .. TAG .. ".json"
+-- the session is per account anyway (an alt found by config.lua, not only PollenixAlt): an alt run reset the
+-- main account's session (14.12.). The heartbeat keeps TAG, so the SSB watchdog still sees the farm running.
+local SESSION_FILE = "Pollenix_session" .. ((getgenv and getgenv().PollenixAcctTag) or TAG) .. ".json"
 local St = {}
 
 local function alive() return not getgenv or getgenv().PollenixSID == SID end

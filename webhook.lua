@@ -30,7 +30,8 @@ end
 -- ONE live message instead of a new one every time (no spam): the first report is posted with ?wait=true
 -- so Discord returns its id, later reports and events EDIT that message. Deleted? -> a new one is posted.
 -- The id is kept per webhook URL in a file, so reloads / rejoins keep editing the same message.
-local MSG_FILE = "Pollenix_webhook_msg.json"
+local ATAG = (getgenv and getgenv().PollenixAcctTag) or ""   -- per account (an alt must not edit the main's message)
+local MSG_FILE = "Pollenix_webhook_msg" .. ATAG .. ".json"
 local function baseUrl(url) return (tostring(url):gsub("%?.*$", "")) end
 local function urlQuery(url) return tostring(url):match("%?(.*)$") end
 local function loadMsg(url)
@@ -206,7 +207,7 @@ end
 -- periodic stats sender
 -- The time of the last report is kept across reloads and rejoins (file), so loading the script again does
 -- NOT send a report straight away - before, every reload/rejoin posted one at once (spam while testing).
-local LAST_FILE = "Pollenix_webhook_last.txt"
+local LAST_FILE = "Pollenix_webhook_last" .. ATAG .. ".txt"
 local function lastSent()
     local t = getgenv and getgenv().PollenixWhLast
     if not t then pcall(function() if isfile and isfile(LAST_FILE) then t = tonumber(readfile(LAST_FILE)) end end) end

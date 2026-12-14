@@ -1623,8 +1623,8 @@ local function saveTo(name)
     return pcall(function() writefile("KittySense_"..name..".json", HttpSvc:JSONEncode(snapshot())) end)
 end
 button(pCfg,"Save Config",function() saveTo(cfgName) end)
--- auto-save: settings survive a restart / teleport / rejoin without pressing Save (it's loaded back
--- on start as "default"); written only when something changed
+-- auto-save: settings survive a restart / teleport / rejoin without pressing Save (loaded back on start;
+-- the main account's file is "default", other accounts have their own); written only when something changed
 ft(pCfg,"Auto Save Settings (to default)","autosave",true)
 local lSaved=info(pCfg,"Last auto-save: \u{2014}")
 task.spawn(function()
@@ -1635,7 +1635,7 @@ task.spawn(function()
         if Cfg.flags.autosave ~= false and not Core.stopped then
             local ok,js=pcall(function() return HttpSvc:JSONEncode(snapshot()) end)
             if ok and js~=last then
-                if pcall(function() writefile("KittySense_default.json", js) end) then
+                if pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", js) end) then
                     last=js; lSaved.Text="Last auto-save: "..os.date("%H:%M:%S")
                 end
             end
@@ -1652,7 +1652,7 @@ button(pCfg,"Import Macroware Config",function()
     if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No Macro V4 config to import." return end
     local n,skipped=MW.apply(mwPick)
     if not n then lMw.Text="Import failed: "..tostring(skipped) return end
-    saveTo("default")
+    pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", HttpSvc:JSONEncode(snapshot())) end)
     lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Pollenix: "..table.concat(skipped,", ")..".") or "")
     task.delay(4,function()
         local base=(getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
