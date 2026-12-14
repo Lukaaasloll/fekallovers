@@ -5,6 +5,23 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None", _activeAt = {} }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
+-- fields the bee count has unlocked (zones at 5 / 10 / 15 / 25 / 35 bees); bee count re-read every 30 s
+local beesAt, beesN = -1e9, 0
+local function bees()
+    if os.clock() - beesAt > 30 then
+        beesAt = os.clock()
+        pcall(function() beesN = req("progression").beeCount() end)
+    end
+    return beesN
+end
+function Core.fieldOpen(name)
+    local ok, need = pcall(function() return req("progression").fieldNeeds(name) end)
+    return not (ok and need and need > bees())
+end
+function Core.bestOpenField()
+    local ok, best = pcall(function() return (req("progression").best()) end)
+    return ok and best or nil
+end
 -- ordinary trips wait while a boss fight owns the character (see Move.blocker)
 Move.blocker = function() return Combat.busy == true end
 Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
@@ -648,7 +665,15 @@ function Core.run()
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
         -- Robo round > fight / mob field > quest field > boosted field (if on) > your field
-        local function wantField() return (Core.roboRound and Core.questField) or Combat.fieldOverride or Core.questField or Core.goalField or Core._boostField or Cfg.field end
+        local function wantField()
+            if Core.roboRound and Core.questField then return Core.questField end
+            -- the first wish your bee count has unlocked: a quest, a mob, an Item Goal or the route could ask for
+            -- Pineapple Patch / Pepper Patch on a 4-bee account and it walked to the gate (14.12.)
+            for _, f in ipairs({ Combat.fieldOverride or false, Core.questField or false, Core.goalField or false, Core._boostField or false, Cfg.field or false }) do
+                if f and Core.fieldOpen(f) then return f end
+            end
+            return Core.bestOpenField() or Cfg.field
+        end
         local fld = wantField()
         local center, size = fieldInfo(fld)
         if not center then
