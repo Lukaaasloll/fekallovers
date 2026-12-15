@@ -46,7 +46,8 @@ local function plantFor(nectar, mine)
     for _, pl in ipairs(mine) do local z = zoneAt(pl.pos); if z then taken[z] = true end end
     local field
     for _, fn in ipairs(NECTAR_FIELDS[nectar]) do
-        if (not allowedF or allowedF[fn]) and not taken[fn] then field = fn; break end
+        -- only fields your bee count has unlocked (a 17-bee alt was sent towards Coconut / Pepper)
+        if (not allowedF or allowedF[fn]) and not taken[fn] and Core.fieldOpen(fn) then field = fn; break end
     end
     if not field then return false, "no allowed free field for " .. nectar end
     local allowedP = setOf(f.allowedPlanters)

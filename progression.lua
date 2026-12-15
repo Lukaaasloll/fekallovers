@@ -30,6 +30,12 @@ local STAGES = {
       quests = { "Spirit Bear" }, tasks = { "Farm Blooms" } },
 }
 P.STAGES = STAGES
+-- nectars that boost each hive colour, { priority, plant under % } (same as the Planters preset in the menu)
+local NECTAR_PRESETS = {
+    red   = { Invigorating = { 1, 80 }, Refreshing = { 2, 80 }, Satisfying = { 3, 60 } },
+    blue  = { Comforting = { 1, 80 }, Motivating = { 2, 80 }, Satisfying = { 3, 70 }, Refreshing = { 4, 60 } },
+    white = { Satisfying = { 1, 80 }, Comforting = { 2, 60 }, Motivating = { 3, 50 } },
+}
 local BOSS_STAGES = {
     { name = "King Beetle", bees = 20, level = 6 },
     { name = "Commando Chick", bees = 25, level = 7 },
@@ -154,6 +160,33 @@ task.spawn(function()
                         end
                     end
                 end
+                -- nectar planters once you own a reusable one (Plastic, Blue Clay, ...): the hive colour's nectars,
+                -- best first (same as the Planters preset). Paper / Ticket / Sticker / Festive are never planted
+                -- by the cycle. Left alone if you ticked nectars yourself.
+                pcall(function()
+                    local A = req("actions")
+                    local eggs = (Hive and Hive.stats(60) or {}).Eggs or {}
+                    local own = false
+                    for _, n in ipairs(A.PLANTERS) do
+                        if not A.CONSUMABLE_PLANTERS[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 then own = true end
+                    end
+                    local core2 = getgenv and getgenv().Pollenix
+                    local mine = core2 and core2.nectarMode and core2.nectarMode()
+                    if own and (not mine or turnedOn.nectarPreset) then
+                        local pre = NECTAR_PRESETS[color] or NECTAR_PRESETS.blue
+                        for _, n in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
+                            local e = pre[n]
+                            if e then
+                                on("nectar_" .. n)
+                                Cfg.flags["prio_" .. n], Cfg.flags["min_" .. n] = e[1], e[2]
+                            elseif turnedOn["nectar_" .. n] then
+                                Cfg.flags["nectar_" .. n] = false; turnedOn["nectar_" .. n] = nil
+                            end
+                        end
+                        turnedOn.nectarPreset = true
+                        on("autoplanters")
+                    end
+                end)
                 -- bosses once the hive can take them (combat still skips one it can't hurt fast enough):
                 -- King Beetle and Commando Chick early (King Beetle Amulet, Mythic Egg at 50 Commando kills),
                 -- Tunnel Bear mid, Coconut Crab late (guides: not before a strong hive / Vicious Lv12), Stump Snail
