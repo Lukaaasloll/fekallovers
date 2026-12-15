@@ -1,4 +1,4 @@
-POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:00)
+POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:05)
 ====================================================
 (Cesky: tohle je predavaci popis projektu pro dalsiho AI asistenta, napr. Codex. Posli mu cely soubor.)
 
@@ -28,7 +28,9 @@ Key modules:
   route.lua + routes/*.json - gear routes (Blue/Red/White Hive). Purchases short of items get "parked" while
                   Item Goals collects. Basic Sprinkler now right after 20 bees.
   itemgoals.lua, amulet.lua, hive.lua (cellInfo falls back to stats.Honeycomb), sessionstats.lua (heartbeat
-                  + stats log), webhook.lua, ui.lua (menu; hidden menu = status pill bottom right), config.lua
+                  + stats log), webhook.lua, ui.lua (menu; hidden menu = status pill in Roblox's top bar right after its
+                  menu/chat/mic buttons - edge read from CoreGui.TopBarApp, 220 px fallback, draggable, position
+                  saved in flags pillX/pillY), config.lua
   bridge.lua    - file bridge (see 3.)
 
 
@@ -100,7 +102,10 @@ JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skippe
 7. SSB (Discord bot + SSB.exe)
 ------------------------------
 Source: ssb/ (bot.py = discord.py bot, statmonitor.py = StatMonitor PNG, ssb_app.py = WebView2 window
-(ui.html, mini.html) with tray/mini view/self-update, ssb_tk.py = plain Tk fallback).
+(ui.html: loading screen, Accounts cards, live StatMonitor every 10 s, Settings, Log; mini.html: small
+always-on-top card shown on minimize / "Mini" button / tray) with tray icon and self-update, ssb_tk.py = plain
+Tk fallback). pywebview js_api: keep non-method attributes private (_name) - a Window object on the API broke
+every call once. document.hidden is unreliable in WebView2 (use Api.visible()).
 Build: GitHub Actions .github/workflows/ssb.yml on every push to ssb/** -> PyInstaller onefile on
 windows-latest -> release "ssb-latest" (SSB.exe). The app's Update button downloads it as SSB_update.exe and
 swaps it in on restart (build id = commit sha in the release notes).
