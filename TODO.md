@@ -119,6 +119,11 @@ owned (only unlocked fields); Treats bought one at a time for Feed quests (100 h
 stops over 1,000); Royal Jelly on extra Basic bees (verified: 4 Basics -> Stubborn / Brave / Rad / Hasty); bosses
 gated by the median bee level; hive cell info falls back to stats.Honeycomb when the model is streamed out.
 15-min health check: no errors.
+Later 15.12.: dispensers locked by the Bee Swarm Simulator Club group (user joined the alt -> all 5 used); Rose jump
+skipped when JumpPower is too low; quest field sticky / nearest; Basic Sprinkler right after 20 bees in the routes;
+bosses gated by their spawner MonsterLevel (King Beetle 7). SSB bot moved to ssb/ + SSB.exe (window, tray, accounts,
+per-account watchdog with Chrome profiles), built by .github/workflows/ssb.yml as release ssb-latest.
+Open: verify King Beetle once 20 bees + bee level 7; SSB.exe first run on the PC (old start.bat bot must be closed).
 Alt gprim3 at 07:24: Blue Hive route step 21/70, 17/20 bees, avg bee level 5.2, 73K honey, field Pine Tree Forest,
 no errors. Start: user runs hub + bridge on the alt only (main without the bridge), then `rwatch.lua` + a state job.
 
