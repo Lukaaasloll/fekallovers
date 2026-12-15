@@ -1,0 +1,111 @@
+POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:00)
+====================================================
+(Cesky: tohle je predavaci popis projektu pro dalsiho AI asistenta, napr. Codex. Posli mu cely soubor.)
+
+Owner: Lukas (Czech, answer in Czech; code, menus, commit messages and repo stay in English).
+Repo: https://github.com/Lukaaasloll/fekallovers (branch main, push after every finished change).
+Do NOT rewrite git history (the "noreply" contributor stays).
+
+
+1. WHAT IT IS
+-------------
+Pollenix = Roblox script hub, main game Bee Swarm Simulator (BSS, PlaceId 1537690962). Runs in the Synapse Z
+executor on the owner's Windows PC. Loader: hub.lua -> loader.lua -> modules (each module = function(req) -> table).
+SSB = the owner's Discord bot + desktop app (ssb/ folder), shows/controls every account running Pollenix.
+
+Key modules:
+  core.lua (+ core_guard / core_workers / core_planters / core_memorymatch / core_quests .lua) - farm loop,
+      convert, quests, dispensers, planters, Memory Match
+  movement.lua  - travel. "Tween" = fly, "Walk" = PathfindingService walk (+ Rose jump, Red Cannon, glider).
+                  M.rec() keeps the last 40 trip lines; problems are written to
+                  Pollenix_bridge/move_issues<_account>.txt
+  combat.lua    - bosses and mobs (always flies)
+  progression.lua - Auto Progression: best unlocked field for the hive colour, quest givers per bee stage,
+                  bosses switched on when median bee level >= the boss spawner's MonsterLevel (King Beetle 7),
+                  nectar planters once a reusable planter is owned
+  advance.lua   - hive/amulets: Royal Jelly on extra Basic bees, gifted rolling only after the Petal Wand,
+                  Treats > 20 to the lowest bee, Supreme Star Amulet, Moon Amulet, boss amulet offers
+  route.lua + routes/*.json - gear routes (Blue/Red/White Hive). Purchases short of items get "parked" while
+                  Item Goals collects. Basic Sprinkler now right after 20 bees.
+  itemgoals.lua, amulet.lua, hive.lua (cellInfo falls back to stats.Honeycomb), sessionstats.lua (heartbeat
+                  + stats log), webhook.lua, ui.lua (menu; hidden menu = status pill bottom right), config.lua
+  bridge.lua    - file bridge (see 3.)
+
+
+2. ACCOUNTS
+-----------
+Main: AbsoluteLucky (UserId 271936084). Alt used for testing Auto Progression: gprim3 (UserId 1065609).
+Settings per account: workspace\KittySense_acct_<name>.json. getgenv().PollenixAcctTag = "" for main,
+"_<name>" for others; stats/heartbeat files are tagged the same way (heartbeat.json = main,
+heartbeat_gprim3.json = alt). Every heartbeat has "name".
+The alt is in the "Bee Swarm Simulator Club" Roblox group (needed for Treat/Honey/Berry/Coconut dispensers).
+
+
+3. HOW TO WORK ON THE PC (bridge)
+---------------------------------
+Folder: C:\Users\imluk\AppData\Local\Synapse Z\workspace\Pollenix_bridge
+- Any .lua dropped there runs inside the game (bridge.lua polls it every 1 s, deletes it, logs start/finish
+  or ERROR to log.txt). Jobs write their results to files there (writefile("Pollenix_bridge/x.txt", ...)).
+- bridge_alive.txt = "<time>  <player>" every 10 s. last_words_<name>.txt = last disconnect message.
+- If two clients run the bridge, a job runs on a random one: check LocalPlayer.Name in the job.
+- Useful in jobs: getgenv().Pollenix (core), getgenv().PollenixMods.<module> (hive, route, progression,
+  advance, movement, combat, config, state, actions...), require(game.ReplicatedStorage.ClientStatCache):Get()
+- Reload a pushed commit (exact version, raw main is cached ~5 min):
+    getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<40-char sha>/"
+    loadstring(game:HttpGet(getgenv().PollenixBase .. "hub.lua"))()
+- Never leave one-shot jobs (teleports etc.) in the folder.
+- SSB commands to one account without the bridge: write ssb_cmd_<name>.json = {"id","cmd","arg"};
+  answer in ssb_res_<id>.json (cmds: status, farm, stats).
+Start scripts by hand (no autoexec - do NOT touch the Synapse autoexec folder):
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"))()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()
+
+Static checks used before every push (Lua 5.1 parser luaparse via node, Luau += and continue rewritten):
+    sed 's/\([A-Za-z_.]*\) *\([-+*/]\)= */\1 = \1 \2 /g; s/; continue end/ end/' file.lua > /tmp/x && node check.js /tmp/x
+Luau limit: max 200 locals in one function (ui.lua main chunk is at ~104).
+
+
+4. RULES (from the owner - keep them)
+-------------------------------------
+- Never spend Tickets, Star Treats or Robux. Honey/materials only.
+- No PvP cheats, no key-system or chat-filter bypass, no anti-cheat work (AoTR), never auto-answer AoTR's
+  "still playing" check. No code from cracked/leaked hubs, no devirtualizing paid scripts.
+- Don't read E:\discord bot\settings.txt (bot token). Don't touch the Synapse autoexec folder.
+- Game design decisions: mixed hive until mid game; Royal Jelly gifted-rolling only after the Petal Wand
+  (Spirit Bear petal quests); extra Basic bees DO get Royal Jelly; gifted bees not forced early; alt uses Walk;
+  badges claimed automatically; in a mob field: jump in place while mobs live, then collect their tokens.
+- In-game reconnect into a PRIVATE server is impossible (TeleportToPlaceInstance fails); only the SSB
+  watchdog can rejoin (opens the private link in Chrome).
+
+
+5. STATE OF THE ALT (gprim3) at 21:55
+-------------------------------------
+Blue Hive route step 21/70 (Bees 20; next: Basic Sprinkler 1.1M, Honey Dipper...), 19-20 bees, median bee
+level 6, ~1.2M honey, ~0.8M honey/h, gather 74% / convert 9% / travel 17%. No errors in a 15-min check.
+All 5 group dispensers used remotely (they work from anywhere; Glue Dispenser locked).
+Treat shop price climbs per Treat ever bought (100, 200, ... 1,200 now): feed quests buy max 5% honey / 15 min.
+JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skipped automatically.
+
+
+6. OPEN TASKS
+-------------
+- Watch King Beetle switch on (20 bees + median level 7) and the first fight on the alt (fight on foot behind it).
+- Verify: convert stands in the middle of the hive pad (new), quest field stays until its task is done / nearest.
+- Planters: alt owns none yet (Plastic etc. cost Tickets -> never buy). Progression turns them on when owned.
+- Later route steps on the alt: Spirit Petal -> Petal Wand -> Royal Jelly gifted rolling, Star Amulets, Moon Amulet.
+- With the owner: "Roll for 500B (SSA)" at the Supreme generator on the main (prompt not captured yet).
+- TODO.md in the repo has the full history and notes.
+
+
+7. SSB (Discord bot + SSB.exe)
+------------------------------
+Source: ssb/ (bot.py = discord.py bot, statmonitor.py = StatMonitor PNG, ssb_app.py = WebView2 window
+(ui.html, mini.html) with tray/mini view/self-update, ssb_tk.py = plain Tk fallback).
+Build: GitHub Actions .github/workflows/ssb.yml on every push to ssb/** -> PyInstaller onefile on
+windows-latest -> release "ssb-latest" (SSB.exe). The app's Update button downloads it as SSB_update.exe and
+swaps it in on restart (build id = commit sha in the release notes).
+On the PC: E:\discord bot\ = SSB.exe + settings.txt (token, owner id - never read it) + notify.json (config:
+watchdog, private link, accounts {name: watch, chrome_profile, link}).
+Discord: /pollenix accounts | account | status/farm/stats/rejoin/report with account: ...
+Watchdog: all accounts silent -> restart Roblox + rejoin; one account silent -> alert, and rejoin it via its own
+Chrome profile if set.
