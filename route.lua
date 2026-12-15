@@ -305,6 +305,23 @@ local function doStep(s, st)
     return true, "skipped unknown step " .. tostring(s.Type)
 end
 
+-- the items still to buy: the next n steps of the current route + parked purchases (for material reserves)
+function R.upcoming(n)
+    local out = {}
+    pcall(function()
+        local name = realName(Cfg.flags.routeName or "")
+        local steps = R.load(name); if not steps then return end
+        local prog = loadProgress()
+        local i = tonumber(prog[name]) or 1
+        for j = i, math.min(#steps, i + (n or 15)) do
+            local s = steps[j]
+            if s and s.Item then out[#out + 1] = s.Item end
+        end
+        for _, it in ipairs((prog.parked and prog.parked[name]) or {}) do out[#out + 1] = it end
+    end)
+    return out
+end
+
 function R.tick()
     local name = Cfg.flags.routeName
     if not name or name == "" then R.status = "pick a route"; return end

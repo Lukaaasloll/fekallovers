@@ -22,7 +22,9 @@ local TIERS = {
 }
 local RARITY = Hive.RARITY or {}
 local ROLLABLE = { Common = 1, Rare = 2, Epic = 3 }
-local TREAT_RESERVE = 20          -- kept for quests ("Feed 10 Treats ...")
+local TREAT_RESERVE = 0           -- Treats are used normally (owner); feed quests buy what they lack
+local FRUITS = { "Blueberry", "Strawberry", "Pineapple", "SunflowerSeed" }
+local FRUIT_QUEST_KEEP = 30       -- per fruit, for "Feed 25 Strawberries ..." quests
 
 local function on()
     local f = Cfg.flags
@@ -134,18 +136,56 @@ local function rollJelly()
 end
 
 -- Treats over the reserve: the lowest-level bee
+-- how many of each material the coming purchases need (next 15 route steps, parked items, the item goal),
+-- recipes followed down; nil = couldn't work it out (then nothing is fed)
+local function reservedMaterials()
+    local ok, need = pcall(function()
+        local G, R = req("itemgoals"), req("route")
+        local need = {}
+        local function add(k, n, depth)
+            need[k] = (need[k] or 0) + n
+            local r = depth < 6 and G.recipeOf and G.recipeOf(k)
+            if r then for _, ing in ipairs(r) do add(ing.type, ing.amount * n, depth + 1) end end
+        end
+        local items = R.upcoming(15)
+        if Cfg.flags.itemGoalOn and Cfg.flags.itemGoal then items[#items + 1] = Cfg.flags.itemGoal end
+        for _, it in ipairs(items) do
+            local c = G.shopCost(it)
+            for _, e in ipairs((c and c.items) or {}) do add(e.type, e.amount, 0) end
+            local r = G.recipeOf(it)
+            if r and not c then for _, ing in ipairs(r) do add(ing.type, ing.amount, 1) end end
+        end
+        return need
+    end)
+    return ok and need or nil
+end
+-- level the hive: Treats normally, and the fruit nobody needs, to the lowest-level bee (that is what holds the
+-- median down - the boss gates use the median bee level: King Beetle 7)
 local function feedTreats()
-    local have = Hive.count("Treat") or 0
-    if have <= TREAT_RESERVE then return end
     local low
     for _, b in ipairs(bees()) do
-        -- never on a Basic Bee (guides: honey and Basic Eggs for those, not treats)
-        if tostring(b.type) ~= "BasicBee" and (not low or b.level < low.level) then low = b end
+        if not low or b.level < low.level then low = b end
     end
     if not low then return end
-    local n = math.min(have - TREAT_RESERVE, 50)
-    pcall(A.feedBee, low.x, low.y, "Treat", n, false)
-    X.status = os.date("%H:%M ") .. ("fed %d Treats to the level %d bee"):format(n, low.level)
+    local have = Hive.count("Treat") or 0
+    if have > TREAT_RESERVE then
+        local n = math.min(have - TREAT_RESERVE, 50)
+        pcall(A.feedBee, low.x, low.y, "Treat", n, false)
+        X.status = os.date("%H:%M ") .. ("fed %d Treats to the level %d bee"):format(n, low.level)
+        return
+    end
+    local need = reservedMaterials()
+    if not need then return end
+    for _, f in ipairs(FRUITS) do
+        local spare = (Hive.count(f) or 0) - (need[f] or 0) - FRUIT_QUEST_KEEP
+        if spare > 0 then
+            local n = math.min(spare, 25)
+            pcall(A.feedBee, low.x, low.y, f, n, false)
+            X.status = os.date("%H:%M ") .. ("fed %d spare %s to the level %d bee (kept %d for route / quests)"):format(
+                n, f, low.level, (need[f] or 0) + FRUIT_QUEST_KEEP)
+            return
+        end
+    end
 end
 
 -- Star Amulet: the Supreme, once
