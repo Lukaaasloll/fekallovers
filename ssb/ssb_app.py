@@ -1,32 +1,38 @@
 """
-SSB.exe - the SSB Discord bot with a window: start/stop, every Roblox account running Pollenix, per-account
-watchdog / Chrome profile / rejoin, settings and the log. Closing the window keeps it in the tray.
+SSB.exe - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts, StatMonitor, settings, log.
+Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
 
 Files live next to SSB.exe: settings.txt (bot token, owner id), notify.json (everything else).
 """
 import asyncio
+import base64
 import json
 import os
-import queue
 import subprocess
 import sys
 import threading
 import time
-import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox, ttk
 
-# ---------------------------------------------------------------- log into the window
-LOG_Q: "queue.Queue[str]" = queue.Queue()
+# ---------------------------------------------------------------- log (shown in the Log page)
+LOG: list[str] = []
+_LOG_LOCK = threading.Lock()
 
 
 class _Tee:
     def __init__(self, orig):
-        self.orig = orig
+        self.orig, self.buf = orig, ""
 
     def write(self, s):
-        if s:
-            LOG_Q.put(s)
+        if not s:
+            return
+        with _LOG_LOCK:
+            self.buf += s
+            while "\n" in self.buf:
+                line, self.buf = self.buf.split("\n", 1)
+                LOG.append(time.strftime("%H:%M:%S  ") + line)
+                if len(LOG) > 2000:
+                    del LOG[:500]
         try:
             if self.orig:
                 self.orig.write(s)
@@ -34,25 +40,21 @@ class _Tee:
             pass
 
     def flush(self):
-        try:
-            if self.orig:
-                self.orig.flush()
-        except Exception:
-            pass
+        pass
 
 
 sys.stdout = _Tee(sys.stdout)
 sys.stderr = _Tee(sys.stderr)
 
-import bot as ssb  # noqa: E402  (after the log redirect: its import prints)
+import bot as ssb  # noqa: E402
 
 APP_DIR = ssb.HERE
 SETTINGS = APP_DIR / "settings.txt"
 CHROME_DATA = Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data"))
+RES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
-def chrome_profiles() -> list[tuple[str, str]]:
-    """(folder, shown name) of every Chrome profile on this PC."""
+def chrome_profiles() -> list[dict]:
     out = []
     try:
         for d in sorted(CHROME_DATA.iterdir()):
@@ -63,469 +65,275 @@ def chrome_profiles() -> list[tuple[str, str]]:
                     name = prefs.get("profile", {}).get("name") or name
                 except Exception:
                     pass
-                out.append((d.name, name))
+                out.append({"folder": d.name, "name": name})
     except Exception:
         pass
     return out
 
 
+def startup_file() -> Path:
+    return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
+
+
+def restart_app():
+    args = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.abspath(__file__)]
+    subprocess.Popen(args, cwd=str(APP_DIR))
+    os._exit(0)
+
+
 # ---------------------------------------------------------------- the bot in a background thread
 class Runner:
     def __init__(self):
-        self.loop: asyncio.AbstractEventLoop | None = None
-        self.thread: threading.Thread | None = None
-        self.state = "stopped"
-        self.used = False          # a discord client can't start again after close: restart the app instead
+        self.loop = None
+        self.thread = None
+        self.used = False
 
-    def start(self):
+    def start(self) -> str:
         if self.thread and self.thread.is_alive():
-            return
+            return "already running"
         if self.used:
             restart_app()
-            return
         if not ssb.TOKEN or not ssb.OWNER_ID:
-            messagebox.showwarning("SSB", "Fill in the bot token and your Discord user id first (Settings tab).")
-            return
+            return "Add the bot token and your Discord user id in Settings first."
         self.used = True
 
         def run():
             self.loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self.loop)
-            self.state = "starting"
             try:
                 self.loop.run_until_complete(ssb.bot.start(ssb.TOKEN))
             except Exception as e:
                 print("Bot stopped:", repr(e))
-            finally:
-                self.state = "stopped"
 
         self.thread = threading.Thread(target=run, daemon=True)
         self.thread.start()
+        return "starting"
 
     def stop(self):
         if self.loop and self.thread and self.thread.is_alive():
             asyncio.run_coroutine_threadsafe(ssb.bot.close(), self.loop)
 
-    def call(self, coro_fn, *args):
-        """Run one of the bot's coroutines (needs the bot running)."""
+    def call(self, coro_fn, *args, timeout=25):
         if self.loop and self.thread and self.thread.is_alive():
-            return asyncio.run_coroutine_threadsafe(coro_fn(*args), self.loop)
+            return asyncio.run_coroutine_threadsafe(coro_fn(*args), self.loop).result(timeout)
         return None
 
     @property
     def status(self) -> str:
         if self.thread and self.thread.is_alive():
-            return "online" if ssb.bot.is_ready() else "connecting..."
+            return "online" if ssb.bot.is_ready() else "connecting"
         return "stopped"
-
-
-def restart_app():
-    exe = sys.executable
-    args = [exe] if getattr(sys, "frozen", False) else [exe, os.path.abspath(__file__)]
-    subprocess.Popen(args, cwd=str(APP_DIR))
-    os._exit(0)
 
 
 RUN = Runner()
 
 
-def in_thread(fn, done=None):
-    """Run fn() off the window thread; done(result) back on it."""
-    def work():
-        try:
-            r = fn()
-        except Exception as e:
-            r = {"ok": False, "text": str(e)}
-        if done:
-            app.after(0, lambda: done(r))
-    threading.Thread(target=work, daemon=True).start()
+# ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)
+class Api:
+    window = None
 
-
-# ---------------------------------------------------------------- window
-class App(tk.Tk):
-    def __init__(self):
-        super().__init__()
-        self.title("SSB - Screen Share Bot")
-        self.geometry("1040x720")
-        self.minsize(720, 440)
-        try:
-            self.iconbitmap(default=str(Path(getattr(sys, "_MEIPASS", APP_DIR)) / "ssb.ico"))
-        except Exception:
-            pass
-        style = ttk.Style(self)
-        try:
-            style.theme_use("vista")
-        except Exception:
-            pass
-
-        top = ttk.Frame(self, padding=8)
-        top.pack(fill="x")
-        self.lbl = ttk.Label(top, text="Bot: stopped", font=("Segoe UI", 11, "bold"))
-        self.lbl.pack(side="left")
-        ttk.Button(top, text="Restart", command=restart_app).pack(side="right", padx=3)
-        ttk.Button(top, text="Stop", command=RUN.stop).pack(side="right", padx=3)
-        ttk.Button(top, text="Start", command=RUN.start).pack(side="right", padx=3)
-        ttk.Button(top, text="Open folder", command=lambda: os.startfile(str(APP_DIR))).pack(side="right", padx=3)
-
-        nb = ttk.Notebook(self)
-        nb.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self._accounts_tab(nb)
-        self._stats_tab(nb)
-        self._settings_tab(nb)
-        self._log_tab(nb)
-
-        self.protocol("WM_DELETE_WINDOW", self.to_tray)
-        self.tray = None
-        self.after(300, self.tick)
-        self.after(500, self.refresh_accounts)
-
-    # --- accounts
-    def _accounts_tab(self, nb):
-        f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Accounts")
-        cols = ("account", "state", "honey", "farm", "seen", "watchdog", "chrome")
-        self.tree = ttk.Treeview(f, columns=cols, show="headings", height=10)
-        for c, w, t in zip(cols, (150, 110, 90, 60, 90, 80, 180),
-                           ("Account", "State", "Honey", "Farm", "Last seen", "Watchdog", "Chrome profile")):
-            self.tree.heading(c, text=t)
-            self.tree.column(c, width=w, anchor="w")
-        self.tree.pack(fill="both", expand=True)
-        b = ttk.Frame(f, padding=(0, 6, 0, 0))
-        b.pack(fill="x")
-        for text, cmd in (("Status", self.acc_status), ("Farm ON", lambda: self.acc_farm(True)),
-                          ("Farm OFF", lambda: self.acc_farm(False)), ("Rejoin", self.acc_rejoin),
-                          ("Account settings...", self.acc_edit), ("Rejoin ALL (restart Roblox)", self.rejoin_all)):
-            ttk.Button(b, text=text, command=cmd).pack(side="left", padx=3)
-        ttk.Label(f, foreground="#666", text=(
-            "Accounts appear here once Pollenix runs in them. Each account can have the Chrome profile that is signed "
-            "in to it on roblox.com: the watchdog then rejoins just that account, the other Roblox windows keep running."),
-            wraplength=820).pack(fill="x", pady=(6, 0))
-
-    def selected(self) -> str | None:
-        sel = self.tree.selection()
-        if not sel:
-            messagebox.showinfo("SSB", "Pick an account in the list first.")
-            return None
-        return sel[0]
-
-    def refresh_accounts(self):
-        try:
-            cfg = ssb.bot.cfg.get("accounts", {})
-            seen = set()
-            for a in ssb.accounts():
-                n = a["name"]
-                seen.add(n)
-                c = cfg.get(n, {})
-                state = "disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline")
-                vals = (n, state, ssb.fmt_num(a.get("honey")), "on" if a.get("farm") else "off",
-                        ssb.fmt_age(a["age"]) + " ago", "on" if c.get("watch", True) else "off", c.get("chrome_profile") or "default")
-                if self.tree.exists(n):
-                    self.tree.item(n, values=vals)
-                else:
-                    self.tree.insert("", "end", iid=n, values=vals)
-            for iid in self.tree.get_children():
-                if iid not in seen:
-                    self.tree.delete(iid)
-        except Exception as e:
-            print("accounts refresh:", repr(e))
-        self.after(3000, self.refresh_accounts)
-
-    def show(self, r):
-        if r.get("lines"):
-            messagebox.showinfo(r.get("account") or "Pollenix", "\n".join(r["lines"]))
-        else:
-            (messagebox.showinfo if r.get("ok") else messagebox.showwarning)("Pollenix", str(r.get("text", "?")))
-
-    def acc_status(self):
-        n = self.selected()
-        if n:
-            in_thread(lambda: ssb.account_call_sync(n, "status"), self.show)
-
-    def acc_farm(self, on):
-        n = self.selected()
-        if n:
-            in_thread(lambda: ssb.account_call_sync(n, "farm", on), self.show)
-
-    def acc_rejoin(self):
-        n = self.selected()
-        if not n:
-            return
-        fut = RUN.call(ssb.rejoin_account, n, "rejoin asked")
-        if fut is None:
-            messagebox.showwarning("SSB", "Start the bot first.")
-            return
-        in_thread(lambda: fut.result(20), lambda r: messagebox.showinfo("SSB", r[1]))
-
-    def rejoin_all(self):
-        if not messagebox.askyesno("SSB", "Close every Roblox window and join your private server again?"):
-            return
-        fut = RUN.call(ssb.rejoin, "rejoin asked")
-        if fut is None:
-            messagebox.showwarning("SSB", "Start the bot first.")
-
-    def acc_edit(self):
-        n = self.selected()
-        if not n:
-            return
-        c = ssb.account_cfg(n)
-        w = tk.Toplevel(self)
-        w.title(f"Account: {n}")
-        w.transient(self)
-        w.resizable(False, False)
-        frm = ttk.Frame(w, padding=12)
-        frm.pack(fill="both")
-        watch = tk.BooleanVar(value=c.get("watch", True))
-        ttk.Checkbutton(frm, text="Watchdog: alert / rejoin when this account stops answering", variable=watch).grid(
-            row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frm, text="Chrome profile signed in to this account:").grid(row=1, column=0, sticky="w", pady=(10, 0))
-        profs = chrome_profiles()
-        names = ["(default)"] + [f"{name}  [{folder}]" for folder, name in profs]
-        cur = c.get("chrome_profile") or ""
-        prof = tk.StringVar(value=next((f"{nm}  [{fd}]" for fd, nm in profs if fd == cur), cur or "(default)"))
-        ttk.Combobox(frm, textvariable=prof, values=names, width=40).grid(row=1, column=1, sticky="w", pady=(10, 0))
-        ttk.Label(frm, text="Private server link (empty = the main one):").grid(row=2, column=0, sticky="w", pady=(10, 0))
-        link = tk.StringVar(value=c.get("link", ""))
-        ttk.Entry(frm, textvariable=link, width=43, show="•").grid(row=2, column=1, sticky="w", pady=(10, 0))
-
-        def save():
-            p = prof.get().strip()
-            if p == "(default)":
-                p = ""
-            elif p.endswith("]") and "[" in p:
-                p = p[p.rindex("[") + 1:-1]
-            if link.get().strip() and not ssb.launch_url(link.get()):
-                messagebox.showwarning("SSB", "That doesn't look like a private server link.", parent=w)
-                return
-            c.update(watch=watch.get(), chrome_profile=p, link=link.get().strip())
-            ssb.bot.save()
-            w.destroy()
-        ttk.Button(frm, text="Save", command=save).grid(row=3, column=1, sticky="e", pady=(14, 0))
-
-    # --- StatMonitor: the same image the webhook posts, live in the window (any account, 1-24 h)
-    def _stats_tab(self, nb):
-        f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="StatMonitor")
-        bar = ttk.Frame(f)
-        bar.pack(fill="x")
-        ttk.Label(bar, text="Account:").pack(side="left")
-        self.sm_acc = tk.StringVar()
-        self.sm_accbox = ttk.Combobox(bar, textvariable=self.sm_acc, width=22, state="readonly")
-        self.sm_accbox.pack(side="left", padx=(4, 12))
-        ttk.Label(bar, text="Hours:").pack(side="left")
-        self.sm_hours = tk.StringVar(value="1")
-        ttk.Combobox(bar, textvariable=self.sm_hours, values=["1", "3", "6", "12", "24"], width=4,
-                     state="readonly").pack(side="left", padx=(4, 12))
-        ttk.Button(bar, text="Refresh", command=self.sm_refresh).pack(side="left")
-        ttk.Button(bar, text="Save PNG...", command=self.sm_save).pack(side="left", padx=6)
-        self.sm_auto = tk.BooleanVar(value=True)
-        ttk.Checkbutton(bar, text="Auto refresh (1 min)", variable=self.sm_auto).pack(side="left", padx=6)
-        self.sm_info = ttk.Label(bar, foreground="#666")
-        self.sm_info.pack(side="right")
-        self.sm_canvas = tk.Label(f, background="#1e1f22")
-        self.sm_canvas.pack(fill="both", expand=True, pady=(6, 0))
-        self.sm_png = None
-        self.sm_img = None
-        self.sm_acc.trace_add("write", lambda *_: self.sm_refresh())
-        self.sm_hours.trace_add("write", lambda *_: self.sm_refresh())
-        self.sm_canvas.bind("<Configure>", lambda e: self.sm_show())
-        self.after(1500, self.sm_loop)
-
-    def sm_accounts(self):
-        accs = ssb.accounts()
-        names = [a["name"] for a in accs]
-        self.sm_tags = {a["name"]: a.get("tag", "") for a in accs}
-        if list(self.sm_accbox["values"]) != names:
-            self.sm_accbox["values"] = names
-        if names and self.sm_acc.get() not in names:
-            self.sm_acc.set(names[0])
-
-    def sm_refresh(self):
-        self.sm_accounts()
-        name = self.sm_acc.get()
-        if not name:
-            self.sm_info.configure(text="No account has run Pollenix yet.")
-            return
-        tag, hours = self.sm_tags.get(name, ""), float(self.sm_hours.get() or 1)
-
-        def done(png):
-            if isinstance(png, dict):
-                png = None
-            self.sm_png = png
-            self.sm_info.configure(text=(time.strftime("%H:%M:%S") + "  " + name) if png else
-                                   f"No stats for {name} yet (Pollenix has to run a few minutes).")
-            self.sm_show()
-        in_thread(lambda: ssb.statmonitor.render(ssb.POLLENIX_BRIDGE, hours, tag), done)
-
-    def sm_show(self):
-        if not self.sm_png:
-            self.sm_canvas.configure(image="")
-            return
-        try:
-            import io
-            from PIL import Image, ImageTk
-            img = Image.open(io.BytesIO(self.sm_png))
-            w, h = max(50, self.sm_canvas.winfo_width() - 4), max(50, self.sm_canvas.winfo_height() - 4)
-            sc = min(w / img.width, h / img.height, 1.0)
-            if sc < 1.0:
-                img = img.resize((int(img.width * sc), int(img.height * sc)), Image.LANCZOS)
-            self.sm_img = ImageTk.PhotoImage(img)
-            self.sm_canvas.configure(image=self.sm_img)
-        except Exception as e:
-            print("StatMonitor view:", repr(e))
-
-    def sm_save(self):
-        if not self.sm_png:
-            return
-        from tkinter import filedialog
-        p = filedialog.asksaveasfilename(defaultextension=".png", initialfile=f"statmonitor_{self.sm_acc.get()}.png",
-                                         filetypes=[("PNG", "*.png")])
-        if p:
-            Path(p).write_bytes(self.sm_png)
-
-    def sm_loop(self):
-        if self.sm_auto.get() and self.state() != "withdrawn":
-            self.sm_refresh()
-        self.after(60000, self.sm_loop)
-
-    # --- settings
-    def _settings_tab(self, nb):
-        f = ttk.Frame(nb, padding=10)
-        nb.add(f, text="Settings")
+    def state(self, log_from: int = 0):
         cfg = ssb.bot.cfg
-        r = 0
-        ttk.Label(f, text="Discord", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w"); r += 1
-        self.tok = tk.StringVar(value="")
-        self.own = tk.StringVar(value=str(ssb.OWNER_ID or ""))
-        ttk.Label(f, text="Bot token:").grid(row=r, column=0, sticky="w")
-        ttk.Entry(f, textvariable=self.tok, width=50, show="•").grid(row=r, column=1, sticky="w")
-        ttk.Label(f, text="(set)" if ssb.TOKEN else "(missing)", foreground="#666").grid(row=r, column=2, sticky="w"); r += 1
-        ttk.Label(f, text="Your Discord user id:").grid(row=r, column=0, sticky="w")
-        ttk.Entry(f, textvariable=self.own, width=50).grid(row=r, column=1, sticky="w"); r += 1
-        ttk.Label(f, text="Watchdog", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w", pady=(12, 0)); r += 1
-        self.wd = tk.BooleanVar(value=cfg.get("watchdog", False))
-        ttk.Checkbutton(f, text="Rejoin the private server when Roblox crashes / freezes / disconnects", variable=self.wd).grid(
-            row=r, column=0, columnspan=2, sticky="w"); r += 1
-        self.wdm = tk.IntVar(value=int(cfg.get("watchdog_minutes", 4)))
-        ttk.Label(f, text="Minutes without a heartbeat:").grid(row=r, column=0, sticky="w")
-        ttk.Spinbox(f, from_=2, to=60, textvariable=self.wdm, width=6).grid(row=r, column=1, sticky="w"); r += 1
-        self.link = tk.StringVar(value=cfg.get("private_link", ""))
-        ttk.Label(f, text="Private server link (main):").grid(row=r, column=0, sticky="w")
-        ttk.Entry(f, textvariable=self.link, width=50, show="•").grid(row=r, column=1, sticky="w"); r += 1
-        ttk.Label(f, text="Reports", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w", pady=(12, 0)); r += 1
-        self.sm = tk.BooleanVar(value=cfg.get("statmonitor", True))
-        ttk.Checkbutton(f, text="Hourly StatMonitor image", variable=self.sm).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
-        self.ev = tk.BooleanVar(value=cfg.get("events", True))
-        ttk.Checkbutton(f, text="Bot events (online / offline, live view...)", variable=self.ev).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
-        ttk.Label(f, text="Windows", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w", pady=(12, 0)); r += 1
-        self.auto = tk.BooleanVar(value=self.startup_file().exists())
-        ttk.Checkbutton(f, text="Start SSB with Windows (and start the bot)", variable=self.auto).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
-        ttk.Button(f, text="Save", command=self.save_settings).grid(row=r, column=1, sticky="e", pady=(14, 0))
+        hidden = set(cfg.get("hidden_accounts", []))
+        accs = []
+        for a in ssb.accounts():
+            if a["name"] in hidden:
+                continue
+            c = cfg.get("accounts", {}).get(a["name"], {})
+            accs.append({
+                "name": a["name"], "honey": ssb.fmt_num(a.get("honey")), "farm": bool(a.get("farm")),
+                "state": "disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
+                "seen": ssb.fmt_age(a["age"]), "watch": c.get("watch", True),
+                "chrome": c.get("chrome_profile") or "", "ownLink": bool(c.get("link")),
+            })
+        with _LOG_LOCK:
+            total = len(LOG)
+            lines = LOG[log_from:] if log_from <= total else LOG[-300:]
+        return {"bot": RUN.status, "user": str(ssb.bot.user) if ssb.bot.is_ready() and ssb.bot.user else "",
+                "accounts": accs, "log": lines, "logEnd": total}
 
-    def startup_file(self) -> Path:
-        return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
+    def bot(self, cmd):
+        if cmd == "start":
+            return RUN.start()
+        if cmd == "stop":
+            RUN.stop()
+            return "stopping"
+        if cmd == "restart":
+            threading.Timer(0.3, restart_app).start()
+            return "restarting"
 
-    def save_settings(self):
-        cfg = ssb.bot.cfg
-        if self.link.get().strip() and not ssb.launch_url(self.link.get()):
-            messagebox.showwarning("SSB", "That doesn't look like a private server link.")
-            return
-        cfg.update(watchdog=self.wd.get(), watchdog_minutes=int(self.wdm.get()), private_link=self.link.get().strip(),
-                   statmonitor=self.sm.get(), events=self.ev.get())
+    def action(self, name, act, arg=None):
+        try:
+            if act in ("status", "stats"):
+                return ssb.account_call_sync(name, act)
+            if act == "farm":
+                return ssb.account_call_sync(name, "farm", bool(arg))
+            if act == "rejoin":
+                r = RUN.call(ssb.rejoin_account, name, "rejoin asked")
+                return {"ok": bool(r and r[0]), "text": r[1] if r else "Start the bot first."}
+            if act == "rejoin_all":
+                r = RUN.call(ssb.rejoin, "rejoin asked")
+                return {"ok": bool(r), "text": "Restarting Roblox and joining your private server." if r else
+                        ("Start the bot first." if r is None else "No private server link saved yet.")}
+            if act == "forget":
+                h = ssb.bot.cfg.setdefault("hidden_accounts", [])
+                if name not in h:
+                    h.append(name)
+                ssb.bot.save()
+                return {"ok": True, "text": f"{name} hidden. It comes back when it runs Pollenix again."}
+        except Exception as e:
+            return {"ok": False, "text": str(e)}
+        return {"ok": False, "text": "?"}
+
+    def account(self, name):
+        c = ssb.bot.cfg.get("accounts", {}).get(name, {})
+        return {"watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""), "hasLink": bool(c.get("link")),
+                "profiles": chrome_profiles()}
+
+    def save_account(self, name, data):
+        link = (data.get("link") or "").strip()
+        if link and not ssb.launch_url(link):
+            return {"ok": False, "text": "That doesn't look like a private server link."}
+        c = ssb.account_cfg(name)
+        c["watch"] = bool(data.get("watch"))
+        c["chrome_profile"] = data.get("chrome") or ""
+        if data.get("clearLink"):
+            c["link"] = ""
+        elif link:
+            c["link"] = link
         ssb.bot.save()
-        changed_login = False
-        if self.tok.get().strip() or (self.own.get().strip() and self.own.get().strip() != str(ssb.OWNER_ID)):
-            lines = []
+        return {"ok": True, "text": "Saved."}
+
+    def settings(self):
+        cfg = ssb.bot.cfg
+        return {"hasToken": bool(ssb.TOKEN), "owner": str(ssb.OWNER_ID or ""), "watchdog": cfg.get("watchdog", False),
+                "minutes": int(cfg.get("watchdog_minutes", 4)), "hasLink": bool(cfg.get("private_link")),
+                "statmonitor": cfg.get("statmonitor", True), "events": cfg.get("events", True),
+                "autostart": startup_file().exists(), "folder": str(APP_DIR)}
+
+    def save_settings(self, d):
+        cfg = ssb.bot.cfg
+        link = (d.get("link") or "").strip()
+        if link and not ssb.launch_url(link):
+            return {"ok": False, "text": "That doesn't look like a private server link."}
+        if link:
+            cfg["private_link"] = link
+        cfg.update(watchdog=bool(d.get("watchdog")), watchdog_minutes=max(2, min(60, int(d.get("minutes") or 4))),
+                   statmonitor=bool(d.get("statmonitor")), events=bool(d.get("events")))
+        ssb.bot.save()
+        msg = "Saved."
+        tok, own = (d.get("token") or "").strip(), (d.get("owner") or "").strip()
+        if tok or (own and own != str(ssb.OWNER_ID)):
+            keep = []
             try:
-                lines = [l for l in SETTINGS.read_text(encoding="utf-8").splitlines()
-                         if not l.startswith(("DISCORD_TOKEN=", "OWNER_ID="))]
+                keep = [l for l in SETTINGS.read_text(encoding="utf-8").splitlines()
+                        if not l.startswith(("DISCORD_TOKEN=", "OWNER_ID="))]
             except FileNotFoundError:
                 pass
-            tok = self.tok.get().strip() or ssb.TOKEN
-            own = self.own.get().strip() or str(ssb.OWNER_ID)
-            SETTINGS.write_text("\n".join([f"DISCORD_TOKEN={tok}", f"OWNER_ID={own}"] + lines) + "\n", encoding="utf-8")
+            tok, own = tok or ssb.TOKEN, own or str(ssb.OWNER_ID)
+            SETTINGS.write_text("\n".join([f"DISCORD_TOKEN={tok}", f"OWNER_ID={own}"] + keep) + "\n", encoding="utf-8")
             ssb.TOKEN, ssb.OWNER_ID = tok, int(own or 0)
-            self.tok.set("")
-            changed_login = True
-        sf = self.startup_file()
+            msg = "Saved. Restart the bot to log in with it."
+        sf = startup_file()
         try:
-            if self.auto.get():
+            if d.get("autostart"):
                 run = (f'"{sys.executable}"' if getattr(sys, "frozen", False)
                        else f'"{sys.executable}" "{os.path.abspath(__file__)}"')
                 sf.write_text(f'@echo off\ncd /d "{APP_DIR}"\nstart "" {run} --autostart\n', encoding="utf-8")
             elif sf.exists():
                 sf.unlink()
         except Exception as e:
-            messagebox.showwarning("SSB", f"Couldn't change the Windows start-up entry: {e}")
-        messagebox.showinfo("SSB", "Saved." + (" Restart the bot to log in with the new token." if changed_login else ""))
+            msg += f" (Windows start-up entry: {e})"
+        return {"ok": True, "text": msg}
 
-    # --- log
-    def _log_tab(self, nb):
-        f = ttk.Frame(nb, padding=4)
-        nb.add(f, text="Log")
-        self.log = tk.Text(f, height=10, wrap="word", font=("Consolas", 9), state="disabled")
-        sb = ttk.Scrollbar(f, command=self.log.yview)
-        self.log.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.log.pack(fill="both", expand=True)
+    def statmonitor(self, name, hours):
+        tag = next((a.get("tag", "") for a in ssb.accounts() if a["name"] == name), "")
+        png = ssb.statmonitor.render(ssb.POLLENIX_BRIDGE, float(hours or 1), tag)
+        return ("data:image/png;base64," + base64.b64encode(png).decode()) if png else ""
 
-    def tick(self):
-        st = RUN.status
-        self.lbl.configure(text=f"Bot: {st}" + (f"  ·  {ssb.bot.user}" if st == "online" and ssb.bot.user else ""),
-                           foreground={"online": "#1a7f37", "stopped": "#b42318"}.get(st, "#9a6700"))
-        chunks = []
-        while not LOG_Q.empty():
-            chunks.append(LOG_Q.get_nowait())
-        if chunks:
-            self.log.configure(state="normal")
-            self.log.insert("end", "".join(chunks))
-            if int(self.log.index("end-1c").split(".")[0]) > 3000:
-                self.log.delete("1.0", "1000.0")
-            self.log.see("end")
-            self.log.configure(state="disabled")
-        self.after(300, self.tick)
+    def save_png(self, name, hours):
+        import webview
+        tag = next((a.get("tag", "") for a in ssb.accounts() if a["name"] == name), "")
+        png = ssb.statmonitor.render(ssb.POLLENIX_BRIDGE, float(hours or 1), tag)
+        if not png:
+            return {"ok": False, "text": "No stats yet."}
+        p = self.window.create_file_dialog(webview.SAVE_DIALOG, save_filename=f"statmonitor_{name}.png")
+        if p:
+            Path(p if isinstance(p, str) else p[0]).write_bytes(png)
+            return {"ok": True, "text": "Saved."}
+        return {"ok": False, "text": ""}
 
-    # --- tray
-    def to_tray(self):
-        try:
-            import pystray
-            from PIL import Image, ImageDraw
-        except Exception:
-            if messagebox.askyesno("SSB", "Quit SSB? (the bot goes offline)"):
-                self.quit_app()
-            return
-        if self.tray is None:
-            img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            d = ImageDraw.Draw(img)
-            d.ellipse((4, 4, 60, 60), fill=(88, 101, 242))
-            d.text((20, 22), "SSB", fill="white")
-            menu = pystray.Menu(pystray.MenuItem("Open", lambda: self.after(0, self.from_tray), default=True),
-                                pystray.MenuItem("Quit", lambda: self.after(0, self.quit_app)))
-            self.tray = pystray.Icon("SSB", img, "SSB - Screen Share Bot", menu)
-            threading.Thread(target=self.tray.run, daemon=True).start()
-        self.withdraw()
+    def open_folder(self):
+        os.startfile(str(APP_DIR))
 
-    def from_tray(self):
-        self.deiconify()
-        self.lift()
+    def hide(self):
+        if self.window:
+            self.window.hide()
 
-    def quit_app(self):
+
+# ---------------------------------------------------------------- tray
+def make_tray(window):
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+    except Exception:
+        return None
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((6, 6, 58, 58), radius=16, fill=(32, 35, 42))
+    d.polygon([(32, 14), (47, 23), (47, 41), (32, 50), (17, 41), (17, 23)], fill=(230, 180, 92))
+    d.polygon([(32, 22), (40, 27), (40, 37), (32, 42), (24, 37), (24, 27)], fill=(32, 35, 42))
+
+    def quit_all(icon=None, item=None):
         try:
             RUN.stop()
-            time.sleep(1.5)
-        except Exception:
-            pass
-        try:
-            if self.tray:
-                self.tray.stop()
-        except Exception:
-            pass
-        os._exit(0)
+            time.sleep(1.2)
+        finally:
+            try:
+                icon.stop()
+            except Exception:
+                pass
+            os._exit(0)
+
+    menu = pystray.Menu(pystray.MenuItem("Open SSB", lambda i, it: window.show(), default=True),
+                        pystray.MenuItem("Quit", quit_all))
+    icon = pystray.Icon("SSB", img, "SSB", menu)
+    threading.Thread(target=icon.run, daemon=True).start()
+    return icon
+
+
+def main():
+    try:
+        import webview
+    except Exception as e:
+        print("WebView window unavailable, using the simple window:", e)
+        import ssb_tk
+        ssb_tk.main()
+        return
+    api = Api()
+    html = (RES_DIR / "ui.html").read_text(encoding="utf-8")
+    window = webview.create_window("SSB", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
+                                   background_color="#14161B", hidden="--autostart" in sys.argv)
+    api.window = window
+    tray = make_tray(window)
+
+    def on_closing():
+        if tray is None:
+            return True            # no tray: closing quits
+        window.hide()
+        return False
+    window.events.closing += on_closing
+    if ssb.TOKEN and ssb.OWNER_ID:
+        threading.Timer(0.8, RUN.start).start()
+    try:
+        webview.start(gui="edgechromium", debug=False)
+    except Exception as e:
+        print("WebView2 failed, using the simple window:", e)
+        import ssb_tk
+        ssb_tk.main()
+        return
+    os._exit(0)
 
 
 if __name__ == "__main__":
-    app = App()
-    if ssb.TOKEN and ssb.OWNER_ID:
-        app.after(800, RUN.start)
-    if "--autostart" in sys.argv:
-        app.after(1500, app.to_tray)
-    app.mainloop()
+    main()

@@ -23,7 +23,8 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed --name SSB
           --collect-submodules winrt --collect-submodules pystray
-          --hidden-import statmonitor --hidden-import bot
+          --hidden-import statmonitor --hidden-import bot --hidden-import ssb_tk
+          --collect-all webview --add-data "ui.html;."
           ssb_app.py
       - name: Smoke test (imports)
         working-directory: ssb

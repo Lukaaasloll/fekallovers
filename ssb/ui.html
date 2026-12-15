@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SSB</title>
+<style>
+  :root {
+    --bg: #14161b;
+    --side: #111318;
+    --panel: #1a1d23;
+    --panel-2: #1f232a;
+    --line: #262a32;
+    --line-2: #2e333c;
+    --text: #d9dce1;
+    --soft: #9aa0aa;
+    --mute: #6c727d;
+    --honey: #e2b462;
+    --honey-dim: rgba(226, 180, 98, .12);
+    --sage: #8fc4a2;
+    --sage-dim: rgba(143, 196, 162, .12);
+    --rose: #d98b8b;
+    --rose-dim: rgba(217, 139, 139, .12);
+    --sky: #8fb3d9;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13.5px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { display: grid; grid-template-columns: 208px 1fr; overflow: hidden; user-select: none; }
+  button, input, select { font: inherit; color: inherit; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #2a2e36; border-radius: 10px; border: 3px solid var(--bg); }
+
+  /* sidebar */
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 22px; }
+  .brand b { font-size: 15px; letter-spacing: .2px; }
+  .brand small { display: block; color: var(--mute); font-size: 11.5px; margin-top: -2px; }
+  nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--soft);
+    cursor: pointer; margin-bottom: 2px; transition: background .15s, color .15s; }
+  nav a:hover { background: #181b21; color: var(--text); }
+  nav a.on { background: var(--panel-2); color: var(--text); }
+  nav a svg { width: 16px; height: 16px; opacity: .85; }
+  .side-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); }
+  .botline { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--soft); }
+  .botuser { color: var(--mute); font-size: 11.5px; margin: 2px 0 10px 16px; min-height: 16px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); flex: none; }
+  .dot.online { background: var(--sage); box-shadow: 0 0 0 3px var(--sage-dim); }
+  .dot.connecting { background: var(--honey); box-shadow: 0 0 0 3px var(--honey-dim); animation: pulse 1.6s ease-in-out infinite; }
+  .dot.stopped, .dot.offline { background: #4a4f58; }
+  .dot.disconnected { background: var(--rose); box-shadow: 0 0 0 3px var(--rose-dim); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .botbtns { display: flex; gap: 6px; }
+
+  /* buttons */
+  .btn { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+    color: var(--text); transition: background .15s, border-color .15s; white-space: nowrap; }
+  .btn:hover { background: #262a32; border-color: #3a404a; }
+  .btn.sm { padding: 4px 10px; font-size: 12.5px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--soft); }
+  .btn.ghost:hover { background: #20242b; color: var(--text); }
+  .btn.accent { background: var(--honey); border-color: var(--honey); color: #1b1710; font-weight: 600; }
+  .btn.accent:hover { background: #ebc074; }
+  .btn.danger:hover { border-color: #5a3a3a; color: var(--rose); }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  /* main */
+  main { overflow: auto; padding: 26px 30px 30px; }
+  .page { display: none; max-width: 1060px; }
+  .page.on { display: block; animation: fade .18s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: .1px; }
+  .sub { color: var(--mute); margin: 0 0 20px; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .head .sub { margin: 0; }
+
+  /* accounts */
+  .acc { display: grid; grid-template-columns: minmax(170px, 1.3fr) 1fr 1fr 1.2fr auto; align-items: center; gap: 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
+    transition: border-color .15s; }
+  .acc:hover { border-color: var(--line-2); }
+  .acc .who { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .acc .name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acc .seen { color: var(--mute); font-size: 12px; }
+  .kv small { display: block; color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 2px; }
+  .kv span { font-variant-numeric: tabular-nums; }
+  .honey { color: var(--honey); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 20px; font-size: 12px;
+    background: #22262d; color: var(--soft); }
+  .chip.on { background: var(--sage-dim); color: var(--sage); }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .empty { border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 40px; text-align: center; color: var(--mute); }
+
+  /* toggle */
+  .sw { position: relative; width: 34px; height: 19px; flex: none; cursor: pointer; display: inline-block; vertical-align: middle; }
+  .sw input { display: none; }
+  .sw i { position: absolute; inset: 0; background: #2b3038; border-radius: 20px; transition: background .2s; }
+  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; border-radius: 50%;
+    background: #aab0ba; transition: transform .2s, background .2s; }
+  .sw input:checked + i { background: rgba(143, 196, 162, .35); }
+  .sw input:checked + i::after { transform: translateX(15px); background: var(--sage); }
+  .farmrow { display: flex; align-items: center; gap: 8px; }
+
+  /* statmonitor */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 4px 11px; border-radius: 7px; cursor: pointer; color: var(--soft); }
+  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+  .frame { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 300px;
+    display: flex; align-items: center; justify-content: center; }
+  .frame img { max-width: 100%; border-radius: 6px; display: block; }
+  .muted { color: var(--mute); }
+  .spacer { flex: 1; }
+
+  /* settings */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 18px; margin-bottom: 14px; }
+  .card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--mute); font-weight: 600; margin: 12px 0 2px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .card h3 + .row { border-top: 0; }
+  .row .t { font-weight: 500; }
+  .row .d { color: var(--mute); font-size: 12.5px; }
+  input[type=text], input[type=password], input[type=number], select {
+    background: #15171c; border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; outline: none; width: 300px; }
+  input:focus, select:focus { border-color: #4a5260; }
+  input[type=number] { width: 80px; }
+  .savebar { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* log */
+  pre.log { background: #101216; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0;
+    height: calc(100vh - 160px); overflow: auto; font: 12px/1.55 "Cascadia Mono", Consolas, monospace; color: #b8bdc6;
+    white-space: pre-wrap; user-select: text; }
+
+  /* modal + toast */
+  .veil { position: fixed; inset: 0; background: rgba(8, 9, 12, .55); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .veil.on { display: flex; animation: fade .15s ease; }
+  .modal { background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; width: 470px; max-width: calc(100vw - 40px);
+    padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+  .modal h2 { font-size: 16px; margin: 0 0 14px; font-weight: 600; }
+  .modal .row input, .modal .row select { width: 230px; }
+  .modal .lines { margin: 0; padding: 0; list-style: none; }
+  .modal .lines li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--soft); }
+  .modal .lines li:first-child { border-top: 0; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .toast { position: fixed; right: 22px; bottom: 22px; background: var(--panel-2); border: 1px solid var(--line-2);
+    border-left: 3px solid var(--sage); border-radius: 9px; padding: 10px 14px; max-width: 420px; color: var(--text);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 20; }
+  .toast.on { opacity: 1; transform: none; }
+  .toast.bad { border-left-color: var(--rose); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30"><rect x="1" y="1" width="28" height="28" rx="8" fill="#20232a"/>
+      <path d="M15 6.5l7.4 4.25v8.5L15 23.5l-7.4-4.25v-8.5z" fill="#e2b462"/><path d="M15 10.6l3.8 2.2v4.4L15 19.4l-3.8-2.2v-4.4z" fill="#20232a"/></svg>
+    <div><b>SSB</b><small>Pollenix companion</small></div>
+  </div>
+  <nav>
+    <a data-p="accounts" class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.7-2.6 2.8-3.9 5.2-3.9s4.5 1.3 5.2 3.9"/></svg>Accounts</a>
+    <a data-p="stats"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 13.5h11M4.5 11V7.5M8 11V4M11.5 11V8.5"/></svg>StatMonitor</a>
+    <a data-p="settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.3" fill="#111318"/><circle cx="10.5" cy="8" r="1.3" fill="#111318"/><circle cx="5" cy="11.5" r="1.3" fill="#111318"/></svg>Settings</a>
+    <a data-p="log"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6l2 2-2 2M8.5 10.5H11"/></svg>Log</a>
+  </nav>
+  <div class="side-foot">
+    <div class="botline"><span class="dot" id="botdot"></span><span id="botstate">Bot stopped</span></div>
+    <div class="botuser" id="botuser"></div>
+    <div class="botbtns">
+      <button class="btn sm" id="bStart">Start</button>
+      <button class="btn sm" id="bStop">Stop</button>
+      <button class="btn sm ghost" id="bRestart" title="Restart the app">Restart</button>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <section class="page on" id="p-accounts">
+    <div class="head">
+      <div><h1>Accounts</h1><p class="sub">Every Roblox account running Pollenix on this PC.</p></div>
+      <button class="btn sm ghost" id="rejoinAll">Restart Roblox for all…</button>
+    </div>
+    <div id="accList"></div>
+  </section>
+
+  <section class="page" id="p-stats">
+    <div class="head"><div><h1>StatMonitor</h1><p class="sub">The same report the webhook posts, for any account.</p></div></div>
+    <div class="bar">
+      <div class="seg" id="smAcc"></div>
+      <div class="seg" id="smHours">
+        <button data-h="1" class="on">1 h</button><button data-h="3">3 h</button><button data-h="6">6 h</button>
+        <button data-h="12">12 h</button><button data-h="24">24 h</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="muted" id="smInfo"></span>
+      <button class="btn sm" id="smRefresh">Refresh</button>
+      <button class="btn sm ghost" id="smSave">Save PNG</button>
+    </div>
+    <div class="frame" id="smFrame"><span class="muted">Loading…</span></div>
+  </section>
+
+  <section class="page" id="p-settings">
+    <h1>Settings</h1><p class="sub">Saved next to SSB.exe. The token never leaves this PC.</p>
+    <div class="card">
+      <h3>Discord</h3>
+      <div class="row"><div><div class="t">Bot token</div><div class="d" id="tokState"></div></div><input type="password" id="sToken" placeholder="paste a new token to change it"></div>
+      <div class="row"><div><div class="t">Your Discord user id</div><div class="d">Only this user can use the bot's commands.</div></div><input type="text" id="sOwner"></div>
+    </div>
+    <div class="card">
+      <h3>Watchdog</h3>
+      <div class="row"><div><div class="t">Rejoin when Roblox stops</div><div class="d">Crash, freeze or disconnect: Roblox is restarted and joins your private server.</div></div><label class="sw"><input type="checkbox" id="sWatch"><i></i></label></div>
+      <div class="row"><div><div class="t">Minutes without a heartbeat</div><div class="d">How long an account may stay silent first.</div></div><input type="number" id="sMin" min="2" max="60"></div>
+      <div class="row"><div><div class="t">Private server link</div><div class="d" id="linkState"></div></div><input type="password" id="sLink" placeholder="paste to change"></div>
+    </div>
+    <div class="card">
+      <h3>Reports &amp; app</h3>
+      <div class="row"><div><div class="t">Hourly StatMonitor</div><div class="d">Posted with the webhook, or in your alert channel.</div></div><label class="sw"><input type="checkbox" id="sSM"><i></i></label></div>
+      <div class="row"><div><div class="t">Bot events</div><div class="d">Online / offline, live view, strangers using commands.</div></div><label class="sw"><input type="checkbox" id="sEv"><i></i></label></div>
+      <div class="row"><div><div class="t">Start with Windows</div><div class="d">Starts in the tray and logs the bot in.</div></div><label class="sw"><input type="checkbox" id="sAuto"><i></i></label></div>
+      <div class="row"><div><div class="t">App folder</div><div class="d" id="folder"></div></div><button class="btn sm" id="openFolder">Open</button></div>
+    </div>
+    <div class="savebar"><button class="btn accent" id="saveSettings">Save settings</button></div>
+  </section>
+
+  <section class="page" id="p-log">
+    <div class="head"><div><h1>Log</h1><p class="sub">What the bot printed since the app started.</p></div><button class="btn sm ghost" id="logClear">Clear view</button></div>
+    <pre class="log" id="log"></pre>
+  </section>
+</main>
+
+<div class="veil" id="veil"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let api, logEnd = 0, accounts = [], smAcc = null, smHours = 1, page = "accounts";
+
+function toast(text, ok = true) {
+  if (!text) return;
+  const t = $("#toast"); t.textContent = text; t.className = "toast on" + (ok ? "" : " bad");
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = "toast" + (ok ? "" : " bad"), 3800);
+}
+function modal(html) { $("#modal").innerHTML = html; $("#veil").classList.add("on"); }
+function closeModal() { $("#veil").classList.remove("on"); }
+$("#veil").addEventListener("mousedown", e => { if (e.target.id === "veil") closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+document.querySelectorAll("nav a").forEach(a => a.onclick = () => {
+  document.querySelectorAll("nav a").forEach(x => x.classList.toggle("on", x === a));
+  page = a.dataset.p;
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
+  if (page === "stats") loadStats();
+  if (page === "settings") loadSettings();
+});
+
+const STATE = { online: "online", offline: "offline", disconnected: "disconnected" };
+function renderAccounts() {
+  const box = $("#accList");
+  if (!accounts.length) { box.innerHTML = '<div class="empty">No account has run Pollenix yet. Start Roblox with Pollenix and it shows up here.</div>'; return; }
+  box.innerHTML = accounts.map(a => `
+    <div class="acc" data-n="${esc(a.name)}">
+      <div class="who"><span class="dot ${a.state}"></span>
+        <div style="min-width:0"><div class="name">${esc(a.name)}</div>
+        <div class="seen">${a.state === "online" ? "online" : (a.state === "disconnected" ? "disconnected · " : "last seen ") + esc(a.seen) + (a.state === "online" ? "" : " ago")}</div></div></div>
+      <div class="kv"><small>Honey</small><span class="honey">${esc(a.honey)}</span></div>
+      <div class="kv"><small>Farm</small><div class="farmrow"><label class="sw"><input type="checkbox" data-act="farm" ${a.farm ? "checked" : ""} ${a.state === "online" ? "" : "disabled"}><i></i></label><span class="muted">${a.farm ? "on" : "off"}</span></div></div>
+      <div class="kv"><small>Watchdog</small><span class="chip ${a.watch ? "on" : ""}">${a.watch ? "watching" : "off"}</span>
+        ${a.chrome ? `<div class="muted" style="font-size:11.5px;margin-top:3px">Chrome · ${esc(a.chrome)}</div>` : ""}</div>
+      <div class="acts">
+        <button class="btn sm" data-act="status" ${a.state === "online" ? "" : "disabled"}>Status</button>
+        <button class="btn sm" data-act="rejoin">Rejoin</button>
+        <button class="btn sm ghost" data-act="edit" title="Account settings">⋯</button>
+      </div>
+    </div>`).join("");
+}
+$("#accList").addEventListener("click", async e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const name = el.closest(".acc").dataset.n, act = el.dataset.act;
+  if (act === "farm") {
+    const on = el.checked; el.disabled = true;
+    const r = await api.action(name, "farm", on); el.disabled = false;
+    if (!r.ok) el.checked = !on;
+    toast(r.text || (r.ok ? "Done" : "No answer"), r.ok); return;
+  }
+  if (act === "status") {
+    el.disabled = true; const r = await api.action(name, "status"); el.disabled = false;
+    if (r.lines) modal(`<h2>${esc(name)}</h2><ul class="lines">${r.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><div class="foot"><button class="btn" onclick="closeModal()">Close</button></div>`);
+    else toast(r.text, r.ok); return;
+  }
+  if (act === "rejoin") {
+    modal(`<h2>Rejoin ${esc(name)}?</h2><p class="muted" style="margin:0">Opens your private server in the Chrome profile signed in to this account. The other Roblox windows keep running.</p>
+      <div class="foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="goRejoin">Rejoin</button></div>`);
+    $("#goRejoin").onclick = async () => { closeModal(); const r = await api.action(name, "rejoin"); toast(r.text, r.ok); }; return;
+  }
+  if (act === "edit") editAccount(name);
+});
+async function editAccount(name) {
+  const c = await api.account(name);
+  const opts = ['<option value="">Default profile</option>'].concat(c.profiles.map(p => `<option value="${esc(p.folder)}" ${p.folder === c.chrome ? "selected" : ""}>${esc(p.name)} (${esc(p.folder)})</option>`));
+  modal(`<h2>${esc(name)}</h2>
+    <div class="row" style="border-top:0"><div><div class="t">Watchdog</div><div class="d">Alert and rejoin when it stops answering.</div></div><label class="sw"><input type="checkbox" id="eW" ${c.watch ? "checked" : ""}><i></i></label></div>
+    <div class="row"><div><div class="t">Chrome profile</div><div class="d">The one signed in to this account on roblox.com.</div></div><select id="eP">${opts.join("")}</select></div>
+    <div class="row"><div><div class="t">Own private server</div><div class="d">${c.hasLink ? "saved" : "uses the main link"}</div></div><input type="password" id="eL" placeholder="paste to set"></div>
+    <div class="foot"><button class="btn ghost danger" id="eForget" style="margin-right:auto">Hide account</button><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="eSave">Save</button></div>`);
+  $("#eSave").onclick = async () => {
+    const r = await api.save_account(name, { watch: $("#eW").checked, chrome: $("#eP").value, link: $("#eL").value });
+    toast(r.text, r.ok); if (r.ok) closeModal();
+  };
+  $("#eForget").onclick = async () => { const r = await api.action(name, "forget"); toast(r.text, r.ok); closeModal(); };
+}
+$("#rejoinAll").onclick = () => {
+  modal(`<h2>Restart Roblox for all accounts?</h2><p class="muted" style="margin:0">Closes every Roblox window and joins your private server again. Accounts with their own Chrome profile follow one by one.</p>
+    <div class="foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="goAll">Restart</button></div>`);
+  $("#goAll").onclick = async () => { closeModal(); const r = await api.action("", "rejoin_all"); toast(r.text, r.ok); };
+};
+
+/* StatMonitor */
+function renderSmAccounts() {
+  const names = accounts.map(a => a.name);
+  if (!smAcc || !names.includes(smAcc)) smAcc = names[0] || null;
+  const html = names.map(n => `<button data-a="${esc(n)}" class="${n === smAcc ? "on" : ""}">${esc(n)}</button>`).join("");
+  if ($("#smAcc").innerHTML !== html) $("#smAcc").innerHTML = html;
+}
+$("#smAcc").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; smAcc = b.dataset.a; renderSmAccounts(); loadStats(); });
+$("#smHours").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  smHours = +b.dataset.h; document.querySelectorAll("#smHours button").forEach(x => x.classList.toggle("on", x === b)); loadStats(); });
+async function loadStats() {
+  renderSmAccounts();
+  if (!smAcc) { $("#smFrame").innerHTML = '<span class="muted">No account yet.</span>'; return; }
+  $("#smInfo").textContent = "updating…";
+  const url = await api.statmonitor(smAcc, smHours);
+  $("#smFrame").innerHTML = url ? `<img src="${url}">` : `<span class="muted">No stats for ${esc(smAcc)} yet — Pollenix has to run a few minutes.</span>`;
+  $("#smInfo").textContent = url ? "updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
+}
+$("#smRefresh").onclick = loadStats;
+$("#smSave").onclick = async () => { if (smAcc) { const r = await api.save_png(smAcc, smHours); toast(r.text, r.ok); } };
+setInterval(() => { if (page === "stats" && !document.hidden) loadStats(); }, 60000);
+
+/* settings */
+async function loadSettings() {
+  const s = await api.settings();
+  $("#tokState").textContent = s.hasToken ? "Saved in settings.txt." : "Missing — the bot can't log in.";
+  $("#sOwner").value = s.owner; $("#sWatch").checked = s.watchdog; $("#sMin").value = s.minutes;
+  $("#linkState").textContent = s.hasLink ? "Saved." : "Not set yet.";
+  $("#sSM").checked = s.statmonitor; $("#sEv").checked = s.events; $("#sAuto").checked = s.autostart;
+  $("#folder").textContent = s.folder; $("#sToken").value = ""; $("#sLink").value = "";
+}
+$("#saveSettings").onclick = async () => {
+  const r = await api.save_settings({ token: $("#sToken").value, owner: $("#sOwner").value, watchdog: $("#sWatch").checked,
+    minutes: $("#sMin").value, link: $("#sLink").value, statmonitor: $("#sSM").checked, events: $("#sEv").checked, autostart: $("#sAuto").checked });
+  toast(r.text, r.ok); if (r.ok) loadSettings();
+};
+$("#openFolder").onclick = () => api.open_folder();
+
+/* bot + polling */
+$("#bStart").onclick = async () => toast(await api.bot("start"));
+$("#bStop").onclick = async () => toast(await api.bot("stop"));
+$("#bRestart").onclick = () => api.bot("restart");
+$("#logClear").onclick = () => { $("#log").textContent = ""; };
+const BOT = { online: "Bot online", connecting: "Connecting…", stopped: "Bot stopped" };
+async function poll() {
+  try {
+    const s = await api.state(logEnd);
+    $("#botdot").className = "dot " + s.bot; $("#botstate").textContent = BOT[s.bot] || s.bot;
+    $("#botuser").textContent = s.user; $("#bStart").disabled = s.bot !== "stopped"; $("#bStop").disabled = s.bot === "stopped";
+    const sig = JSON.stringify(s.accounts);
+    if (sig !== poll._sig) { poll._sig = sig; accounts = s.accounts; renderAccounts(); if (page === "stats") renderSmAccounts(); }
+    if (s.log.length) {
+      const el = $("#log"), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+      el.textContent += s.log.join("\n") + "\n"; if (atEnd) el.scrollTop = el.scrollHeight;
+    }
+    logEnd = s.logEnd;
+  } catch (e) { }
+  setTimeout(poll, 2000);
+}
+window.addEventListener("pywebviewready", () => { api = window.pywebview.api; poll(); loadSettings(); });
+</script>
+</body>
+</html>
