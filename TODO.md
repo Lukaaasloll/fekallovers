@@ -120,8 +120,13 @@ no errors. Start: user runs hub + bridge on the alt only (main without the bridg
        same second with no "bridge stopped" and no error in log.txt -> the executor lost the client (Synapse detach /
        crash), not a script error. Done (08:20): the bridge writes `last_words_<name>.txt` + a log line on a
        disconnect message, and `bridge_alive.txt` now carries the player name. Check after the next stop.
-2. [ ] Alt watchdog: the SSB watchdog only watches the main's `heartbeat.json`. Make bot.py also alert (Discord #ssb)
-       when `heartbeat_<alt>.json` is stale > 4 min; rejoin the alt through the same private server link.
+2. [ ] SSB watchdog vs. the alt (likely cause of 1.): it read only the main's `heartbeat.json` (stale since 00:35,
+       the main runs no Pollenix) and its rejoin kills EVERY Roblox (`taskkill /IM RobloxPlayerBeta.exe`) and opens
+       the private link in Chrome. A bot restart resets its 6-try limit -> a few minutes later it kills the running
+       alt. Roblox was "not running" at 07:26 and back at 07:27 without Pollenix: fits. Ask the user whether Discord
+       got a "Watchdog: restarting Roblox" DM around 07:24.
+       Fixed locally (`/mnt/user-data/outputs/bot/bot.py`, deploy to `E:\discord bot\bot.py` + restart the bot):
+       the watchdog takes the NEWEST heartbeat of any account (`heartbeat*.json`), acts only when none answers.
 3. [ ] Bosses by hive strength: King Beetle at 20 bees / avg level 6 - check it switches on and the alt wins
        (fight on foot behind it). If avg level is the blocker: feed Treats / berries to raise it (advance.lua feeds
        only > 20 Treats now), lower KB to level 5 if the alt can kill it.
