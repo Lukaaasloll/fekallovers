@@ -69,25 +69,28 @@ return function(req)
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
-    -- the highest floor under the straight line a -> b (sampled every 12 studs, from high above, as the
+    -- the highest floor under the straight line a -> b (sampled from high above, as the
     -- player collides - invisible field boxes don't count). Flying straight with noclip went through hills and
     -- tunnels: from the 15-bee zone to the 10-bee zone it always crossed the spider tunnel (deadly).
     local skyRay = RaycastParams.new()
     skyRay.FilterType = Enum.RaycastFilterType.Exclude
     skyRay.RespectCanCollide = true
     pcall(function() skyRay.CollisionGroup = "Players" end)
-    -- the worst spot on the straight line a -> b: where the ground (sampled every 12 studs, as the player collides)
-    -- sticks up most above the line. nil when the line is clear.
+    -- Find the largest clearance deficit on this leg, or nil for a clear line.
     local function worstSpot(a, b)
         skyRay.FilterDescendantsInstances = { Players.LocalPlayer.Character }
         local flatD = ((b - a) * Vector3.new(1, 0, 1)).Magnitude
-        local n = math.clamp(math.floor(flatD / 12), 1, 150)
+        -- A steep descent can drop 100 studs in just 36 horizontal studs.
+        -- Check both axes so short legs don't cut through the Sticker Printer ledge.
+        local span = math.max(flatD, math.abs(b.Y - a.Y))
+        local n = math.clamp(math.ceil(span / 4), 1, 150)
         local worst, wp
         for i = 1, n - 1 do
             local p = a:Lerp(b, i / n)
             local r = workspace:Raycast(Vector3.new(p.X, 650, p.Z), Vector3.new(0, -900, 0), skyRay)
             if r then
-                local over = r.Position.Y - (p.Y - 4)
+                -- A flat trip at normal standing height needs no detour.
+                local over = r.Position.Y - (p.Y - STAND)
                 if over > 0 and (not worst or over > worst) then worst, wp = over, Vector3.new(p.X, r.Position.Y, p.Z) end
             end
         end

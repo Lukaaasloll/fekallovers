@@ -18,8 +18,9 @@ Key modules:
       convert, quests, dispensers, planters, Memory Match
   movement.lua  - travel. "Tween" = fly, "Walk" = PathfindingService walk (+ Rose jump, Red Cannon, glider).
                   Flights are STRAIGHT LINES (the owner insists - never climb straight up / drop straight
-                  down): a clear line is flown as is; a line that would go into a hill/tunnel (raycasts every
-                  12 studs, player collision group) gets one bend 14 studs over its worst obstacle, each half
+                  down): a clear line is flown as is. Sample the larger of horizontal distance and vertical
+                  change every 4 studs (up to 150 intervals per leg, player collision group). A blocked
+                  line gets one bend 14 studs over its worst obstacle, each half
                   checked again (max 3 levels). E.g. Pine Tree -> Pineapple: 3 diagonal legs over Mountain Top
                   instead of the spider tunnel. Always on, no menu switch.
                   M.rec() keeps the last 40 trip lines; problems are written to
@@ -98,7 +99,8 @@ JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skippe
 6. OPEN TASKS
 -------------
 - Watch King Beetle switch on (20 bees + median level 7) and the first fight on the alt (fight on foot behind it).
-- Verify: convert stands in the middle of the hive pad (new), quest field stays until its task is done / nearest.
+- Check the next natural full-bag conversion from a high field. The early Walk test from Sunflower
+  held 0.76 studs from the pad centre until empty. The previous Pumpkin run drifted to 9.32 studs.
 - Planters: alt owns none yet (Plastic etc. cost Tickets -> never buy). Progression turns them on when owned.
 - Later route steps on the alt: Spirit Petal -> Petal Wand -> Royal Jelly gifted rolling, Star Amulets, Moon Amulet.
 - With the owner: "Roll for 500B (SSA)" at the Supreme generator on the main (prompt not captured yet).
@@ -124,18 +126,21 @@ Chrome profile if set.
 
 8. PRIORITIES FOR THE NEXT ASSISTANT (in this order)
 ----------------------------------------------------
-1) Verify in game what was built but never seen working (watch through bridge jobs + logs, fix what fails):
+1) In-game checks (15 Dec, 22:29 update):
    - King Beetle on the alt once it has 20 bees and median bee level 7 (progression status says what's missing);
      first fight: fights on foot behind it, loot pickup, amulet offer handling (advance.lua bossOffers).
-   - Basic Sprinkler bought at route step 22 and placed in the field (Sprinkler Builder after arriving).
-   - Convert: stands in the middle of the hive pad; quest field stays until its task is done, then nearest.
-   - Top-bar pill: position next to Roblox's mic button, animations, click / drag.
-   - Flying over terrain on a Tween account (main): Pine Tree -> Pineapple must go over Mountain Top.
+   - gprim3 reached Blue Hive step 24. Verified Basic Sprinkler equipped and placed on Pumpkin and Sunflower.
+   - Quest stayed on Pumpkin after combat and switched to Sunflower after the Pumpkin tasks. Nearest-field
+     selection passed an isolated test using live field positions. See section 6 for conversion follow-up.
+   - Top-bar pill position and pulse verified. Click and drag passed simulated input only.
+   - Pine Tree -> Pineapple now clears the Sticker Printer ledge in a live map calculation. Still verify
+     an actual flight on the Tween account. Leave gprim3 on Walk.
 2) Stability:
    - move_issues_<account>.txt: any "trip storm" / "walk cancelled" -> find who restarts trips (seen once:
      a new trip every 0.5 s at the Rose wall, cause not found).
-   - Executor detach / disconnect: last_words_<name>.txt, SSB watchdog with 2+ accounts (rejoin per account
-     via Chrome profile; restart all only when every account is silent).
+   - Executor detach / disconnect: last_words_<name>.txt. SSB now checks every heartbeat before an automatic
+     global restart. Run python -m unittest -v test_watchdog from ssb/ for isolated tests. Still verify
+     per-account rejoin via Chrome with 2+ live accounts.
 3) Progression from mid to end game (each step: test on the alt when it gets there):
    - 25 bees: Bucko quests (blue) / Riley (red), Commando Chick; 35 bees: Spirit Bear petals -> Petal Wand,
      Tunnel Bear, then Royal Jelly gifted rolling; Star Amulets Bronze..Supreme by gifted types (Supreme =
