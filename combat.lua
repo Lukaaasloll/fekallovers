@@ -1040,6 +1040,30 @@ function C.antChallenge()
     C.busy = false
 end
 
+-- Pine Tree mantises can stand still 43+ studs from the centre for the
+-- entire visit. After eight seconds without damage, walk partway towards
+-- the nearest one, then resume jumping in place. Never chase it off-field.
+local function approachStalledMantis(stall, mob, distance, field, now)
+    if not mob or distance <= 30 or not has(mob.name, "Mantis") or not mob.hum then
+        stall.model = nil
+        return
+    end
+    if stall.model ~= mob.model or stall.hp ~= mob.hum.Health then
+        stall.model, stall.hp, stall.since = mob.model, mob.hum.Health, now
+        return
+    end
+    if now - stall.since < 8 then return end
+    stall.since = now
+    local _, root, hum = S.char()
+    if not root or not hum or root.Anchored or Move.stopped then return end
+    local delta = (mob.root.Position - root.Position) * Vector3.new(1, 0, 1)
+    local goal = root.Position + delta.Unit * math.min(25, distance - 21)
+    local offset = goal - field.Position
+    if math.abs(offset.X) <= field.Size.X / 2 - 5 and math.abs(offset.Z) <= field.Size.Z / 2 - 5 then
+        hum:MoveTo(goal)
+    end
+end
+
 -- mob field visit: center of the field, jump on the spot while its mobs are alive (they spawn when you
 -- arrive; jumping keeps them from hitting you), then walk through the tokens they dropped. Leaves after 45 s
 -- if nothing spawned.
@@ -1052,6 +1076,7 @@ function mobFieldVisit(fieldName)
     if not root then return end
     if flat(root.Position, center) > 6 then flyTo(center) end
     local t0, lastSeen, sawAny, jumpAt = os.clock(), os.clock(), false, 0
+    local stall = {}
     while on() and S.alive() and os.clock() - t0 < 120 do
         -- jump on the spot like Macroware: ground mobs (Ladybug, Rhino Beetle, Spider...) can't hit you in the air;
         -- one jump every ~1.5 s, not non-stop (asked for)
@@ -1061,11 +1086,15 @@ function mobFieldVisit(fieldName)
                 if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true; jumpAt = os.clock() end
             end)
         end
-        local here = false
+        local nearest, distance
         for _, m in ipairs(monsters()) do
-            if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then here = true; break end
+            if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then
+                local d = flat(root.Position, m.root.Position)
+                if not distance or d < distance then nearest, distance = m, d end
+            end
         end
-        if here then lastSeen, sawAny = os.clock(), true end
+        if nearest then lastSeen, sawAny = os.clock(), true end
+        approachStalledMantis(stall, nearest, distance, f, os.clock())
         if sawAny and os.clock() - lastSeen > 3 then break end          -- all dead
         if not sawAny and os.clock() - t0 > 45 then return end          -- nothing came
         pcall(A.collect)

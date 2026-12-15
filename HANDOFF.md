@@ -99,8 +99,10 @@ JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skippe
 6. OPEN TASKS
 -------------
 - Watch King Beetle switch on (20 bees + median level 7) and the first fight on the alt (fight on foot behind it).
-- Check the next natural full-bag conversion from a high field. The early Walk test from Sunflower
-  held 0.76 studs from the pad centre until empty. The previous Pumpkin run drifted to 9.32 studs.
+- Early Walk conversions from Sunflower and Pine Tree held 0.76 and 0.31 studs from the pad centre
+  until empty. The previous Pumpkin run drifted to 9.32 studs. Check the next natural full-bag run.
+- Pine Tree mantises stalled 43-44 studs away. Walking closer and then jumping in place worked on both
+  (Polar Bear quest 1/8 -> 3/8). Verify the automatic approach after the next respawn.
 - Planters: alt owns none yet (Plastic etc. cost Tickets -> never buy). Progression turns them on when owned.
 - Later route steps on the alt: Spirit Petal -> Petal Wand -> Royal Jelly gifted rolling, Star Amulets, Moon Amulet.
 - With the owner: "Roll for 500B (SSA)" at the Supreme generator on the main (prompt not captured yet).
