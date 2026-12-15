@@ -324,14 +324,37 @@ loop(function()
                     or d:find("wind shrine") or d:find("memory match") or d:find("use ") then shown = desc break end
             end
             Core.questStatus = shown or tasks[1] or "None"
+            -- the quest field: every field a pollen / goo task names; stay on the one you're working on until its
+            -- task is done, else take the nearest (was: the first task listed - it walked Cactus -> Bamboo ->
+            -- Spider -> Mushroom across the map as the quest list reordered)
+            local cands, goo = {}, {}
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
-                if not qField and (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
+                if (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
                     and not d:find("planter", 1, true)
                     and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
-                    qField = fieldForTask(desc)
-                    if qField and d:find("goo", 1, true) then gooField = qField end
+                    local fld = fieldForTask(desc)
+                    if fld then
+                        if not cands[fld] then cands[#cands + 1] = fld; cands[fld] = true end
+                        if d:find("goo", 1, true) then goo[fld] = true end
+                    end
                 end
+            end
+            if Core.questField and cands[Core.questField] then
+                qField = Core.questField
+            elseif #cands > 0 then
+                local me = S.position and S.position()
+                local zones = workspace:FindFirstChild("FlowerZones")
+                local bestD
+                for _, fld in ipairs(cands) do
+                    local z = zones and zones:FindFirstChild(fld)
+                    local dist = (me and z and z:IsA("BasePart")) and (z.Position - me).Magnitude or math.huge
+                    if not qField or dist < bestD then qField, bestD = fld, dist end
+                end
+            end
+            if qField and goo[qField] then gooField = qField end
+            for _, desc in ipairs(tasks) do
+                local d = desc:lower()
                 if f["qtask_Defeat Monsters"] then
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                 end
