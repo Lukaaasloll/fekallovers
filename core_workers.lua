@@ -74,6 +74,23 @@ function Core.toyReadyIn(name)
     if not last then return 0 end
     return math.max(0, last + toyCooldown(name) - os.time())
 end
+-- "Discover Bees" requirements (Field Boosters: 5 blue / 5 red / 20 bee types) checked before walking there
+local function toyUnlocked(d)
+    local ok, res = pcall(function()
+        local st = Hive.stats(60) or {}
+        for _, r in ipairs(require(workspace.Toys[d].Requirements)) do
+            if r.Type == "Discover Bees" then
+                local n = 0
+                for _, b in pairs(st.DiscoveredBees or {}) do
+                    if not r.Color or (Core.beeColour and Core.beeColour(tostring(b) .. "Bee") == tostring(r.Color):lower()) then n = n + 1 end
+                end
+                if n < (tonumber(r.Amount) or 0) then return false end
+            end
+        end
+        return true
+    end)
+    return (not ok) or res ~= false
+end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
@@ -86,7 +103,8 @@ loop(function()
             local me = S.position()
             local best, bestD, bestPos
             for _, d in ipairs(A.DISPENSERS) do
-                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300 and (Core.toyReadyIn(d) or 0) <= 0 then
+                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300 and (Core.toyReadyIn(d) or 0) <= 0
+                    and toyUnlocked(d) then
                     local toy = workspace:FindFirstChild("Toys") and workspace.Toys:FindFirstChild(d)
                     local plat = toy and toy:FindFirstChild("Platform")
                     local pos = plat and plat:IsA("BasePart") and plat.Position or (toy and toy:GetPivot().Position)
@@ -104,8 +122,21 @@ loop(function()
                 pcall(A.useToy, best); task.wait(1.5)
                 if bestD >= 25 then Core.paused, Core.pauseWhat = false, nil end
                 local after = ((Hive.stats(0) or {}).ToyTimes or {})[best]
-                if after == before then toyTried[best] = os.time() + 3300 end   -- didn't take: try again in an hour
-                Core.dispenserStatus = os.date("%H:%M ") .. best .. (after ~= before and " used" or " didn't work (locked?)")
+                -- didn't take: locked. The toy says why (Requirements module): "Join Group" (Bee Swarm Simulator
+                -- Club - the Treat / Honey / Berry / Coconut dispensers) can't change by farming -> left for 12 h;
+                -- "Discover Bees" (boosters: 5 blue / 5 red / 20 types) -> tried again in an hour
+                local why = "locked"
+                if after == before then
+                    local wait = 3300
+                    pcall(function()
+                        for _, r in ipairs(require(workspace.Toys[best].Requirements)) do
+                            if r.Type == "Join Group" then wait = 43200; why = "needs the " .. tostring(r.Group) .. " group"
+                            elseif r.Type == "Discover Bees" then why = ("needs %d %sbee types"):format(tonumber(r.Amount) or 0, r.Color and (r.Color .. " ") or "") end
+                        end
+                    end)
+                    toyTried[best] = os.time() + wait
+                end
+                Core.dispenserStatus = os.date("%H:%M ") .. best .. (after ~= before and " used" or (" didn't work (" .. why .. ")"))
             end
         end
         task.wait(15)
