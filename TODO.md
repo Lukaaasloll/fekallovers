@@ -111,3 +111,27 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
 - [x] Memory Match "gets stuck": the 01:48 game ran fine (30 s, back to the farm). Each turn costs a chance, also a
       match; clicks before the game booked the turn were ignored and repeated. Now waits for the turn, logs every
       attempt, and a board that did not open without charging honey is retried in 2 min (was 10).
+
+## Evening session plan (written 2026-12-15 08:20, continue when the user's PC is on)
+Alt gprim3 at 07:24: Blue Hive route step 21/70, 17/20 bees, avg bee level 5.2, 73K honey, field Pine Tree Forest,
+no errors. Start: user runs hub + bridge on the alt only (main without the bridge), then `rwatch.lua` + a state job.
+
+1. [ ] Why everything stopped at 07:24:16: Roblox kept running, but the bridge, hub heartbeat and UI all died at the
+       same second with no "bridge stopped" and no error in log.txt -> the executor lost the client (Synapse detach /
+       crash), not a script error. Done (08:20): the bridge writes `last_words_<name>.txt` + a log line on a
+       disconnect message, and `bridge_alive.txt` now carries the player name. Check after the next stop.
+2. [ ] Alt watchdog: the SSB watchdog only watches the main's `heartbeat.json`. Make bot.py also alert (Discord #ssb)
+       when `heartbeat_<alt>.json` is stale > 4 min; rejoin the alt through the same private server link.
+3. [ ] Bosses by hive strength: King Beetle at 20 bees / avg level 6 - check it switches on and the alt wins
+       (fight on foot behind it). If avg level is the blocker: feed Treats / berries to raise it (advance.lua feeds
+       only > 20 Treats now), lower KB to level 5 if the alt can kill it.
+4. [ ] NPC story quests: dump active quests + tasks (`qnow.lua` is ready in outputs) for Black / Brown / Mother /
+       Panda / Science / Spirit Bear; make sure no quest waits forever on a task the alt can't do yet (Ant
+       Challenge, locked fields, bosses not on) - skip / park it like route purchases.
+5. [ ] Fields: as bees grow (10 / 15 / 20 / 25 / 35 zones) move to the best open field for the hive colour; check the
+       Bamboo / Pine Tree / Stump switch is on time; faster token pickup in the field box.
+6. [ ] Route 21 -> 30: Basic Eggs up to 20 bees, then gear (Backpack / Canister / tools) - watch for parked items
+       that never get collected (Item Goals sources) and for purchases the route cannot afford for hours.
+7. [ ] Later steps as the alt gets there: Spirit Petal -> Petal Wand -> Royal Jelly to gifted, Star Amulets,
+       Moon Amulet, boss amulet offers.
+8. [ ] With the user: "Roll for 500B (SSA)" at the Supreme generator on the main (see Amulets above).

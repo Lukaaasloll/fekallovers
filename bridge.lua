@@ -50,6 +50,18 @@ pcall(function()
     if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
 end)
 
+-- why did it stop? the disconnect message (kick, lost connection, ...) goes to last_words.txt and the log
+pcall(function()
+    game:GetService("GuiService").ErrorMessageChanged:Connect(function(msg)
+        if msg and #tostring(msg) > 0 and env.PollenixBridge == B then
+            local who = ""
+            pcall(function() who = game:GetService("Players").LocalPlayer.Name end)
+            pcall(writefile, DIR .. "/last_words_" .. who .. ".txt", os.date("%Y-%m-%d %H:%M:%S") .. "  " .. tostring(msg))
+            log("disconnect (" .. who .. "): " .. tostring(msg))
+        end
+    end)
+end)
+
 local function scan()
         local ok, files = pcall(listfiles, DIR)
         if ok then
@@ -84,7 +96,7 @@ task.spawn(function()
         if not ok then log("scan error: " .. tostring(err)) end
         if os.clock() - lastBeat > 10 then
             lastBeat = os.clock()
-            pcall(writefile, DIR .. "/bridge_alive.txt", os.date("%Y-%m-%d %H:%M:%S"))
+            pcall(writefile, DIR .. "/bridge_alive.txt", os.date("%Y-%m-%d %H:%M:%S") .. "  " .. (game:GetService("Players").LocalPlayer and game:GetService("Players").LocalPlayer.Name or "?"))
         end
         task.wait(1)
     end
