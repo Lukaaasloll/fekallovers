@@ -76,23 +76,34 @@ return function(req)
     skyRay.FilterType = Enum.RaycastFilterType.Exclude
     skyRay.RespectCanCollide = true
     pcall(function() skyRay.CollisionGroup = "Players" end)
-    local function highestUnder(a, b)
+    -- the worst spot on the straight line a -> b: where the ground (sampled every 12 studs, as the player collides)
+    -- sticks up most above the line. nil when the line is clear.
+    local function worstSpot(a, b)
         skyRay.FilterDescendantsInstances = { Players.LocalPlayer.Character }
         local flatD = ((b - a) * Vector3.new(1, 0, 1)).Magnitude
         local n = math.clamp(math.floor(flatD / 12), 1, 150)
-        local top, blocked = -math.huge, false
+        local worst, wp
         for i = 1, n - 1 do
-            local f = i / n
-            local p = a:Lerp(b, f)
+            local p = a:Lerp(b, i / n)
             local r = workspace:Raycast(Vector3.new(p.X, 650, p.Z), Vector3.new(0, -900, 0), skyRay)
             if r then
-                top = math.max(top, r.Position.Y)
-                if r.Position.Y > p.Y - 4 then blocked = true end   -- the straight line would go into it
+                local over = r.Position.Y - (p.Y - 4)
+                if over > 0 and (not worst or over > worst) then worst, wp = over, Vector3.new(p.X, r.Position.Y, p.Z) end
             end
         end
-        return top, blocked
+        return wp
     end
-    M.overTerrain = true    -- always: climb over hills / tunnels instead of through them (no menu switch - asked)
+    -- straight lines all the way (asked: no climbing straight up / dropping straight down): a clear line is flown
+    -- as it is; a blocked one gets ONE bend over its worst obstacle (14 studs above it), each half checked again
+    local function straightRoute(a, b, depth)
+        local w = (depth or 0) < 3 and worstSpot(a, b)
+        if not w then return { b } end
+        local bend = w + Vector3.new(0, 14, 0)
+        local out = straightRoute(a, bend, (depth or 0) + 1)
+        for _, p in ipairs(straightRoute(bend, b, (depth or 0) + 1)) do out[#out + 1] = p end
+        return out
+    end
+    M.overTerrain = true    -- always: over hills / tunnels in straight lines (no menu switch - asked)
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal, myGen)
@@ -127,20 +138,15 @@ return function(req)
             -- long trips go up into the sky, across, and down (like Macroware) instead of straight
             -- through hills and buildings
             local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
-            local top, blocked = -math.huge, false
-            if M.overTerrain and flat > 30 then top, blocked = highestUnder(root.Position, target) end
             if M.skyRoute and flat > M.skyMin then
-                local y = math.max(root.Position.Y, target.Y, top + 15) + M.skyHeight
+                local y = math.max(root.Position.Y, target.Y) + M.skyHeight
                 leg(Vector3.new(root.Position.X, y, root.Position.Z), 4)
                 leg(Vector3.new(target.X, y, target.Z))
                 leg(target, 4)
-            elseif blocked then
-                -- up to just over the highest ground on the way, across, down onto the target
-                local y = math.max(root.Position.Y, target.Y, top + 14)
-                if M.log or M.rec then pcall(M.rec, ("over terrain: cruise at y %.0f (ground up to %.0f)"):format(y, top)) end
-                leg(Vector3.new(root.Position.X, y, root.Position.Z), 6)
-                leg(Vector3.new(target.X, y, target.Z))
-                leg(target, 6)
+            elseif M.overTerrain and flat > 30 then
+                local pts = straightRoute(root.Position, target)
+                if #pts > 1 then pcall(M.rec, ("over terrain: %d straight legs"):format(#pts)) end
+                for _, p in ipairs(pts) do leg(p) end
             else
                 leg(target)
             end
