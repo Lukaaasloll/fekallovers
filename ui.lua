@@ -318,21 +318,24 @@ do
 local hide = make("TextButton",{Size=UDim2.fromOffset(118,32),Position=UDim2.new(1,-134,0,12),BackgroundColor3=T.row,Text="Hide UI  [\u{016F}]",TextColor3=T.text,Font=FONTB,TextSize=12,BorderSizePixel=0,AutoButtonColor=true},topbar)
 corner(hide,8); stroke(hide,T.stroke)
 hide.Activated:Connect(function() win.Visible = false end)
--- hidden: a small status pill in the corner (logo, what it's doing, honey) - click it to open the menu again,
--- drag it anywhere (the ů key still works too)
-local reopen = make("TextButton",{Name="ReopenPollenix",Size=UDim2.fromOffset(240,44),Position=UDim2.new(1,-14,1,-14),AnchorPoint=Vector2.new(1,1),
-    BackgroundColor3=T.panel,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
-corner(reopen,22); stroke(reopen,T.stroke)
+-- hidden: a status pill up in Roblox's top bar, right after its menu / chat / mic buttons and in their style
+-- (dark glass, 44 px tall, round): logo, what it's doing, honey. Click = open the menu, drag = move it (the spot
+-- is remembered; the ů key still works too)
+local reopen = make("TextButton",{Name="ReopenPollenix",Size=UDim2.fromOffset(250,44),Position=UDim2.fromOffset(220,12),
+    BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
+corner(reopen,22)
+make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.9,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},reopen)
 local pillLogo = make("Frame",{Size=UDim2.fromOffset(26,26),Position=UDim2.fromOffset(10,9),BackgroundTransparency=1},reopen)
 hexFill(pillLogo, 13, 6.5, 6, T.accent); hexFill(pillLogo, 7.4, 16.5, 6, T.accent); hexFill(pillLogo, 18.6, 16.5, 6, T.accent)
-local pillDot = make("Frame",{Size=UDim2.fromOffset(7,7),Position=UDim2.fromOffset(40,10),BackgroundColor3=T.accent,BorderSizePixel=0},reopen)
-corner(pillDot,4)
-make("TextLabel",{Size=UDim2.new(1,-60,0,16),Position=UDim2.fromOffset(52,5),BackgroundTransparency=1,Text="Pollenix",TextColor3=T.text,
-    Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},reopen)
-local pillHoney = make("TextLabel",{Size=UDim2.new(0,90,0,16),Position=UDim2.new(1,-100,0,5),BackgroundTransparency=1,Text="",TextColor3=T.accent,
-    Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},reopen)
-local pillWhat = make("TextLabel",{Size=UDim2.new(1,-62,0,14),Position=UDim2.fromOffset(52,23),BackgroundTransparency=1,Text="",TextColor3=T.sub,
-    Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},reopen)
+local pillDot = make("Frame",{Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(43,10),BackgroundColor3=T.accent,BorderSizePixel=0},reopen)
+corner(pillDot,3)
+local pillWhat = make("TextLabel",{Size=UDim2.new(1,-130,0,16),Position=UDim2.fromOffset(54,6),BackgroundTransparency=1,Text="Pollenix",
+    TextColor3=Color3.fromRGB(240,240,242),Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},reopen)
+local pillSub = make("TextLabel",{Size=UDim2.new(1,-130,0,14),Position=UDim2.fromOffset(54,23),BackgroundTransparency=1,Text="",
+    TextColor3=Color3.fromRGB(170,172,180),Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},reopen)
+local pillHoney = make("TextLabel",{Size=UDim2.new(0,70,1,0),Position=UDim2.new(1,-82,0,0),BackgroundTransparency=1,Text="",TextColor3=T.accent,
+    Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right},reopen)
+make("Frame",{Size=UDim2.new(0,1,0,24),Position=UDim2.new(1,-90,0,10),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.88,BorderSizePixel=0},reopen)
 local function short(n)
     n = tonumber(n) or 0
     for _, u in ipairs({ { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }) do
@@ -340,27 +343,52 @@ local function short(n)
     end
     return tostring(math.floor(n))
 end
+-- where Roblox's own top-bar buttons end (their width depends on chat / voice being on): the right edge of the
+-- left-hand top-bar items, read from CoreGui; 220 when it can't be read
+local function topbarEnd()
+    local best
+    pcall(function()
+        local tb = game:GetService("CoreGui"):FindFirstChild("TopBarApp")
+        for _, d in ipairs(tb and tb:GetDescendants() or {}) do
+            if d:IsA("GuiObject") and d.Visible and d.AbsoluteSize.Y >= 36 and d.AbsoluteSize.Y <= 52 and d.AbsolutePosition.Y < 30
+                and d.AbsolutePosition.X < 600 and d.AbsoluteSize.X < 400 then
+                local r = d.AbsolutePosition.X + d.AbsoluteSize.X
+                if not best or r > best then best = r end
+            end
+        end
+    end)
+    return best and (best + 12) or 220
+end
+local function placePill()
+    local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
+    if x and y then reopen.Position = UDim2.fromOffset(x, y) else reopen.Position = UDim2.fromOffset(topbarEnd(), 12) end
+end
 task.spawn(function()
     while gui.Parent do
         if reopen.Visible then
             pcall(function()
                 local core = getgenv and getgenv().Pollenix or Core
                 local C = core and core.Combat or Combat or {}
-                local what
+                local what, sub
                 if core.pauseWhat then what = core.pauseWhat
                 elseif C.busy then what = "Fighting " .. tostring(C.fightName or "a monster")
-                elseif core.converting then what = "Converting at the hive"
-                elseif core.running then what = "Farming " .. tostring((C.fieldOverride or core.questField or Cfg.field or ""):gsub(" Field$", ""))
+                elseif core.converting then what = "Converting"
+                elseif core.running then what = tostring((C.fieldOverride or core.questField or Cfg.field or "Farming"):gsub(" Field$", ""))
                 else what = "Idle" end
-                pillWhat.Text = what
+                local R = core.Route
+                if Cfg.flags.routeRun and R and R.step then sub = ("Route %s/%s"):format(tostring(R.step), tostring(R.total or "?"))
+                elseif core.questStatus and core.questStatus ~= "None" then sub = tostring(core.questStatus)
+                else sub = core.running and "farming" or "farm off" end
+                pillWhat.Text, pillSub.Text = what, sub
                 pillHoney.Text = short(State.honey and State.honey())
-                pillDot.BackgroundColor3 = core.running and Color3.fromRGB(143, 196, 162) or T.sub
+                pillDot.BackgroundColor3 = core.running and Color3.fromRGB(143, 196, 162) or Color3.fromRGB(120, 122, 130)
             end)
+            if not (Cfg.flags.pillX and Cfg.flags.pillY) then placePill() end
         end
         task.wait(1)
     end
 end)
--- click = open, drag = move (a drag doesn't open it)
+-- click = open, drag = move (a drag doesn't open it; the spot is saved)
 do
     local down, moved, sp, so
     reopen.InputBegan:Connect(function(i)
@@ -372,16 +400,18 @@ do
         if down and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
             local d = i.Position - sp
             if d.Magnitude > 4 then moved = true end
-            if moved then reopen.Position = UDim2.new(so.X.Scale, so.X.Offset + d.X, so.Y.Scale, so.Y.Offset + d.Y) end
+            if moved then reopen.Position = UDim2.fromOffset(so.X.Offset + d.X, so.Y.Offset + d.Y) end
         end
     end)
     UIS.InputEnded:Connect(function(i)
         if down and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
             down = false
-            if not moved then win.Visible = true end
+            if moved then Cfg.flags.pillX, Cfg.flags.pillY = reopen.Position.X.Offset, reopen.Position.Y.Offset
+            else win.Visible = true end
         end
     end)
 end
+placePill()
 win:GetPropertyChangedSignal("Visible"):Connect(function() reopen.Visible = not win.Visible end)
 end
 divider(win, UDim2.new(1,0,0,1), UDim2.fromOffset(0,TOP))
