@@ -44,13 +44,32 @@ end
 local function pretty(t) return (tostring(t):gsub("(%l)(%u)", "%1 %2")) end
 
 -- { type = "MusicBee", name = "Music Bee", level = 17, gifted = true } or nil if empty
+-- the saved hive (stats.Honeycomb.x<col>.y<row> = { Type = "Riley", Lvl = 6, Traits = { "Gifted" } }): used when
+-- the hive model isn't there / has no level shown (far from the hive the cells stream out: a 5-Basic hive was
+-- counted as 2 Basic, a new bee had no level)
+local function savedCell(x, y)
+    local st = H.stats(10)
+    local col = st and st.Honeycomb and st.Honeycomb["x" .. x]
+    local c = col and col["y" .. y]
+    if type(c) ~= "table" then return nil end
+    if not c.Type then return { type = "", name = "Empty", level = 0, gifted = false } end
+    local gifted = false
+    for _, tr in pairs(c.Traits or {}) do if tr == "Gifted" then gifted = true end end
+    local t = tostring(c.Type) .. "Bee"
+    return { type = t, name = pretty(t), level = tonumber(c.Lvl), gifted = gifted }
+end
 function H.cellInfo(x, y)
-    local c = H.cell(x, y); if not c then return nil end
+    local c = H.cell(x, y); if not c then return savedCell(x, y) end
     local ct = c:FindFirstChild("CellType")
     local t = ct and ct.Value or ""
-    if t == "" or t == "Empty" then return { type = "", name = "Empty", level = 0, gifted = false } end
+    if t == "" or t == "Empty" then
+        local sv = savedCell(x, y)
+        if sv and sv.type ~= "" then return sv end
+        return { type = "", name = "Empty", level = 0, gifted = false }
+    end
     local lv
     pcall(function() lv = tonumber(c.LevelPart.SurfaceGui.TextLabel.Text) end)
+    if not lv then local sv = savedCell(x, y); lv = sv and sv.type == t and sv.level or nil end
     local g = c:FindFirstChild("GiftedCell")
     local gifted = false
     pcall(function() gifted = g ~= nil and g.Transparency < 1 end)
