@@ -654,7 +654,21 @@ local function convert()
     local hive = S.hivePosition()
     if hive then
         Core.converting = true
-        Move.tweenTo(hive); task.wait(0.4)
+        Move.tweenTo(hive)
+        -- walking stops ~3.5 studs short of a target: step onto the middle of the pad (asked: it stood at the
+        -- edge of the circle)
+        pcall(function()
+            local ch, root = S.char()
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            if not (root and hum) or root.Anchored then return end
+            local flat = Vector3.new(1, 0, 1)
+            local t1 = os.clock()
+            while ((root.Position - hive) * flat).Magnitude > 1 and os.clock() - t1 < 2 do
+                hum:MoveTo(Vector3.new(hive.X, root.Position.Y, hive.Z)); task.wait(0.1)
+            end
+            hum:MoveTo(root.Position)
+        end)
+        task.wait(0.4)
         if not S.isMakingHoney() then A.toggleHoney() end
         local t0, last, lastDrop = os.clock(), nil, os.clock()
         local savedBox = Core._fieldBox
