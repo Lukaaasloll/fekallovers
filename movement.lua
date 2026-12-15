@@ -69,6 +69,31 @@ return function(req)
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
+    -- the highest floor under the straight line a -> b (sampled every 12 studs, from high above, as the
+    -- player collides - invisible field boxes don't count). Flying straight with noclip went through hills and
+    -- tunnels: from the 15-bee zone to the 10-bee zone it always crossed the spider tunnel (deadly).
+    local skyRay = RaycastParams.new()
+    skyRay.FilterType = Enum.RaycastFilterType.Exclude
+    skyRay.RespectCanCollide = true
+    pcall(function() skyRay.CollisionGroup = "Players" end)
+    local function highestUnder(a, b)
+        skyRay.FilterDescendantsInstances = { Players.LocalPlayer.Character }
+        local flatD = ((b - a) * Vector3.new(1, 0, 1)).Magnitude
+        local n = math.clamp(math.floor(flatD / 12), 1, 150)
+        local top, blocked = -math.huge, false
+        for i = 1, n - 1 do
+            local f = i / n
+            local p = a:Lerp(b, f)
+            local r = workspace:Raycast(Vector3.new(p.X, 650, p.Z), Vector3.new(0, -900, 0), skyRay)
+            if r then
+                top = math.max(top, r.Position.Y)
+                if r.Position.Y > p.Y - 4 then blocked = true end   -- the straight line would go into it
+            end
+        end
+        return top, blocked
+    end
+    M.overTerrain = true    -- "Fly Over Terrain": climb over hills / tunnels instead of through them
+
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal, myGen)
         if M.stopped then return false end
@@ -102,11 +127,20 @@ return function(req)
             -- long trips go up into the sky, across, and down (like Macroware) instead of straight
             -- through hills and buildings
             local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
+            local top, blocked = -math.huge, false
+            if M.overTerrain and flat > 30 then top, blocked = highestUnder(root.Position, target) end
             if M.skyRoute and flat > M.skyMin then
-                local y = math.max(root.Position.Y, target.Y) + M.skyHeight
+                local y = math.max(root.Position.Y, target.Y, top + 15) + M.skyHeight
                 leg(Vector3.new(root.Position.X, y, root.Position.Z), 4)
                 leg(Vector3.new(target.X, y, target.Z))
                 leg(target, 4)
+            elseif blocked then
+                -- up to just over the highest ground on the way, across, down onto the target
+                local y = math.max(root.Position.Y, target.Y, top + 14)
+                if M.log or M.rec then pcall(M.rec, ("over terrain: cruise at y %.0f (ground up to %.0f)"):format(y, top)) end
+                leg(Vector3.new(root.Position.X, y, root.Position.Z), 6)
+                leg(Vector3.new(target.X, y, target.Z))
+                leg(target, 6)
             else
                 leg(target)
             end
