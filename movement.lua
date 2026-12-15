@@ -494,6 +494,24 @@ return function(req)
         return false
     end
     M._gen = 0
+    -- A cancelled trip can finish after its replacement has started. Only
+    -- the current trip may clear the travel marker used by StatMonitor.
+    local function travel(goal, gen, walk)
+        if walk then
+            local ok, done = pcall(walkTo, goal, gen)
+            if ok and done then return true end
+            if not ok then dbg("walk error: %s", tostring(done)) end
+            if M.stopped or M._gen ~= gen or blocked() then return false end
+        end
+        return tween(goal, gen)
+    end
+    local function runTrip(goal, gen, walk)
+        M.travelGen = gen
+        local ok, done = pcall(travel, goal, gen, walk)
+        if M.travelGen == gen then M.travelGen = nil end
+        if not ok then error(done, 0) end
+        return done
+    end
     function M.tweenTo(goal)
         if M.stopped or blocked() then return false end
         M._gen = M._gen + 1
@@ -505,13 +523,7 @@ return function(req)
         while tripTimes[1] and now - tripTimes[1] > 10 do table.remove(tripTimes, 1) end
         M.rec("trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300)))
         if #tripTimes > 8 then M.rec(("trip storm: %d trips in 10 s"):format(#tripTimes)) end
-        if M.method == "Walk" then
-            local ok, done = pcall(walkTo, goal, myGen)
-            if ok and done then return true end
-            if not ok then dbg("walk error: %s", tostring(done)) end
-            if M.stopped or M._gen ~= myGen then return false end
-        end
-        return tween(goal, myGen)
+        return runTrip(goal, myGen, M.method == "Walk")
     end
 
     -- aliases (same travel everywhere)
@@ -522,7 +534,7 @@ return function(req)
     function M.fly(goal)
         if M.stopped then return false end
         M._gen = M._gen + 1
-        return tween(goal, M._gen)
+        return runTrip(goal, M._gen, false)
     end
 
     return M

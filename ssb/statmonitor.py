@@ -1,8 +1,8 @@
 """Pollenix StatMonitor - a Natro-StatMonitor-style dashboard image from Pollenix's stats log.
 
 Pollenix (sessionstats.lua) appends one line every 10 s to Pollenix_bridge/stats_log.csv:
-    t,honey,pollen,capacity,state,comforting,motivating,satisfying,refreshing,invigorating,kills
-state: G = gathering in a field, C = converting at the hive, O = anything else (flying, bosses, toys)
+    t,honey,pollen,capacity,state,comforting,motivating,satisfying,refreshing,invigorating,kills,buffs,activity
+Activity contains ten one-second state codes. Legacy logs only have the final state.
 and writes Pollenix_bridge/stats_extra.json (planters, session start, rejoins, player).
 
 render(bridge_dir, hours=1) -> PNG bytes (or None when there is no data yet).
@@ -22,6 +22,8 @@ BG, PANEL, GRID, TEXT, SUB = (17, 17, 19), (30, 30, 34), (48, 48, 54), (235, 235
 HONEY, GREEN, BLUE, GREY, RED = (214, 170, 52), (120, 200, 90), (70, 130, 200), (120, 120, 128), (220, 80, 80)
 NECTAR_COL = {"COM": (100, 140, 190), "MOT": (150, 110, 190), "SAT": (190, 160, 190), "REF": (110, 190, 120), "INV": (200, 90, 90)}
 NECTARS = ["COM", "MOT", "SAT", "REF", "INV"]
+ACTIVITIES = {"G": ("Gather", GREEN), "C": ("Convert", HONEY), "T": ("Travel", BLUE),
+              "B": ("Combat", RED), "O": ("Other", GREY)}
 
 
 # key in the log, label, max stacks (None = scale to what was seen), always show, colour
@@ -89,8 +91,13 @@ def load(bridge: Path, tag: str = ""):
                         buffs[k] = float(v)
                     except ValueError:
                         pass
+            state = f[4] if f[4] in ACTIVITIES else "O"
+            samples = f[12].strip() if len(f) > 12 else ""
+            if len(samples) != 10 or any(s not in ACTIVITIES for s in samples):
+                samples = state * 10
             rows.append({"t": int(f[0]), "honey": float(f[1]), "pollen": float(f[2]), "cap": float(f[3]) or 1,
-                         "state": f[4], "nec": [float(x) for x in f[5:10]], "kills": int(float(f[10])), "buffs": buffs})
+                         "state": state, "nec": [float(x) for x in f[5:10]], "kills": int(float(f[10])),
+                         "buffs": buffs, "activity": samples})
         except ValueError:
             continue
     extra = {}
@@ -174,16 +181,40 @@ class Canvas:
         return y
 
 
-def _times(rows, step=10):
-    g = c = o = 0
+def _times(rows, start):
+    """Count recorded seconds only. Don't fill disconnects or count overlapping log intervals twice."""
+    seconds = dict.fromkeys(ACTIVITIES, 0)
+    previous = start
     for r in rows:
-        if r["state"] == "G":
-            g += step
-        elif r["state"] == "C":
-            c += step
-        else:
-            o += step
-    return g, c, o
+        elapsed = r["t"] - previous
+        if elapsed <= 0:
+            continue
+        for state in r["activity"][-elapsed:]:
+            seconds[state] += 1
+        previous = r["t"]
+    return seconds
+
+
+def _earnings(rows):
+    """Estimate gross gains from balance snapshots, excluding visible spending."""
+    total = 0.0
+    points = [(rows[0]["t"], total)]
+    for a, b in zip(rows, rows[1:]):
+        total += max(0.0, b["honey"] - a["honey"])
+        points.append((b["t"], total))
+    return points
+
+
+def _activity_panel(cv, x, y, seconds):
+    cv.pie((x + 70, y + 49), 40, [(seconds[k], col) for k, (_, col) in ACTIVITIES.items()])
+    total = sum(seconds.values()) or 1
+    for i, (key, (name, col)) in enumerate(ACTIVITIES.items()):
+        yy = y + 11 + i * 18
+        value = seconds[key]
+        cv.d.rectangle((x + 136, yy - 5, x + 146, yy + 5), fill=col)
+        cv.d.text((x + 155, yy), name, font=cv.f_small, fill=TEXT, anchor="lm")
+        cv.d.text((x + 300, yy), dur(value), font=cv.f_small, fill=TEXT, anchor="rm")
+        cv.d.text((x + 374, yy), f"{100 * value / total:.1f}%", font=cv.f_small, fill=TEXT, anchor="rm")
 
 
 def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:
@@ -210,7 +241,7 @@ def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:
     for a, b in zip(win, win[1:]):
         dt = max(1, b["t"] - a["t"])
         hps.append((b["t"], max(0.0, (b["honey"] - a["honey"]) / dt), b["state"]))
-    state_cols = {"G": GREEN, "C": HONEY, "O": GREY}
+    state_cols = {k: col for k, (_, col) in ACTIVITIES.items()}
     cv.chart((LX0 + 70, 46, LX1 - 20, 272), t0, t1, [(hps, HONEY, state_cols)])
 
     # ---- BACKPACK ----
@@ -252,37 +283,22 @@ def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:
 
     # ---- LAST HOUR ----
     cv.panel((RX0, 16, RX1, 330), "LAST HOUR" if hours == 1 else f"LAST {hours:g} H")
-    earned = win[-1]["honey"] - win[0]["honey"]
+    earned = _earnings(win)[-1][1]
     span_h = max(1e-6, (win[-1]["t"] - win[0]["t"]) / 3600)
-    g, c, o = _times(win)
-    y = cv.kv(RX0 + 10, 46, [("Honey Earned", short(earned), HONEY), ("Hourly Average", short(earned / span_h), None)], RX1 - RX0 - 20)
-    cv.pie((RX0 + 70, y + 50), 42, [(g, GREEN), (c, HONEY), (o, GREY)])
-    tot = max(1, g + c + o)
-    yy = y + 18
-    for name, v, col in (("Gather", g, GREEN), ("Convert", c, HONEY), ("Other", o, GREY)):
-        d.rectangle((RX0 + 140, yy - 5, RX0 + 150, yy + 5), fill=col)
-        d.text((RX0 + 158, yy), f"{name}  {dur(v)}  {100 * v / tot:.0f}%", font=cv.f_small, fill=TEXT, anchor="lm")
-        yy += 22
+    y = cv.kv(RX0 + 10, 46, [("Est. Honey Earned", short(earned), HONEY), ("Est. Hourly Average", short(earned / span_h), None)], RX1 - RX0 - 20)
+    _activity_panel(cv, RX0, y, _times(win, t0))
     cv.chart((RX0 + 60, y + 108, RX1 - 14, 304), t0, t1, [([(r["t"], r["honey"], r["state"]) for r in win], HONEY, state_cols)],
              ymin=min(r["honey"] for r in win), ymax=max(r["honey"] for r in win) or 1, ticks=3)
 
     # ---- SESSION ----
     cv.panel((RX0, 346, RX1, 640), "SESSION")
-    s_earned = sess[-1]["honey"] - sess[0]["honey"]
-    g2, c2, o2 = _times(sess)
+    gains = _earnings(sess)
     y = cv.kv(RX0 + 10, 376, [("Current Honey", short(sess[-1]["honey"]), HONEY),
-                              ("Session Honey", short(s_earned), None),
+                              ("Est. Session Earnings", short(gains[-1][1]), None),
                               ("Session Time", dur(sess[-1]["t"] - sess[0]["t"]), None)], RX1 - RX0 - 20)
-    cv.pie((RX0 + 70, y + 40), 34, [(g2, GREEN), (c2, HONEY), (o2, GREY)])
-    tot2 = max(1, g2 + c2 + o2)
-    yy = y + 16
-    for name, v, col in (("Gather", g2, GREEN), ("Convert", c2, HONEY), ("Other", o2, GREY)):
-        d.rectangle((RX0 + 140, yy - 5, RX0 + 150, yy + 5), fill=col)
-        d.text((RX0 + 158, yy), f"{name}  {dur(v)}  {100 * v / tot2:.0f}%", font=cv.f_small, fill=TEXT, anchor="lm")
-        yy += 22
-    base = sess[0]["honey"]
-    cv.chart((RX0 + 60, y + 90, RX1 - 14, 614), sess[0]["t"], sess[-1]["t"],
-             [([(r["t"], r["honey"] - base) for r in sess], BLUE, None)], ticks=3)
+    _activity_panel(cv, RX0, y, _times(sess, sess[0]["t"]))
+    cv.chart((RX0 + 60, y + 105, RX1 - 14, 614), sess[0]["t"], sess[-1]["t"],
+             [(gains, BLUE, None)], ticks=3)
 
     # ---- NECTARS now ----
     cv.panel((RX0, 656, RX1, 770), "NECTARS")

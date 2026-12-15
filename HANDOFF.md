@@ -147,7 +147,8 @@ Chrome profile if set.
      40 types + 10B), Moon Amulet, Coconut Crab (40 bees / lvl 11), Stump Snail after the Supreme.
    - Ant Challenge quests are skipped (pass not bought); planters only when owned (Ticket items are never bought).
    - Route items that need materials: Item Goals sources (itemgoals.lua) must cover each one.
-4) Efficiency on the alt (StatMonitor in SSB shows gather / convert / other): travel is ~17% with Walk;
+4) Efficiency on the alt: measure Travel separately from Combat in new StatMonitor logs. The earlier
+   ~17% was Other, including fights, and some travel to the hive counted as Convert.
    ideas: do quest pollen in the best field when the quest allows any field, fewer far trips, boosters/dispensers
    already used remotely.
 5) Main account with the owner: "Roll for 500B (SSA)" at the Supreme generator (prompt not captured yet).

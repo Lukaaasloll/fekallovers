@@ -143,7 +143,9 @@ task.delay(12, function()
 end)
 
 -- ===== StatMonitor log for the SSB bot's dashboard image (one line every 10 s, last 24 h) =====
--- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills,buffs   state: G gather / C convert / O other
+-- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills,buffs,activity
+-- The final column holds ten one-second samples. Keep older column positions intact.
+local Move = req("movement")
 local LOG = DIR .. "/stats_log" .. TAG .. ".csv"
 local necCache, necAt, logLines = { 0, 0, 0, 0, 0 }, 0, 0
 local function fieldOf(pos)
@@ -199,12 +201,22 @@ local function buffString()
     return table.concat(parts, "|")
 end
 
-local function statLog(now, hn)
-    local C = Core.Combat or {}
+local function activity()
+    -- Combat owns the whole encounter, including its own flights. Ordinary
+    -- trips to the hive start after Core.converting is set, so check travel first.
+    if Core.Combat and Core.Combat.busy then return "B" end
+    if Move.travelGen and Move.travelGen == Move._gen and not Move.stopped then return "T" end
+    if Core.converting then return "C" end
+    if not Core.running or Core.paused then return "O" end
     local p = S.position and S.position()
     local fb = Core._fieldBox
     local inField = p and fb and math.abs(p.X - fb[1].X) <= fb[2].X / 2 + 6 and math.abs(p.Z - fb[1].Z) <= fb[2].Z / 2 + 6
-    local state = (Core.converting and "C") or ((Core.running and inField and not C.busy and not Core.paused) and "G") or "O"
+    return inField and "G" or "O"
+end
+
+local function statLog(now, hn, samples)
+    local C = Core.Combat or {}
+    local state = samples and samples:sub(-1) or activity()
     if os.clock() - necAt > 60 and Core.nectarLevels then
         necAt = os.clock()
         local ok, lv = pcall(Core.nectarLevels)
@@ -218,7 +230,7 @@ local function statLog(now, hn)
     pcall(function() cur, cap = S.pollen() end)
     local line = table.concat({ now, string.format("%.0f", hn or 0), string.format("%.0f", cur or 0), string.format("%.0f", cap or 1),
         state, math.floor(necCache[1]), math.floor(necCache[2]), math.floor(necCache[3]), math.floor(necCache[4]),
-        math.floor(necCache[5]), kills, buffString() }, ",") .. "\n"
+        math.floor(necCache[5]), kills, buffString(), samples or "" }, ",") .. "\n"
     ensureDir()
     pcall(function()
         if appendfile and isfile(LOG) then appendfile(LOG, line) else writefile(LOG, ((isfile(LOG) and readfile(LOG)) or "") .. line) end
@@ -251,7 +263,15 @@ task.spawn(function()
     local tick, lastReport = 0, os.time()
     task.wait(15)   -- the resume above must happen before we start writing _farmWasOn
     while alive() do
-        task.wait(10)
+        -- Short trips can start and finish between two CSV writes. Sample
+        -- without extra disk writes, and never let a failed sample stop heartbeats.
+        local started, states = os.clock(), {}
+        for i = 1, 10 do
+            task.wait(math.max(0, started + i - os.clock()))
+            if not alive() then return end
+            local ok, state = pcall(activity)
+            states[i] = ok and state or "O"
+        end
         tick = tick + 1
         local now, hn = os.time(), honey()
         if hn then
@@ -273,7 +293,7 @@ task.spawn(function()
             end
             lastH = hn
         end
-        if hn then pcall(statLog, now, hn) end
+        if hn then pcall(statLog, now, hn, table.concat(states)) end
         if tick % 6 == 0 and hn then
             samples[#samples + 1] = { t = now, m = madeNow(hn) }
             while #samples > 61 do table.remove(samples, 1) end
