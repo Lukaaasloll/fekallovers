@@ -296,7 +296,7 @@ local questOn = {}   -- flags we switched on for a quest (switched back off when
 Core.questOn = questOn  -- (auto-save leaves these out)
 local questUsed = {} -- throttle for quest toy/item use
 local function questUse(fn, name)
-    local wait = tostring(name):find("^feed:") and 300 or 60
+    local wait = tostring(name):find("^feed:") and 300 or tostring(name):find("^buytreat:") and 900 or 60
     if os.clock() - (questUsed[name] or -1e9) > wait then questUsed[name] = os.clock(); pcall(fn, name) end
 end
 loop(function()
@@ -349,18 +349,24 @@ loop(function()
                         local st = Hive.stats(30)
                         local have = tonumber(st and st.Eggs and st.Eggs[Hive.key(item)]) or 0
                         local x, y = Hive.selected()
-                        -- not enough Treats for the quest: buy the rest in the Treat Shop for honey, one at a time
-                        -- (the game's price: 100 honey for one, but 5,500 for a pack of 10 / 505K for 100), only
-                        -- while one costs at most 1,000 honey; "Buy Treats For Feed Quests" in Quests turns it off
+                        -- not enough Treats for the quest: buy the rest in the Treat Shop for honey, one at a time.
+                        -- The game's price climbs with every Treat you ever bought (100, 200, ... 1,200 after 11 -
+                        -- a pack of 10 costs the 10 steps at once), so: at most 5% of your honey per go (every
+                        -- 15 min), and a Treat costing over 1,000 only when that is under 1% of your honey.
+                        -- "Buy Treats For Feed Quests" in Quests turns it off
                         if item == "Treat" and have < n and f.questBuyTreats ~= false then
                             questUse(function()
                                 local IP = require(game:GetService("ReplicatedStorage").ItemPackages)
+                                local h0 = tonumber((Hive.stats(0) or {}).Honey) or 0
+                                local spent = 0
                                 for _ = 1, math.min(n - have, 100) do
                                     local st2 = Hive.stats(0)
                                     local c = IP.GetCost({ Type = "Treat", Category = "Eggs", Amount = 1 }, st2)
                                     if c and not c.Category then c = c[1] end
                                     local price = c and c.Category == "Honey" and tonumber(c.Amount)
-                                    if not price or price > 1000 or (tonumber(st2.Honey) or 0) < price * 3 then break end
+                                    if not price or price > math.max(1000, h0 * 0.01) or spent + price > math.max(5500, h0 * 0.05)
+                                        or (tonumber(st2.Honey) or 0) < price * 3 then break end
+                                    spent = spent + price
                                     A.buy("Treat", 1, "Eggs"); task.wait(0.3)
                                 end
                                 st = Hive.stats(0)
