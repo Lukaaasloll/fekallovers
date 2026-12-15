@@ -17,12 +17,12 @@ Key modules:
   core.lua (+ core_guard / core_workers / core_planters / core_memorymatch / core_quests .lua) - farm loop,
       convert, quests, dispensers, planters, Memory Match
   movement.lua  - travel. "Tween" = fly, "Walk" = PathfindingService walk (+ Rose jump, Red Cannon, glider).
-                  Flights are STRAIGHT LINES (the owner insists - never climb straight up / drop straight
-                  down): a clear line is flown as is. Sample the larger of horizontal distance and vertical
-                  change every 4 studs (up to 150 intervals per leg, player collision group). A blocked
-                  line gets one bend 14 studs over its worst obstacle, each half
-                  checked again (max 3 levels). E.g. Pine Tree -> Pineapple: 3 diagonal legs over Mountain Top
-                  instead of the spider tunnel. Always on, no menu switch.
+                  Flights are STRAIGHT LINES, rocks/hills don't matter (owner, 15 Dec 22:18 - don't add terrain
+                  bends or up/across/down). The ONLY exception, like Macroware: a line through the Werewolf /
+                  Cave Monster tunnel (box x -150..-25, y 40..118, z -215..-85; spawners WerewolfCave
+                  -128,76,-146 and CaveMonster1/2 -58,76,-185/-110) goes first to the front of Mountain Top
+                  (20,186,-165), then straight on (Pine Tree / Cactus / Pumpkin <-> Pineapple / Stump / Mountain).
+                  Verified by calculation; still watch a real flight on a Tween account. Always on, no switch.
                   M.rec() keeps the last 40 trip lines; problems are written to
                   Pollenix_bridge/move_issues<_account>.txt
   combat.lua    - bosses and mobs (always flies)
