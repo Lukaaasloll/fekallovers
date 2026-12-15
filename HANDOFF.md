@@ -119,3 +119,31 @@ watchdog, private link, accounts {name: watch, chrome_profile, link}).
 Discord: /pollenix accounts | account | status/farm/stats/rejoin/report with account: ...
 Watchdog: all accounts silent -> restart Roblox + rejoin; one account silent -> alert, and rejoin it via its own
 Chrome profile if set.
+
+
+8. PRIORITIES FOR THE NEXT ASSISTANT (in this order)
+----------------------------------------------------
+1) Verify in game what was built but never seen working (watch through bridge jobs + logs, fix what fails):
+   - King Beetle on the alt once it has 20 bees and median bee level 7 (progression status says what's missing);
+     first fight: fights on foot behind it, loot pickup, amulet offer handling (advance.lua bossOffers).
+   - Basic Sprinkler bought at route step 22 and placed in the field (Sprinkler Builder after arriving).
+   - Convert: stands in the middle of the hive pad; quest field stays until its task is done, then nearest.
+   - Top-bar pill: position next to Roblox's mic button, animations, click / drag.
+   - Flying over terrain on a Tween account (main): Pine Tree -> Pineapple must go over Mountain Top.
+2) Stability:
+   - move_issues_<account>.txt: any "trip storm" / "walk cancelled" -> find who restarts trips (seen once:
+     a new trip every 0.5 s at the Rose wall, cause not found).
+   - Executor detach / disconnect: last_words_<name>.txt, SSB watchdog with 2+ accounts (rejoin per account
+     via Chrome profile; restart all only when every account is silent).
+3) Progression from mid to end game (each step: test on the alt when it gets there):
+   - 25 bees: Bucko quests (blue) / Riley (red), Commando Chick; 35 bees: Spirit Bear petals -> Petal Wand,
+     Tunnel Bear, then Royal Jelly gifted rolling; Star Amulets Bronze..Supreme by gifted types (Supreme =
+     40 types + 10B), Moon Amulet, Coconut Crab (40 bees / lvl 11), Stump Snail after the Supreme.
+   - Ant Challenge quests are skipped (pass not bought); planters only when owned (Ticket items are never bought).
+   - Route items that need materials: Item Goals sources (itemgoals.lua) must cover each one.
+4) Efficiency on the alt (StatMonitor in SSB shows gather / convert / other): travel is ~17% with Walk;
+   ideas: do quest pollen in the best field when the quest allows any field, fewer far trips, boosters/dispensers
+   already used remotely.
+5) Main account with the owner: "Roll for 500B (SSA)" at the Supreme generator (prompt not captured yet).
+6) SSB.exe: test the Update button, mini window, per-account rejoin; keep pywebview API attributes private.
+Always: Czech replies, no premium currency, push + reload after each change, static checks before push.
