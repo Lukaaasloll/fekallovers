@@ -1,0 +1,41 @@
+# Builds SSB.exe (the SSB Discord bot with its window) on Windows and publishes it as the "ssb-latest" release.
+name: SSB.exe
+on:
+  push:
+    paths: ["ssb/**", ".github/workflows/ssb.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ssb/requirements.txt pyinstaller
+      - name: Build
+        working-directory: ssb
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name SSB
+          --collect-submodules winrt --collect-submodules pystray
+          --hidden-import statmonitor --hidden-import bot
+          ssb_app.py
+      - name: Smoke test (imports)
+        working-directory: ssb
+        run: python -c "import bot, statmonitor; print('ok', len(bot.accounts()))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SSB
+          path: ssb/dist/SSB.exe
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ssb-latest --yes --cleanup-tag || true
+          gh release create ssb-latest ssb/dist/SSB.exe --title "SSB.exe (latest build)" --notes "Built from ${GITHUB_SHA}. Put SSB.exe next to settings.txt / notify.json."
