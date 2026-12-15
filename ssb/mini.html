@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SSB mini</title>
+<style>
+  :root { --bg: #14161b; --panel: #1a1d23; --line: #262a32; --text: #d9dce1; --soft: #9aa0aa; --mute: #6c727d;
+    --honey: #e2b462; --sage: #8fc4a2; --rose: #d98b8b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 12.5px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+  body { border: 1px solid #2a2e36; border-radius: 12px; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 8px; padding: 9px 10px 8px 12px; border-bottom: 1px solid var(--line); cursor: move; }
+  header b { font-size: 13px; }
+  header .st { color: var(--mute); font-size: 11.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ib { width: 24px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; }
+  .ib:hover { background: #22262d; color: var(--text); }
+  .ib svg { width: 13px; height: 13px; }
+  ul { list-style: none; margin: 0; padding: 4px 0; overflow: auto; flex: 1; }
+  li { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 9px; padding: 6px 12px; }
+  li .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .h { color: var(--honey); font-variant-numeric: tabular-nums; }
+  li .f { font-size: 11px; color: var(--mute); width: 46px; text-align: right; }
+  li .f.on { color: var(--sage); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4f58; }
+  .dot.online { background: var(--sage); }
+  .dot.disconnected { background: var(--rose); }
+  .dot.connecting { background: var(--honey); }
+  .empty { color: var(--mute); padding: 14px 12px; }
+</style>
+</head>
+<body>
+<header class="pywebview-drag-region">
+  <svg width="16" height="16" viewBox="0 0 30 30"><path d="M15 3.5l9.5 5.5v11L15 25.5 5.5 20V9z" fill="#e2b462"/></svg>
+  <b>SSB</b><span class="dot" id="bd"></span><span class="st" id="bs"></span>
+  <button class="ib" id="open" title="Open SSB"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8.5 2.5h3v3M11.5 2.5L7 7M6 3H3.5a1 1 0 00-1 1v6.5a1 1 0 001 1H10a1 1 0 001-1V8"/></svg></button>
+  <button class="ib" id="close" title="Hide"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+</header>
+<ul id="list"><li class="empty">…</li></ul>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const BOT = { online: "online", connecting: "connecting…", stopped: "bot stopped" };
+let api;
+async function poll() {
+  try {
+    const s = await api.state(-1);
+    $("#bd").className = "dot " + s.bot; $("#bs").textContent = BOT[s.bot] || s.bot;
+    $("#list").innerHTML = s.accounts.length ? s.accounts.map(a => `<li><span class="dot ${a.state}"></span>
+      <span class="n">${esc(a.name)}</span><span class="h">${esc(a.honey)}</span>
+      <span class="f ${a.farm && a.state === "online" ? "on" : ""}">${a.state === "online" ? (a.farm ? "farming" : "idle") : esc(a.seen)}</span></li>`).join("")
+      : '<li class="empty">No account running Pollenix.</li>';
+  } catch (e) { }
+  setTimeout(poll, 3000);
+}
+$("#open").onclick = () => api.mini(false);
+$("#close").onclick = () => api.mini_hide();
+$("#list").ondblclick = () => api.mini(false);
+window.addEventListener("pywebviewready", () => { api = window.pywebview.api; poll(); });
+</script>
+</body>
+</html>

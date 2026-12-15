@@ -184,6 +184,33 @@ class Api:
     # no public attributes besides the methods: pywebview walks the js_api object and a Window in it broke the
     # whole bridge (the page showed, every call failed - no accounts, "Bot stopped")
     _window = None
+    _mini = None
+
+    def mini(self, on):
+        """on: the small always-on-top view instead of the big window; off: back to the big one."""
+        if not (self._window and self._mini):
+            return
+        if on:
+            self._mini.show()
+            self._window.hide()
+            self._shown = False
+        else:
+            self._mini.hide()
+            self._window.show()
+            self._shown = True
+            try:
+                self._window.restore()
+            except Exception:
+                pass
+
+    _shown = True
+
+    def visible(self):
+        return self._shown
+
+    def mini_hide(self):
+        if self._mini:
+            self._mini.hide()
 
     def state(self, log_from: int = 0):
         cfg = ssb.bot.cfg
@@ -201,7 +228,7 @@ class Api:
             })
         with _LOG_LOCK:
             total = len(LOG)
-            lines = LOG[log_from:] if log_from <= total else LOG[-300:]
+            lines = [] if log_from < 0 else (LOG[log_from:] if log_from <= total else LOG[-300:])
         return {"bot": RUN.status, "user": str(ssb.bot.user) if ssb.bot.is_ready() and ssb.bot.user else "",
                 "accounts": accs, "log": lines, "logEnd": total}
 
@@ -343,7 +370,7 @@ class Api:
 
 
 # ---------------------------------------------------------------- tray
-def make_tray(window):
+def make_tray(window, api=None):
     try:
         import pystray
         from PIL import Image, ImageDraw
@@ -366,7 +393,15 @@ def make_tray(window):
                 pass
             os._exit(0)
 
-    menu = pystray.Menu(pystray.MenuItem("Open SSB", lambda i, it: window.show(), default=True),
+    def open_main(i=None, it=None):
+        if api and api._mini:
+            api.mini(False)
+        else:
+            window.show()
+            if api:
+                api._shown = True
+    menu = pystray.Menu(pystray.MenuItem("Open SSB", open_main, default=True),
+                        pystray.MenuItem("Mini view", lambda i, it: api and api.mini(True)),
                         pystray.MenuItem("Quit", quit_all))
     icon = pystray.Icon("SSB", img, "SSB", menu)
     threading.Thread(target=icon.run, daemon=True).start()
@@ -387,12 +422,33 @@ def main():
     window = webview.create_window("SSB", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
                                    background_color="#14161B", hidden="--autostart" in sys.argv)
     api._window = window
-    tray = make_tray(window)
+    # the mini view: a small always-on-top card (bottom right) - shown when the big window is minimized
+    mini_w, mini_h, mx, my = 300, 210, None, None
+    try:
+        sc = webview.screens[0]
+        mx, my = sc.width - mini_w - 24, sc.height - mini_h - 64
+    except Exception:
+        pass
+    mini = webview.create_window("SSB mini", html=(RES_DIR / "mini.html").read_text(encoding="utf-8"), js_api=api,
+                                 width=mini_w, height=mini_h, x=mx, y=my, frameless=True, easy_drag=True, on_top=True,
+                                 resizable=False, hidden=True, background_color="#14161B")
+    api._mini = mini
+
+    def on_minimized():
+        if ssb.bot.cfg.get("mini_on_minimize", True):
+            api.mini(True)
+    try:
+        window.events.minimized += on_minimized
+    except Exception:
+        pass
+    mini.events.closing += lambda: (mini.hide(), False)[1]
+    tray = make_tray(window, api)
 
     def on_closing():
         if tray is None:
             return True            # no tray: closing quits
         window.hide()
+        api._shown = False
         return False
     window.events.closing += on_closing
     if ssb.TOKEN and ssb.OWNER_ID:
