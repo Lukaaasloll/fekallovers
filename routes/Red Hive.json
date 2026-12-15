@@ -96,6 +96,10 @@
     "Total": 20
   },
   {
+    "Type": "Purchase",
+    "Item": "Basic Sprinkler"
+  },
+  {
     "Type": "Farming Field",
     "Field": "Best"
   },
@@ -130,10 +134,6 @@
   {
     "Type": "Purchase",
     "Item": "Red Port-O-Hive"
-  },
-  {
-    "Type": "Purchase",
-    "Item": "Basic Sprinkler"
   },
   {
     "Type": "Purchase",
