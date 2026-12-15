@@ -78,13 +78,34 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
         local want = (Cfg.flags.autoDispensers and pick) or (Cfg.useDispensers and true) or nil
-        if want then
+        -- the game only hands it out when you stand at the toy (fired from across the map: nothing - verified,
+        -- the alt never got a Treat / Honey / Blueberry Dispenser or a Field Booster). So: go to the nearest
+        -- ready one when the farm isn't busy, use it there, carry on. A toy whose use didn't register (locked:
+        -- not enough bees / a quest first) is left alone for an hour; Glue (Gummy area) etc. out of reach skipped.
+        if want and S.alive() then
+            local me = S.position()
+            local best, bestD, bestPos
             for _, d in ipairs(A.DISPENSERS) do
-                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300
-                   and (Core.toyReadyIn(d) or 0) <= 0 then
-                    toyTried[d] = os.time()      -- a locked / missing toy is retried every 5 min at most
-                    pcall(A.useToy, d); task.wait(1.5)
+                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300 and (Core.toyReadyIn(d) or 0) <= 0 then
+                    local toy = workspace:FindFirstChild("Toys") and workspace.Toys:FindFirstChild(d)
+                    local plat = toy and toy:FindFirstChild("Platform")
+                    local pos = plat and plat:IsA("BasePart") and plat.Position or (toy and toy:GetPivot().Position)
+                    local dist = (pos and me) and (pos - me).Magnitude or math.huge
+                    if pos and dist < 3000 and (not bestD or dist < bestD) then best, bestD, bestPos = d, dist, pos end
                 end
+            end
+            if best and (bestD < 25 or (not Core.paused and not Combat.busy and not Core.converting and not Core.roboRound)) then
+                toyTried[best] = os.time()
+                local before = ((Hive.stats(0) or {}).ToyTimes or {})[best]
+                if bestD >= 25 then
+                    Core.paused, Core.pauseWhat = true, "Using " .. best
+                    pcall(function() Move.tweenTo(bestPos + Vector3.new(0, 3, 0)) end)
+                end
+                pcall(A.useToy, best); task.wait(1.5)
+                if bestD >= 25 then Core.paused, Core.pauseWhat = false, nil end
+                local after = ((Hive.stats(0) or {}).ToyTimes or {})[best]
+                if after == before then toyTried[best] = os.time() + 3300 end   -- didn't take: try again in an hour
+                Core.dispenserStatus = os.date("%H:%M ") .. best .. (after ~= before and " used" or " didn't work (locked?)")
             end
         end
         task.wait(15)
