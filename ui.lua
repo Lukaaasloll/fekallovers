@@ -325,8 +325,15 @@ local reopen = make("TextButton",{Name="ReopenPollenix",Size=UDim2.fromOffset(25
     BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
 corner(reopen,22)
 make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.9,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},reopen)
+reopen.ClipsDescendants = true
 local pillLogo = make("Frame",{Size=UDim2.fromOffset(26,26),Position=UDim2.fromOffset(10,9),BackgroundTransparency=1},reopen)
-hexFill(pillLogo, 13, 6.5, 6, T.accent); hexFill(pillLogo, 7.4, 16.5, 6, T.accent); hexFill(pillLogo, 18.6, 16.5, 6, T.accent)
+-- three honey cells, each in its own holder so they can light up one after another
+local pillCells = {}
+for i, xy in ipairs({ {13, 6.5}, {7.4, 16.5}, {18.6, 16.5} }) do
+    local h = make("Frame",{Size=UDim2.fromOffset(26,26),BackgroundTransparency=1},pillLogo)
+    hexFill(h, xy[1], xy[2], 6, T.accent)
+    pillCells[i] = h
+end
 local pillDot = make("Frame",{Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(43,10),BackgroundColor3=T.accent,BorderSizePixel=0},reopen)
 corner(pillDot,3)
 local pillWhat = make("TextLabel",{Size=UDim2.new(1,-130,0,16),Position=UDim2.fromOffset(54,6),BackgroundTransparency=1,Text="Pollenix",
@@ -342,6 +349,55 @@ local function short(n)
         if n >= u[1] then return ("%.2f%s"):format(n / u[1], u[2]) end
     end
     return tostring(math.floor(n))
+end
+-- animations: grows out of a circle when the menu hides, cells glow in turn while it farms, the dot breathes,
+-- new text fades in from below, honey counts up to the new value, hover lifts the glass a little
+local PILL_W = 250
+local pillAnim = { honey = 0, shown = 0, farming = false }
+local function tw(o, t, props, style) local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props); a:Play(); return a end
+local function setText(lbl, text)
+    if lbl.Text == text then return end
+    lbl.Text = text
+    local y = lbl.Position.Y.Offset
+    lbl.TextTransparency = 1
+    lbl.Position = UDim2.new(lbl.Position.X.Scale, lbl.Position.X.Offset, 0, y + 4)
+    tw(lbl, 0.35, { TextTransparency = 0, Position = UDim2.new(lbl.Position.X.Scale, lbl.Position.X.Offset, 0, y) })
+end
+reopen:GetPropertyChangedSignal("Visible"):Connect(function()
+    if not reopen.Visible then return end
+    reopen.Size = UDim2.fromOffset(44, 44)
+    reopen.BackgroundTransparency = 0.6
+    for _, l in ipairs({ pillWhat, pillSub, pillHoney }) do l.TextTransparency = 1 end
+    tw(reopen, 0.55, { Size = UDim2.fromOffset(PILL_W, 44), BackgroundTransparency = 0.28 }, Enum.EasingStyle.Back)
+    task.delay(0.18, function() for _, l in ipairs({ pillWhat, pillSub, pillHoney }) do tw(l, 0.4, { TextTransparency = 0 }) end end)
+end)
+reopen.MouseEnter:Connect(function() tw(reopen, 0.2, { BackgroundTransparency = 0.12 }) end)
+reopen.MouseLeave:Connect(function() tw(reopen, 0.25, { BackgroundTransparency = 0.28 }) end)
+do
+    local t0 = os.clock()
+    local conn
+    conn = game:GetService("RunService").RenderStepped:Connect(function()
+        if not gui.Parent then conn:Disconnect() return end
+        if not reopen.Visible then return end
+        local t = os.clock() - t0
+        for i, cell in ipairs(pillCells) do
+            local a = pillAnim.farming and (0.5 + 0.5 * math.sin(t * 2.6 - i * 2.1)) or 1
+            for _, b in ipairs(cell:GetChildren()) do b.BackgroundTransparency = 0.5 * (1 - a) end
+        end
+        local p = pillAnim.farming and (0.5 + 0.5 * math.sin(t * 3.2)) or 0
+        pillDot.Size = UDim2.fromOffset(6 + p * 2, 6 + p * 2)
+        pillDot.Position = UDim2.fromOffset(43 - p, 10 - p)
+        pillDot.BackgroundTransparency = 0.15 * p
+    end)
+end
+-- honey counts up (or down after a purchase) over ~0.7 s
+local honeyVal = make("NumberValue",{Value=0},reopen)
+honeyVal:GetPropertyChangedSignal("Value"):Connect(function() pillHoney.Text = short(honeyVal.Value) end)
+local function setHoney(n)
+    n = tonumber(n) or 0
+    if math.abs(n - honeyVal.Value) < 1 then return end
+    if honeyVal.Value == 0 then honeyVal.Value = n return end
+    tw(honeyVal, 0.7, { Value = n }, Enum.EasingStyle.Quad)
 end
 -- where Roblox's own top-bar buttons end (their width depends on chat / voice being on): the right edge of the
 -- left-hand top-bar items, read from CoreGui; 220 when it can't be read
@@ -379,8 +435,9 @@ task.spawn(function()
                 if Cfg.flags.routeRun and R and R.step then sub = ("Route %s/%s"):format(tostring(R.step), tostring(R.total or "?"))
                 elseif core.questStatus and core.questStatus ~= "None" then sub = tostring(core.questStatus)
                 else sub = core.running and "farming" or "farm off" end
-                pillWhat.Text, pillSub.Text = what, sub
-                pillHoney.Text = short(State.honey and State.honey())
+                setText(pillWhat, what); setText(pillSub, sub)
+                setHoney(State.honey and State.honey())
+                pillAnim.farming = core.running == true
                 pillDot.BackgroundColor3 = core.running and Color3.fromRGB(143, 196, 162) or Color3.fromRGB(120, 122, 130)
             end)
             if not (Cfg.flags.pillX and Cfg.flags.pillY) then placePill() end
