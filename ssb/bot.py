@@ -663,15 +663,18 @@ def accounts() -> list[dict]:
     out = []
     if not POLLENIX_BRIDGE.is_dir():
         return out
+    now = time.time()
     for p in POLLENIX_BRIDGE.glob("heartbeat*.json"):
         try:
             hb = json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
+            if not isinstance(hb, dict):
+                continue
+            hb["age"] = max(0.0, now - float(hb.get("t", 0) or 0))
+        except (OSError, ValueError, TypeError, OverflowError):
             continue
         stem = p.stem
         hb["name"] = hb.get("name") or (stem[len("heartbeat_"):] if stem.startswith("heartbeat_") else "main")
         hb["tag"] = stem[len("heartbeat"):]          # "" = main, "_<name>" = its stats files
-        hb["age"] = max(0.0, time.time() - float(hb.get("t", 0) or 0))
         out.append(hb)
     out.sort(key=lambda h: h["age"])
     return out
@@ -937,18 +940,8 @@ def read_json(name: str) -> dict | None:
         return None
 
 
-def newest_heartbeat() -> dict | None:
-    """Every account writes its own heartbeat (main: heartbeat.json, others: heartbeat_<name>.json). Roblox is
-    killed for ALL of them on a rejoin, so act only when none of them answers: take the newest."""
-    best = None
-    for p in POLLENIX_BRIDGE.glob("heartbeat*.json"):
-        try:
-            hb = json.loads(p.read_text(encoding="utf-8"))
-            if best is None or float(hb.get("t", 0)) > float(best.get("t", 0)):
-                best = hb
-        except Exception:
-            pass
-    return best
+def account_alive(account: dict, limit: int) -> bool:
+    return account["age"] <= limit and not account.get("disconnected")
 
 
 def in_other_game() -> bool:
@@ -1039,13 +1032,12 @@ async def account_watch_loop():
             accs = accounts()
             if not accs:
                 continue
-            any_alive = any(a["age"] <= limit and not a.get("disconnected") for a in accs)
+            any_alive = any(account_alive(a, limit) for a in accs)
             for a in accs:
                 name = a["name"]
                 c = bot.cfg.get("accounts", {}).get(name, {})
                 st = state.setdefault(name, {"alive": False, "alerted": False, "tries": 0, "last": 0.0})
-                bad = a["age"] > limit or bool(a.get("disconnected"))
-                if not bad:
+                if account_alive(a, limit):
                     if st["alerted"]:
                         await bot.dm(f"✅ **{name}** is running again.", ping=False)
                     st.update(alive=True, alerted=False, tries=0)
@@ -1080,16 +1072,19 @@ async def watchdog_loop():
                 continue
             now = time.time()
             limit = max(2, int(bot.cfg.get("watchdog_minutes", 4))) * 60
-            hb = newest_heartbeat()
+            accs = accounts()
             problem = None
-            if not await asyncio.to_thread(roblox_running):
-                problem = "Roblox is closed"
-            elif in_other_game():
-                problem = None                                   # you're playing something else
-            elif hb is None or now - float(hb.get("t", 0)) > limit:
-                problem = f"Pollenix stopped answering ({int((now - float((hb or {}).get('t', now - limit))) // 60)} min)"
-            elif hb.get("disconnected"):
-                problem = "disconnected (" + str(hb["disconnected"])[:80] + ")"
+            # A disconnected client can still write the newest heartbeat. A global
+            # restart would also kill healthy clients, even ones with watch disabled.
+            if not any(account_alive(a, limit) for a in accs) and not in_other_game():
+                if not await asyncio.to_thread(roblox_running):
+                    problem = "Roblox is closed"
+                elif not accs:
+                    problem = "No Pollenix heartbeats"
+                elif accs[0]["age"] > limit:
+                    problem = f"Pollenix stopped answering ({int(accs[0]['age'] // 60)} min)"
+                else:
+                    problem = "disconnected (" + str(accs[0]["disconnected"])[:80] + ")"
             if not problem:
                 if tries and bad_since:
                     await bot.dm("✅ **Watchdog:** Pollenix is running again.", ping=False)

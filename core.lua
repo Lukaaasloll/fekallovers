@@ -634,6 +634,38 @@ local function walkStep(pt)
     end
 end
 
+-- Crossing the centre at speed isn't arrival. Wait for the character to
+-- settle on the pad and correct any overshoot without starting another trip.
+local function centerOnPad(hive, trip)
+    local flat = V(1, 0, 1)
+    local deadline, stillSince = os.clock() + 3, nil
+    while live() and not Core.paused and not Combat.busy and not Move.stopped and Move._gen == trip do
+        local _, root, hum = S.char()
+        if not root or not hum or hum.Health <= 0 or root.Anchored then return false end
+        local offset = root.Position - hive
+        local distance = (offset * flat).Magnitude
+        if distance > 16 or math.abs(offset.Y) > 10 then return false end
+        if distance > 1 then
+            hum:MoveTo(V(hive.X, root.Position.Y, hive.Z))
+        else
+            hum:Move(Vector3.zero, false)
+        end
+        local now = os.clock()
+        if distance <= 1 and hum.FloorMaterial ~= Enum.Material.Air and (root.AssemblyLinearVelocity * flat).Magnitude < 1 then
+            stillSince = stillSince or now
+            if now - stillSince >= 0.3 then return true end
+        else
+            stillSince = nil
+        end
+        if now >= deadline then
+            hum:Move(Vector3.zero, false)
+            return distance <= 8
+        end
+        task.wait(0.05)
+    end
+    return false
+end
+
 -- convert: Hive (ToggleHoneyMaking, wait until empty) or Converter fallback
 local function convert()
     local hrp = S.position(); if not hrp then return end
@@ -654,21 +686,12 @@ local function convert()
     local hive = S.hivePosition()
     if hive then
         Core.converting = true
-        Move.tweenTo(hive)
-        -- walking stops ~3.5 studs short of a target: step onto the middle of the pad (asked: it stood at the
-        -- edge of the circle)
-        pcall(function()
-            local ch, root = S.char()
-            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-            if not (root and hum) or root.Anchored then return end
-            local flat = Vector3.new(1, 0, 1)
-            local t1 = os.clock()
-            while ((root.Position - hive) * flat).Magnitude > 1 and os.clock() - t1 < 2 do
-                hum:MoveTo(Vector3.new(hive.X, root.Position.Y, hive.Z)); task.wait(0.1)
-            end
-            hum:MoveTo(root.Position)
-        end)
-        task.wait(0.4)
+        if not Move.tweenTo(hive) or not centerOnPad(hive, Move._gen) then
+            Core.converting = false
+            restoreMask()
+            return
+        end
+        local trip, corrected = Move._gen, false
         if not S.isMakingHoney() then A.toggleHoney() end
         local t0, last, lastDrop = os.clock(), nil, os.clock()
         local savedBox = Core._fieldBox
@@ -693,6 +716,14 @@ local function convert()
             end
             local cur = select(1, S.pollen())
             if (not cur) or cur == 0 then break end
+            if not Core.roboRound then
+                if Combat.busy or Core.paused or Move._gen ~= trip then break end
+                local pos = S.position()
+                if not corrected and pos and ((pos - hive) * V(1, 0, 1)).Magnitude > 1.5 then
+                    corrected = true
+                    if not centerOnPad(hive, trip) then break end
+                end
+            end
             if not last or cur < last then lastDrop = os.clock() end
             last = cur
             if os.clock() - lastDrop > 20 then  -- not converting (moved off the pad?) - re-toggle once
