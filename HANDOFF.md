@@ -1,4 +1,4 @@
-POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:05)
+POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:10)
 ====================================================
 (Cesky: tohle je predavaci popis projektu pro dalsiho AI asistenta, napr. Codex. Posli mu cely soubor.)
 
@@ -30,7 +30,8 @@ Key modules:
   itemgoals.lua, amulet.lua, hive.lua (cellInfo falls back to stats.Honeycomb), sessionstats.lua (heartbeat
                   + stats log), webhook.lua, ui.lua (menu; hidden menu = status pill in Roblox's top bar right after its
                   menu/chat/mic buttons - edge read from CoreGui.TopBarApp, 220 px fallback, draggable, position
-                  saved in flags pillX/pillY), config.lua
+                  saved in flags pillX/pillY; animated: grows from a circle, cells glow while farming, breathing dot,
+                  text fades in, honey counts up), config.lua
   bridge.lua    - file bridge (see 3.)
 
 
