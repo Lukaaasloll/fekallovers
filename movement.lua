@@ -69,44 +69,30 @@ return function(req)
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
-    -- the highest floor under the straight line a -> b (sampled from high above, as the
-    -- player collides - invisible field boxes don't count). Flying straight with noclip went through hills and
-    -- tunnels: from the 15-bee zone to the 10-bee zone it always crossed the spider tunnel (deadly).
-    local skyRay = RaycastParams.new()
-    skyRay.FilterType = Enum.RaycastFilterType.Exclude
-    skyRay.RespectCanCollide = true
-    pcall(function() skyRay.CollisionGroup = "Players" end)
-    -- Find the largest clearance deficit on this leg, or nil for a clear line.
-    local function worstSpot(a, b)
-        skyRay.FilterDescendantsInstances = { Players.LocalPlayer.Character }
-        local flatD = ((b - a) * Vector3.new(1, 0, 1)).Magnitude
-        -- A steep descent can drop 100 studs in just 36 horizontal studs.
-        -- Check both axes so short legs don't cut through the Sticker Printer ledge.
-        local span = math.max(flatD, math.abs(b.Y - a.Y))
-        local n = math.clamp(math.ceil(span / 4), 1, 150)
-        local worst, wp
+    M.overTerrain = true    -- always on (no menu switch - asked)
+    -- The owner's rule (like Macroware): straight lines, rocks don't matter - ONLY the Werewolf / Cave Monster
+    -- tunnel between the 15-bee zone (Cactus / Pumpkin / Pine Tree, y 66) and the east (Mountain Top,
+    -- Pineapple, Stump) is avoided: a line through it goes first to the front of Mountain Top, then on.
+    -- Tunnel box from the spawners: WerewolfCave (-128,76,-146), CaveMonster1/2 (-58,76,-185/-110).
+    local TUNNEL_MIN, TUNNEL_MAX = Vector3.new(-150, 40, -215), Vector3.new(-25, 118, -85)
+    local MOUNTAIN_FRONT = Vector3.new(20, 186, -165)        -- west edge of Mountain Top Field, a bit above
+    local function inTunnel(p)
+        return p.X > TUNNEL_MIN.X and p.X < TUNNEL_MAX.X and p.Y > TUNNEL_MIN.Y and p.Y < TUNNEL_MAX.Y
+            and p.Z > TUNNEL_MIN.Z and p.Z < TUNNEL_MAX.Z
+    end
+    local function crossesTunnel(a, b)
+        if inTunnel(a) or inTunnel(b) then return false end    -- going into the tunnel on purpose (a fight)
+        local n = math.clamp(math.ceil((b - a).Magnitude / 4), 1, 300)
         for i = 1, n - 1 do
-            local p = a:Lerp(b, i / n)
-            local r = workspace:Raycast(Vector3.new(p.X, 650, p.Z), Vector3.new(0, -900, 0), skyRay)
-            if r then
-                -- A flat trip at normal standing height needs no detour.
-                local over = r.Position.Y - (p.Y - STAND)
-                if over > 0 and (not worst or over > worst) then worst, wp = over, Vector3.new(p.X, r.Position.Y, p.Z) end
-            end
+            if inTunnel(a:Lerp(b, i / n)) then return true end
         end
-        return wp
+        return false
     end
-    -- straight lines all the way (asked: no climbing straight up / dropping straight down): a clear line is flown
-    -- as it is; a blocked one gets ONE bend over its worst obstacle (14 studs above it), each half checked again
-    local function straightRoute(a, b, depth)
-        local w = (depth or 0) < 3 and worstSpot(a, b)
-        if not w then return { b } end
-        local bend = w + Vector3.new(0, 14, 0)
-        local out = straightRoute(a, bend, (depth or 0) + 1)
-        for _, p in ipairs(straightRoute(bend, b, (depth or 0) + 1)) do out[#out + 1] = p end
-        return out
+    local function tunnelRoute(a, b)
+        if crossesTunnel(a, b) then return { MOUNTAIN_FRONT, b } end
+        return { b }
     end
-    M.overTerrain = true    -- always: over hills / tunnels in straight lines (no menu switch - asked)
+    M.crossesTunnel = crossesTunnel
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal, myGen)
@@ -147,8 +133,8 @@ return function(req)
                 leg(Vector3.new(target.X, y, target.Z))
                 leg(target, 4)
             elseif M.overTerrain and flat > 30 then
-                local pts = straightRoute(root.Position, target)
-                if #pts > 1 then pcall(M.rec, ("over terrain: %d straight legs"):format(#pts)) end
+                local pts = tunnelRoute(root.Position, target)
+                if #pts > 1 then pcall(M.rec, "tunnel ahead: via the front of Mountain Top") end
                 for _, p in ipairs(pts) do leg(p) end
             else
                 leg(target)
