@@ -847,7 +847,7 @@ function Core.run()
                 -- a flight from here cancelled theirs, so the planter flew towards Spider Field every 45 s
                 -- and got pulled back to the farm field halfway (verified: "could not plant" over and over)
                 if Core.paused or Combat.busy or Core.converting then task.wait(0.2); continue end
-                if Move.log then pcall(Move.log, ("farm %s (running=%s) -> field %s"):format(tostring(Core._id), tostring(Core.running), tostring(fld))) end
+                if Move.rec then pcall(Move.rec, ("farm -> field %s"):format(tostring(fld))) end
                 Move.tweenTo(center + off)
                 local here = S.position()
                 -- only when we really got there (a cancelled flight used to fire it mid-air:

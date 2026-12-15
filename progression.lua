@@ -57,6 +57,21 @@ function P.avgLevel()
     end)
     return n > 0 and sum / n or 0
 end
+-- median bee level: a freshly hatched level-1 bee pulled the average under the boss gate every time the
+-- hive grew (6.0 -> 5.7 at 18 bees) although the hive was no weaker
+function P.medianLevel()
+    local lv = {}
+    pcall(function()
+        for x = 1, 5 do for y = 1, 10 do
+            local i = Hive and Hive.cellInfo(x, y)
+            if i and i.name ~= "Empty" then lv[#lv + 1] = tonumber(i.level) or 1 end
+        end end
+    end)
+    if #lv == 0 then return 0 end
+    table.sort(lv)
+    local m = (#lv + 1) / 2
+    return (lv[math.floor(m)] + lv[math.ceil(m)]) / 2
+end
 function P.stage(bees)
     local cur
     for _, st in ipairs(STAGES) do if bees >= st.bees then cur = st end end
@@ -191,7 +206,7 @@ task.spawn(function()
                 -- King Beetle and Commando Chick early (King Beetle Amulet, Mythic Egg at 50 Commando kills),
                 -- Tunnel Bear mid, Coconut Crab late (guides: not before a strong hive / Vicious Lv12), Stump Snail
                 -- only after the Supreme Star Amulet (its Shell Amulet - guides), Mondo Chick never on its own
-                local lvl = P.avgLevel()
+                local lvl = P.medianLevel()
                 local stats = Hive and Hive.stats(60)
                 local supreme = false
                 pcall(function()
@@ -204,7 +219,7 @@ task.spawn(function()
                     if bees >= b.bees and lvl >= b.level and (not b.supreme or supreme) then on("boss_" .. b.name) end
                 end
                 P.goal = cur and (cur.name .. ": " .. cur.goal) or nil
-                P.status = os.date("%H:%M ") .. msg .. (" | avg bee level %.1f"):format(lvl)
+                P.status = os.date("%H:%M ") .. msg .. (" | bee level median %.1f, avg %.1f"):format(lvl, P.avgLevel())
             end
         elseif next(turnedOn) then
             -- switched off: undo only what progression turned on itself

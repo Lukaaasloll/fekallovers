@@ -6,6 +6,25 @@ return function(req)
     -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
     local function blocked() local b = M.blocker; return b and b() end
+    -- movement trace: the last 40 lines always in memory; a problem (cancelled / stuck / error / a trip storm)
+    -- writes them to Pollenix_bridge/move_issues<account>.txt, so a stuck walk leaves its story behind
+    local ring, issueLog, lastDump, tripTimes = {}, {}, 0, {}
+    local BAD = { "cancelled", "error", "stuck", "failed", "off the path", "didn't", "storm" }
+    function M.rec(s)
+        s = os.date("%H:%M:%S ") .. tostring(s)
+        ring[#ring + 1] = s; if #ring > 40 then table.remove(ring, 1) end
+        if M.log then pcall(M.log, s) end
+        local bad = false
+        for _, k in ipairs(BAD) do if s:find(k, 1, true) then bad = true break end end
+        if bad and os.clock() - lastDump > 20 and writefile then
+            lastDump = os.clock()
+            issueLog[#issueLog + 1] = "---- " .. s
+            for _, l in ipairs(ring) do issueLog[#issueLog + 1] = l end
+            while #issueLog > 400 do table.remove(issueLog, 1) end
+            local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+            pcall(writefile, "Pollenix_bridge/move_issues" .. tag .. ".txt", table.concat(issueLog, "\n"))
+        end
+    end
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
     M.skyRoute, M.skyMin, M.skyHeight = false, 180, 45  -- "Fly High On Long Trips" (off: straight line)
@@ -159,7 +178,7 @@ return function(req)
         return nil, g
     end
     local flat = Vector3.new(1, 0, 1)
-    local function dbg(...) if M.log then pcall(M.log, string.format(...)) end end
+    local function dbg(...) local ok, s = pcall(string.format, ...); M.rec(ok and s or tostring((...))) end
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
     local function stepTo(pos, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
@@ -432,7 +451,13 @@ return function(req)
         if M.stopped or blocked() then return false end
         M._gen = M._gen + 1
         local myGen = M._gen
-        if M.log then pcall(M.log, "trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300))) end
+        -- more than 8 trips in 10 s = something keeps restarting the trip (seen at the Rose wall on the way to
+        -- Cactus: a new trip every 0.5 s, the walk never got anywhere)
+        local now = os.clock()
+        tripTimes[#tripTimes + 1] = now
+        while tripTimes[1] and now - tripTimes[1] > 10 do table.remove(tripTimes, 1) end
+        M.rec("trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300)))
+        if #tripTimes > 8 then M.rec(("trip storm: %d trips in 10 s"):format(#tripTimes)) end
         if M.method == "Walk" then
             local ok, done = pcall(walkTo, goal, myGen)
             if ok and done then return true end
