@@ -327,6 +327,10 @@ return function(req)
     local function viaRose(target, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         if not onPlateau(target) or onPlateau(root.Position) or root.Position.Y > 40 then return false end
+        -- the jump needs ~13 studs (ledge y 4.5 -> platform y 17): JumpPower 55 (no boots, the alt) gives 7.9 -
+        -- it jumped at the wall for 9 s, failed and walked round anyway. Height = JumpPower^2 / (2 x gravity)
+        local jh = hum.UseJumpPower and (hum.JumpPower ^ 2) / (2 * workspace.Gravity) or hum.JumpHeight
+        if jh < 13 then return false end
         dbg("via Rose -> ramp")
         if not walkPath(ROSE_GROUND, myGen) then return false end
         for _ = 1, 4 do                                     -- jump straight up by the wall, then move onto the top
