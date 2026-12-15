@@ -788,6 +788,13 @@ Core._id = tostring(SID) .. "/" .. tostring(math.random(1, 1e6))
 function Core.run()
     Core.running = true
     if Cfg.redeemOnStart then pcall(A.redeemAll) end
+    if Cfg.flags.itemGoalOn and not Core.goalField then
+        local goal = Cfg.flags.itemGoal
+        local ok, field = pcall(function() return req("itemgoals").initialField(Core) end)
+        if ok and Cfg.flags.itemGoalOn and Cfg.flags.itemGoal == goal and not Core.goalField then
+            Core.goalField = field
+        end
+    end
     local wasDead = false
     while live() do
       if Combat.busy or Core.paused then

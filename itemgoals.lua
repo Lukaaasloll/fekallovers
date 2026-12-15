@@ -226,6 +226,44 @@ local function fmtH(x)
     return tostring(math.floor(x))
 end
 
+local function missingMaterials(plan)
+    -- base materials still missing
+    local missing = {}
+    for k, n in pairs(plan.base) do missing[#missing + 1] = { k = k, n = n } end
+    -- Stable order across ticks. Work on fruit before incidental token drops.
+    local function priority(k)
+        if not SOURCES[k] then return 4 end
+        if not SOURCES[k].field then return 3 end
+        if k == "MoonCharm" or k == "Gumdrops" or k == "Stinger" then return 2 end
+        return 1
+    end
+    table.sort(missing, function(a, b)
+        local x, y = priority(a.k), priority(b.k)
+        if x ~= y then return x < y end
+        return a.k < b.k
+    end)
+    return missing
+end
+
+local function fieldTarget(missing, core)
+    if not core then return end
+    for _, m in ipairs(missing) do
+        local src = SOURCES[m.k]
+        if m.n > 0 and src and src.field and core.fieldOpen(src.field) then return m end
+    end
+end
+
+-- A saved goal can load before the new core is published. Resolve just the
+-- destination for the first walk without running a second purchase cycle.
+function G.initialField(core)
+    local f = Cfg.flags
+    if not f.itemGoalOn or not f.itemGoal or f.itemGoal == "" then return nil end
+    local plan = G.plan(f.itemGoal, f.itemGoalQty)
+    if plan.owned or plan.how == "unknown" or #plan.other > 0 then return nil end
+    local target = fieldTarget(missingMaterials(plan), core)
+    return target and SOURCES[target.k].field
+end
+
 -- dry = only work out the plan and the status lines ("Check What's Missing"): no buying, blending or switching
 local function step(dry)
     local f = Cfg.flags
@@ -251,21 +289,7 @@ local function step(dry)
         if not dry then restore() end
         return
     end
-    -- base materials still missing
-    local missing = {}
-    for k, n in pairs(plan.base) do missing[#missing + 1] = { k = k, n = n } end
-    -- Stable order across ticks. Work on fruit before incidental token drops.
-    local function priority(k)
-        if not SOURCES[k] then return 4 end
-        if not SOURCES[k].field then return 3 end
-        if k == "MoonCharm" or k == "Gumdrops" or k == "Stinger" then return 2 end
-        return 1
-    end
-    table.sort(missing, function(a, b)
-        local x, y = priority(a.k), priority(b.k)
-        if x ~= y then return x < y end
-        return a.k < b.k
-    end)
+    local missing = missingMaterials(plan)
     local st = Hive.stats(5) or {}
     -- materials the shops sell for HONEY (Royal Jelly at the Jelly Dispenser 1M each, Treats 10K): buy what's
     -- missing with spare honey ("Buy materials with honey", keeps "Keep honey" in reserve). Never Tickets.
@@ -331,13 +355,13 @@ local function step(dry)
     -- go get the first base material that has a known source
     local core = getgenv and getgenv().Pollenix
     local boost = {}
-    local focus, target
+    local focus
+    local target = fieldTarget(missing, core)
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
         boost[m.k] = true
         if src and m.n > 0 then
             focus = focus or m
-            if not target and src.field and core and core.fieldOpen(src.field) then target = m end
         end
         if src and not dry then
             for _, d in ipairs(src.disp or {}) do
