@@ -52,6 +52,8 @@
   @keyframes pulse { 50% { opacity: .45; } }
   .botbtns { display: flex; gap: 6px; }
 
+  .update { margin: 0 4px 12px; padding: 10px 12px; border: 1px solid rgba(226, 180, 98, .25); background: var(--honey-dim);
+    border-radius: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   /* buttons */
   .btn { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 8px; padding: 6px 12px; cursor: pointer;
     color: var(--text); transition: background .15s, border-color .15s; white-space: nowrap; }
@@ -165,6 +167,10 @@
     <a data-p="settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.3" fill="#111318"/><circle cx="10.5" cy="8" r="1.3" fill="#111318"/><circle cx="5" cy="11.5" r="1.3" fill="#111318"/></svg>Settings</a>
     <a data-p="log"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6l2 2-2 2M8.5 10.5H11"/></svg>Log</a>
   </nav>
+  <div class="update" id="updBox" style="display:none">
+    <div><b>Update ready</b><div class="muted" style="font-size:12px">A newer SSB is out.</div></div>
+    <button class="btn sm accent" id="updNow">Update</button>
+  </div>
   <div class="side-foot">
     <div class="botline"><span class="dot" id="botdot"></span><span id="botstate">Bot stopped</span></div>
     <div class="botuser" id="botuser"></div>
@@ -220,6 +226,7 @@
       <div class="row"><div><div class="t">Bot events</div><div class="d">Online / offline, live view, strangers using commands.</div></div><label class="sw"><input type="checkbox" id="sEv"><i></i></label></div>
       <div class="row"><div><div class="t">Start with Windows</div><div class="d">Starts in the tray and logs the bot in.</div></div><label class="sw"><input type="checkbox" id="sAuto"><i></i></label></div>
       <div class="row"><div><div class="t">App folder</div><div class="d" id="folder"></div></div><button class="btn sm" id="openFolder">Open</button></div>
+      <div class="row"><div><div class="t">Version</div><div class="d" id="verInfo">…</div></div><button class="btn sm" id="checkUpd">Check for updates</button></div>
     </div>
     <div class="savebar"><button class="btn accent" id="saveSettings">Save settings</button></div>
   </section>
@@ -376,6 +383,17 @@ $("#saveSettings").onclick = async () => {
   toast(r.text, r.ok); if (r.ok) loadSettings();
 };
 $("#openFolder").onclick = () => api.open_folder();
+async function checkUpdate(loud) {
+  const u = await api.update_info();
+  const cur = (u.current || "dev").slice(0, 7);
+  if (u.error) { $("#verInfo").textContent = "build " + cur + " · couldn't check: " + u.error; if (loud) toast("Couldn't check for updates.", false); return; }
+  $("#verInfo").textContent = "build " + cur + (u.newer ? " · " + (u.latest || "").slice(0, 7) + " is available" : " · up to date");
+  $("#updBox").style.display = u.newer ? "flex" : "none";
+  if (loud) toast(u.newer ? "An update is available." : "You have the latest SSB.");
+}
+async function doUpdate() { toast("Downloading the update…"); const r = await api.update_now(); toast(r.text, r.ok); }
+$("#checkUpd").onclick = () => checkUpdate(true);
+$("#updNow").onclick = doUpdate;
 
 /* bot + polling */
 $("#bStart").onclick = async () => toast(await api.bot("start"));
@@ -401,7 +419,10 @@ async function poll() {
   }
   setTimeout(poll, 2000);
 }
-window.addEventListener("pywebviewready", () => { api = window.pywebview.api; poll(); loadSettings(); });
+window.addEventListener("pywebviewready", () => {
+  api = window.pywebview.api; poll(); loadSettings();
+  setTimeout(() => checkUpdate(false), 4000); setInterval(() => checkUpdate(false), 3 * 3600 * 1000);
+});
 </script>
 </body>
 </html>

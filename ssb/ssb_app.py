@@ -127,6 +127,57 @@ class Runner:
 
 RUN = Runner()
 
+# ---------------------------------------------------------------- updates (GitHub release "ssb-latest")
+RELEASE_API = "https://api.github.com/repos/Lukaaasloll/fekallovers/releases/tags/ssb-latest"
+UPDATE_EXE = APP_DIR / "SSB_update.exe"
+
+
+def build_id() -> str:
+    try:
+        return (RES_DIR / "build_id.txt").read_text(encoding="utf-8").strip()
+    except Exception:
+        return "dev"
+
+
+def apply_update_if_waiting():
+    """SSB_update.exe next to SSB.exe: swap it in (a tiny script waits until this process is gone) and restart."""
+    if not getattr(sys, "frozen", False) or not UPDATE_EXE.exists():
+        return
+    me = Path(sys.executable)
+    if me.resolve() == UPDATE_EXE.resolve():
+        return
+    script = APP_DIR / "ssb_update.cmd"
+    script.write_text(
+        "@echo off\r\ncd /d \"%~dp0\"\r\n"
+        f":wait\r\ntimeout /t 1 /nobreak >nul\r\nmove /y \"{UPDATE_EXE.name}\" \"{me.name}\" >nul 2>&1 || goto wait\r\n"
+        f"start \"\" \"{me.name}\"\r\n(goto) 2>nul & del \"%~f0\"\r\n", encoding="utf-8")
+    subprocess.Popen(["cmd", "/c", str(script)], cwd=str(APP_DIR), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    os._exit(0)
+
+
+def check_update() -> dict:
+    import urllib.request
+    req = urllib.request.Request(RELEASE_API, headers={"User-Agent": "SSB", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        rel = json.loads(r.read().decode())
+    body = rel.get("body") or ""
+    latest = body.split("Built from ", 1)[1].split(".")[0].strip() if "Built from " in body else ""
+    asset = next((a for a in rel.get("assets", []) if a.get("name", "").lower() == "ssb.exe"), None)
+    return {"latest": latest, "current": build_id(), "url": asset and asset.get("browser_download_url"),
+            "newer": bool(latest and asset and latest != build_id() and build_id() != "dev")}
+
+
+def download_update(url: str):
+    import urllib.request
+    tmp = APP_DIR / "SSB_update.part"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SSB"}), timeout=120) as r, open(tmp, "wb") as f:
+        while True:
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+    os.replace(tmp, UPDATE_EXE)
+
 
 # ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)
 class Api:
@@ -265,6 +316,24 @@ class Api:
             return {"ok": True, "text": "Saved."}
         return {"ok": False, "text": ""}
 
+    def update_info(self):
+        try:
+            return check_update()
+        except Exception as e:
+            return {"error": str(e), "current": build_id()}
+
+    def update_now(self):
+        try:
+            info = check_update()
+            if not info.get("url"):
+                return {"ok": False, "text": "No download found."}
+            download_update(info["url"])
+        except Exception as e:
+            return {"ok": False, "text": f"Update failed: {e}"}
+        RUN.stop()
+        threading.Timer(1.5, apply_update_if_waiting).start()
+        return {"ok": True, "text": "Updating - SSB restarts in a moment."}
+
     def open_folder(self):
         os.startfile(str(APP_DIR))
 
@@ -305,6 +374,7 @@ def make_tray(window):
 
 
 def main():
+    apply_update_if_waiting()
     try:
         import webview
     except Exception as e:

@@ -18,13 +18,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r ssb/requirements.txt pyinstaller
+      - name: Build id
+        shell: bash
+        run: echo "${GITHUB_SHA}" > ssb/build_id.txt
       - name: Build
         working-directory: ssb
         run: >
           pyinstaller --noconfirm --onefile --windowed --name SSB
           --collect-submodules winrt --collect-submodules pystray
           --hidden-import statmonitor --hidden-import bot --hidden-import ssb_tk
-          --collect-all webview --add-data "ui.html;."
+          --collect-all webview --add-data "ui.html;." --add-data "build_id.txt;."
           ssb_app.py
       - name: Smoke test (imports)
         working-directory: ssb
