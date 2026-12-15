@@ -70,9 +70,10 @@ def dur(s: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def load(bridge: Path):
+def load(bridge: Path, tag: str = ""):
+    """tag: "" = the main account, "_<name>" = another account (stats_log_<name>.csv / stats_extra_<name>.json)."""
     rows = []
-    p = bridge / "stats_log.csv"
+    p = bridge / f"stats_log{tag}.csv"
     if not p.exists():
         return rows, {}
     for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -94,7 +95,7 @@ def load(bridge: Path):
             continue
     extra = {}
     try:
-        extra = json.loads((bridge / "stats_extra.json").read_text(encoding="utf-8"))
+        extra = json.loads((bridge / f"stats_extra{tag}.json").read_text(encoding="utf-8"))
     except Exception:
         pass
     return rows, extra
@@ -185,9 +186,9 @@ def _times(rows, step=10):
     return g, c, o
 
 
-def render(bridge_dir, hours: float = 1.0) -> bytes | None:
+def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:
     bridge = Path(bridge_dir)
-    rows, extra = load(bridge)
+    rows, extra = load(bridge, tag)
     if len(rows) < 6:
         return None
     t1 = rows[-1]["t"]

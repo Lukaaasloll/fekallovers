@@ -146,7 +146,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("SSB - Screen Share Bot")
-        self.geometry("880x560")
+        self.geometry("1040x720")
         self.minsize(720, 440)
         try:
             self.iconbitmap(default=str(Path(getattr(sys, "_MEIPASS", APP_DIR)) / "ssb.ico"))
@@ -170,6 +170,7 @@ class App(tk.Tk):
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self._accounts_tab(nb)
+        self._stats_tab(nb)
         self._settings_tab(nb)
         self._log_tab(nb)
 
@@ -299,6 +300,92 @@ class App(tk.Tk):
             ssb.bot.save()
             w.destroy()
         ttk.Button(frm, text="Save", command=save).grid(row=3, column=1, sticky="e", pady=(14, 0))
+
+    # --- StatMonitor: the same image the webhook posts, live in the window (any account, 1-24 h)
+    def _stats_tab(self, nb):
+        f = ttk.Frame(nb, padding=6)
+        nb.add(f, text="StatMonitor")
+        bar = ttk.Frame(f)
+        bar.pack(fill="x")
+        ttk.Label(bar, text="Account:").pack(side="left")
+        self.sm_acc = tk.StringVar()
+        self.sm_accbox = ttk.Combobox(bar, textvariable=self.sm_acc, width=22, state="readonly")
+        self.sm_accbox.pack(side="left", padx=(4, 12))
+        ttk.Label(bar, text="Hours:").pack(side="left")
+        self.sm_hours = tk.StringVar(value="1")
+        ttk.Combobox(bar, textvariable=self.sm_hours, values=["1", "3", "6", "12", "24"], width=4,
+                     state="readonly").pack(side="left", padx=(4, 12))
+        ttk.Button(bar, text="Refresh", command=self.sm_refresh).pack(side="left")
+        ttk.Button(bar, text="Save PNG...", command=self.sm_save).pack(side="left", padx=6)
+        self.sm_auto = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Auto refresh (1 min)", variable=self.sm_auto).pack(side="left", padx=6)
+        self.sm_info = ttk.Label(bar, foreground="#666")
+        self.sm_info.pack(side="right")
+        self.sm_canvas = tk.Label(f, background="#1e1f22")
+        self.sm_canvas.pack(fill="both", expand=True, pady=(6, 0))
+        self.sm_png = None
+        self.sm_img = None
+        self.sm_acc.trace_add("write", lambda *_: self.sm_refresh())
+        self.sm_hours.trace_add("write", lambda *_: self.sm_refresh())
+        self.sm_canvas.bind("<Configure>", lambda e: self.sm_show())
+        self.after(1500, self.sm_loop)
+
+    def sm_accounts(self):
+        accs = ssb.accounts()
+        names = [a["name"] for a in accs]
+        self.sm_tags = {a["name"]: a.get("tag", "") for a in accs}
+        if list(self.sm_accbox["values"]) != names:
+            self.sm_accbox["values"] = names
+        if names and self.sm_acc.get() not in names:
+            self.sm_acc.set(names[0])
+
+    def sm_refresh(self):
+        self.sm_accounts()
+        name = self.sm_acc.get()
+        if not name:
+            self.sm_info.configure(text="No account has run Pollenix yet.")
+            return
+        tag, hours = self.sm_tags.get(name, ""), float(self.sm_hours.get() or 1)
+
+        def done(png):
+            if isinstance(png, dict):
+                png = None
+            self.sm_png = png
+            self.sm_info.configure(text=(time.strftime("%H:%M:%S") + "  " + name) if png else
+                                   f"No stats for {name} yet (Pollenix has to run a few minutes).")
+            self.sm_show()
+        in_thread(lambda: ssb.statmonitor.render(ssb.POLLENIX_BRIDGE, hours, tag), done)
+
+    def sm_show(self):
+        if not self.sm_png:
+            self.sm_canvas.configure(image="")
+            return
+        try:
+            import io
+            from PIL import Image, ImageTk
+            img = Image.open(io.BytesIO(self.sm_png))
+            w, h = max(50, self.sm_canvas.winfo_width() - 4), max(50, self.sm_canvas.winfo_height() - 4)
+            sc = min(w / img.width, h / img.height, 1.0)
+            if sc < 1.0:
+                img = img.resize((int(img.width * sc), int(img.height * sc)), Image.LANCZOS)
+            self.sm_img = ImageTk.PhotoImage(img)
+            self.sm_canvas.configure(image=self.sm_img)
+        except Exception as e:
+            print("StatMonitor view:", repr(e))
+
+    def sm_save(self):
+        if not self.sm_png:
+            return
+        from tkinter import filedialog
+        p = filedialog.asksaveasfilename(defaultextension=".png", initialfile=f"statmonitor_{self.sm_acc.get()}.png",
+                                         filetypes=[("PNG", "*.png")])
+        if p:
+            Path(p).write_bytes(self.sm_png)
+
+    def sm_loop(self):
+        if self.sm_auto.get() and self.state() != "withdrawn":
+            self.sm_refresh()
+        self.after(60000, self.sm_loop)
 
     # --- settings
     def _settings_tab(self, nb):

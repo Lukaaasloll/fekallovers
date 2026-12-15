@@ -670,6 +670,7 @@ def accounts() -> list[dict]:
             continue
         stem = p.stem
         hb["name"] = hb.get("name") or (stem[len("heartbeat_"):] if stem.startswith("heartbeat_") else "main")
+        hb["tag"] = stem[len("heartbeat"):]          # "" = main, "_<name>" = its stats files
         hb["age"] = max(0.0, time.time() - float(hb.get("t", 0) or 0))
         out.append(hb)
     out.sort(key=lambda h: h["age"])
@@ -1339,12 +1340,21 @@ async def pollenix_rejoin(interaction: discord.Interaction, account: str | None 
     await interaction.followup.send("✅ Rejoining..." if ok else "⚠️ No private server link saved yet.", ephemeral=True)
 
 
+def account_tag(name: str | None) -> str:
+    for a in accounts():
+        if a["name"] == name:
+            return a.get("tag", "")
+    return ""
+
+
 @pollenix_group.command(name="report", description="Bee Swarm StatMonitor: honey/sec, backpack, nectars, session (image)")
-@app_commands.describe(hours="How many hours back (default 1)")
+@app_commands.describe(hours="How many hours back (default 1)", account="Which account (empty: the main one)")
+@app_commands.autocomplete(account=account_autocomplete)
 @owner_only()
-async def pollenix_report(interaction: discord.Interaction, hours: app_commands.Range[int, 1, 24] = 1):
+async def pollenix_report(interaction: discord.Interaction, hours: app_commands.Range[int, 1, 24] = 1,
+                          account: str | None = None):
     await interaction.response.defer(thinking=True)
-    png = await asyncio.to_thread(statmonitor.render, POLLENIX_BRIDGE, float(hours))
+    png = await asyncio.to_thread(statmonitor.render, POLLENIX_BRIDGE, float(hours), account_tag(account))
     if not png:
         await interaction.followup.send("No Pollenix stats yet (Bee Swarm with Pollenix has to run a few minutes).")
         return
