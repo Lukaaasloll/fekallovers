@@ -1724,8 +1724,6 @@ ft(pSet,"Walk: Glide down to lower places (e.g. back to hive)","walkGlide",true)
 info(pSet,"Walk: walks the game's paths like a player (slower), flies only where it can't walk.")
 Move.skyRoute=Cfg.flags.skyroute==true
 toggle(pSet,"Fly High On Long Trips",Move.skyRoute,function(on) Cfg.flags.skyroute=on; Move.skyRoute=on end)
-Move.overTerrain=Cfg.flags.overterrain~=false
-toggle(pSet,"Fly Over Hills & Tunnels",Move.overTerrain,function(on) Cfg.flags.overterrain=on; Move.overTerrain=on end)
 ft(pSet,"Sprinkler In Field Center","sprcenter",true)
 info(pSet,"Fly to the middle of the field, put the sprinkler there and farm from it (off = per-field preset spot).")
 section(pSet,"Anonymous Mode")

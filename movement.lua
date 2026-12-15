@@ -92,7 +92,7 @@ return function(req)
         end
         return top, blocked
     end
-    M.overTerrain = true    -- "Fly Over Terrain": climb over hills / tunnels instead of through them
+    M.overTerrain = true    -- always: climb over hills / tunnels instead of through them (no menu switch - asked)
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal, myGen)

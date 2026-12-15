@@ -20,7 +20,7 @@ Key modules:
                   Flying checks the ground under the straight line (raycasts every 12 studs, player collision
                   group); if the line would go into a hill/tunnel it climbs to max ground + 14, crosses, comes
                   down (e.g. Pine Tree -> Pineapple cruises at y 206 over the mountain instead of the spider
-                  tunnel). Flag overterrain (menu "Fly Over Hills & Tunnels", on by default).
+                  tunnel). Always on, no menu switch (the owner doesn't want one).
                   M.rec() keeps the last 40 trip lines; problems are written to
                   Pollenix_bridge/move_issues<_account>.txt
   combat.lua    - bosses and mobs (always flies)
