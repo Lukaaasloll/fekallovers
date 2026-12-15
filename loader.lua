@@ -296,6 +296,32 @@ if Core then
     }
 end
 
+-- SSB commands for THIS account (the bot can run several accounts): the bot drops
+-- Pollenix_bridge/ssb_cmd_<name>.json = { id, cmd, arg }; this account answers in ssb_res_<id>.json.
+-- Only the fixed PollenixSSB.handle commands - no code comes from the bot. Works without the file bridge.
+if getgenv().PollenixSSB then
+    local SSB = getgenv().PollenixSSB
+    local HS = game:GetService("HttpService")
+    local me = plr.Name
+    local file = "Pollenix_bridge/ssb_cmd_" .. me .. ".json"
+    task.spawn(function()
+        while getgenv().PollenixSID == MYSID do
+            local ok, body = pcall(function() return isfile(file) and readfile(file) end)
+            if ok and body and #body > 0 then
+                pcall(delfile, file)
+                local okJ, job = pcall(function() return HS:JSONDecode(body) end)
+                if okJ and type(job) == "table" and job.id then
+                    local okH, res = pcall(SSB.handle, tostring(job.cmd), job.arg)
+                    res = okH and res or { ok = false, text = "error: " .. tostring(res) }
+                    res.game, res.account = res.game or SSB.game, me
+                    pcall(writefile, "Pollenix_bridge/ssb_res_" .. tostring(job.id):gsub("[^%w_]", "") .. ".json", HS:JSONEncode(res))
+                end
+            end
+            task.wait(1)
+        end
+    end)
+end
+
 -- menu pops in under the fading splash
 if okUI then
     pcall(function()

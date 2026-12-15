@@ -95,32 +95,19 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
         local want = (Cfg.flags.autoDispensers and pick) or (Cfg.useDispensers and true) or nil
-        -- the game only hands it out when you stand at the toy (fired from across the map: nothing - verified,
-        -- the alt never got a Treat / Honey / Blueberry Dispenser or a Field Booster). So: go to the nearest
-        -- ready one when the farm isn't busy, use it there, carry on. A toy whose use didn't register (locked:
-        -- not enough bees / a quest first) is left alone for an hour; Glue (Gummy area) etc. out of reach skipped.
+        -- fired from anywhere (no walking): the Treat / Honey / Berry / Coconut dispensers did nothing on the alt only
+        -- because it wasn't in the Bee Swarm Simulator Club group (their Requirements). A toy whose use doesn't
+        -- register is left alone for a while (why: below); Field Boosters' "Discover Bees" checked first.
         if want and S.alive() then
-            local me = S.position()
-            local best, bestD, bestPos
+            local best
             for _, d in ipairs(A.DISPENSERS) do
-                if (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300 and (Core.toyReadyIn(d) or 0) <= 0
-                    and toyUnlocked(d) then
-                    local toy = workspace:FindFirstChild("Toys") and workspace.Toys:FindFirstChild(d)
-                    local plat = toy and toy:FindFirstChild("Platform")
-                    local pos = plat and plat:IsA("BasePart") and plat.Position or (toy and toy:GetPivot().Position)
-                    local dist = (pos and me) and (pos - me).Magnitude or math.huge
-                    if pos and dist < 3000 and (not bestD or dist < bestD) then best, bestD, bestPos = d, dist, pos end
-                end
+                if not best and (want == true or want[d]) and os.time() - (toyTried[d] or 0) >= 300 and (Core.toyReadyIn(d) or 0) <= 0
+                    and toyUnlocked(d) then best = d end
             end
-            if best and (bestD < 25 or (not Core.paused and not Combat.busy and not Core.converting and not Core.roboRound)) then
+            if best then
                 toyTried[best] = os.time()
                 local before = ((Hive.stats(0) or {}).ToyTimes or {})[best]
-                if bestD >= 25 then
-                    Core.paused, Core.pauseWhat = true, "Using " .. best
-                    pcall(function() Move.tweenTo(bestPos + Vector3.new(0, 3, 0)) end)
-                end
                 pcall(A.useToy, best); task.wait(1.5)
-                if bestD >= 25 then Core.paused, Core.pauseWhat = false, nil end
                 local after = ((Hive.stats(0) or {}).ToyTimes or {})[best]
                 -- didn't take: locked. The toy says why (Requirements module): "Join Group" (Bee Swarm Simulator
                 -- Club - the Treat / Honey / Berry / Coconut dispensers) can't change by farming -> left for 12 h;

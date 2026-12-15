@@ -290,7 +290,8 @@ task.spawn(function()
             pcall(function()
                 writefile(DIR .. "/heartbeat" .. TAG .. ".json", HttpService:JSONEncode({
                     t = now, game = "Bee Swarm Simulator", place = game.PlaceId, job = game.JobId,
-                    farm = Core.farmOn == true,
+                    farm = Core.farmOn == true, name = game:GetService("Players").LocalPlayer.Name,
+                    user = game:GetService("Players").LocalPlayer.UserId,
                     honey = hn, disconnected = disconnected or false,
                 }))
             end)
