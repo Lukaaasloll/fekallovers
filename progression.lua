@@ -36,13 +36,24 @@ local NECTAR_PRESETS = {
     blue  = { Comforting = { 1, 80 }, Motivating = { 2, 80 }, Satisfying = { 3, 70 }, Refreshing = { 4, 60 } },
     white = { Satisfying = { 1, 80 }, Comforting = { 2, 60 }, Motivating = { 3, 50 } },
 }
+-- level = fallback only: the boss's real level is its spawner's MonsterLevel (King Beetle Cave: 7, verified) -
+-- bees under a monster's level miss it, so a boss goes on once the median bee level reaches its level
 local BOSS_STAGES = {
-    { name = "King Beetle", bees = 20, level = 6 },
-    { name = "Commando Chick", bees = 25, level = 7 },
-    { name = "Tunnel Bear", bees = 35, level = 9 },
-    { name = "Crab", bees = 40, level = 11 },
-    { name = "Stump Snail", bees = 45, level = 12, supreme = true },
+    { name = "King Beetle", bees = 20, level = 7, spawner = "King Beetle Cave" },
+    { name = "Commando Chick", bees = 25, level = 7, spawner = "Commando Chick" },
+    { name = "Tunnel Bear", bees = 35, level = 9, spawner = "TunnelBear" },
+    { name = "Crab", bees = 40, level = 11, spawner = "CoconutCrab" },
+    { name = "Stump Snail", bees = 45, level = 12, supreme = true, spawner = "StumpSnail" },
 }
+function P.bossLevel(b)
+    local lv
+    pcall(function()
+        local sp = workspace.MonsterSpawners:FindFirstChild(b.spawner)
+        local v = sp and sp:FindFirstChild("MonsterLevel")
+        lv = v and tonumber(v.Value)
+    end)
+    return lv or b.level
+end
 P.BOSS_STAGES = BOSS_STAGES
 local Hive
 pcall(function() Hive = req("hive") end)
@@ -215,11 +226,18 @@ task.spawn(function()
                         if type(v) == "table" then scan(v, d + 1) end end end
                     scan(stats.Amulets or {}, 1)
                 end)
+                local nextBoss
                 for _, b in ipairs(BOSS_STAGES) do
-                    if bees >= b.bees and lvl >= b.level and (not b.supreme or supreme) then on("boss_" .. b.name) end
+                    local bl = P.bossLevel(b)
+                    if bees >= b.bees and lvl >= bl and (not b.supreme or supreme) then on("boss_" .. b.name)
+                    elseif not nextBoss and not Cfg.flags["boss_" .. b.name] then
+                        nextBoss = ("next boss %s (Lv %d): bees %d/%d, bee level %.0f/%d%s"):format(b.name, bl, bees, b.bees,
+                            lvl, bl, (b.supreme and not supreme) and ", needs the Supreme Star Amulet" or "")
+                    end
                 end
                 P.goal = cur and (cur.name .. ": " .. cur.goal) or nil
                 P.status = os.date("%H:%M ") .. msg .. (" | bee level median %.1f, avg %.1f"):format(lvl, P.avgLevel())
+                    .. (nextBoss and (" | " .. nextBoss) or "")
             end
         elseif next(turnedOn) then
             -- switched off: undo only what progression turned on itself
