@@ -130,7 +130,9 @@ RUN = Runner()
 
 # ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)
 class Api:
-    window = None
+    # no public attributes besides the methods: pywebview walks the js_api object and a Window in it broke the
+    # whole bridge (the page showed, every call failed - no accounts, "Bot stopped")
+    _window = None
 
     def state(self, log_from: int = 0):
         cfg = ssb.bot.cfg
@@ -257,7 +259,7 @@ class Api:
         png = ssb.statmonitor.render(ssb.POLLENIX_BRIDGE, float(hours or 1), tag)
         if not png:
             return {"ok": False, "text": "No stats yet."}
-        p = self.window.create_file_dialog(webview.SAVE_DIALOG, save_filename=f"statmonitor_{name}.png")
+        p = self._window.create_file_dialog(webview.SAVE_DIALOG, save_filename=f"statmonitor_{name}.png")
         if p:
             Path(p if isinstance(p, str) else p[0]).write_bytes(png)
             return {"ok": True, "text": "Saved."}
@@ -267,8 +269,8 @@ class Api:
         os.startfile(str(APP_DIR))
 
     def hide(self):
-        if self.window:
-            self.window.hide()
+        if self._window:
+            self._window.hide()
 
 
 # ---------------------------------------------------------------- tray
@@ -314,7 +316,7 @@ def main():
     html = (RES_DIR / "ui.html").read_text(encoding="utf-8")
     window = webview.create_window("SSB", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
                                    background_color="#14161B", hidden="--autostart" in sys.argv)
-    api.window = window
+    api._window = window
     tray = make_tray(window)
 
     def on_closing():

@@ -369,7 +369,10 @@ async function poll() {
       el.textContent += s.log.join("\n") + "\n"; if (atEnd) el.scrollTop = el.scrollHeight;
     }
     logEnd = s.logEnd;
-  } catch (e) { }
+    poll._err = 0;
+  } catch (e) {
+    poll._err = (poll._err || 0) + 1; if (poll._err === 3) toast("The window can't reach SSB: " + (e && e.message || e), false);
+  }
   setTimeout(poll, 2000);
 }
 window.addEventListener("pywebviewready", () => { api = window.pywebview.api; poll(); loadSettings(); });
