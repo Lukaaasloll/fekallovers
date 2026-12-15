@@ -305,7 +305,9 @@ return function(req)
         local t = workspace:FindFirstChild("Toys"); t = t and t:FindFirstChild("Red Cannon")
         return t and t:FindFirstChild("Platform")
     end
+    local shortcutRetryAt = 0
     local function tryCannon(target, myGen)
+        if os.clock() < shortcutRetryAt then return false end
         if Cfg and Cfg.flags and Cfg.flags.walkCannon == false then return false end
         local root, hum = hrp(); if not (root and hum) then return false end
         local plat = cannonPlatform(); if not plat then return false end
@@ -344,7 +346,11 @@ return function(req)
             if root.Position.Y > plat.Position.Y + 25 then flew = true end
             local st = hum:GetState()
             if flew and (st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.Landed) then break end
-            if not flew and os.clock() - t0 > 2 then dbg("cannon didn't fire"); return false end
+            if not flew and os.clock() - t0 > 2 then
+                shortcutRetryAt = os.clock() + 300
+                dbg("cannon didn't fire; walking directly for 5 min")
+                return false
+            end
         end
         dbg("cannon landed at %s", tostring(root.Position))
         return flew

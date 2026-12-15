@@ -72,6 +72,50 @@ local function isInField(pos, center, size, pad)
        and math.abs(pos.Z - center.Z) <= size.Z / 2 + pad
 end
 
+-- A quest can keep sending a freshly respawned player back to the same
+-- Vicious Bee. Keep the quest selected, but farm elsewhere until it leaves.
+-- Combat handles intentional fights separately.
+local danger, scanAt = {}, -math.huge
+local function safeField(name)
+    if not name or not Core.fieldOpen(name) then return false end
+    local now = os.clock()
+    if now - scanAt >= 1 then
+        scanAt = now
+        local monsters = workspace:FindFirstChild("Monsters")
+        local zones = workspace:FindFirstChild("FlowerZones")
+        for _, mob in ipairs(monsters and monsters:GetChildren() or {}) do
+            if mob.Name:find("Vicious Bee", 1, true) then
+                local part = mob:FindFirstChild("HumanoidRootPart") or mob.PrimaryPart
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                if part and (not hum or hum.Health > 0) then
+                    for _, zone in ipairs(zones and zones:GetChildren() or {}) do
+                        if zone:IsA("BasePart") and math.abs(part.Position.Y - zone.Position.Y) < 45
+                            and isInField(part.Position, zone.Position, zone.Size, 6) then
+                            danger[zone.Name] = now + 8
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return now >= (danger[name] or 0)
+end
+
+function Core.farmField()
+    if Core.roboRound and Core.questField then return Core.questField, " (Robo round)" end
+    if safeField(Combat.fieldOverride) then return Combat.fieldOverride, " (monsters)" end
+    if Cfg.flags.itemGoalByRoute and safeField(Core.goalField) then return Core.goalField, " (route)" end
+    if safeField(Core.questField) then return Core.questField, " (quest)" end
+    if safeField(Core.goalField) then return Core.goalField, " (item goal)" end
+    if safeField(Core._boostField) then return Core._boostField, " (boosted)" end
+    if safeField(Cfg.field) then return Cfg.field, "" end
+    local ranked = req("progression").rank(Core.hiveColor(), bees())
+    for _, row in ipairs(ranked) do
+        if safeField(row[1]) then return row[1], " (fallback)" end
+    end
+    return nil, ""
+end
+
 local function randPoint(center, size)
     return Vector3.new(center.X - size.X / 2 + math.random() * size.X, center.Y, center.Z - size.Z / 2 + math.random() * size.Z)
 end
@@ -280,7 +324,7 @@ end
 
 -- what the farm walks right now (for the menu): field, pattern, size and its real footprint in studs
 function Core.patternInfo()
-    local fld = Core.Combat and Core.Combat.fieldOverride or Core.questField or Core.goalField or Core._boostField or Cfg.field
+    local fld = Core.targetField or Cfg.field
     local cfg = fieldCfg(fld)
     local ok, pts = pcall(Pat.build, cfg)
     local w, d = 0, 0
@@ -756,20 +800,9 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
-        -- Robo round > fight / mob field > quest field > boosted field (if on) > your field
-        local function wantField()
-            if Core.roboRound and Core.questField then return Core.questField end
-            -- the first wish your bee count has unlocked: a quest, a mob, an Item Goal or the route could ask for
-            -- Pineapple Patch / Pepper Patch on a 4-bee account and it walked to the gate (14.12.)
-            -- materials a route purchase waits for come before quest fields (the route stood 20 min on 5
-            -- Sunflower Seeds while quests kept it in other fields)
-            local goalFirst = Cfg.flags.itemGoalByRoute and Core.goalField
-            for _, f in ipairs({ Combat.fieldOverride or false, goalFirst or false, Core.questField or false, Core.goalField or false, Core._boostField or false, Cfg.field or false }) do
-                if f and Core.fieldOpen(f) then return f end
-            end
-            return Core.bestOpenField() or Cfg.field
-        end
-        local fld = wantField()
+        Core.targetField, Core.targetReason = Core.farmField()
+        local fld = Core.targetField
+        if not fld then task.wait(2); continue end
         local center, size = fieldInfo(fld)
         if not center then
             warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
@@ -851,7 +884,7 @@ function Core.run()
                     if not live() then break end
                     -- the target field changed (next quest task / Robo round): go there now,
                     -- don't finish the whole pattern in the old field first
-                    if wantField() ~= fld then break end
+                    if Core.farmField() ~= fld then break end
                     -- something else took the character (Memory Match, a boss fight, sticker / rare
                     -- pickup): stop walking right away (before, the pattern kept walking and even flew
                     -- off to convert in the middle of a Memory Match - verified)
@@ -897,7 +930,7 @@ function Core.run()
                 local here = S.position()
                 -- only when we really got there (a cancelled flight used to fire it mid-air:
                 -- "You must be standing in a field to build a Sprinkler" over and over)
-                if Cfg.useSprinkler and here and isInField(here, center, size, 4) then
+                if Cfg.useSprinkler and here and isInField(here, center, size, 4) and Core.farmField() == fld then
                     task.wait(0.3)
                     pcall(A.placeSprinkler)
                     Core._sprField, Core._sprAt = fld, os.clock()

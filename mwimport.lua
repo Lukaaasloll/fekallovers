@@ -184,10 +184,9 @@ function M.apply(name)
 
     local sk = mw.stickers or {}
     set("autoprint", sk.autoPrint); set("printEgg", sk.printEgg); set("hiddenstickers", sk.collectHidden)
-    set("autostack", sk.autoStack); set("stackMethod", sk.stackMethod)
 
     local bl = mw.autoBlender or {}
-    set("autoblender", bl.enabled); set("blendtickets", bl.useTickets)
+    set("autoblender", bl.enabled)
 
     local pf = mw.puffshrooms or {}
     set("puffshrooms", pf.enabled); set("puffMin", pf.minLevel); set("puffMax", pf.maxLevel)

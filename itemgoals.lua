@@ -39,14 +39,18 @@ local SOURCES = {
     -- Spirit Petals come from Spirit Bear's quests (Petal Belt / Petal Wand / Petal Planter), Diamond Eggs from
     -- the Black / Brown Bear lines (5 make the Diamond Mask)
     SpiritPetal   = { flags = { "autoquests", "quest_Spirit Bear" } },
-    DiamondEgg    = { flags = { "autoquests", "quest_Black Bear", "quest_Brown Bear" } },
-    -- Neonberries: Puffshrooms and the Ant Challenge (also meteor showers, Pesticide Planter, Robo Bear)
-    Neonberry     = { flags = { "puffshrooms", "antchallenge" } },
+    Diamond       = { flags = { "autoquests", "quest_Black Bear", "quest_Brown Bear" }, hint = "Black / Brown Bear quests" },
+    JellyBeans    = { flags = { "autoquests", "quest_Brown Bear" }, hint = "Brown Bear quests" },
+    Bitterberry   = { field = "Pineapple Patch", flags = { "puffshrooms" } },
+    Neonberry     = { flags = { "puffshrooms" }, hint = "Puffshrooms" },
     -- Honeysuckles: Puffshrooms and Ladybugs drop them
     Honeysuckle   = { flags = { "puffshrooms", "mob_Ladybug" } },
 }
+SOURCES.DiamondEgg = SOURCES.Diamond
+for _, nectar in ipairs({ "Comforting", "Refreshing", "Motivating", "Satisfying", "Invigorating" }) do
+    SOURCES[nectar .. "Vial"] = { nectar = nectar, hint = "Nectar Condenser (manual)" }
+end
 G.SOURCES = SOURCES
-local NEVER = { Ticket = true, Tickets = true, Robux = true, StarJelly = false }
 
 -- ---------- what does it cost? ----------
 local IP
@@ -101,7 +105,7 @@ local function shopCost(name, qty)
     for _, e in ipairs(c) do
         local cc = tostring(e.Category)
         if cc == "Honey" then honey = honey + (tonumber(e.Amount) or 0)
-        elseif cc == "Eggs" and e.Type then items[#items + 1] = { type = key(e.Type), amount = tonumber(e.Amount) or 1 }
+        elseif cc == "Eggs" and e.Type and A.allowedCost(e) then items[#items + 1] = { type = key(e.Type), amount = tonumber(e.Amount) or 1 }
         else other[#other + 1] = cc .. (e.Type and (" " .. tostring(e.Type)) or "") .. " x" .. tostring(e.Amount) end
     end
     return { honey = honey, items = items, other = other, cat = cat }
@@ -241,15 +245,27 @@ local function step(dry)
         G.lines = {}
         return
     end
-    local blocked = {}
-    for _, o in ipairs(plan.other or {}) do
-        lines[#lines + 1] = "also costs " .. o .. " - Pollenix doesn't spend that"
-        if NEVER[(o:match("^(%S+)"))] or o:find("Ticket") or o:find("Robux") then blocked[#blocked + 1] = o end
+    if #plan.other > 0 then
+        G.status = "blocked: " .. table.concat(plan.other, ", ") .. " is up to you"
+        G.lines = { G.status }
+        if not dry then restore() end
+        return
     end
     -- base materials still missing
     local missing = {}
     for k, n in pairs(plan.base) do missing[#missing + 1] = { k = k, n = n } end
-    table.sort(missing, function(a, b) return (SOURCES[a.k] and 0 or 1) < (SOURCES[b.k] and 0 or 1) end)
+    -- Stable order across ticks. Work on fruit before incidental token drops.
+    local function priority(k)
+        if not SOURCES[k] then return 4 end
+        if not SOURCES[k].field then return 3 end
+        if k == "MoonCharm" or k == "Gumdrops" or k == "Stinger" then return 2 end
+        return 1
+    end
+    table.sort(missing, function(a, b)
+        local x, y = priority(a.k), priority(b.k)
+        if x ~= y then return x < y end
+        return a.k < b.k
+    end)
     local st = Hive.stats(5) or {}
     -- materials the shops sell for HONEY (Royal Jelly at the Jelly Dispenser 1M each, Treats 10K): buy what's
     -- missing with spare honey ("Buy materials with honey", keeps "Keep honey" in reserve). Never Tickets.
@@ -300,7 +316,7 @@ local function step(dry)
                 pcall(A.blend, key(goal), plan.goalCount)
                 blended = ("blending %dx %s (the goal)"):format(plan.goalCount, goal)
             end
-        elseif honeyOk and #blocked == 0 then
+        elseif honeyOk then
             local cat = plan.cat or categoryOf(goal)
             local ok, res = pcall(A.buy, goal, f.itemGoalQty or 1, cat)
             if ok and res ~= false then
@@ -310,18 +326,19 @@ local function step(dry)
                 f.itemGoalOn = false; restore(); return
             end
             lines[#lines + 1] = "buying failed: " .. tostring(res)
-        elseif #blocked > 0 then
-            G.status = "everything else is ready - " .. table.concat(blocked, ", ") .. " is up to you"
         end
     end
     -- go get the first base material that has a known source
     local core = getgenv and getgenv().Pollenix
     local boost = {}
-    local focus
+    local focus, target
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
         boost[m.k] = true
-        if src then focus = focus or m end
+        if src and m.n > 0 then
+            focus = focus or m
+            if not target and src.field and core and core.fieldOpen(src.field) then target = m end
+        end
         if src and not dry then
             for _, d in ipairs(src.disp or {}) do
                 local sel = type(f.dispensers) == "table" and table.clone(f.dispensers) or {}
@@ -329,10 +346,14 @@ local function step(dry)
                 if not f.autoDispensers then setFlag("autoDispensers", true) end
             end
             if src.boss and not f["boss_" .. src.boss] then setFlag("boss_" .. src.boss, true) end
+            if src.nectar and f.autoplanters and not f["nectar_" .. src.nectar] then
+                setFlag("nectar_" .. src.nectar, true)
+            end
             for _, fl in ipairs(src.flags or {}) do if not f[fl] then setFlag(fl, true) end end
         end
     end
-    if core and not dry then core.goalField = focus and SOURCES[focus.k].field or nil end
+    if core and not dry then core.goalField = target and SOURCES[target.k].field or nil end
+    focus = target or focus
     -- their tokens first while farming
     local tb = {}
     for _, n in ipairs(Tok.names or {}) do if boost[key(n)] then tb[n] = 120 end end
@@ -341,17 +362,17 @@ local function step(dry)
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
         if m.n > 0 then
-            lines[#lines + 1] = ("need %s x%d%s%s"):format(m.k, m.n, src and (src.field and (" - farming " .. src.field) or "")
+            lines[#lines + 1] = ("need %s x%d%s%s"):format(m.k, m.n, src and (src.field and ((target == m and " - target " or " - source ") .. src.field) or "")
+                .. (src.hint and (" - " .. src.hint) or "")
                 .. ((src.disp and (" + " .. table.concat(src.disp, ", "))) or "") .. (src.boss and (" + " .. src.boss) or "") or (BUY_HONEY[m.k] and "" or " - no known source, farm it yourself"),
                 BUY_HONEY[m.k] and " (buying it with honey as it comes in)" or "")
         end
     end
     for _, b in ipairs(plan.blend) do lines[#lines + 1] = ("blend %s x%d"):format(b.recipe, b.count) end
     if (plan.honey or 0) > 0 then
-        lines[#lines + 1] = ("honey %s / %s"):format(tostring(math.floor((plan.honeyNow or 0) / 1e6)) .. "M", tostring(math.floor(plan.honey / 1e6)) .. "M")
+        lines[#lines + 1] = ("honey %s / %s"):format(fmtH(plan.honeyNow), fmtH(plan.honey))
     end
     G.lines = lines
-    if #blocked > 0 and #missing == 0 and #plan.blend == 0 then G.lines = lines; return end
     G.status = blended or (G.blending and ("blender busy: " .. G.blending)) or (focus and ("collecting " .. focus.k) or (#missing > 0 and "missing items with no known source")
         or (not honeyOk and "waiting for honey") or "working")
 end

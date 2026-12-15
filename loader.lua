@@ -272,11 +272,11 @@ if Core then
                 if Combat.busy then now = "fighting " .. tostring(Combat.fightName or "a monster")
                 elseif Core.roboRound then now = "Robo Bear round"
                 elseif Core.converting then now = "converting honey"
-                elseif Core.running then now = "farming " .. tostring(Combat.fieldOverride or Core.questField or Core._boostField or Cfg.field or "") end
+                elseif Core.running then now = "farming " .. tostring(Core.targetField or Cfg.field or "") end
                 local lines = {
                     "Now: " .. now,
                     "Honey: " .. fmt(st.Honey),
-                    "Farm " .. (Core.running and "running" or "stopped") .. ", field " .. tostring(Cfg.field),
+                    "Farm " .. (Core.running and "running" or "stopped") .. ", field " .. tostring(Core.targetField or Cfg.field),
                 }
                 local e = Core.lastError
                 if Combat.lastError and (not e or Combat.lastError > e) then e = Combat.lastError end

@@ -19,7 +19,7 @@ end)
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         -- once an hour (the shrine's own cooldown); item keys have no spaces ("Sunflower Seed" -> "SunflowerSeed")
-        if Cfg.flags.donatewind and Cfg.flags.donateItem and os.clock() - (Core._lastDonate or -1e9) > 3600 then
+        if Cfg.flags.donatewind and A.allowedMaterial(Cfg.flags.donateItem) and os.clock() - (Core._lastDonate or -1e9) > 3600 then
             Core._lastDonate = os.clock()
             local key = tostring(Cfg.flags.donateItem):gsub("%s+", "")
             pcall(A.windShrineTrigger); task.wait(0.3)
@@ -130,25 +130,6 @@ loop(function()
     end
 end)
 
--- Stickers: auto stack. Only when the game says the stack is ready again (StickerStack.IsOffCooldown):
--- its boost lasts 15 min + 10 s per stacked sticker (max 1 h) and an activation costs 25 Tickets, so
--- firing it every 2 minutes (old behaviour) was pointless at best
-loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.autostack then
-            local ok, ready = pcall(function()
-                return require(game:GetService("ReplicatedStorage").StickerStack).IsOffCooldown(Hive.stats(0))
-            end)
-            if ok and ready then
-                pcall(A.useToy, "Sticker Stack"); task.wait(1)
-                pcall(A.stickerStack, Cfg.flags.stackMethod or "Tickets")
-                task.wait(5); Hive.stats(0)
-            end
-        end
-        task.wait(30)
-    end
-end)
-
 -- Auto Face: face the field center / nearest bubble / golden balloon / flame while in-field
 -- (only in-field, so it never fights the field-to-field tween)
 task.spawn(function()
@@ -157,7 +138,7 @@ task.spawn(function()
         if getgenv and getgenv().PollenixSID ~= SID then return end
         if not (Cfg.flags.facecenter or Cfg.flags.facebubbles or Cfg.flags.facegolden or Cfg.flags.faceflames) then return end
         local _, hrp = S.char(); if not hrp then return end
-        local center, size = fieldInfo(Core.questField or Cfg.field)
+        local center, size = fieldInfo(Core.targetField or Cfg.field)
         if not (center and isInField(hrp.Position, center, size, 12)) then return end
         local target
         if Cfg.flags.facecenter then target = center
@@ -325,8 +306,6 @@ loop(function()
                         A.blendStop(); Core.blenderDone = (Core.blenderDone or 0) + 1
                         hookEvent("Send on Auto Blender Complete", ("Blender finished: %sx %s"):format(tostring(b.Count), tostring(b.Recipe)))
                         Hive.stats(0)
-                    elseif Cfg.flags.blendtickets then
-                        A.blendSpeedUp()
                     end
                 else
                     -- queue: the ticked recipes in turn (skipping any you can't afford right now);

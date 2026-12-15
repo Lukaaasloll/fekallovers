@@ -239,7 +239,9 @@ task.spawn(function()
             local have = H.count(item)
             if have ~= nil then chunk = math.min(chunk, have) end
             chunk = math.min(chunk, limit - fed)
-            if chunk <= 0 then
+            if not A.allowedMaterial(item) then
+                H.status = "Protected item: " .. tostring(item); Cfg.flags.feed = false; fed = 0
+            elseif chunk <= 0 then
                 H.status = "Feed done (" .. fed .. ")"; Cfg.flags.feed = false; fed = 0
             else
                 pcall(A.feedBee, x, y, H.key(item), chunk, false)

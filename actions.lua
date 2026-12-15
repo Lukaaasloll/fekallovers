@@ -75,10 +75,32 @@ A.toggleHoney    = function() fire("PlayerHiveCommand", "ToggleHoneyMaking") end
 A.claimHive      = function(s) fire("ClaimHive", s or 1) end
 
 -- items / actives
-A.useActive      = function(name) fire("PlayerActivesCommand", { Name = name }) end
+-- Validate the actual price, including materials already present in the bag.
+-- Tickets and Star Treats can be listed under Eggs like ordinary ingredients.
+local protected = { ticket = true, tickets = true, startreat = true, startreats = true, robux = true }
+function A.allowedMaterial(name)
+    if type(name) ~= "string" then return false end
+    local k = name:lower():gsub("[%s_%-]", "")
+    return k ~= "" and not protected[k]
+end
+function A.useActive(name)
+    if A.allowedMaterial(name) then fire("PlayerActivesCommand", { Name = name }) end
+end
 A.equip          = function(t, c) return inv("ItemPackageEvent", "Equip", { Type = t, Category = c or "Accessory" }) end
--- shop purchase (captured): ItemPackageEvent Purchase {Type, Amount, Category}
-A.buy            = function(t, amount, c) return inv("ItemPackageEvent", "Purchase", { Type = t, Amount = amount or 1, Category = c or "Bundle" }) end
+function A.allowedCost(part)
+    if type(part) ~= "table" or not tonumber(part.Amount) or tonumber(part.Amount) < 0 then return false end
+    if part.Category == "Honey" then return true end
+    return part.Category == "Eggs" and A.allowedMaterial(part.Type)
+end
+function A.buy(t, amount, cat)
+    local pack = { Type = t, Amount = amount or 1, Category = cat or "Bundle" }
+    local cost = require(RS.ItemPackages).GetCost(pack, require(RS.ClientStatCache):Get())
+    if type(cost) ~= "table" then return false end
+    local parts = cost.Category and { cost } or cost
+    if #parts == 0 then return false end
+    for _, part in pairs(parts) do if not A.allowedCost(part) then return false end end
+    return inv("ItemPackageEvent", "Purchase", pack)
+end
 
 -- stats (note: RetrievePlayerStats = full table incl. EquippedSprinkler)
 A.getStats       = function() return inv("RetrievePlayerStats") end
@@ -159,18 +181,22 @@ A.planterKey = function(name) return (tostring(name):gsub(" Planter$", "")) .. "
 A.CONSUMABLE_PLANTERS = { ["Paper Planter"] = true, ["Ticket Planter"] = true, ["Sticker Planter"] = true, ["Festive Planter"] = true }
 
 -- hive bees (captured): feed a treat/jelly/bitterberry to a hive cell; read bond needed
-A.feedBee     = function(x, y, item, count) fire("ConstructHiveCellFromEgg", x, y, (tostring(item or "Treat"):gsub("%s", "")), count or 1, false) end  -- item keys have no spaces
+function A.feedBee(x, y, item, count)
+    if not A.allowedMaterial(item or "Treat") then return false end
+    fire("ConstructHiveCellFromEgg", x, y, ((item or "Treat"):gsub("%s", "")), count or 1, false)
+end
 A.bondToLevel = function(x, y) return inv("GetBondToLevel", x, y) end
 A.HIVE_COLS, A.HIVE_ROWS = 5, 10   -- standard hive grid (50 cells)
-A.TREATS = { "Treat", "Blueberry", "Strawberry", "Pineapple", "Sunflower Seed", "Royal Jelly", "Star Treat", "Gumdrops", "Bitterberry" }
+A.TREATS = { "Treat", "Blueberry", "Strawberry", "Pineapple", "Sunflower Seed", "Royal Jelly", "Gumdrops", "Bitterberry" }
 
 -- field dice (used as an active item on the current field)
 A.fieldDice = function() A.useActive("Field Dice") end
 
 -- captured via computer use:
-A.buy              = function(t, amount, cat) return inv("ItemPackageEvent", "Purchase", { Type = t, Amount = amount or 1, Category = cat }) end
 A.windShrineTrigger = function() fire("WindShrineTrigger") end
-A.windShrineDonate  = function(item, count) fire("WindShrineDonation", item, count or 1) end
+function A.windShrineDonate(item, count)
+    if A.allowedMaterial(item) then fire("WindShrineDonation", item, count or 1) end
+end
 A.rejectAmulet      = function(kind, name) fire("ClientRejectAmulet", kind, name) end
 A.acceptAmulet      = function(kind, name, ...) fire("ClientAcceptAmulet", kind, name, ...) end  -- (kind, name, passive1..4)
 A.antChallenge      = function() A.useToy("Ant Challenge") end
@@ -185,9 +211,13 @@ A.rejectAmulet = function(category, name) fire("ClientRejectAmulet", category, n
 -- parachute / glide (captured: "Open" / "Close")
 A.parachute = function(state) fire("ParachuteCommand", state or "Open") end
 
--- blender (captured: PlaceOrder {Recipe, Count}, SpeedUpOrder)
-A.blend        = function(recipe, count) fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 }) end
-A.blendSpeedUp = function() fire("BlenderCommand", "SpeedUpOrder") end
+-- Blender orders finish on their own. Speeding them up costs Tickets.
+function A.blend(recipe, count)
+    local r = A.recipe(recipe)
+    if not r or type(r.Ingredients) ~= "table" or #r.Ingredients == 0 then return false end
+    for _, part in ipairs(r.Ingredients) do if not A.allowedCost(part) then return false end end
+    fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 })
+end
 A.blendStop    = function() fire("BlenderCommand", "StopOrder") end   -- collects a finished order
 A.recipe = function(name)
     local ok, r = pcall(function() return require(game:GetService("ReplicatedStorage").BlenderRecipes).Get(name) end)
@@ -197,9 +227,6 @@ A.RECIPES = { "RedExtract", "BlueExtract", "Oil", "Enzymes", "Glue", "Gumdrops",
 
 -- NPC dialogue option by string (captured, e.g. "StartRoboBearChallengeRound")
 A.selectNPCOption = function(opt) fire("SelectNPCOption", opt) end
-
--- sticker stack (captured: "Tickets" etc.)
-A.stickerStack = function(method) fire("StickerStackActivate", method) end
 
 -- Robo Bear Challenge flow (all captured)
 A.robo = {

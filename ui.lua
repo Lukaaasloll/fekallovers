@@ -429,7 +429,7 @@ task.spawn(function()
                 if core.pauseWhat then what = core.pauseWhat
                 elseif C.busy then what = "Fighting " .. tostring(C.fightName or "a monster")
                 elseif core.converting then what = "Converting"
-                elseif core.running then what = tostring((C.fieldOverride or core.questField or Cfg.field or "Farming"):gsub(" Field$", ""))
+                elseif core.running then what = tostring((core.targetField or Cfg.field or "Farming"):gsub(" Field$", ""))
                 else what = "Idle" end
                 local R = core.Route
                 if Cfg.flags.routeRun and R and R.step then sub = ("Route %s/%s"):format(tostring(R.step), tostring(R.total or "?"))
@@ -794,7 +794,7 @@ local function activity()
     if Core.roboRound then return "Robo Bear round" end
     if Core.converting then return "Converting honey" end
     if Core.paused then return tostring(Core.pauseWhat or "Fetching something") end
-    if Core.running then return "Farming "..tostring(Combat.fieldOverride or Core.questField or Core.goalField or Cfg.field or "") end
+    if Core.running then return "Farming "..tostring(Core.targetField or Cfg.field or "") end
     return "Idle"
 end
 
@@ -1014,11 +1014,7 @@ task.spawn(function()
     while lUp.Parent do
         lUp.Text="Uptime: "..hms(os.clock()-t0)
         lSrv.Text="Server Uptime: "..hms(workspace.DistributedGameTime)
-        local fld,why=Cfg.field,""
-        if Core.roboRound and Core.questField then fld,why=Core.questField," (Robo round)"
-        elseif Combat.fieldOverride then fld,why=Combat.fieldOverride," (monsters)"
-        elseif Core.questField then fld,why=Core.questField," (quest)"
-        elseif Core._boostField then fld,why=Core._boostField," (boosted)" end
+        local fld,why=Core.targetField or Cfg.field,Core.targetReason or ""
         lTask.Text="Current Task: "..(Core.running and ("Farming "..tostring(fld)..why) or "Stopped")
         local h=State.honey()
         if h then
@@ -1378,16 +1374,13 @@ fi(pBl,"Material Quantity","1","blendQty")
 info(pBl,"You can increase the quantity by pressing blend more than once.")
 section(pBl,"Auto Blender Settings")
 ft(pBl,"Auto Blender","autoblender")
-ft(pBl,"Use Tickets","blendtickets")
 dropdown(pBl,"Quantity Method",{"Fixed","Fill Bag","Max"},Cfg.flags.blendQtyMethod,function(v) Cfg.flags.blendQtyMethod=v end)
 
 end
 -- STICKERS
 do
 local pSt=addTab("Stickers","sticker")
-section(pSt,"Auto Sticker Stack")
-ft(pSt,"Auto Stack","autostack")
-info(pSt,"Activates the Sticker Stack again as soon as its boost runs out (the game's own cooldown). Costs 25 Tickets each time; the boost lasts 15 min + 10 s per sticker in the stack, max 1 h.")
+section(pSt,"Sticker Stack")
 local lStack=info(pSt,"Stack: \u{2014}")
 task.spawn(function()
     while lStack.Parent do
@@ -1403,7 +1396,6 @@ task.spawn(function()
         task.wait(10)
     end
 end)
-Cfg.flags.stackMethod="Tickets"
 section(pSt,"Auto Sticker Printer")
 ft(pSt,"Auto Print","autoprint")
 dropdown(pSt,"Egg",{"Basic Egg","Silver Egg","Gold Egg","Diamond Egg","Mythic Egg","Star Egg"},Cfg.flags.printEgg or "Basic Egg",function(v) Cfg.flags.printEgg=v end)
@@ -1574,7 +1566,7 @@ ft(pMisc,"TP To Rares \u{26A0}\u{FE0F}","tprares")
 dropdown(pMisc,"Rares",{"Any","Star Jelly","Diamond Egg","Gold Egg","Royal Jelly","Glitter","Glue","Loaded Dice","Smooth Dice","Ticket","Enzymes","Broken Drive","Cloud Vial","Micro-Converter","Soft Wax","Whirligig","Honeysuckle","Ant Pass","Robo Pass"},Cfg.flags.shopRares or "Any",function(v) Cfg.flags.shopRares=v end)
 section(pMisc,"Auto Donate Windshrine")
 ft(pMisc,"Auto Donate Windshrine","donatewind")
-dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","Sunflower Seed","Royal Jelly","Gumdrops","Ticket"},Cfg.flags.donateItem,function(v) Cfg.flags.donateItem=v end)
+dropdown(pMisc,"Item to Donate",{"Treat","Blueberry","Strawberry","Pineapple","Sunflower Seed","Royal Jelly","Gumdrops"},Cfg.flags.donateItem,function(v) Cfg.flags.donateItem=v end)
 fs(pMisc,"Quantity to Donate",0,100,5,"donateQty")
 section(pMisc,"Miscellaneous")
 ft(pMisc,"Auto Reconnect","reconnect")

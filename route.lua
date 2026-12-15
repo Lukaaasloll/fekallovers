@@ -136,9 +136,10 @@ local function afford(pack, st)
     local okReq, req = pcall(function() return require(RS.ItemPackages).CanPurchase(pack, st) end)
     if okReq and req == false then return false, "requirements not met" end
     local parts = costParts(pack, st)
-    if not parts then return false, "unknown price" end
+    if not parts or #parts == 0 then return false, "unknown price" end
     local missing = {}
     for _, part in ipairs(parts) do
+        if not A.allowedCost(part) then return false, "restricted cost" end
         local need = tonumber(part.Amount) or 0
         if part.Category == "Honey" then
             local have = tonumber(st.Honey) or 0
@@ -226,6 +227,7 @@ local function doStep(s, st)
         if not pack then return true, "skipped " .. item .. " (not sold anywhere)" end
         local buy = { Category = pack.Category, Type = pack.Type, Amount = 1 }
         local ok, missing = afford(buy, st)
+        if missing == "restricted cost" then return true, "skipped " .. item .. " (restricted cost)" end
         if ok then
             pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
             st = stats()
@@ -350,7 +352,7 @@ function R.tick()
                 local pack = R.resolve(item)
                 local ok, missing = false, nil
                 if pack then ok, missing = afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st) end
-                if pack and not ok and not tostring(missing):match("^honey [%d]+$") and not tostring(missing):find("^requirements") then
+                if pack and not ok and missing ~= "restricted cost" and not tostring(missing):match("^honey [%d]+$") and not tostring(missing):find("^requirements") then
                     Cfg.flags.itemGoal, Cfg.flags.itemGoalQty, Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = pack.Type, 1, true, true
                     pcall(function() req("itemgoals").step() end)
                     break

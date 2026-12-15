@@ -28,8 +28,9 @@ task.spawn(function()
                 elseif lastPos and (p - lastPos).Magnitude < 1 then
                     stuckT = stuckT + 2
                     if stuckT >= 12 then  -- no movement for 12s while farming
-                        local c = fieldInfo(Combat.fieldOverride or Core.questField or Cfg.field)
-                        if c then pcall(function() Move.tweenTo(c) end) end
+                        local field = Core.farmField()
+                        local c = field and fieldInfo(field)
+                        if c and not Move.travelGen then pcall(function() Move.tweenTo(c) end) end
                         stuckT = 0
                     end
                 else

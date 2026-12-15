@@ -9,6 +9,7 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID
 local S, Cfg, Core = req("state"), req("config"), req("core")
+local Move = req("movement")
 local HttpService = game:GetService("HttpService")
 local GuiService = game:GetService("GuiService")
 local RS = game:GetService("ReplicatedStorage")
@@ -80,7 +81,8 @@ local samples = { { t = os.time(), m = madeNow(h0) } }   -- one per minute, last
 local function currentField()
     local C = Core.Combat or {}
     if not Core.running or Core.converting or Core.paused or C.busy then return nil end
-    return C.fieldOverride or Core.questField or Core._boostField or Cfg.field
+    if Move.travelGen then return nil end
+    return Core.targetField
 end
 
 function St.lines()
@@ -145,7 +147,6 @@ end)
 -- ===== StatMonitor log for the SSB bot's dashboard image (one line every 10 s, last 24 h) =====
 -- t,honey,pollen,capacity,state,COM,MOT,SAT,REF,INV,kills,buffs,activity
 -- The final column holds ten one-second samples. Keep older column positions intact.
-local Move = req("movement")
 local LOG = DIR .. "/stats_log" .. TAG .. ".csv"
 local necCache, necAt, logLines = { 0, 0, 0, 0, 0 }, 0, 0
 local function fieldOf(pos)

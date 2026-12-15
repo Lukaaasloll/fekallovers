@@ -87,10 +87,12 @@ Luau limit: max 200 locals in one function (ui.lua main chunk is at ~104).
   watchdog can rejoin (opens the private link in Chrome).
 
 
-5. STATE OF THE ALT (gprim3) at 21:55
+5. STATE OF THE ALT (gprim3) at 22:59
 -------------------------------------
-Blue Hive route step 21/70 (Bees 20; next: Basic Sprinkler 1.1M, Honey Dipper...), 19-20 bees, median bee
-level 6, ~1.2M honey, ~0.8M honey/h, gather 74% / convert 9% / travel 17%. No errors in a 15-min check.
+Blue Hive step 26/70, 20/25 bees, median level 6, Walk. Basic Sprinkler and Honey Dipper equipped.
+Propeller Hat is parked for materials. Item Goals prioritizes fruit over incidental Moon Charms.
+Repeated deaths on Cactus Field coincided with a live Vicious Bee. Core.farmField skips affected fields
+until the bee has been absent for eight seconds. Verify the next natural encounter after the simulated test.
 All 5 group dispensers used remotely (they work from anywhere; Glue Dispenser locked).
 Treat shop price climbs per Treat ever bought (100, 200, ... 1,200 now): feed quests buy max 5% honey / 15 min.
 JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skipped automatically.
@@ -103,7 +105,8 @@ JumpPower 55 on the alt = 7.9 studs: the Rose platform jump (needs 13) is skippe
   until empty. The previous Pumpkin run drifted to 9.32 studs. Check the next natural full-bag run.
 - Pine Tree mantises stalled 43-44 studs away. Walking closer and then jumping in place worked on both
   (Polar Bear quest 1/8 -> 3/8). Verify the automatic approach after the next respawn.
-- Planters: alt owns none yet (Plastic etc. cost Tickets -> never buy). Progression turns them on when owned.
+- Planters: enable only when owned. Check the actual item price. Plastic listed honey, Magic Beans and
+  Soft Wax on the alt. Never spend Tickets, Star Treats or Robux, including as recipe ingredients.
 - Later route steps on the alt: Spirit Petal -> Petal Wand -> Royal Jelly gifted rolling, Star Amulets, Moon Amulet.
 - With the owner: "Roll for 500B (SSA)" at the Supreme generator on the main (prompt not captured yet).
 - TODO.md in the repo has the full history and notes.
@@ -148,7 +151,8 @@ Chrome profile if set.
      Tunnel Bear, then Royal Jelly gifted rolling; Star Amulets Bronze..Supreme by gifted types (Supreme =
      40 types + 10B), Moon Amulet, Coconut Crab (40 bees / lvl 11), Stump Snail after the Supreme.
    - Ant Challenge quests are skipped (pass not bought); planters only when owned (Ticket items are never bought).
-   - Route items that need materials: Item Goals sources (itemgoals.lua) must cover each one.
+   - Recheck the 45 Blue Hive purchase prices and ingredient sources when the route changes. Nectar vials
+     require manual use of the Nectar Condenser. The hint is not an automated collection step.
 4) Efficiency on the alt: measure Travel separately from Combat in new StatMonitor logs. The earlier
    ~17% was Other, including fights, and some travel to the hive counted as Convert.
    ideas: do quest pollen in the best field when the quest allows any field, fewer far trips, boosters/dispensers
