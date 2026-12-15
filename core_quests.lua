@@ -349,6 +349,24 @@ loop(function()
                         local st = Hive.stats(30)
                         local have = tonumber(st and st.Eggs and st.Eggs[Hive.key(item)]) or 0
                         local x, y = Hive.selected()
+                        -- not enough Treats for the quest: buy the rest in the Treat Shop for honey, one at a time
+                        -- (the game's price: 100 honey for one, but 5,500 for a pack of 10 / 505K for 100), only
+                        -- while one costs at most 1,000 honey; "Buy Treats For Feed Quests" in Quests turns it off
+                        if item == "Treat" and have < n and f.questBuyTreats ~= false then
+                            questUse(function()
+                                local IP = require(game:GetService("ReplicatedStorage").ItemPackages)
+                                for _ = 1, math.min(n - have, 100) do
+                                    local st2 = Hive.stats(0)
+                                    local c = IP.GetCost({ Type = "Treat", Category = "Eggs", Amount = 1 }, st2)
+                                    if c and not c.Category then c = c[1] end
+                                    local price = c and c.Category == "Honey" and tonumber(c.Amount)
+                                    if not price or price > 1000 or (tonumber(st2.Honey) or 0) < price * 3 then break end
+                                    A.buy("Treat", 1, "Eggs"); task.wait(0.3)
+                                end
+                                st = Hive.stats(0)
+                                have = tonumber(st and st.Eggs and st.Eggs[Hive.key(item)]) or have
+                            end, "buytreat:" .. desc)
+                        end
                         if have > 0 then
                             questUse(function() A.feedBee(x, y, Hive.key(item), math.min(n, have, 100), false) end, "feed:" .. desc)
                         end

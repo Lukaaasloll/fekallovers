@@ -1127,6 +1127,7 @@ dropdown(pQ,"NPC",{"None","Black Bear","Brown Bear","Mother Bear","Panda Bear","
 info(pQ,"This NPC's quest tasks are done first.")
 section(pQ,"Auto Quest Tasks")
 for _,t in ipairs({"Farm Blooms","Collect Pollen","Defeat Monsters","Kill Ants","Feed Bees","Use Toys","Use Items","Do Memory Match Quests","Donate To Wind Shrine","Collect Goo"}) do ft(pQ,t,"qtask_"..t) end
+ft(pQ,"Buy Treats For Feed Quests","questBuyTreats",true)
 if Cfg.flags.gooMethod~="Gumdrops" then Cfg.flags.gooMethod="Passive" end
 dropdown(pQ,"Farm Goo Method",{"Passive","Gumdrops"},Cfg.flags.gooMethod,function(v) Cfg.flags.gooMethod=v end)
 info(pQ,"Passive: needs a Gummy Bee (its goo). Gumdrops: throws Gumdrops on the quest field.")
