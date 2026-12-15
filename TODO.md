@@ -113,6 +113,12 @@ Sticker Stack methods other than Tickets, Discard Duplicate Stickers, Ignored St
       attempt, and a board that did not open without charging honey is retried in 2 min (was 10).
 
 ## Evening session plan (written 2026-12-15 08:20, continue when the user's PC is on)
+Done 15.12. evening: bot.py watchdog deployed (newest heartbeat of any account); walk exits + trip storms logged to
+move_issues<account>.txt; planters + hive-colour nectars switched on by Auto Progression once a reusable planter is
+owned (only unlocked fields); Treats bought one at a time for Feed quests (100 honey, price climbs per purchase,
+stops over 1,000); Royal Jelly on extra Basic bees (verified: 4 Basics -> Stubborn / Brave / Rad / Hasty); bosses
+gated by the median bee level; hive cell info falls back to stats.Honeycomb when the model is streamed out.
+15-min health check: no errors.
 Alt gprim3 at 07:24: Blue Hive route step 21/70, 17/20 bees, avg bee level 5.2, 73K honey, field Pine Tree Forest,
 no errors. Start: user runs hub + bridge on the alt only (main without the bridge), then `rwatch.lua` + a state job.
 
