@@ -401,7 +401,10 @@ return function(req)
         local t0 = os.clock()
         local lastD, noGain = nil, 0
         for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
-            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then
+                dbg("walk cancelled (method=%s stopped=%s gen=%s/%s blocked=%s)", tostring(M.method), tostring(M.stopped), tostring(M._gen), tostring(myGen), tostring(blocked()))
+                return false
+            end
             root = hrp(); if not root then return false end
             -- two re-plans in a row without getting 8 studs closer: stuck (a 50 s stall on the way to Pine Tree
             -- was seen) - give up walking, the caller flies the rest
@@ -433,6 +436,7 @@ return function(req)
         if M.method == "Walk" then
             local ok, done = pcall(walkTo, goal, myGen)
             if ok and done then return true end
+            if not ok then dbg("walk error: %s", tostring(done)) end
             if M.stopped or M._gen ~= myGen then return false end
         end
         return tween(goal, myGen)
