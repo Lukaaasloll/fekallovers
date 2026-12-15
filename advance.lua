@@ -3,6 +3,7 @@
 --   * once you have the Petal Wand (a mixed hive is best before that) Royal Jelly you have rolls your weakest
 --     non-gifted bees (Common / Rare / Epic only - never a Legendary, Mythic or Event bee) until they turn gifted: gifted bees farm more, and every new gifted TYPE counts for
 --     the Star Amulets (Bronze 5 types, Silver 10, Gold 20, Diamond 30, Supreme 40).
+--   * before that, extra Basic bees (more than one) get Royal Jelly so a new account has real bees.
 --   * Treats you have beyond a reserve level your lowest bee.
 --   * the Supreme Star Amulet once you qualify (40 gifted types + 10B honey, keeping a honey reserve) - the
 --     guides say not to spend honey on the lower tiers; the Moon Amulet at 100 Moon Charms once you have the
@@ -94,6 +95,22 @@ local function rollJelly()
             end
             return
         end
+    end
+    -- before that: more than one Basic bee -> Royal Jelly turns the extra ones into something better (one Basic
+    -- stays; the highest-level Basic first - the bee keeps its level). Asked for: a new account gets some real bees.
+    local basics = {}
+    for _, b in ipairs(bees()) do
+        if b.rarity == "Common" and not b.gifted then basics[#basics + 1] = b end
+    end
+    if #basics > 1 then
+        table.sort(basics, function(a, b) return a.level > b.level end)
+        local b = basics[1]
+        pcall(A.feedBee, b.x, b.y, "RoyalJelly", 1, false)
+        task.wait(1.6)
+        local i = Hive.cellInfo(b.x, b.y)
+        X.status = os.date("%H:%M ") .. ("Royal Jelly on a Basic bee (%d Basic): cell %d,%d -> %s"):format(#basics, b.x, b.y,
+            i and ((i.gifted and "gifted " or "") .. i.name) or "?")
+        return
     end
     local okR, ready = pcall(function() return req("route").owned("Petal Wand") end)
     if not (okR and ready) then X.status = ("keeping %d Royal Jelly - mixed hive until you have the Petal Wand"):format(have); return end
