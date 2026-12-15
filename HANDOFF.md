@@ -1,4 +1,4 @@
-POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:15)
+POLLENIX + SSB - HANDOFF (stav k 15.12.2026 22:20)
 ====================================================
 (Cesky: tohle je predavaci popis projektu pro dalsiho AI asistenta, napr. Codex. Posli mu cely soubor.)
 
@@ -17,10 +17,11 @@ Key modules:
   core.lua (+ core_guard / core_workers / core_planters / core_memorymatch / core_quests .lua) - farm loop,
       convert, quests, dispensers, planters, Memory Match
   movement.lua  - travel. "Tween" = fly, "Walk" = PathfindingService walk (+ Rose jump, Red Cannon, glider).
-                  Flying checks the ground under the straight line (raycasts every 12 studs, player collision
-                  group); if the line would go into a hill/tunnel it climbs to max ground + 14, crosses, comes
-                  down (e.g. Pine Tree -> Pineapple cruises at y 206 over the mountain instead of the spider
-                  tunnel). Always on, no menu switch (the owner doesn't want one).
+                  Flights are STRAIGHT LINES (the owner insists - never climb straight up / drop straight
+                  down): a clear line is flown as is; a line that would go into a hill/tunnel (raycasts every
+                  12 studs, player collision group) gets one bend 14 studs over its worst obstacle, each half
+                  checked again (max 3 levels). E.g. Pine Tree -> Pineapple: 3 diagonal legs over Mountain Top
+                  instead of the spider tunnel. Always on, no menu switch.
                   M.rec() keeps the last 40 trip lines; problems are written to
                   Pollenix_bridge/move_issues<_account>.txt
   combat.lua    - bosses and mobs (always flies)
