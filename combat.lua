@@ -146,6 +146,33 @@ local function mine(m)
         local a = model:GetAttribute(key)
         if a ~= nil and a ~= "" then return isUs(a) end
     end
+    -- nobody targeted yet (Target = nil): another player's monster can stand there too (a server with
+    -- HONZE2222 / the main: the alt walked into someone else's King Beetle and died). Ours matches OUR spawner:
+    -- the spawner shows our level for it (King Beetle Cave: 7 on the alt) and ours isn't on cooldown.
+    local mt = model:FindFirstChild("MonsterType")
+    local kind = mt and mt:IsA("StringValue") and mt.Value or nil
+    local sp, spD
+    pcall(function()
+        for _, s in ipairs(workspace.MonsterSpawners:GetChildren()) do
+            local smt = s:FindFirstChild("MonsterType")
+            if smt and kind and smt.Value == kind then
+                local ok, pos = pcall(function() return s:IsA("BasePart") and s.Position or s:GetPivot().Position end)
+                local d = ok and (pos - m.root.Position).Magnitude
+                if d and (not spD or d < spD) then sp, spD = s, d end
+            end
+        end
+    end)
+    if sp then
+        local lv = sp:FindFirstChild("MonsterLevel")
+        local ml = m.lvl or (model:FindFirstChild("Level") and tonumber(model.Level.Value))
+        if lv and tonumber(lv.Value) and ml and tonumber(ml) ~= tonumber(lv.Value) then return false end
+        local st = Hive.stats(30)
+        local last = st and st.MonsterTimes and tonumber(st.MonsterTimes[sp.Name])
+        local cd
+        pcall(function() cd = tonumber(model.Config.RespawnCooldown.Value) end)
+        cd = cd or (sp:FindFirstChild("Cooldown") and tonumber(sp.Cooldown.Value))
+        if last and cd and os.time() - last < cd - 30 then return false end   -- ours is still respawning
+    end
     for name, k in pairs(BOSS_KEY) do
         if has(m.name, name) then
             local st = Hive.stats(30)
