@@ -1,8 +1,8 @@
 """
-Fallback window (plain Tk) for SSB.exe when the WebView2 window can't start - the SSB Discord bot with a window: start/stop, every Roblox account running Pollenix, per-account
+Fallback window (plain Tk) for VesperHub.exe when the WebView2 window can't start - the SSB Discord bot with a window: start/stop, every Roblox account running Pollenix, per-account
 watchdog / Chrome profile / rejoin, settings and the log. Closing the window keeps it in the tray.
 
-Files live next to SSB.exe: settings.txt (bot token, owner id), notify.json (everything else).
+Files live next to VesperHub.exe: settings.txt (bot token, owner id), notify.json (everything else).
 """
 import asyncio
 import json
@@ -84,7 +84,7 @@ class Runner:
             restart_app()
             return
         if not ssb.TOKEN or not ssb.OWNER_ID:
-            messagebox.showwarning("SSB", "Fill in the bot token and your Discord user id first (Settings tab).")
+            messagebox.showwarning("Vesper Hub", "Fill in the bot token and your Discord user id first (Settings tab).")
             return
         self.used = True
 
@@ -145,7 +145,7 @@ def in_thread(fn, done=None):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("SSB - Screen Share Bot")
+        self.title("Vesper Hub")
         self.geometry("1040x720")
         self.minsize(720, 440)
         try:
@@ -204,7 +204,7 @@ class App(tk.Tk):
     def selected(self) -> str | None:
         sel = self.tree.selection()
         if not sel:
-            messagebox.showinfo("SSB", "Pick an account in the list first.")
+            messagebox.showinfo("Vesper Hub", "Pick an account in the list first.")
             return None
         return sel[0]
 
@@ -252,16 +252,16 @@ class App(tk.Tk):
             return
         fut = RUN.call(ssb.rejoin_account, n, "rejoin asked")
         if fut is None:
-            messagebox.showwarning("SSB", "Start the bot first.")
+            messagebox.showwarning("Vesper Hub", "Start the bot first.")
             return
-        in_thread(lambda: fut.result(20), lambda r: messagebox.showinfo("SSB", r[1]))
+        in_thread(lambda: fut.result(20), lambda r: messagebox.showinfo("Vesper Hub", r[1]))
 
     def rejoin_all(self):
-        if not messagebox.askyesno("SSB", "Close every Roblox window and join your private server again?"):
+        if not messagebox.askyesno("Vesper Hub", "Close every Roblox window and join your private server again?"):
             return
         fut = RUN.call(ssb.rejoin, "rejoin asked")
         if fut is None:
-            messagebox.showwarning("SSB", "Start the bot first.")
+            messagebox.showwarning("Vesper Hub", "Start the bot first.")
 
     def acc_edit(self):
         n = self.selected()
@@ -294,7 +294,7 @@ class App(tk.Tk):
             elif p.endswith("]") and "[" in p:
                 p = p[p.rindex("[") + 1:-1]
             if link.get().strip() and not ssb.launch_url(link.get()):
-                messagebox.showwarning("SSB", "That doesn't look like a private server link.", parent=w)
+                messagebox.showwarning("Vesper Hub", "That doesn't look like a private server link.", parent=w)
                 return
             c.update(watch=watch.get(), chrome_profile=p, link=link.get().strip())
             ssb.bot.save()
@@ -418,16 +418,16 @@ class App(tk.Tk):
         ttk.Checkbutton(f, text="Bot events (online / offline, live view...)", variable=self.ev).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
         ttk.Label(f, text="Windows", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w", pady=(12, 0)); r += 1
         self.auto = tk.BooleanVar(value=self.startup_file().exists())
-        ttk.Checkbutton(f, text="Start SSB with Windows (and start the bot)", variable=self.auto).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
+        ttk.Checkbutton(f, text="Start Vesper Hub with Windows (and start the bot)", variable=self.auto).grid(row=r, column=0, columnspan=2, sticky="w"); r += 1
         ttk.Button(f, text="Save", command=self.save_settings).grid(row=r, column=1, sticky="e", pady=(14, 0))
 
     def startup_file(self) -> Path:
-        return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
+        return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "VesperHub.cmd"
 
     def save_settings(self):
         cfg = ssb.bot.cfg
         if self.link.get().strip() and not ssb.launch_url(self.link.get()):
-            messagebox.showwarning("SSB", "That doesn't look like a private server link.")
+            messagebox.showwarning("Vesper Hub", "That doesn't look like a private server link.")
             return
         cfg.update(watchdog=self.wd.get(), watchdog_minutes=int(self.wdm.get()), private_link=self.link.get().strip(),
                    statmonitor=self.sm.get(), events=self.ev.get())
@@ -455,8 +455,8 @@ class App(tk.Tk):
             elif sf.exists():
                 sf.unlink()
         except Exception as e:
-            messagebox.showwarning("SSB", f"Couldn't change the Windows start-up entry: {e}")
-        messagebox.showinfo("SSB", "Saved." + (" Restart the bot to log in with the new token." if changed_login else ""))
+            messagebox.showwarning("Vesper Hub", f"Couldn't change the Windows start-up entry: {e}")
+        messagebox.showinfo("Vesper Hub", "Saved." + (" Restart the bot to log in with the new token." if changed_login else ""))
 
     # --- log
     def _log_tab(self, nb):
@@ -490,7 +490,7 @@ class App(tk.Tk):
             import pystray
             from PIL import Image, ImageDraw
         except Exception:
-            if messagebox.askyesno("SSB", "Quit SSB? (the bot goes offline)"):
+            if messagebox.askyesno("Vesper Hub", "Quit SSB? (the bot goes offline)"):
                 self.quit_app()
             return
         if self.tray is None:

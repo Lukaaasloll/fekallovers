@@ -1,9 +1,9 @@
 """
-Vesper Hub (SSB.exe) - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts, StatMonitor,
-watchdog, settings, log. Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
-The technical names (ssb/, SSB.exe, the ssb-latest release, settings.txt, notify.json) stay as they were.
+Vesper Hub (VesperHub.exe, was SSB.exe) - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts,
+StatMonitor, watchdog, settings, log. Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
+Unchanged technical names: the ssb/ folder, the ssb-latest release tag, settings.txt, notify.json.
 
-Files live next to SSB.exe: settings.txt (bot token, owner id), notify.json (everything else).
+Files live next to VesperHub.exe: settings.txt (bot token, owner id), notify.json (everything else).
 """
 import asyncio
 import base64
@@ -73,7 +73,11 @@ def chrome_profiles() -> list[dict]:
 
 
 def startup_file() -> Path:
-    return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
+    return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "VesperHub.cmd"
+
+
+OLD_STARTUP = Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
+EXE_NAME = "VesperHub.exe"
 
 
 def fresh_env() -> dict:
@@ -147,8 +151,10 @@ def build_id() -> str:
 
 
 def _waiting_updates() -> list[Path]:
-    """Downloaded updates next to the exe (SSB_next*.exe; SSB_update.exe from older builds), newest first."""
-    found = list(APP_DIR.glob("SSB_next*.exe")) + ([APP_DIR / "SSB_update.exe"] if (APP_DIR / "SSB_update.exe").exists() else [])
+    """Downloaded updates next to the exe (VesperHub_next*.exe; SSB_next*.exe / SSB_update.exe from older builds),
+    newest first."""
+    found = list(APP_DIR.glob("VesperHub_next*.exe")) + list(APP_DIR.glob("SSB_next*.exe"))
+    found += [APP_DIR / "SSB_update.exe"] if (APP_DIR / "SSB_update.exe").exists() else []
     return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
@@ -158,17 +164,38 @@ def apply_update_if_waiting():
     if not getattr(sys, "frozen", False):
         return
     me = Path(sys.executable).resolve()
-    ups = [p for p in _waiting_updates() if p.resolve() != me]
-    started_as_update = me.name.lower().startswith("ssb_next") or me.name.lower() == "ssb_update.exe"
-    if not ups and not started_as_update:
+    try:
+        my_time = me.stat().st_mtime
+    except OSError:
+        my_time = 0
+    ups = []
+    for p in _waiting_updates():
+        if p.resolve() == me:
+            continue
+        try:
+            stale = p.stat().st_mtime <= my_time        # older than this copy: a leftover, never a downgrade
+        except OSError:
+            stale = True
+        if stale:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        else:
+            ups.append(p)
+    # the app is VesperHub.exe now: a copy started under another name (SSB.exe, a downloaded *_next_*.exe)
+    # moves itself there, and its old file goes
+    wrong_name = me.name.lower() != EXE_NAME.lower()
+    if not ups and not wrong_name:
         return
+    target = APP_DIR / EXE_NAME
     if ups:
         new, old = ups[0], ups[1:]
-        if started_as_update:          # the update always lands as SSB.exe; this copy's file goes too
+        if wrong_name:
             old = old + [me]
-            me = APP_DIR / "SSB.exe"
-    else:                              # started straight from a downloaded SSB_next_*.exe: becomes SSB.exe
-        new, old, me = me, [], APP_DIR / "SSB.exe"
+    else:
+        new, old = me, []
+    me = target
     script = APP_DIR / "ssb_update.cmd"
     lines = ["@echo off", 'cd /d "%~dp0"', ":wait", "timeout /t 1 /nobreak >nul",
              f'move /y "{new.name}" "{me.name}" >nul 2>&1 || goto wait']
@@ -187,16 +214,17 @@ def check_update() -> dict:
         rel = json.loads(r.read().decode())
     body = rel.get("body") or ""
     latest = body.split("Built from ", 1)[1].split(".")[0].strip() if "Built from " in body else ""
-    asset = next((a for a in rel.get("assets", []) if a.get("name", "").lower() == "ssb.exe"), None)
+    assets = {a.get("name", "").lower(): a for a in rel.get("assets", [])}
+    asset = assets.get("vesperhub.exe") or assets.get("ssb.exe")
     return {"latest": latest, "current": build_id(), "url": asset and asset.get("browser_download_url"),
             "newer": bool(latest and asset and latest != build_id() and build_id() != "dev")}
 
 
 def download_update(url: str):
-    """To a NEW file name every time (SSB_next_<time>.exe): replacing an existing SSB_update.exe failed with
+    """To a NEW file name every time (VesperHub_next_<time>.exe): replacing an existing SSB_update.exe failed with
     "access denied" when that very file was the one running."""
     import urllib.request
-    target = APP_DIR / f"SSB_next_{int(time.time())}.exe"
+    target = APP_DIR / f"VesperHub_next_{int(time.time())}.exe"
     tmp = target.with_suffix(".part")
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SSB"}), timeout=120) as r, open(tmp, "wb") as f:
         while True:
@@ -609,6 +637,8 @@ class Api:
             msg = "Saved. Restart the bot to log in with it."
         sf = startup_file()
         try:
+            if OLD_STARTUP.exists():
+                OLD_STARTUP.unlink()
             if d.get("autostart"):
                 run = (f'"{sys.executable}"' if getattr(sys, "frozen", False)
                        else f'"{sys.executable}" "{os.path.abspath(__file__)}"')

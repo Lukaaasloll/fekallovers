@@ -47,7 +47,7 @@ from PIL import Image, ImageChops
 import statmonitor
 
 # ---------------------------------------------------------------- settings
-# next to SSB.exe when packaged (PyInstaller unpacks the code to a temp folder), else next to bot.py
+# next to VesperHub.exe when packaged (PyInstaller unpacks the code to a temp folder), else next to bot.py
 HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 load_dotenv(HERE / "settings.txt")
 load_dotenv(HERE / ".env")
