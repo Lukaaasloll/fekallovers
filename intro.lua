@@ -34,9 +34,18 @@ function Intro.new()
     -- a re-inject removes this gui (loader cleans up PollenixSplash): stop the sky loop with it
     gui.Destroying:Connect(function() if self.destroy then self.destroy() end end)
 
-    -- the whole screen: near-black sky with a violet haze behind the mark
-    local sky = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.void, BorderSizePixel = 0 }, gui)
-    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    -- not the whole screen: the intro plays in the menu's own window (1060 x 686, scaled like the menu,
+    -- rounded like it), and the menu then appears in the same spot
+    local screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local card = make("CanvasGroup", { Size = UDim2.fromOffset(1060, 686), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        BackgroundColor3 = C.void, BorderSizePixel = 0, GroupTransparency = 1 }, gui)
+    make("UICorner", { CornerRadius = UDim.new(0, 22) }, card)
+    make("UIStroke", { Color = V.hex("39384D"), Thickness = 1 }, card)
+    local fit = math.max(0.45, math.min(1, (screen.X - 24) / 1060, (screen.Y - 24) / 686))
+    local cardScale = make("UIScale", { Scale = fit * 0.96 }, card)
+    tw(card, 0.35, { GroupTransparency = 0 }); tw(cardScale, 0.45, { Scale = fit })
+    local sky = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.void, BorderSizePixel = 0 }, card)
+    local vp = Vector2.new(1060, 686)
     local s = math.min(vp.X / 1280, vp.Y / 720)
     local cx, cy = vp.X / 2, vp.Y * 0.44
     V.glow(sky, C.haze2, 0.05, { Size = UDim2.fromOffset(vp.X * 1.5, vp.Y * 1.35), Position = UDim2.fromOffset(cx, cy) })
@@ -155,7 +164,7 @@ function Intro.new()
     -- skip: leaves only a small status chip (the load itself always runs to the end)
     local skipBtn = make("TextButton", { Size = UDim2.fromOffset(100, 30), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -18),
         BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.955, Text = "Skip intro", TextColor3 = V.hex("C2B9DE"),
-        Font = Enum.Font.GothamMedium, TextSize = 12, AutoButtonColor = false, ZIndex = 20 }, gui)
+        Font = Enum.Font.GothamMedium, TextSize = 12, AutoButtonColor = false, ZIndex = 20 }, card)
     make("UICorner", { CornerRadius = UDim.new(0, 7) }, skipBtn)
     local closeBtn   -- shown only on an error
 
@@ -264,7 +273,7 @@ function Intro.new()
     function self.skip()
         if not self.alive or chip then return end
         -- only the picture goes: a small chip keeps showing the load until it's done
-        sky.Visible = false; skipBtn.Visible = false
+        card.Visible = false
         local f = make("Frame", { Size = UDim2.fromOffset(260, 34), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24),
             BackgroundColor3 = C.nav, BorderSizePixel = 0 }, gui)
         make("UICorner", { CornerRadius = UDim.new(0, 10) }, f)
@@ -286,13 +295,7 @@ function Intro.new()
             task.delay(0.35, function()
                 if not self.alive then return end
                 self.leaving = true
-                for _, d in ipairs(sky:GetDescendants()) do
-                    if d:IsA("ImageLabel") then tw(d, 0.4, { ImageTransparency = 1 })
-                    elseif d:IsA("TextLabel") then tw(d, 0.4, { TextTransparency = 1 })
-                    elseif d:IsA("Frame") then tw(d, 0.4, { BackgroundTransparency = 1 })
-                    elseif d:IsA("CanvasGroup") then tw(d, 0.4, { GroupTransparency = 1 }) end
-                end
-                tw(sky, 0.45, { BackgroundTransparency = 1 })
+                tw(card, 0.4, { GroupTransparency = 1 })
                 if chip then tw(chip.frame, 0.3, { BackgroundTransparency = 1 }); chip.lbl.Visible = false end
                 skipBtn.Visible = false
                 task.delay(0.45, self.destroy)
