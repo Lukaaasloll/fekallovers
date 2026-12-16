@@ -76,9 +76,18 @@ def startup_file() -> Path:
     return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
 
 
+def fresh_env() -> dict:
+    """The environment for a NEW copy of the app. PyInstaller's onefile exe tells its children where it unpacked
+    itself (_MEI* / _PYI_*): a restarted / updated SSB.exe that inherits that reuses the OLD temp folder, which
+    disappears when the old copy exits -> "Failed to load Python DLL ... python312.dll" (seen after Update)."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_MEI", "_PYI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def restart_app():
     args = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.abspath(__file__)]
-    subprocess.Popen(args, cwd=str(APP_DIR))
+    subprocess.Popen(args, cwd=str(APP_DIR), env=fresh_env())
     os._exit(0)
 
 
@@ -150,16 +159,24 @@ def apply_update_if_waiting():
         return
     me = Path(sys.executable).resolve()
     ups = [p for p in _waiting_updates() if p.resolve() != me]
-    if not ups:
+    started_as_update = me.name.lower().startswith("ssb_next") or me.name.lower() == "ssb_update.exe"
+    if not ups and not started_as_update:
         return
-    new, old = ups[0], ups[1:]
+    if ups:
+        new, old = ups[0], ups[1:]
+        if started_as_update:          # the update always lands as SSB.exe; this copy's file goes too
+            old = old + [me]
+            me = APP_DIR / "SSB.exe"
+    else:                              # started straight from a downloaded SSB_next_*.exe: becomes SSB.exe
+        new, old, me = me, [], APP_DIR / "SSB.exe"
     script = APP_DIR / "ssb_update.cmd"
     lines = ["@echo off", 'cd /d "%~dp0"', ":wait", "timeout /t 1 /nobreak >nul",
              f'move /y "{new.name}" "{me.name}" >nul 2>&1 || goto wait']
     lines += [f'del /q "{p.name}" >nul 2>&1' for p in old]
     lines += [f'start "" "{me.name}"', '(goto) 2>nul & del "%~f0"']
     script.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
-    subprocess.Popen(["cmd", "/c", str(script)], cwd=str(APP_DIR), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    subprocess.Popen(["cmd", "/c", str(script)], cwd=str(APP_DIR), env=fresh_env(),
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     os._exit(0)
 
 
