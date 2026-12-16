@@ -492,7 +492,7 @@ do
 end
 
 -- MINIMISED / CLOSED: a round VM button in Roblox's top bar next to its own buttons (below)
--- buttons. Neither changes the farm. Click = open the menu again, drag = move (the spot is remembered).
+-- Neither changes the farm. Click = open the menu again, drag = move (the spot is remembered).
 local function topbarEnd()
     local best
     pcall(function()
