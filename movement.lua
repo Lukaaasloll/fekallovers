@@ -235,6 +235,7 @@ return function(req)
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local hopped = {}
+        local function stall_ok(i) return not hopped[i] end
         local t0 = os.clock()
         while true do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
@@ -267,7 +268,23 @@ return function(req)
             local tgt = math.min(#wps, idx + 2)
             for i = idx + 1, tgt do if wps[i].Action == JUMP or wps[i].Action == CUSTOM then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
-            if nxt.Action == JUMP and ((nxt.Position - p) * flat).Magnitude < 7 then hum.Jump = true end
+            local nd = ((nxt.Position - p) * flat).Magnitude
+            local up = nxt.Position.Y + 3 - p.Y
+            if stall_ok(idx) and idx < #wps and ((nxt.Action == JUMP and up > 2.5 and nd < 5) or (up > 4 and nd < 3)) then
+                -- a jump up a step (the gap between the two blue Pineapple ramps: the physics jump took off 7
+                -- studs early at walk speed 60, fell short and we walked back down along the wall) or a
+                -- climb (a ladder: the next point is straight above, MoveTo there doesn't push into the
+                -- ladder, so the character just stood under it - told by the user): hop onto it
+                hopped[idx] = true
+                dbg("hop %s at %s -> wp %d (%.1f up)", nxt.Action == JUMP and "the step" or "the climb", tostring(p), idx + 1, up)
+                local j = idx + 1
+                -- a ladder: go on up to the last point of the climb
+                while j < #wps and ((wps[j + 1].Position - wps[j].Position) * flat).Magnitude < 3 and wps[j + 1].Position.Y > wps[j].Position.Y + 1 do j = j + 1 end
+                pcall(tween, wps[j].Position + Vector3.new(0, 3, 0), myGen)
+                idx = j; lastIdx, lastIdxT = j, os.clock()
+                continue
+            end
+            if nxt.Action == JUMP and nd < 7 then hum.Jump = true end
             if wps[idx].Action == CUSTOM and idx < #wps and best < 4 then
                 -- at a jump link: run at the far end and jump (the follower picks up again on top)
                 hum:MoveTo(wps[idx + 1].Position); hum.Jump = true

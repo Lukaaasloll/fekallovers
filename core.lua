@@ -637,15 +637,34 @@ local function mobsIn(center, size)
         local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
         if part and (not hum or hum.Health > 0) then
             for _, n in ipairs(FIELD_MOBS) do
-                if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4) then return true end
+                if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4) then return part end
             end
         end
     end
-    return false
+    return nil
 end
+-- a mob in the farm field: stay near it (jumping, so ground mobs can't hit) until the bees killed it.
+-- Before it stood wherever the pattern was - in a corner of Pineapple Patch behind the big pineapple
+-- the bees never got to the beetle and it stood still for up to a minute (told by the user). Now it walks
+-- to ~10 studs from the mob, and after 25 s it gives up and farms on.
 local function clearMobs(center, size)
-    local t0, jumpAt = os.clock(), 0
-    while live() and S.alive() and not Core.paused and not Combat.busy and os.clock() - t0 < 60 and mobsIn(center, size) do
+    local t0, jumpAt, moveAt = os.clock(), 0, 0
+    if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
+    while live() and S.alive() and not Core.paused and not Combat.busy and os.clock() - t0 < 25 do
+        local mob = mobsIn(center, size)
+        if not mob then break end
+        local p = S.position()
+        if p and os.clock() - moveAt > 0.5 then
+            moveAt = os.clock()
+            local off = V(p.X - mob.Position.X, 0, p.Z - mob.Position.Z)
+            if off.Magnitude > 14 or off.Magnitude < 6 then
+                local dir = off.Magnitude > 0.1 and off.Unit or V(1, 0, 0)
+                local goal = V(mob.Position.X, p.Y, mob.Position.Z) + dir * 10
+                local mx, mz = size.X / 2 - 4, size.Z / 2 - 4
+                goal = V(math.clamp(goal.X, center.X - mx, center.X + mx), p.Y, math.clamp(goal.Z, center.Z - mz, center.Z + mz))
+                moveTo(goal)
+            end
+        end
         if os.clock() - jumpAt > 1.5 then
             local _, _, hum = S.char()
             if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true; jumpAt = os.clock() end
@@ -653,6 +672,8 @@ local function clearMobs(center, size)
         pcall(A.collect)
         task.wait(0.15)
     end
+    -- gave up: farm on for a minute before waiting for that mob again (else every pattern step waits 25 s)
+    if os.clock() - t0 >= 25 then Core._mobWaitAt = os.clock() end
 end
 local function walkStep(pt)
     moveTo(pt)
@@ -905,7 +926,7 @@ function Core.run()
                     local pt = base + off
                     local mx, mz = size.X / 2 - 6, size.Z / 2 - 6
                     pt = V(math.clamp(pt.X, center.X - mx, center.X + mx), pt.Y, math.clamp(pt.Z, center.Z - mz, center.Z + mz))
-                    if mobsIn(center, size) then clearMobs(center, size) end
+                    if os.clock() - (Core._mobWaitAt or -1e9) > 60 and mobsIn(center, size) then clearMobs(center, size) end
                     walkStep(pt)
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles(center, size) -- bubbles inside this field only
