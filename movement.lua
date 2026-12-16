@@ -241,11 +241,20 @@ return function(req)
             local root, hum = hrp(); if not (root and hum) then return false end
             local p = root.Position
             local best, bi = math.huge, idx
+            -- nearest waypoint ahead, by flat distance - but a waypoint far above/below us doesn't count:
+            -- the two blue ramps up to Pineapple Patch (x200-250 z-35..48) run back over each other, and halfway
+            -- up the lower one the upper ramp's waypoints were nearer from above, so we turned into its side wall
+            -- and got stuck (told by the user; move_issues: stuck at 211,31,15 aiming at 216,48,17)
+            local bestFlat = math.huge
             for i = idx, math.min(#wps, idx + 10) do
-                local d = ((wps[i].Position - p) * flat).Magnitude
-                if d < best then best, bi = d, i end
+                local q = wps[i].Position
+                local d = ((q - p) * flat).Magnitude
+                local dy = math.abs(q.Y + 3 - p.Y)
+                local score = d + (i > idx and dy > 7 and (dy - 7) * 4 or 0)
+                if score < best then best, bi, bestFlat = score, i, d end
             end
             idx = bi
+            best = bestFlat
             local wp = wps[idx].Position
             if best > 14 or (wp.Y + 3) - p.Y > 20 then
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
