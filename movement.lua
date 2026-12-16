@@ -257,7 +257,10 @@ return function(req)
             idx = bi
             best = bestFlat
             local wp = wps[idx].Position
-            if best > 14 or (wp.Y + 3) - p.Y > 20 then
+            -- a fresh plan can start a bit away from us (the pathfinder snaps the start onto its mesh: 14 studs
+            -- by the steps at x47-62 z164, and both re-plans gave up at once): walk to its first points first
+            local slack = (idx <= 2 and os.clock() - t0 < 4) and 26 or 14
+            if best > slack or (wp.Y + 3) - p.Y > 20 then
                 dbg("off the path at %s (nearest wp %d/%d %s)", tostring(p), idx, #wps, tostring(wp)); return false
             end
             local toEnd = ((wps[#wps].Position - p) * flat).Magnitude
