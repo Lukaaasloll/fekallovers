@@ -55,7 +55,11 @@ tokens[1].kind, tokens[2].kind, tokens[3].kind = "Ticket", "Moon Charm", "Moon C
 assert(target().part == tokens[2])
 F.step(target(), yes, walk)
 assert(target().part == tokens[1])
+table.clear(tokens)
+flies[1] = part('Firefly', 101, 42)
 time += 5
+assert(target().zone.Name == 'Open' and not target().part)
+time += 4
 assert(not target())
 lighting.ClockTime = 13
 assert(not target())

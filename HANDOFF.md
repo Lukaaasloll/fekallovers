@@ -203,3 +203,12 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - A fresh plan may start up to 26 studs away for the first 4 s (the pathfinder snaps the start; at x47 z164 both re-plans gave up at once).
 - Farm clearMobs (a field mob during the pattern) walks to ~10 studs from the mob, jumping, and gives up after 25 s (then 60 s without waiting). It used to stand wherever it was for up to 60 s (main stood in the Pineapple corner behind the big pineapple).
 - Reloads now go to BOTH account folders (Pollenix_bridge/AbsoluteLucky and /gprim3); the alt's bridge runs since 21:47.
+
+## Fireflies and Item Goals (16 Dec)
+- Auto Farm > Catch Fireflies follows NPCBees.Firefly at night using the selected movement method.
+  Item Goals also requests it while short of Moon Charms (including nested recipes), without changing
+  the saved switch. Look at Item Goals for the missing amount. After a landing, wait briefly for the
+  swarm to descend again, prioritise Moon Charms, then resume normal farming.
+- Optional purchases use tickets.lua. Buy items with Tickets checks Magic Beans, Stingers and Gumdrops
+  in that order. The reserve slider and Blender cap also accept keyboard input. Earlier separate item
+  switches do not enable the combined option. Run luau tests/fireflies.luau tests/moon_goals.luau tests/tickets.luau.

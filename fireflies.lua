@@ -5,6 +5,7 @@ local lighting = game:GetService("Lighting")
 local F = {}
 local recent, ignore = {}, setmetatable({}, { __mode = "k" })
 local nextScan, nextTrip, lastField, waitUntil = 0, 0, nil, 0
+local SWARM_GRACE = 8 -- the swarm takes off between landings in the same field
 
 local function inside(p, zone)
     local d = p - zone.Position
@@ -25,7 +26,7 @@ function F.find(safeField, isToken)
     local here = S.position()
     local zones = workspace:FindFirstChild("FlowerZones")
     if not here or not zones then return end
-    local best, score
+    local best, score, airborne
     local function consider(part, zone, rank)
         local d = (part.Position - here).Magnitude + rank
         if zone == lastField then d = d - 35 end
@@ -39,12 +40,13 @@ function F.find(safeField, isToken)
         local group = workspace:FindFirstChild(folder)
         for _, obj in ipairs(group and group:GetChildren() or {}) do
             if obj.Name == "Firefly" then
+                airborne = true
                 local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
                 if part then
                     for _, zone in ipairs(fields) do
                         if zone:IsA("BasePart") and inside(part.Position, zone) then
                             if inside(here, zone) then
-                                recent[part] = {pos = part.Position, zone = zone, untilT = now + 4}
+                                recent[part] = {pos = part.Position, zone = zone, untilT = now + SWARM_GRACE}
                             end
                             if now >= (ignore[part] or 0) then consider(part, zone, 0) end
                             break
@@ -71,8 +73,9 @@ function F.find(safeField, isToken)
             end
         end
     end
-    if not best and lastField and now < waitUntil and inside(here, lastField) and safeField(lastField.Name) then
-        -- Give delayed rewards a moment to appear before returning to the route.
+    if not best and lastField and (now < waitUntil or (airborne and next(recent)))
+        and inside(here, lastField) and safeField(lastField.Name) then
+        -- Avoid a round trip to the quest field while the swarm is overhead.
         return {zone = lastField}
     end
     if not best then

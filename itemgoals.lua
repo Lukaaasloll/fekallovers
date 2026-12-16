@@ -129,7 +129,7 @@ local function expand(k, qty, inv, plan, depth)
     end
 end
 local function materialGoal(k)
-    return k == "MagicBean" or k == "Stinger" or (k == "Gumdrops" and Cfg.flags.tkItems == true)
+    return k == "MoonCharm" or k == "MagicBean" or k == "Stinger" or (k == "Gumdrops" and Cfg.flags.tkItems == true)
 end
 function G.plan(goal, qty)
     qty = math.max(1, tonumber(qty) or 1)
@@ -216,6 +216,20 @@ function G.requirements(goal, qty)
     return out
 end
 
+-- Keep this separate from saved farm preferences and from read-only previews.
+local moonPlan
+function G.missingMoonCharms()
+    local f = Cfg.flags
+    if not (moonPlan and f.itemGoalOn and moonPlan.goal == f.itemGoal
+        and moonPlan.qty == (tonumber(f.itemGoalQty) or 1)) then return 0 end
+    return moonPlan.missing
+end
+local function rememberMoonGoal(plan)
+    local missing = plan.base.MoonCharm or 0
+    moonPlan = missing > 0 and not plan.owned and #plan.other == 0
+        and { goal = plan.goal, qty = plan.qty, missing = missing } or nil
+end
+
 -- ---------- doing it ----------
 local saved      -- flags we changed, to put back
 local function setFlag(k, v)
@@ -224,6 +238,7 @@ local function setFlag(k, v)
     Cfg.flags[k] = v
 end
 local function restore()
+    moonPlan = nil
     if saved then for k, s in pairs(saved) do Cfg.flags[k] = s.v end end
     saved = nil
     Tok.boost = nil
@@ -300,6 +315,7 @@ function G.initialField(core)
     local f = Cfg.flags
     if not f.itemGoalOn or not f.itemGoal or f.itemGoal == "" then return nil end
     local plan = G.plan(f.itemGoal, f.itemGoalQty)
+    rememberMoonGoal(plan)
     if plan.owned or plan.how == "unknown" or #plan.other > 0 then return nil end
     local target = fieldTarget(missingMaterials(plan), core)
     return target and SOURCES[target.k].field
@@ -311,6 +327,7 @@ local function step(dry)
     local goal = f.itemGoal
     if not goal or goal == "" then G.status = "pick an item"; return end
     local plan = G.plan(goal, f.itemGoalQty)
+    if not dry then rememberMoonGoal(plan) end
     local lines = {}
     G.lastPlan, G.blending = plan, nil
     if plan.owned then
@@ -487,6 +504,7 @@ function G.targets()
     local function add(n) if n and not seen[n] then seen[n] = true; out[#out + 1] = n end end
     for _, it in ipairs(shopItems()) do add(it.type) end
     for r in pairs(BLENDABLE) do add(r) end
+    add("MoonCharm")
     add("MagicBean")
     add("Stinger")
     add("Gumdrops")

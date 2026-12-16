@@ -1583,7 +1583,13 @@ local lIGl={}
 for i=1,6 do lIGl[i]=label(pIG,"") end
 task.spawn(function()
     while lIG.Parent do
-        lIG.Text="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
+        local status="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
+        local missing=Goals.missingMoonCharms()
+        if missing>0 then
+            local action=Core.targetReason==" (fireflies)" and "Catching fireflies" or "Catch Fireflies at night"
+            status=status.."\n"..action.." for "..spacedNum(missing).." missing Moon Charms"
+        end
+        lIG.Text=status
         for i=1,6 do lIGl[i].Text=(Goals.lines and Goals.lines[i]) and ("  \u{2022} "..Goals.lines[i]) or "" end
         task.wait(2)
     end
@@ -1689,7 +1695,7 @@ ft(pFarm,"Farm Duped Tokens","duped")
 ft(pFarm,"Allow All Duped Tokens","allduped")
 ft(pFarm,"Farm Sprouts","sprouts")
 ft(pFarm,"Catch Fireflies","fireflies")
-info(pFarm,"During Auto Farm at night, follow fireflies to open fields and collect their drops. Moon Charms come first.")
+info(pFarm,"During Auto Farm, follow fireflies at night and collect Moon Charms first. Item Goals does this automatically while Moon Charms are missing, even with this switch off.")
 ft(pFarm,"Farm Boosted Fields","boostedfields")
 ft(pFarm,"Boosted: any colour (off = only your hive colour)","boostAnyColor")
 local lBoost=info(pFarm,"Boosted: none")

@@ -805,9 +805,10 @@ local function convert()
     restoreMask()
 end
 
-local Fireflies = req("fireflies")
+local Fireflies, Goals = req("fireflies"), req("itemgoals")
 local function canChase()
-    return Cfg.flags.fireflies and live() and S.alive() and not Core.paused and not Core.roboRound
+    return (Cfg.flags.fireflies or Goals.missingMoonCharms() > 0)
+        and live() and S.alive() and not Core.paused and not Core.roboRound
         and not Core.converting and not Combat.busy and not Combat.fieldOverride and not Combat.snail
         and not (Cfg.autoConvert and S.bagFull(Cfg.convertAt))
 end
