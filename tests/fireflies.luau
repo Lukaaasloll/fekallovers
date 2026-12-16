@@ -15,14 +15,14 @@ end
 local lighting = {ClockTime = 13}
 local flies, tokens = {}, {}
 local world = {
-    FlowerZones = group({part("Closed", 0), part("Open", 100)}),
+    FlowerZones = group({part("Closed", 0), part("Open", 100), part("Next", 240)}),
     NPCBees = group(flies), Collectibles = group(tokens),
     FindFirstChild = function(self, key) return self[key] end,
 }
 local time, here, trips = 1, v(0, 3, 0), 0
 local deps = {
     state = {position = function() return here end},
-    movement = {tweenTo = function(pos) trips += 1; here = pos; return true end},
+    movement = {fly = function(pos) trips += 1; here = pos; return true end},
     tokens = {name = function(o) return o.kind end, items = {Ticket = true}},
 }
 setfenv(build, setmetatable({
@@ -32,7 +32,7 @@ setfenv(build, setmetatable({
 }, {__index = getfenv()}))
 local F = build(function(k) return deps[k] end)
 local function target()
-    return F.find(function(n) return n == "Open" end, function(o) return o.Name == "C" end)
+    return F.find(function(n) return n ~= "Closed" end, function(o) return o.Name == "C" end)
 end
 local function yes() return true end
 local function walk(pos) here = pos end
@@ -59,8 +59,21 @@ table.clear(tokens)
 flies[1] = part('Firefly', 101, 42)
 time += 5
 assert(target().zone.Name == 'Open' and not target().part)
-time += 4
-assert(not target())
+table.clear(flies)
+time += 30
+F.step(target(), yes, walk)
+assert(trips == 1 and target().zone.Name == "Open")
+flies[1] = part("Firefly", 118)
+F.step(target(), yes, walk)
+assert(trips == 1 and here.X == 118)
+flies[1] = part("Firefly", 245)
+F.step(target(), yes, walk)
+assert(trips == 2 and here.X == 245)
+table.clear(flies)
+time += 40
+assert(target().zone.Name == "Next")
 lighting.ClockTime = 13
 assert(not target())
-print("Firefly tests passed: night, gate, height, travel, interruption, Moon Charm priority, expiry")
+lighting.ClockTime = 0
+assert(not target())
+print("Firefly tests passed: night, gate, height, travel, interruption, Moon Charm priority, night hold, next field, dawn")

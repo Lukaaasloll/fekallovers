@@ -87,7 +87,7 @@ Luau limit: max 200 locals in one function (ui.lua main chunk is at ~104).
 - Don't read E:\discord bot\settings.txt (bot token). Don't touch the Synapse autoexec folder.
 - Game design decisions: mixed hive until mid game; Royal Jelly gifted-rolling only after the Petal Wand
   (Spirit Bear petal quests); extra Basic bees DO get Royal Jelly; gifted bees not forced early; alt uses Walk;
-  badges claimed automatically; in a mob field: jump in place while mobs live, then collect their tokens.
+  badges claimed automatically; in a mob field: jump and keep distance from live mobs, then collect their tokens.
 - In-game reconnect into a PRIVATE server is impossible (TeleportToPlaceInstance fails); only the SSB
   watchdog can rejoin (opens the private link in Chrome).
 
@@ -205,10 +205,12 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Reloads now go to BOTH account folders (Pollenix_bridge/AbsoluteLucky and /gprim3); the alt's bridge runs since 21:47.
 
 ## Fireflies and Item Goals (16 Dec)
-- Auto Farm > Catch Fireflies follows NPCBees.Firefly at night using the selected movement method.
+- Auto Farm > Catch Fireflies flies directly to NPCBees.Firefly at night, even in Walk mode.
   Item Goals also requests it while short of Moon Charms (including nested recipes), without changing
-  the saved switch. Look at Item Goals for the missing amount. After a landing, wait briefly for the
-  swarm to descend again, prioritise Moon Charms, then resume normal farming.
+  the saved switch. Look at Item Goals for the missing amount. Stay in the landing field
+  between swarms, prioritise Moon Charms and switch fields on the next landing. Resume at dawn.
 - Optional purchases use tickets.lua. Buy items with Tickets checks Magic Beans, Stingers and Gumdrops
   in that order. The reserve slider and Blender cap also accept keyboard input. Earlier separate item
-  switches do not enable the combined option. Run luau tests/fireflies.luau tests/moon_goals.luau tests/tickets.luau.
+  switches do not enable the combined option.
+- mobspacing.lua keeps field jumps away from nearby mobs in Auto Farm and Mob Kill. It considers
+  other mobs and the field edges. Test with luau tests/fireflies.luau tests/moon_goals.luau tests/tickets.luau tests/mobspacing.luau.

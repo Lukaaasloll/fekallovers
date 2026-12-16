@@ -628,42 +628,40 @@ local function dodgeProjectile(p)
     end
 end
 -- mobs in the field you farm (Ladybug, Rhino Beetle, Spider, ...): stop and let the bees kill them first,
--- jumping on the spot so they can't hit you (asked for: a new account kept dying to them mid-pattern)
+-- jumping and stepping away if any of them get too close.
+local spacing = req("mobspacing")
 local FIELD_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
 local function mobsIn(center, size)
+    local positions
     local mons = workspace:FindFirstChild("Monsters")
     for _, m in ipairs(mons and mons:GetChildren() or {}) do
         local hum = m:FindFirstChildOfClass("Humanoid")
         local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
         if part and (not hum or hum.Health > 0) then
             for _, n in ipairs(FIELD_MOBS) do
-                if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4) then return part end
+                if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4)
+                    and math.abs(part.Position.Y - center.Y) < 20 then
+                    positions = positions or {}
+                    positions[#positions + 1] = part.Position
+                    break
+                end
             end
         end
     end
-    return nil
+    return positions
 end
--- a mob in the farm field: stay near it (jumping, so ground mobs can't hit) until the bees killed it.
--- Before it stood wherever the pattern was - in a corner of Pineapple Patch behind the big pineapple
--- the bees never got to the beetle and it stood still for up to a minute (told by the user). Now it walks
--- to ~10 studs from the mob, and after 25 s it gives up and farms on.
+-- Walk into bee range for distant mobs, then retreat as they approach.
 local function clearMobs(center, size)
     local t0, jumpAt, moveAt = os.clock(), 0, 0
     if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
     while live() and S.alive() and not Core.paused and not Combat.busy and os.clock() - t0 < 25 do
-        local mob = mobsIn(center, size)
-        if not mob then break end
+        local mobs = mobsIn(center, size)
+        if not mobs then break end
         local p = S.position()
-        if p and os.clock() - moveAt > 0.5 then
+        if p and os.clock() - moveAt > 0.25 then
             moveAt = os.clock()
-            local off = V(p.X - mob.Position.X, 0, p.Z - mob.Position.Z)
-            if off.Magnitude > 14 or off.Magnitude < 6 then
-                local dir = off.Magnitude > 0.1 and off.Unit or V(1, 0, 0)
-                local goal = V(mob.Position.X, p.Y, mob.Position.Z) + dir * 10
-                local mx, mz = size.X / 2 - 4, size.Z / 2 - 4
-                goal = V(math.clamp(goal.X, center.X - mx, center.X + mx), p.Y, math.clamp(goal.Z, center.Z - mz, center.Z + mz))
-                moveTo(goal)
-            end
+            local goal = spacing(p, mobs, center, size, true)
+            if goal then moveTo(goal) end
         end
         if os.clock() - jumpAt > 1.5 then
             local _, _, hum = S.char()
@@ -814,6 +812,7 @@ local function canChase()
 end
 local function fireflyTarget()
     if canChase() then return Fireflies.find(safeField, isToken) end
+    if not Cfg.flags.fireflies and Goals.missingMoonCharms() == 0 then Fireflies.reset() end
 end
 
 Core._id = tostring(SID) .. "/" .. tostring(math.random(1, 1e6))
@@ -840,6 +839,7 @@ function Core.run()
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
         local chase = fireflyTarget()
+        Core.waitingForFireflies = chase ~= nil and chase.part == nil
         if chase then
             Core.targetField, Core.targetReason = chase.zone.Name, " (fireflies)"
             Core._fieldBox = {chase.zone.Position, chase.zone.Size}
@@ -1021,7 +1021,10 @@ function Core.start()
         end
     end)
 end
-function Core.stop() Core.running = false end
+function Core.stop()
+    Core.running, Core.waitingForFireflies = false, false
+    Fireflies.reset()
+end
 function Core.toggle(on) Core.farmOn = on; if on then Core.start() else Core.stop() end end
 -- Robo Bear rounds are played by the farm loop even with Auto Farm OFF: start it for the
 -- round, stop it again afterwards (unless you have Auto Farm on yourself)

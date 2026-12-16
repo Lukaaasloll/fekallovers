@@ -1184,7 +1184,8 @@ local function approachStalledMantis(stall, mob, distance, field, now)
     end
 end
 
--- mob field visit: center of the field, jump on the spot while its mobs are alive (they spawn when you
+local spacing = req("mobspacing")
+-- mob field visit: start at the centre, jump and keep clear of the mobs (they spawn when you
 -- arrive; jumping keeps them from hitting you), then walk through the tokens they dropped. Leaves after 45 s
 -- if nothing spawned.
 function mobFieldVisit(fieldName)
@@ -1196,9 +1197,9 @@ function mobFieldVisit(fieldName)
     if not root then return end
     if flat(root.Position, center) > 6 then flyTo(center) end
     local t0, lastSeen, sawAny, jumpAt = os.clock(), os.clock(), false, 0
-    local stall = {}
+    local stall, moveAt = {}, 0
     while on() and S.alive() and os.clock() - t0 < 120 do
-        -- jump on the spot like Macroware: ground mobs (Ladybug, Rhino Beetle, Spider...) can't hit you in the air;
+        -- Keep the jump cadence independent of retreat steps.
         -- one jump every ~1.5 s, not non-stop (asked for)
         if os.clock() - jumpAt > 1.5 then
             pcall(function()
@@ -1207,14 +1208,25 @@ function mobFieldVisit(fieldName)
             end)
         end
         local nearest, distance
+        local positions = {}
         for _, m in ipairs(monsters()) do
             if wanted(m) == "mob" and alive(m) and fieldOf(m.root.Position) == fieldName then
+                positions[#positions + 1] = m.root.Position
                 local d = flat(root.Position, m.root.Position)
                 if not distance or d < distance then nearest, distance = m, d end
             end
         end
-        if nearest then lastSeen, sawAny = os.clock(), true end
-        approachStalledMantis(stall, nearest, distance, f, os.clock())
+        local now = os.clock()
+        if nearest then
+            lastSeen, sawAny = now, true
+            if now - moveAt > 0.25 and not root.Anchored and not Move.stopped then
+                moveAt = now
+                local goal = spacing(root.Position, positions, center, f.Size, false)
+                local _, _, hum = S.char()
+                if goal and hum then hum:MoveTo(goal) end
+            end
+        end
+        approachStalledMantis(stall, nearest, distance, f, now)
         if sawAny and os.clock() - lastSeen > 3 then break end          -- all dead
         if not sawAny and os.clock() - t0 > 45 then return end          -- nothing came
         pcall(A.collect)
@@ -1299,7 +1311,7 @@ function C.run()
         elseif S.alive() and visitSpawner(list) then
             -- boss spawned at its spawner; next loop picks it up as target
         elseif S.alive() and C.fieldOverride and not snail then
-            -- mob field (Rhino Beetle, Ladybug, Spider, ...): fly there, stand still until the bees have
+            -- mob field (Rhino Beetle, Ladybug, Spider, ...): fly there, keep clear until the bees have
             -- killed the mobs, then walk through the dropped tokens
             C.busy = true
             pcall(mobFieldVisit, C.fieldOverride)

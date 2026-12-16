@@ -25,6 +25,9 @@ task.spawn(function()
                 if p.Y < -50 then
                     local hive = S.hivePosition()
                     if hive then pcall(function() Move.tweenTo(hive) end) end
+                elseif Core.waitingForFireflies then
+                    -- Standing on the last landing field between swarms is intentional.
+                    stuckT = 0
                 elseif lastPos and (p - lastPos).Magnitude < 1 then
                     stuckT = stuckT + 2
                     if stuckT >= 12 then  -- no movement for 12s while farming
