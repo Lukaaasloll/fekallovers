@@ -799,34 +799,63 @@ local function slider(page,text,min,max,default,cb,get)
     return r
 end
 local function dropdown(page,text,values,default,cb)
-    -- values: a list, or a function returning one (re-read every time the list opens)
+    -- values: a list, or a function returning one (re-read every time the list opens).
+    -- Long lists (Item Goals...) get a search box on top: type part of the name to filter.
     local function getVals() local v=(type(values)=="function") and values() or values; return (type(v)=="table" and #v>0) and v or {"None"} end
     local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
     r.ClipsDescendants=true
     local first=getVals()
     local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text=tostring(default or first[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
     corner(box,7); stroke(box,T.stroke)
+    local filter=make("TextBox",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,Text="",PlaceholderText="Type to search...",PlaceholderColor3=T.sub,
+        TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false,Visible=false,TextXAlignment=Enum.TextXAlignment.Left},r)
+    corner(filter,7); stroke(filter,T.stroke); make("UIPadding",{PaddingLeft=UDim.new(0,10)},filter)
     local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
         ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y},r)
     corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
-    local open,shown=false,1
+    local open,shown,searchable=false,1,false
     local function setOpen(v)
-        open=v; list.Visible=v
-        r.Size=v and UDim2.new(1,0,0,38+shown*28+10) or UDim2.new(1,0,0,38)
+        open=v; list.Visible=v; filter.Visible=v and searchable
+        local top=searchable and 34 or 0
+        list.Position=UDim2.fromOffset(8,42+top)
+        r.Size=v and UDim2.new(1,0,0,38+top+math.max(1,shown)*28+10) or UDim2.new(1,0,0,38)
+        if not v and filter:IsFocused() then filter:ReleaseFocus() end
     end
     local function build()
         for _,c in ipairs(list:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
-        local vals=getVals()
-        shown=math.min(#vals,6); list.Size=UDim2.new(1,-16,0,shown*28)
+        local all=getVals()
+        searchable=#all>10
+        local q=filter.Text:lower()
+        local vals={}
+        for _,v in ipairs(all) do
+            local sv=tostring(v):lower()
+            if q=="" or sv:find(q,1,true) or sv:gsub("%s",""):find(q:gsub("%s",""),1,true) then vals[#vals+1]=v end
+        end
+        -- names that start with what you typed first
+        if q~="" then table.sort(vals,function(a,b) local A,B=tostring(a):lower():sub(1,#q)==q,tostring(b):lower():sub(1,#q)==q; if A~=B then return A end return tostring(a)<tostring(b) end) end
+        shown=math.min(#vals,6); list.Size=UDim2.new(1,-16,0,math.max(1,shown)*28)
+        if #vals==0 then make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text="Nothing found",TextColor3=T.sub,Font=FONT,TextSize=12,AutoButtonColor=false},list) end
         for i,v in ipairs(vals) do
             local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=(box.Text==tostring(v)) and T.text or T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
             o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
             o.MouseLeave:Connect(function() o.TextColor3=(box.Text==tostring(v)) and T.text or T.sub end)
             o.MouseButton1Click:Connect(function() box.Text=tostring(v); setOpen(false); if cb then task.spawn(cb,v) end end)
         end
+        if open then setOpen(true) end
     end
+    filter:GetPropertyChangedSignal("Text"):Connect(function() if open then list.CanvasPosition=Vector2.new(); build() end end)
+    -- Enter in the search box picks the first match
+    filter.FocusLost:Connect(function(enter)
+        if not enter then return end
+        for _,o in ipairs(list:GetChildren()) do
+            if o:IsA("TextButton") and o.LayoutOrder==1 then box.Text=o.Text; setOpen(false); if cb then task.spawn(cb,o.Text) end break end
+        end
+    end)
     build()
-    box.MouseButton1Click:Connect(function() if not open then build() end setOpen(not open) end)
+    box.MouseButton1Click:Connect(function()
+        if not open then filter.Text=""; open=true; build(); setOpen(true); if searchable then filter:CaptureFocus() end
+        else setOpen(false) end
+    end)
     return r
 end
 -- multi-select: tick any number of values; the set lives in Cfg.flags[key] as { [value] = true }
@@ -1493,7 +1522,7 @@ local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
 local Goals=req("itemgoals")
 section(pProg,"Item Goals")
-info(pProg,"Pick an item (e.g. Coconut Belt, Turpentine). Pollenix reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
+info(pProg,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
 dropdown(pProg,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
 input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
 ft(pProg,"Go For Item Goal","itemGoalOn")
@@ -2167,13 +2196,13 @@ section(pCfg,"Import from Macroware")
 local MW; pcall(function() MW=req("mwimport") end)
 local mwPick=(MW and (MW.mine() or MW.list()[1])) or nil
 dropdown(pCfg,"Macroware Config",function() return (MW and #MW.list()>0) and MW.list() or {"(no Macro V4 configs found)"} end,mwPick,function(v) mwPick=v end)
-local lMw=info(pCfg,"Copies every Macro V4 setting Pollenix has, then reloads the menu."..(MW and MW.mine() and ("  This account uses: "..MW.mine()) or ""))
+local lMw=info(pCfg,"Copies every Macro V4 setting Vesper has, then reloads the menu."..(MW and MW.mine() and ("  This account uses: "..MW.mine()) or ""))
 button(pCfg,"Import Macroware Config",function()
     if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No Macro V4 config to import." return end
     local n,skipped=MW.apply(mwPick)
     if not n then lMw.Text="Import failed: "..tostring(skipped) return end
     pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", HttpSvc:JSONEncode(snapshot())) end)
-    lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Pollenix: "..table.concat(skipped,", ")..".") or "")
+    lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Vesper: "..table.concat(skipped,", ")..".") or "")
     task.delay(4,function()
         local base=(getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
         pcall(function() loadstring(game:HttpGet(base.."hub.lua"))() end)
@@ -2204,7 +2233,7 @@ button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end)
 ft(pHop,"Continuous Hop","continuoushop")
 fs(pHop,"Hop Delay After Finished (If Continuous) (seconds)",0,120,15,"hopDelay")
 dropdown(pHop,"Hop For:",{"Night","Mountain Top Boost","Blue Boost","Red Boost","Any Boost","Ant Challenge","Vicious Bee","Low Player Count"},Cfg.flags.hopFor,function(v) Cfg.flags.hopFor=v end)
-info(pHop,"Ensure you have Pollenix in your auto exec!")
+info(pHop,"Ensure you have Vesper in your auto exec!")
 
 end
 ----------------------------------------------------------------------
