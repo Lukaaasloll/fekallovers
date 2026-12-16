@@ -179,3 +179,4 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Theme: only Vesper (the theme picker was removed on request; Cfg.flags.theme is forced to "Vesper").
 
 - King Beetle: at <45 % HP it now leaves the fight (skip 100 s, boss HP is kept) and heals while farming, instead of walking away on foot (got pinned at the lair wall, 16.12 20:32).
+- Dropdowns with more than 10 values (Item Goals item list...) open with a 'Type to search...' box; Enter picks the first match; spaces ignored ("tropical drink" finds TropicalDrink).
