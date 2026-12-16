@@ -178,3 +178,4 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Toasts bottom right (`toast(title, body, kind)`, also exported as ui.toast): Windy Favor (read from ClientStatCache WindShrine.WindyFavor), Check What's Missing ("Missing 1 Oil"...), codes, debug info, session reset.
 - Theme: "Vesper" is default; old default "Pollenix" migrates to Vesper once (themeV 3), other picked themes stay. Gradients named "VKeep" are not recoloured by applyTheme.
 
+- King Beetle: at <45 % HP it now leaves the fight (skip 100 s, boss HP is kept) and heals while farming, instead of walking away on foot (got pinned at the lair wall, 16.12 20:32).

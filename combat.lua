@@ -795,6 +795,14 @@ local function kite(mon, maxTime)
             local t = dodge(r.Position, r.Position)
             hum:MoveTo(Vector3.new(t.X, y, t.Z))
             task.wait(0.15)
+        elseif healing and behind and not front then
+            -- King Beetle at low HP: walking away on foot got pinned against the lair wall and it followed
+            -- (black box 16.12 20:32: stuck at 5 HP, 28 studs from it, dead). Leave instead - its HP is kept -
+            -- heal while farming and come back in ~100 s (HP regen is ~1/s)
+            C.skipUntil[(tostring(mon.name):gsub("%s*%(.*$", ""))] = os.clock() + 100
+            C.lastError = os.date("%H:%M ") .. "King Beetle: low HP - healing, back in ~2 min"
+            boxLine(r, hum, bp, d, v, "low HP - leaving to heal")
+            break
         elseif healing and behind then
             -- Mondo: no floating up to heal (hovering over it got you killed, 21:00) - walk away out of its
             -- reach and wait there until you're healed, then come back behind it
