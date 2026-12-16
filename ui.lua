@@ -491,7 +491,7 @@ do
     bind(UIS.InputEnded,function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then dragging=false; clampWin() end end)
 end
 
--- MINI BAR (minimise) and the small "Open Vesper" chip (close): up in Roblox's top bar next to its own
+-- MINIMISED / CLOSED: a round VM button in Roblox's top bar next to its own buttons (below)
 -- buttons. Neither changes the farm. Click = open the menu again, drag = move (the spot is remembered).
 local function topbarEnd()
     local best
@@ -508,111 +508,76 @@ local function topbarEnd()
     return best and (best + 12) or 220
 end
 local mode = "open"
-local MINI_W, MINI_H = 280, 38
-local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI_W,MINI_H),BackgroundColor3=Vs.hex("171726"),BackgroundTransparency=0.04,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false,ClipsDescendants=true},gui)
-corner(mini,12); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
-Vs.mark(mini,22,{Position=UDim2.fromOffset(9,8)})
-local miniDot = make("Frame",{Size=UDim2.fromOffset(5,5),Position=UDim2.fromOffset(38,10),BackgroundColor3=Vs.C.live,BorderSizePixel=0},mini)
-corner(miniDot,3)
-local miniWhat = make("TextLabel",{Size=UDim2.new(1,-168,0,14),Position=UDim2.fromOffset(47,5),BackgroundTransparency=1,Text="Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
-local miniSub = make("TextLabel",{Size=UDim2.new(1,-168,0,12),Position=UDim2.fromOffset(47,20),BackgroundTransparency=1,Text="",TextColor3=Vs.C.sub,Font=FONT,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
-local miniHoney = make("TextLabel",{Size=UDim2.fromOffset(56,MINI_H),Position=UDim2.new(1,-120,0,0),BackgroundTransparency=1,Text="",TextColor3=Vs.C.honey,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right},mini)
-local miniPause = make("TextButton",{Size=UDim2.fromOffset(26,26),Position=UDim2.new(1,-60,0.5,-13),BackgroundColor3=Vs.hex("FFFFFF"),BackgroundTransparency=0.94,Text="",AutoButtonColor=true},mini)
-corner(miniPause,7)
-local mpPause = drawIcon(miniPause,"pause",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
-local mpPlay = drawIcon(miniPause,"play",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
-local miniOpen = make("TextButton",{Size=UDim2.fromOffset(26,26),Position=UDim2.new(1,-31,0.5,-13),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=true},mini)
-corner(miniOpen,7); drawIcon(miniOpen,"expand",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
-local chip = make("TextButton",{Name="VesperOpen",Size=UDim2.fromOffset(128,34),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
-corner(chip,11); make("UIStroke",{Color=Vs.hex("51436D"),Thickness=1},chip)
-Vs.mark(chip,18,{Position=UDim2.fromOffset(10,8)})
-make("TextLabel",{Size=UDim2.new(1,-38,1,0),Position=UDim2.fromOffset(34,0),BackgroundTransparency=1,Text="Open Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},chip)
+-- minimised / closed: just the VM mark in a round button next to Roblox's mic, the same size and glass as
+-- Roblox's own top-bar buttons (asked for: same height, short). A dot shows whether it farms.
+-- Click = open the menu, drag = move it (the spot is remembered).
+local MINI = 44
+local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI,MINI),BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,
+    Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
+corner(mini,MINI/2)
+make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.9,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
+Vs.mark(mini,26,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5)})
+local miniDot = make("Frame",{Size=UDim2.fromOffset(8,8),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(1,-8,1,-8),BackgroundColor3=Vs.C.live,BorderSizePixel=0},mini)
+corner(miniDot,4); make("UIStroke",{Color=Color3.fromRGB(18,18,21),Thickness=1.5},miniDot)
+mini.MouseEnter:Connect(function() tw(mini,0.2,{BackgroundTransparency=0.12}) end)
+mini.MouseLeave:Connect(function() tw(mini,0.25,{BackgroundTransparency=0.28}) end)
 
 local function setMode(m)
     mode = m
     win.Visible = (m=="open")
-    mini.Visible = (m=="mini")
-    chip.Visible = (m=="closed")
-    if m=="mini" then
-        mini.Size=UDim2.fromOffset(MINI_H,MINI_H)
-        tw(mini,0.5,{Size=UDim2.fromOffset(MINI_W,MINI_H)},Enum.EasingStyle.Back)
-    elseif m=="open" then
+    mini.Visible = (m~="open")
+    if m~="open" then
+        mini.Size=UDim2.fromOffset(MINI*0.6,MINI*0.6)
+        tw(mini,0.4,{Size=UDim2.fromOffset(MINI,MINI)},Enum.EasingStyle.Back)
+    else
         clampWin()
     end
 end
 minBtn.MouseButton1Click:Connect(function() setMode("mini") end)
 closeBtn.MouseButton1Click:Connect(function() setMode("closed") end)
-miniOpen.MouseButton1Click:Connect(function() setMode("open") end)
-miniPause.MouseButton1Click:Connect(function() if not Core.stopped then task.spawn(Core.toggle, not Core.farmOn) end end)
 local function placeFloat()
     local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
-    local p = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 15)
-    mini.Position = p; chip.Position = UDim2.fromOffset(p.X.Offset, p.Y.Offset + 2)
+    mini.Position = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 12)
 end
 placeFloat()
--- click (no drag) on the bar / chip opens the menu; a drag moves both and is saved
-for _, f in ipairs({ mini, chip }) do
+do
     local down, moved, sp, so
-    f.InputBegan:Connect(function(i)
+    mini.InputBegan:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            down, moved, sp, so = true, false, i.Position, f.Position
+            down, moved, sp, so = true, false, i.Position, mini.Position
         end
     end)
     bind(UIS.InputChanged, function(i)
         if down and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
             local d = i.Position - sp
             if d.Magnitude > 4 then moved = true end
-            if moved then f.Position = UDim2.fromOffset(so.X.Offset + d.X, so.Y.Offset + d.Y) end
+            if moved then mini.Position = UDim2.fromOffset(so.X.Offset + d.X, so.Y.Offset + d.Y) end
         end
     end)
     bind(UIS.InputEnded, function(i)
         if down and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
             down = false
-            if moved then
-                Cfg.flags.pillX, Cfg.flags.pillY = f.Position.X.Offset, f.Position.Y.Offset - (f == chip and 2 or 0)
-                placeFloat()
+            if moved then Cfg.flags.pillX, Cfg.flags.pillY = mini.Position.X.Offset, mini.Position.Y.Offset
             else setMode("open") end
         end
     end)
 end
--- the bar's live text: activity, route step / quest, honey (counts up), pause or play
-local honeyVal = make("NumberValue",{Value=0},mini)
-honeyVal:GetPropertyChangedSignal("Value"):Connect(function() miniHoney.Text = short(honeyVal.Value) end)
+-- keep it next to the mic (Roblox's top bar width changes with chat / voice) unless you moved it
 task.spawn(function()
     while gui.Parent do
-        if mini.Visible then
-            pcall(function()
-                local what, sub
-                if Core.stopped then what = "Stopped"
-                elseif Core.pauseWhat and Core.paused then what = tostring(Core.pauseWhat)
-                elseif Combat.busy then what = "Fighting " .. tostring(Combat.fightName or "a monster")
-                elseif Core.converting then what = "Converting"
-                elseif Core.running then what = tostring((Core.targetField or Cfg.field or "Farming"))
-                else what = "Paused" end
-                local R = Core.Route
-                if Cfg.flags.routeRun and R and R.step then sub = ("%s \u{00B7} %s / %s"):format(tostring(Cfg.flags.routeName or "Route"):gsub("%.json$",""), tostring(R.step), tostring(R.total or "?"))
-                elseif Core.questStatus and Core.questStatus ~= "None" then sub = tostring(Core.questStatus)
-                else sub = (Core.farmOn or Core.running) and "farming" or "farm off" end
-                miniWhat.Text = what; miniSub.Text = sub
-                local h = tonumber(State.honey and State.honey()) or 0
-                if honeyVal.Value == 0 then honeyVal.Value = h elseif math.abs(h - honeyVal.Value) >= 1 then tw(honeyVal, 0.7, { Value = h }, Enum.EasingStyle.Quad) end
-                local on = Core.farmOn or Core.running
-                mpPause.frame.Visible = on; mpPlay.frame.Visible = not on
-                miniDot.BackgroundColor3 = on and Vs.C.live or Vs.hex("6E6C80")
-            end)
-            if not (Cfg.flags.pillX and Cfg.flags.pillY) then placeFloat() end
-        end
-        task.wait(1)
+        if mini.Visible and not (Cfg.flags.pillX and Cfg.flags.pillY) then placeFloat() end
+        task.wait(2)
     end
 end)
--- the dot breathes while it farms (only while the bar is on screen)
+-- the dot breathes while it farms, grey when the farm is off
 do
     local t0 = os.clock()
     bind(game:GetService("RunService").RenderStepped, function()
         if not mini.Visible then return end
-        local p = (Core.farmOn or Core.running) and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
-        miniDot.Size = UDim2.fromOffset(5 + p * 2, 5 + p * 2)
-        miniDot.Position = UDim2.fromOffset(38 - p, 10 - p)
+        local on = Core.farmOn or Core.running
+        local p = on and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
+        miniDot.BackgroundColor3 = Core.stopped and Vs.hex("D65C5C") or (on and Vs.C.live or Vs.hex("6E6C80"))
+        miniDot.Size = UDim2.fromOffset(8 + p * 2, 8 + p * 2)
     end)
 end
 
