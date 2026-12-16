@@ -524,25 +524,25 @@ local function topbarEnd()
     return best and (best + 12) or 220
 end
 local mode = "open"
-local MINI_W = 372
-local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI_W,46),BackgroundColor3=Vs.hex("171726"),BackgroundTransparency=0.04,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false,ClipsDescendants=true},gui)
-corner(mini,15); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
-Vs.mark(mini,28,{Position=UDim2.fromOffset(11,9)})
-local miniDot = make("Frame",{Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(49,13),BackgroundColor3=Vs.C.live,BorderSizePixel=0},mini)
+local MINI_W, MINI_H = 280, 38
+local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI_W,MINI_H),BackgroundColor3=Vs.hex("171726"),BackgroundTransparency=0.04,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false,ClipsDescendants=true},gui)
+corner(mini,12); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
+Vs.mark(mini,22,{Position=UDim2.fromOffset(9,8)})
+local miniDot = make("Frame",{Size=UDim2.fromOffset(5,5),Position=UDim2.fromOffset(38,10),BackgroundColor3=Vs.C.live,BorderSizePixel=0},mini)
 corner(miniDot,3)
-local miniWhat = make("TextLabel",{Size=UDim2.new(1,-210,0,16),Position=UDim2.fromOffset(60,6),BackgroundTransparency=1,Text="Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
-local miniSub = make("TextLabel",{Size=UDim2.new(1,-210,0,14),Position=UDim2.fromOffset(60,24),BackgroundTransparency=1,Text="",TextColor3=Vs.C.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
-local miniHoney = make("TextLabel",{Size=UDim2.fromOffset(70,46),Position=UDim2.new(1,-150,0,0),BackgroundTransparency=1,Text="",TextColor3=Vs.C.honey,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right},mini)
-local miniPause = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.new(1,-74,0.5,-15.5),BackgroundColor3=Vs.hex("FFFFFF"),BackgroundTransparency=0.94,Text="",AutoButtonColor=true},mini)
-corner(miniPause,8)
-local mpPause = drawIcon(miniPause,"pause",15,Vs.C.text,UDim2.fromOffset(8,8))
-local mpPlay = drawIcon(miniPause,"play",15,Vs.C.text,UDim2.fromOffset(8,8))
-local miniOpen = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.new(1,-38,0.5,-15.5),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=true},mini)
-corner(miniOpen,8); drawIcon(miniOpen,"expand",15,Vs.C.text,UDim2.fromOffset(8,8))
-local chip = make("TextButton",{Name="VesperOpen",Size=UDim2.fromOffset(148,40),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
-corner(chip,12); make("UIStroke",{Color=Vs.hex("51436D"),Thickness=1},chip)
-Vs.mark(chip,22,{Position=UDim2.fromOffset(12,9)})
-make("TextLabel",{Size=UDim2.new(1,-46,1,0),Position=UDim2.fromOffset(42,0),BackgroundTransparency=1,Text="Open Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},chip)
+local miniWhat = make("TextLabel",{Size=UDim2.new(1,-168,0,14),Position=UDim2.fromOffset(47,5),BackgroundTransparency=1,Text="Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
+local miniSub = make("TextLabel",{Size=UDim2.new(1,-168,0,12),Position=UDim2.fromOffset(47,20),BackgroundTransparency=1,Text="",TextColor3=Vs.C.sub,Font=FONT,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
+local miniHoney = make("TextLabel",{Size=UDim2.fromOffset(56,MINI_H),Position=UDim2.new(1,-120,0,0),BackgroundTransparency=1,Text="",TextColor3=Vs.C.honey,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right},mini)
+local miniPause = make("TextButton",{Size=UDim2.fromOffset(26,26),Position=UDim2.new(1,-60,0.5,-13),BackgroundColor3=Vs.hex("FFFFFF"),BackgroundTransparency=0.94,Text="",AutoButtonColor=true},mini)
+corner(miniPause,7)
+local mpPause = drawIcon(miniPause,"pause",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
+local mpPlay = drawIcon(miniPause,"play",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
+local miniOpen = make("TextButton",{Size=UDim2.fromOffset(26,26),Position=UDim2.new(1,-31,0.5,-13),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=true},mini)
+corner(miniOpen,7); drawIcon(miniOpen,"expand",13,Vs.C.text,UDim2.fromOffset(6.5,6.5))
+local chip = make("TextButton",{Name="VesperOpen",Size=UDim2.fromOffset(128,34),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
+corner(chip,11); make("UIStroke",{Color=Vs.hex("51436D"),Thickness=1},chip)
+Vs.mark(chip,18,{Position=UDim2.fromOffset(10,8)})
+make("TextLabel",{Size=UDim2.new(1,-38,1,0),Position=UDim2.fromOffset(34,0),BackgroundTransparency=1,Text="Open Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},chip)
 
 local function setMode(m)
     mode = m
@@ -550,8 +550,8 @@ local function setMode(m)
     mini.Visible = (m=="mini")
     chip.Visible = (m=="closed")
     if m=="mini" then
-        mini.Size=UDim2.fromOffset(46,46)
-        tw(mini,0.5,{Size=UDim2.fromOffset(MINI_W,46)},Enum.EasingStyle.Back)
+        mini.Size=UDim2.fromOffset(MINI_H,MINI_H)
+        tw(mini,0.5,{Size=UDim2.fromOffset(MINI_W,MINI_H)},Enum.EasingStyle.Back)
     elseif m=="open" then
         clampWin()
     end
@@ -562,8 +562,8 @@ miniOpen.MouseButton1Click:Connect(function() setMode("open") end)
 miniPause.MouseButton1Click:Connect(function() if not Core.stopped then task.spawn(Core.toggle, not Core.farmOn) end end)
 local function placeFloat()
     local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
-    local p = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 12)
-    mini.Position = p; chip.Position = UDim2.fromOffset(p.X.Offset, p.Y.Offset + 3)
+    local p = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 15)
+    mini.Position = p; chip.Position = UDim2.fromOffset(p.X.Offset, p.Y.Offset + 2)
 end
 placeFloat()
 -- click (no drag) on the bar / chip opens the menu; a drag moves both and is saved
@@ -585,7 +585,7 @@ for _, f in ipairs({ mini, chip }) do
         if down and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
             down = false
             if moved then
-                Cfg.flags.pillX, Cfg.flags.pillY = f.Position.X.Offset, f.Position.Y.Offset - (f == chip and 3 or 0)
+                Cfg.flags.pillX, Cfg.flags.pillY = f.Position.X.Offset, f.Position.Y.Offset - (f == chip and 2 or 0)
                 placeFloat()
             else setMode("open") end
         end
@@ -627,8 +627,8 @@ do
     bind(game:GetService("RunService").RenderStepped, function()
         if not mini.Visible then return end
         local p = (Core.farmOn or Core.running) and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
-        miniDot.Size = UDim2.fromOffset(6 + p * 2, 6 + p * 2)
-        miniDot.Position = UDim2.fromOffset(49 - p, 13 - p)
+        miniDot.Size = UDim2.fromOffset(5 + p * 2, 5 + p * 2)
+        miniDot.Position = UDim2.fromOffset(38 - p, 10 - p)
     end)
 end
 
