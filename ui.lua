@@ -493,19 +493,25 @@ end
 
 -- MINIMISED / CLOSED: a round VM button in Roblox's top bar next to its own buttons (below)
 -- Neither changes the farm. Click = open the menu again, drag = move (the spot is remembered).
-local function topbarEnd()
-    local best
+-- where Roblox's own top-bar buttons end and their vertical centre: the right edge of the left-hand
+-- top-bar items, read from CoreGui (220, 12 when it can't be read). AbsolutePosition here is measured below the
+-- top-bar inset, our ScreenGui ignores the inset - so the inset is added back for the y.
+local function topbarSpot()
+    local best, cy
     pcall(function()
         local tb = game:GetService("CoreGui"):FindFirstChild("TopBarApp")
         for _, d in ipairs(tb and tb:GetDescendants() or {}) do
             if d:IsA("GuiObject") and d.Visible and d.AbsoluteSize.Y >= 36 and d.AbsoluteSize.Y <= 52 and d.AbsolutePosition.Y < 30
                 and d.AbsolutePosition.X < 600 and d.AbsoluteSize.X < 400 then
                 local r = d.AbsolutePosition.X + d.AbsoluteSize.X
-                if not best or r > best then best = r end
+                if not best or r > best then best = r; cy = d.AbsolutePosition.Y + d.AbsoluteSize.Y / 2 end
             end
         end
     end)
-    return best and (best + 12) or 220
+    -- our ScreenGui starts above that space (IgnoreGuiInset): its own AbsolutePosition is the shift
+    local shift = -gui.AbsolutePosition.Y
+    if shift <= 0 then pcall(function() shift = game:GetService("GuiService"):GetGuiInset().Y end) end
+    return best and (best + 12) or 220, cy and math.floor(cy + shift + 0.5) or 34
 end
 local mode = "open"
 -- minimised / closed: just the VM mark in a round button next to Roblox's mic, the same size and glass as
@@ -537,7 +543,9 @@ minBtn.MouseButton1Click:Connect(function() setMode("mini") end)
 closeBtn.MouseButton1Click:Connect(function() setMode("closed") end)
 local function placeFloat()
     local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
-    mini.Position = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 12)
+    if x and y then mini.Position = UDim2.fromOffset(x, y) return end
+    local tx, ty = topbarSpot()
+    mini.Position = UDim2.fromOffset(tx, ty - MINI / 2)   -- centred on Roblox's buttons
 end
 placeFloat()
 do
