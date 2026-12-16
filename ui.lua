@@ -347,7 +347,7 @@ end
 -- the pages. The old tabs are grouped into the Vesper sections; every original page is still there,
 -- as a titled group inside its section (Planters, Blender, Stickers and Items under Inventory, ...)
 local NAV_ITEMS = {
-    {"Overview","grid"}, {label="Automation"}, {"Auto Farm","leaf"}, {"Progression","chart"}, {"Quests","quest"}, {"Hive","hive"}, {"Combat","shield"},
+    {"Overview","grid"}, {label="Automation"}, {"Auto Farm","leaf"}, {"Progression","chart"}, {"Item Goals","target"}, {"Quests","quest"}, {"Hive","hive"}, {"Combat","shield"},
     {label="Manage"}, {"Inventory","box"}, {"Tools","tools"},
 }
 local TAB_TARGET = {Home="Overview",["Auto Progression"]="Progression",["Auto Quest"]="Quests",Amulets="Hive",
@@ -1168,7 +1168,7 @@ local rCount=txt(routeCard,{Size=UDim2.fromOffset(110,18),AnchorPoint=Vector2.ne
 drawIcon(routeCard,"drop",14,T.sub,UDim2.fromOffset(20,163))
 local rHint=txt(routeCard,{Size=UDim2.new(1,-62,0,18),Position=UDim2.fromOffset(41,161),Text="",TextColor3=Vs.hex("AAA9BC"),TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
 
-local _,gLink=cardHead(goalCard,"target","Item goal","Details",function() jump("Progression","Item Goals") end)
+local _,gLink=cardHead(goalCard,"target","Item goal","Details",function() jump("Item Goals","Item Goals") end)
 badge(goalCard,"box")
 local gName=txt(goalCard,{Size=UDim2.new(1,-96,0,20),Position=UDim2.fromOffset(77,58),Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
 local gSub=txt(goalCard,{Size=UDim2.new(1,-96,0,16),Position=UDim2.fromOffset(77,81),Text="",TextColor3=T.sub,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd})
@@ -1288,7 +1288,7 @@ task.spawn(function()
                 -- item goal: what it takes and what you have (no sample numbers)
                 local g=goalShown()
                 if not g then
-                    gName.Text="No item goal"; gSub.Text="Pick one in Progression \u{203A} Item Goals"
+                    gName.Text="No item goal"; gSub.Text="Pick one in Item Goals"
                     for _,r in ipairs(gRows) do r.nm.Text=""; r.ct.Text=""; r.fl.Parent.Visible=false end
                     gLink.Text="Details  \u{203A}"
                 else
@@ -1546,14 +1546,16 @@ local lProg=info(pProg,"Status: off")
 local lGoal=info(pProg,"Goal: \u{2014}")
 local lRank={info(pProg,"1. \u{2014}"),info(pProg,"2. \u{2014}"),info(pProg,"3. \u{2014}")}
 local Goals=req("itemgoals")
-section(pProg,"Item Goals")
-info(pProg,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
-dropdown(pProg,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
-input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
-ft(pProg,"Go For Item Goal","itemGoalOn")
-ft(pProg,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
-fs(pProg,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
-button(pProg,"Check What's Missing",function()
+-- Item Goals has its own page now (it was a section of Progression - "people get lost in there", user)
+local pIG=addTab("Item Goals")
+section(pIG,"Item Goals")
+info(pIG,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
+dropdown(pIG,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
+input(pIG,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
+ft(pIG,"Go For Item Goal","itemGoalOn")
+ft(pIG,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
+fs(pIG,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
+button(pIG,"Check What's Missing",function()
     local goal=Cfg.flags.itemGoal
     if type(goal)~="string" or goal=="" or goal=="Pick an item" then toast("Pick an item first","Choose an item above, then check again.","warn") return end
     pcall(Goals.step,true)
@@ -1570,9 +1572,9 @@ button(pProg,"Check What's Missing",function()
     elseif ok and rq then toast(goal,"You have everything it needs.","good")
     else toast(goal,tostring(Goals.status or "Couldn't read its recipe"),"warn") end
 end)
-local lIG=info(pProg,"Item Goal: off")
+local lIG=info(pIG,"Item Goal: off")
 local lIGl={}
-for i=1,6 do lIGl[i]=label(pProg,"") end
+for i=1,6 do lIGl[i]=label(pIG,"") end
 task.spawn(function()
     while lIG.Parent do
         lIG.Text="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
