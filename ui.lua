@@ -542,13 +542,13 @@ end
 minBtn.MouseButton1Click:Connect(function() setMode("mini") end)
 closeBtn.MouseButton1Click:Connect(function() setMode("closed") end)
 -- a spot saved for the old, wider pill doesn't fit the round button: start from Roblox's bar once
-if Cfg.flags.pillV ~= 2 then Cfg.flags.pillX, Cfg.flags.pillY, Cfg.flags.pillV = nil, nil, 2 end
+if Cfg.flags.pillV ~= 3 then Cfg.flags.pillX, Cfg.flags.pillY, Cfg.flags.pillV = nil, nil, 3 end
 local function placeFloat()
     local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
     if x and y then mini.Position = UDim2.fromOffset(x, y) return end
     local tx, ty = topbarSpot()
-    -- centred on Roblox's buttons: their pill is drawn ~4 px below its frame (measured on a screenshot)
-    mini.Position = UDim2.fromOffset(tx, ty - MINI / 2 + 4)
+    -- centred on Roblox's buttons (the user's screenshot: theirs y 35-78, ours was 39-82 with a +4 here)
+    mini.Position = UDim2.fromOffset(tx, ty - MINI / 2)
 end
 placeFloat()
 do
