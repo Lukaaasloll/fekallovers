@@ -21,24 +21,14 @@ local function flag(name, on) Cfg.flags[name] = on end
 ----------------------------------------------------------------------
 -- THEME
 ----------------------------------------------------------------------
--- calm palettes (low saturation, no glow, softened text). Switch live in Settings -> Theme.
+-- the Vesper palette (the only one)
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
+-- one look: Vesper (the old theme picker is gone - asked for)
 local THEMES = {
     ["Vesper"]        = {"12121C","181823","2A2540","1B1B28","30303E","F5F4FF","A19FB6","B49AFF","8F6FEA","444456"},
-    ["Plum honey"]    = {"1C1620","211922","3A2D2A","2C222F","4C3D4D","F8EDE0","C1B0BF","FFC354","EDB968","5E5061"},
-    ["Matcha"]        = {"1B1F1C","1E2320","2A312C","232925","2E3530","E6EAE4","8F988F","9CC3A5","7FA388","38403A"},
-    ["Lavender mist"] = {"1D1E26","20212A","2C2D3A","25262F","30323F","E7E6EE","9493A6","B4A7E6","9A8FCB","3A3B4A"},
-    ["Dusty rose"]    = {"1E1A20","221D24","2E272F","262027","332B34","EDE6EA","9E929A","D9A5B8","B98A9C","3D343E"},
-    ["Honey milk"]    = {"1F1B17","231E1A","332B23","29231D","352D25","EEE7DD","A39788","E8C48A","C2A06E","3D342A"},
-    ["Ocean calm"]    = {"171D20","1A2124","283236","1F272B","2B3539","E3EBEC","8E9EA2","8CC7C9","70A7A9","334045"},
-    ["Peach cream"]   = {"1E1B1B","221E1E","322B2A","282323","342D2C","EFE7E3","A3958F","F0B49A","CC9580","3E3533"},
-    ["Sky dusk"]      = {"181B24","1B1F29","2A2F3C","20242F","2D3240","E4E8F0","8F97A8","9DB7E8","7F98C8","353B4B"},
-    ["Mono soft"]     = {"1A1A1B","1D1D1E","2D2D2F","232324","2F2F31","ECECEE","99999E","D9D9DC","B4B4B8","3A3A3D"},
-    ["Mint frost"]    = {"191E1E","1C2222","2A3232","212828","2D3535","E5EDEA","90A19B","A6DCC6","86BBA5","344040"},
 }
 local DEFAULT_THEME = "Vesper"
-local THEME_NAMES = {DEFAULT_THEME,"Plum honey","Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
     local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
@@ -46,13 +36,7 @@ local function palette(name)
     t.on = t.accent
     return t
 end
--- the Vesper look: the old default (plum + honey, "Pollenix") moves to Vesper once; a theme you picked yourself stays
-if Cfg.flags.themeV ~= 3 then
-    if Cfg.flags.theme == nil or Cfg.flags.theme == "Pollenix" then Cfg.flags.theme = DEFAULT_THEME end
-    Cfg.flags.themeV = 3
-end
-if Cfg.flags.theme == "Pollenix" then Cfg.flags.theme = "Plum honey" end
-if not THEMES[Cfg.flags.theme or ""] then Cfg.flags.theme = DEFAULT_THEME end
+Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 3
 local T = palette(Cfg.flags.theme)
 local FONT, FONTB = Enum.Font.GothamMedium, Enum.Font.GothamBold
 local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=i; return c end
@@ -2078,29 +2062,6 @@ end
 -- SETTINGS
 do
 local pSet=addTab("Settings","gear")
-section(pSet,"Theme")
-local function applyTheme(name)
-    local new = palette(name)
-    local function key(c) return string.format("%d,%d,%d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5)) end
-    local map = {}
-    for _, k in ipairs(KEYS) do map[key(T[k])] = new[k] end
-    local props = {"BackgroundColor3","TextColor3","PlaceholderColor3","ScrollBarImageColor3","Color","ImageColor3"}
-    for _, d in ipairs(gui:GetDescendants()) do
-        if d:IsA("UIGradient") then
-            if d.Name ~= "VKeep" then d.Color = ColorSequence.new(new.accent2, new.accent) end
-        else
-            for _, pr in ipairs(props) do
-                pcall(function()
-                    local v = d[pr]
-                    if typeof(v) == "Color3" and map[key(v)] then d[pr] = map[key(v)] end
-                end)
-            end
-        end
-    end
-    for k, v in pairs(new) do T[k] = v end   -- later toggles/tweens use the new colors
-    Cfg.flags.theme = name
-end
-dropdown(pSet,"Menu Theme",THEME_NAMES,Cfg.flags.theme,function(v) applyTheme(v) end)
 section(pSet,"Hive")
 dropdown(pSet,"Hive Colour",{"Auto","Blue","Red","White"},Cfg.flags.hiveColorSet or "Auto",function(v) Cfg.flags.hiveColorSet=v end)
 local lHive=info(pSet,"Hive colour: \u{2014}")

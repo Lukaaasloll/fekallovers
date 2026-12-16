@@ -176,6 +176,6 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Old tabs live on as groups: TAB_TARGET/GROUP_TITLE in ui.lua (Planters/Blender/Stickers/Items -> Inventory, Teleports/Miscellaneous/Server Hop + Diagnostics (folded, bottom) -> Tools, Amulets -> Hive, Webhook/Config -> Settings).
 - Overview: hero (illustration, state FARMING/TRAVELLING/FIGHTING/CONVERTING/BUSY/PAUSED/STOPPED, field + reason from Core.targetReason, Pause/Resume farm = Core.toggle, Stop all), metrics (honey, honey/hour from gains over 10 min, backpack; sparklines from 10 s samples), route card (parses Route.status), item goal card (`Goals.requirements` - new read-only helper in itemgoals.lua), quick controls; below: Session stats, Boss timers.
 - Toasts bottom right (`toast(title, body, kind)`, also exported as ui.toast): Windy Favor (read from ClientStatCache WindShrine.WindyFavor), Check What's Missing ("Missing 1 Oil"...), codes, debug info, session reset.
-- Theme: "Vesper" is default; old default "Pollenix" migrates to Vesper once (themeV 3), other picked themes stay. Gradients named "VKeep" are not recoloured by applyTheme.
+- Theme: only Vesper (the theme picker was removed on request; Cfg.flags.theme is forced to "Vesper").
 
 - King Beetle: at <45 % HP it now leaves the fight (skip 100 s, boss HP is kept) and heals while farming, instead of walking away on foot (got pinned at the lair wall, 16.12 20:32).
