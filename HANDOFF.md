@@ -25,7 +25,10 @@ Key modules:
                   Verified by calculation; still watch a real flight on a Tween account. Always on, no switch.
                   M.rec() keeps the last 40 trip lines; problems are written to
                   Pollenix_bridge/move_issues<_account>.txt
-  combat.lua    - bosses and mobs (always flies)
+  combat.lua    - bosses and mobs (always flies). mine(m): a monster is ours if its Target ObjectValue is us;
+                  untargeted ones must match OUR spawner (its MonsterLevel, our MonsterTimes cooldown) - other
+                  players (HONZE2222, the main) share the server. On-foot fights (King Beetle, Commando, Mondo)
+                  write a black box to Pollenix_bridge/fight_<boss><_account>.txt when they end.
   progression.lua - Auto Progression: best unlocked field for the hive colour, quest givers per bee stage,
                   bosses switched on when median bee level >= the boss spawner's MonsterLevel (King Beetle 7),
                   nectar planters once a reusable planter is owned
