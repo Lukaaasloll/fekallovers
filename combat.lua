@@ -697,6 +697,9 @@ local function kite(mon, maxTime)
     local near, far = rr + 4, rr + 14
     -- Mondo (47 a hit, 100 HP = 2 hits, it lunges at you): keep well clear (verified: hit at 14 studs)
     if front then near, far = rr + 10, rr + 24 end
+    -- King Beetle lunges too (black box 16.12 19:53: it stood still at 20 studs, then a 156 studs/s dash
+    -- hit for 40 HP - twice in 5 s, dead): the same wide gap as Mondo
+    if behind and not front then near, far = rr + 18, rr + 30 end   -- its dash covered 32 studs (20:00)
     local _, root = S.char()
     if root and (root.Position - mon.root.Position).Magnitude > far + 30 then
         local away = (root.Position - mon.root.Position)
@@ -825,6 +828,17 @@ local function kite(mon, maxTime)
             lk = Vector3.new(lk.X, 0, lk.Z)
             lk = lk.Magnitude > 0.1 and lk.Unit or dir
             local spot = groundSpot(bp, y, -lk, near + 6, r) or r.Position
+            -- never walk THROUGH its reach to get there (black box 16.12 20:00: the straight line from its
+            -- front to its back ran past King Beetle at 10 studs - hit for 40 twice, dead): go round it,
+            -- 35 degrees at a time on the circle just outside its reach
+            local am = math.atan2(me.Z - bp.Z, me.X - bp.X)
+            local as = math.atan2(spot.Z - bp.Z, spot.X - bp.X)
+            local da = (as - am + math.pi) % (2 * math.pi) - math.pi
+            if math.abs(da) > math.rad(35) then
+                local a = am + math.rad(35) * (da > 0 and 1 or -1)
+                local step = Vector3.new(math.cos(a), 0, math.sin(a))
+                spot = groundSpot(bp, y, step, near + 6, r) or r.Position
+            end
             if (Vector3.new(spot.X, 0, spot.Z) - me).Magnitude > 4 then hum:MoveTo(spot) else hum:MoveTo(r.Position) end
         elseif d > far then
             hum:MoveTo(Vector3.new(bp.X, y, bp.Z) + dir * (near + 5))      -- drifted away: close up

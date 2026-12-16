@@ -166,3 +166,4 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 
 - Home header: Start + "Stop all" button (= Stop Everything; turns red and reads "Resume" while stopped). The old "Idle" label and the Stop Everything row on Home are gone. Feature switches (Auto Planters etc.) still run on their own without Start; Stop all is the way to make the script do nothing.
 - Home: the "Session details" block (Last error, Kills this session) moved into the folded Diagnostics panel.
+- King Beetle on foot (combat.lua kite): keeps rr+18..rr+30 (it dashes ~32 studs at 156 studs/s and hits for 40). Going "behind" a boss now orbits round it 35 degrees at a time just outside its reach instead of walking straight through (both alt deaths 16.12 19:53 / 20:00 were that).
