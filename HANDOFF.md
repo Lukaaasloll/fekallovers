@@ -79,7 +79,9 @@ Luau limit: max 200 locals in one function (ui.lua main chunk is at ~104).
 
 4. RULES (from the owner - keep them)
 -------------------------------------
-- Never spend Tickets, Star Treats or Robux. Honey/materials only.
+- Never spend Star Treats or Robux. Tickets are opt-in only (16 Dec): Item Goals > Spend Tickets.
+  "Buy items with Tickets" covers missing Magic Beans, Stingers and Gumdrops. Blender speed-up is separate.
+  Both default off and share Keep Tickets (0-5000, default 500). Use tests/tickets.luau to check purchases without spending.
 - No PvP cheats, no key-system or chat-filter bypass, no anti-cheat work (AoTR), never auto-answer AoTR's
   "still playing" check. No code from cracked/leaked hubs, no devirtualizing paid scripts.
 - Don't read E:\discord bot\settings.txt (bot token). Don't touch the Synapse autoexec folder.

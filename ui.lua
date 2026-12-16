@@ -1060,6 +1060,7 @@ local function reasonText(r, f)
     elseif r=="item goal" or r=="route" then
         local g=Cfg.flags.itemGoal
         out=(type(g)=="string" and g~="") and ("Collecting for "..g) or "Collecting for your route"
+    elseif r=="fireflies" then out="Catching fireflies and collecting Moon Charms"
     elseif r=="monsters" then out="Monsters to clear here"
     elseif r=="boosted" then out="Field boost is on"
     elseif r=="Robo round" then out="Robo Bear round"
@@ -1588,11 +1589,10 @@ task.spawn(function()
     end
 end)
 section(pIG,"Spend Tickets")
-info(pIG,"Off by default. Tickets are spent only on what you switch on here, never below 'Keep Tickets'. Robux never. Sold for Tickets: Magic Bean 20, Stinger 10, Gumdrops 1.")
-ft(pIG,"Buy Magic Beans with Tickets","tkBeans")
-ft(pIG,"Buy missing Item Goal items with Tickets (Stinger, Gumdrops)","tkGoalItems")
+info(pIG,"Buy only missing Item Goal materials: Magic Beans for sprouts, Stingers and Gumdrops. Pick MagicBean as a goal to stock up. Blender speed-up applies to any active order. Both options start off and share the reserve. Drag a slider or click its number and press Enter to set an exact value.")
+ft(pIG,"Buy items with Tickets","tkItems")
 ft(pIG,"Speed up Blender with Tickets","tkBlender")
-fs(pIG,"Keep Tickets - never spend below",0,5000,500,"tkKeep")
+fs(pIG,"Keep Tickets (minimum balance)",0,5000,500,"tkKeep")
 fs(pIG,"Max Tickets per Blender speed-up",1,500,50,"tkBlendMax")
 local lTk=info(pIG,"Tickets: \u{2014}")
 task.spawn(function()
@@ -1600,9 +1600,9 @@ task.spawn(function()
         pcall(function()
             local have=A.tickets()
             local cost=A.blenderSpeedCost()
-            local t="Tickets: "..spacedNum(have)
+            local t="Tickets: "..spacedNum(have).."  |  Available above reserve: "..spacedNum(math.max(0,have-A.ticketReserve()))
             if cost and cost>0 then t=t.."  |  Blender speed-up now: "..cost end
-            local last=Core.ticketStatus or Goals.lastTickets
+            local last=A.ticketStatus
             if last then t=t.."\n"..tostring(last) end
             lTk.Text=t
         end)
@@ -1688,6 +1688,8 @@ dropdown(pFarm,"Showers/Coconuts Farm Method",{"Nearest","Stay in Field","Follow
 ft(pFarm,"Farm Duped Tokens","duped")
 ft(pFarm,"Allow All Duped Tokens","allduped")
 ft(pFarm,"Farm Sprouts","sprouts")
+ft(pFarm,"Catch Fireflies","fireflies")
+info(pFarm,"During Auto Farm at night, follow fireflies to open fields and collect their drops. Moon Charms come first.")
 ft(pFarm,"Farm Boosted Fields","boostedfields")
 ft(pFarm,"Boosted: any colour (off = only your hive colour)","boostAnyColor")
 local lBoost=info(pFarm,"Boosted: none")

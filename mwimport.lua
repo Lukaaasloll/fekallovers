@@ -85,7 +85,7 @@ function M.apply(name)
     set("smartcross", af.smart_precise_crosshair)
     if af.enabled ~= nil then set("_farmWasOn", af.enabled) end
     skip("Farm Badges", af.farm_badges); skip("Tidal Surge", af.tidal_surge); skip("Meteor Shower", af.meteorShower)
-    skip("Fireflies", af.fireflies); skip("Leaves", af.leaves); skip("Farm Blooms (farm)", af.farmBlooms)
+    set("fireflies", af.fireflies); skip("Leaves", af.leaves); skip("Farm Blooms (farm)", af.farmBlooms)
 
     local cb = mw.combat or {}
     for k, b in pairs(BOSS) do set("boss_" .. b, cb[k]) end

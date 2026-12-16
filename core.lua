@@ -805,6 +805,16 @@ local function convert()
     restoreMask()
 end
 
+local Fireflies = req("fireflies")
+local function canChase()
+    return Cfg.flags.fireflies and live() and S.alive() and not Core.paused and not Core.roboRound
+        and not Core.converting and not Combat.busy and not Combat.fieldOverride and not Combat.snail
+        and not (Cfg.autoConvert and S.bagFull(Cfg.convertAt))
+end
+local function fireflyTarget()
+    if canChase() then return Fireflies.find(safeField, isToken) end
+end
+
 Core._id = tostring(SID) .. "/" .. tostring(math.random(1, 1e6))
 function Core.run()
     Core.running = true
@@ -827,6 +837,20 @@ function Core.run()
         if wasDead then
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
+        end
+        local chase = fireflyTarget()
+        if chase then
+            Core.targetField, Core.targetReason = chase.zone.Name, " (fireflies)"
+            Core._fieldBox = {chase.zone.Position, chase.zone.Size}
+            Fireflies.step(chase, canChase, moveTo)
+            task.wait(0.1)
+            continue
+        end
+        if Core.targetReason == " (fireflies)" and Cfg.autoConvert and S.bagFull(Cfg.convertAt)
+            and not Combat.fieldOverride and not Combat.snail and not Core.roboRound then
+            Core.targetReason = nil
+            convert()
+            continue
         end
         Core.targetField, Core.targetReason = Core.farmField()
         local fld = Core.targetField
@@ -912,7 +936,7 @@ function Core.run()
                     if not live() then break end
                     -- the target field changed (next quest task / Robo round): go there now,
                     -- don't finish the whole pattern in the old field first
-                    if Core.farmField() ~= fld then break end
+                    if Core.farmField() ~= fld or fireflyTarget() then break end
                     -- something else took the character (Memory Match, a boss fight, sticker / rare
                     -- pickup): stop walking right away (before, the pattern kept walking and even flew
                     -- off to convert in the middle of a Memory Match - verified)

@@ -128,6 +128,9 @@ local function expand(k, qty, inv, plan, depth)
         plan.base[k] = (plan.base[k] or 0) + missing
     end
 end
+local function materialGoal(k)
+    return k == "MagicBean" or k == "Stinger" or (k == "Gumdrops" and Cfg.flags.tkItems == true)
+end
 function G.plan(goal, qty)
     qty = math.max(1, tonumber(qty) or 1)
     local st = Hive.stats(5) or {}
@@ -136,7 +139,14 @@ function G.plan(goal, qty)
     local honeyNow = tonumber(st.Honey) or 0
     pcall(function() honeyNow = req("state").honey() or honeyNow end)
     local plan = { goal = goal, qty = qty, base = {}, blend = {}, honey = 0, other = {}, how = nil }
+    plan.stock = { MagicBean = inv.MagicBean, Stinger = inv.Stinger, Gumdrops = inv.Gumdrops }
     local gk = key(goal)
+    if materialGoal(gk) then
+        plan.how, plan.honeyNow = "material", honeyNow
+        plan.goalHave = inv[gk] or 0
+        if plan.goalHave < qty then plan.base[gk] = qty - plan.goalHave end
+        return plan
+    end
     local r = recipeOf(gk)
     if r then
         plan.how = "blend"
@@ -184,6 +194,11 @@ function G.requirements(goal, qty)
     local inv = st.Eggs or {}
     local out = { items = {}, honey = 0, honeyHave = tonumber(st.Honey) or 0 }
     pcall(function() out.honeyHave = req("state").honey() or out.honeyHave end)
+    if materialGoal(key(goal)) then
+        out.how = "material"
+        out.items[1] = { name = key(goal), have = tonumber(inv[key(goal)]) or 0, need = qty }
+        return out
+    end
     local r = recipeOf(key(goal))
     local list
     if r then
@@ -338,25 +353,26 @@ local function step(dry)
             end
         end
     end
-    -- materials sold for Tickets (Magic Bean 20, Stinger 10, Gumdrops 1) - ONLY with the player's own
-    -- switches "Buy Magic Beans with Tickets" / "Buy missing Item Goal items with Tickets", never below
-    -- "Keep Tickets" (asked for 16.12: Magic Beans by farming would take years)
-    if not dry and (f.tkBeans or f.tkGoalItems) then
-        local keep = math.max(0, tonumber(f.tkKeep) or 500)
-        for _, m in ipairs(missing) do
-            local on = (m.k == "MagicBean" and f.tkBeans) or (m.k ~= "MagicBean" and f.tkGoalItems)
-            local unit = on and m.n > 0 and A.ticketPrice(m.k, 1)
-            if unit then
-                local n = math.min(m.n, math.floor((A.tickets() - keep) / unit), 500)
-                local spent = n >= 1 and A.buyWithTickets(m.k, n, keep) or 0
-                if spent > 0 then
-                    lines[#lines + 1] = ("bought %dx %s for %d Tickets"):format(n, m.k, spent)
-                    G.lastTickets = os.date("%H:%M ") .. ("bought %dx %s for %d Tickets"):format(n, m.k, spent)
-                    task.wait(1); st = Hive.stats(0) or st
-                    m.n = m.n - n
+    -- Only buy the shortfall, including materials inside nested recipes.
+    if not dry and f.tkItems then
+        local purchases = {}
+        for _, m in ipairs(missing) do purchases[m.k] = m end
+        for _, material in ipairs(A.ticketMaterials) do
+            local m = purchases[material]
+            if m and m.n > 0 then
+                local bought = A.buyWithTickets(m.k, m.n, goal, plan.qty, plan.stock[m.k] or 0)
+                if bought > 0 then
+                    lines[#lines + 1] = A.ticketStatus
+                    st = Hive.stats(0) or st
+                    m.n = m.n - bought
                 end
             end
         end
+    end
+    if plan.how == "material" and (not missing[1] or missing[1].n <= 0) then
+        G.status, G.lines = "done: " .. goal, lines
+        if not dry then f.itemGoalOn = false; restore() end
+        return
     end
     -- blend whatever we can now (deepest first, the blender has to be free)
     local blended
@@ -471,7 +487,10 @@ function G.targets()
     local function add(n) if n and not seen[n] then seen[n] = true; out[#out + 1] = n end end
     for _, it in ipairs(shopItems()) do add(it.type) end
     for r in pairs(BLENDABLE) do add(r) end
-    for _, r in ipairs({ "Turpentine", "TropicalDrink", "SuperSmoothie", "PurplePotion", "MagicBean" }) do if recipeOf(r) then add(r) end end
+    add("MagicBean")
+    add("Stinger")
+    add("Gumdrops")
+    for _, r in ipairs({ "Turpentine", "TropicalDrink", "SuperSmoothie", "PurplePotion" }) do if recipeOf(r) then add(r) end end
     table.sort(out)
     return out
 end

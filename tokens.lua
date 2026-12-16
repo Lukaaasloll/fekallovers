@@ -5,6 +5,7 @@ return function(req)
 
     T.ids = {
         -- items
+        ["2306224708"] = "Moon Charm",
         ["1471882621"] = "Royal Jelly",
         ["2319943273"] = "Star Jelly",
         ["2028574353"] = "Treat",
@@ -100,7 +101,7 @@ return function(req)
 
     -- item drops (what monsters leave behind); everything else in T.ids is a bee ability token
     T.items = {}
-    for _, n in ipairs({"Royal Jelly", "Star Jelly", "Treat", "Ticket", "Gumdrops", "Glue", "Glitter", "Enzymes",
+    for _, n in ipairs({"Royal Jelly", "Star Jelly", "Moon Charm", "Treat", "Ticket", "Gumdrops", "Glue", "Glitter", "Enzymes",
         "Loaded Dice", "Smooth Dice", "Diamond Egg", "Gold Egg", "Ant Pass", "Robo Pass", "Broken Drive", "Cloud Vial",
         "Micro-Converter", "Coconut", "Jelly Beans", "Red Balloon", "Honeysuckle", "Soft Wax", "Whirligig",
         "Sunflower Seed", "Pineapple", "Strawberry", "Blueberry", "Snowflake", "Honey"}) do T.items[n] = true end

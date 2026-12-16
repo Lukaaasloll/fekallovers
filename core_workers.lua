@@ -35,32 +35,7 @@ end)
 -- Item Goals as before (StopOrder once it's done).
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.tkBlender then
-            pcall(function()
-                local st = Hive.stats(5)
-                local cost, left = A.blenderSpeedCost(st)
-                local b = st and st.BlenderState
-                local key = b and (tostring(b.Recipe) .. "/" .. tostring(b.Count) .. "/" .. tostring(b.StartTime))
-                -- one speed-up per order, whatever the stats say afterwards (no paying twice)
-                if cost and cost > 0 and left and left > 20 and key ~= Core._spedOrder then
-                    local keep = math.max(0, tonumber(Cfg.flags.tkKeep) or 500)
-                    local maxPer = math.max(1, tonumber(Cfg.flags.tkBlendMax) or 50)
-                    local have = A.tickets(st)
-                    if cost > maxPer then
-                        Core.ticketStatus = ("Blender speed-up costs %d Tickets (max %d) - waiting"):format(cost, maxPer)
-                    elseif have - cost < keep then
-                        Core.ticketStatus = ("Blender speed-up costs %d Tickets, you keep %d of %d - waiting"):format(cost, keep, have)
-                    else
-                        Core._spedOrder = key
-                        A.blendSpeedUp()
-                        task.wait(2)
-                        local st2 = Hive.stats(0)
-                        local spent = have - A.tickets(st2)
-                        Core.ticketStatus = os.date("%H:%M ") .. ("sped up the blender (%s) for %d Tickets"):format(tostring(st.BlenderState.Recipe), spent)
-                    end
-                end
-            end)
-        end
+        if Cfg.flags.tkBlender then A.blendSpeedUp() end
         task.wait(15)
     end
 end)
