@@ -787,11 +787,25 @@ local function toggle(page,text,default,cb,get)
 end
 local function slider(page,text,min,max,default,cb,get)
     local r,t=baseRow(page,48); t.Text=text
-    local val=make("TextLabel",{Size=UDim2.fromOffset(60,18),Position=UDim2.new(1,-72,0,6),BackgroundTransparency=1,Text=tostring(default),TextColor3=T.accent,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},r)
+    -- the number is a text box too: click it, type a value, Enter (asked for - dragging to an exact value was fiddly)
+    local val=make("TextBox",{Size=UDim2.fromOffset(64,20),Position=UDim2.new(1,-76,0,5),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(default),
+        TextColor3=T.accent,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right,ClearTextOnFocus=false,BorderSizePixel=0},r)
+    corner(val,5)
+    make("UIPadding",{PaddingRight=UDim.new(0,4),PaddingLeft=UDim.new(0,4)},val)
+    val.Focused:Connect(function() val.BackgroundTransparency=0 end)
     local bar=make("Frame",{Size=UDim2.new(1,-24,0,6),Position=UDim2.new(0,12,1,-14),BackgroundColor3=T.off,BorderSizePixel=0},r); corner(bar,3)
     local fill=make("Frame",{Size=UDim2.new((default-min)/(max-min),0,1,0),BackgroundColor3=T.accent,BorderSizePixel=0},bar); corner(fill,3); grad(fill,T.accent2,T.accent,0)
     local drag=false
-    local function set(px) local rel=math.clamp((px-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1); local v=math.floor(min+(max-min)*rel+0.5); fill.Size=UDim2.new((v-min)/(max-min),0,1,0); val.Text=tostring(v); if cb then task.spawn(cb,v) end end
+    local last=tonumber(default) or min
+    local function set(px) local rel=math.clamp((px-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1); local v=math.floor(min+(max-min)*rel+0.5); last=v; fill.Size=UDim2.new((v-min)/(max-min),0,1,0); val.Text=tostring(v); if cb then task.spawn(cb,v) end end
+    val.FocusLost:Connect(function()
+        val.BackgroundTransparency=1
+        local v=tonumber((val.Text:gsub(",",".")))
+        if not v then val.Text=tostring(last) return end
+        v=math.clamp(math.floor(v+0.5),min,max)
+        last=v; val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
+        if cb then task.spawn(cb,v) end
+    end)
     local b=make("TextButton",{Size=UDim2.new(1,0,0,20),Position=UDim2.new(0,0,1,-20),BackgroundTransparency=1,Text=""},r)
     b.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=true; set(i.Position.X) end end)
     b.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=false end end)
@@ -800,8 +814,8 @@ local function slider(page,text,min,max,default,cb,get)
         task.spawn(function()
             while r.Parent do
                 local v=tonumber(get())
-                if v and not drag and val.Text~=tostring(v) then
-                    v=math.clamp(v,min,max); val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
+                if v and not drag and not val:IsFocused() and val.Text~=tostring(v) then
+                    v=math.clamp(v,min,max); last=v; val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
                 end
                 task.wait(0.5)
             end
