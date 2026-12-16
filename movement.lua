@@ -234,6 +234,7 @@ return function(req)
     local CUSTOM = Enum.PathWaypointAction.Custom
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
+        local hopped = {}
         local t0 = os.clock()
         while true do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
@@ -272,6 +273,18 @@ return function(req)
             if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
             local stall = os.clock() - lastIdxT
             if stall > 0.8 and toEnd > 8 then hum.Jump = true end
+            -- stuck 1.5 s where the path climbs (the post stairs up to Cricket Hill x60 z211 and to Clover Field
+            -- x101 z184: pillars 1.4 wide the character can't walk up - stuck there 9x in one night): hop the
+            -- few studs to a waypoint up ahead and walk on from there, instead of 3 s + two re-plans + flying
+            if stall > 1.5 and not hopped[idx] and toEnd > 8 then
+                local j = math.min(#wps, idx + 4)
+                if wps[j].Position.Y + 3 - p.Y > 2 then
+                    hopped[idx] = true
+                    dbg("hop up the steps at %s -> wp %d", tostring(p), j)
+                    pcall(tween, wps[j].Position + Vector3.new(0, 3, 0), myGen)
+                    lastIdx, lastIdxT = j, os.clock()
+                end
+            end
             if stall > 3 or os.clock() - t0 > 120 then dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps); return false end
             task.wait(0.05)
         end
