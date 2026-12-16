@@ -2292,5 +2292,5 @@ local function reveal()
     uiScale.Scale=base*0.94
     tw(uiScale,0.5,{Scale=base},Enum.EasingStyle.Back)
 end
-return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS, reveal=reveal, show=setMode }
+return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS, reveal=reveal, show=setMode, toast=toast, page=showPage }
 end
