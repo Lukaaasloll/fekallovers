@@ -296,9 +296,21 @@ end
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
 -- boss loot: walk over every token that dropped around where it died (tokens are picked up on
 -- touch), nearest first, until none are left within reach or ~20 s passed
-local function grabLoot(pos, radius, maxTime, box)
+local function grabLoot(pos, radius, maxTime, box, dropsOnly)
     if not pos then return end
     radius, maxTime = radius or 70, maxTime or 60
+    -- dropsOnly (mob fields): only what the mobs dropped - item tokens that were there within 3 s of the
+    -- start. Bee ability tokens keep popping up on a field forever, and chasing them kept us there for
+    -- the whole maxTime instead of going back to farming (told by the user)
+    local Tok = dropsOnly and req("tokens")
+    local born, startAt = {}, os.clock()
+    local function isDrop(c)
+        if not dropsOnly then return true end
+        if not born[c] then born[c] = os.clock() end
+        if born[c] - startAt > 3 then return false end
+        local name = Tok.name(c)
+        return name == nil or Tok.items[name] == true
+    end
     -- walk over EVERY token around the kill: nearest first, re-try ones we passed but didn't pick up
     -- (up to 3 times), and keep waiting while drops are still popping out - stop only once nothing has
     -- been left to grab for 3 s (or after maxTime)
@@ -310,7 +322,7 @@ local function grabLoot(pos, radius, maxTime, box)
         local best, bd
         for _, c in ipairs(col:GetChildren()) do
             local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
-            if part and (tries[c] or 0) < 3 and part.Transparency < 0.95
+            if part and (tries[c] or 0) < 3 and part.Transparency < 0.95 and isDrop(c)
                 and (Vector3.new(part.Position.X - pos.X, 0, part.Position.Z - pos.Z)).Magnitude < radius
                 and (not box or (math.abs(part.Position.X - pos.X) <= box.X / 2 + 3 and math.abs(part.Position.Z - pos.Z) <= box.Z / 2 + 3
                     and math.abs(part.Position.Y - pos.Y) < 12)) then
@@ -380,7 +392,7 @@ local function afterKill(mon, pos, radius, maxTime)
     end
     flyTo(pos)
     task.wait(0.8)            -- tokens pop out a moment after the kill
-    grabLoot(pos, radius, maxTime)
+    grabLoot(pos, radius, maxTime, nil, true)
 end
 
 -- too strong for your bees? measure its HP over 40 s; if killing it would take > 20 min, give up and leave it
@@ -1210,7 +1222,7 @@ function mobFieldVisit(fieldName)
     end
     task.wait(0.8)            -- tokens pop out a moment after the last kill
     -- the field's tokens only: a round radius took one up on the ledge behind Clover Field (y 65)
-    grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 40, f.Size)
+    grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 20, f.Size, true)
 end
 
 function C.run()
