@@ -754,7 +754,12 @@ local function info(page,text)
     if text=="" then  -- empty info rows were visual gaps; keep a small spacer instead
         return make("TextLabel",{Size=UDim2.new(1,0,0,2),BackgroundTransparency=1,Text=""},page)
     end
-    local _,t=baseRow(page); t.Text=text; t.TextColor3=T.sub; return t
+    -- long help texts wrap onto more lines and the row grows with them (they were cut off at the edge)
+    local r,t=baseRow(page)
+    r.Size=UDim2.new(1,0,0,0); r.AutomaticSize=Enum.AutomaticSize.Y
+    make("UIPadding",{PaddingTop=UDim.new(0,11),PaddingBottom=UDim.new(0,11)},r)
+    t.Size=UDim2.new(1,-24,0,0); t.AutomaticSize=Enum.AutomaticSize.Y; t.TextWrapped=true
+    t.Text=text; t.TextColor3=T.sub; return t
 end
 local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page) end
 -- get (optional): a function returning the real state; the switch follows it live, so it never shows
