@@ -95,20 +95,25 @@ return function(req)
     M.crossesTunnel = crossesTunnel
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
-    function M.tweenTo(goal, myGen)
+    function M.tweenTo(goal, myGen, direct)
         if M.stopped then return false end
         local root = hrp(); if not root then return false end
-        local target = (typeof(goal) == "Vector3") and (goal + Vector3.new(0, STAND, 0)) or goal.Position
+        local target = direct and goal or (typeof(goal) == "Vector3") and (goal + Vector3.new(0, STAND, 0)) or goal.Position
+        local bv, cancelled
+        local function interrupted()
+            return M.stopped or (myGen and M._gen ~= myGen)
+                or (direct and (cancelled or not root.Parent or (direct.active and not direct.active())))
+        end
         acquire()
         local ok = pcall(function()
-            local bv = Instance.new("BodyVelocity")
+            bv = Instance.new("BodyVelocity")
             bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
             bv.Velocity = Vector3.zero
             bv.Name = "KSMove"
             bv.Parent = root
             local keepRot = root.CFrame - root.CFrame.Position
             local function leg(to, maxSec)
-                if M.stopped or (myGen and M._gen ~= myGen) then return end
+                if interrupted() then cancelled = true; return end
                 local dur = math.clamp((to - root.Position).Magnitude / M.speed, 0.05, maxSec or M.maxSeconds)
                 local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(to) * keepRot })
                 M._tw = tw
@@ -116,18 +121,23 @@ return function(req)
                 if myGen then
                     task.spawn(function()      -- a newer trip started: stop this flight where it is
                         while tw.PlaybackState == Enum.PlaybackState.Playing do
-                            if M._gen ~= myGen then tw:Cancel(); break end
+                            if interrupted() then cancelled = true; tw:Cancel(); break end
                             task.wait(0.1)
                         end
                     end)
                 end
-                tw.Completed:Wait()
-                M._tw = nil
+                local state = tw.Completed:Wait()
+                if direct and state ~= Enum.PlaybackState.Completed then cancelled = true end
+                if M._tw == tw then M._tw = nil end
             end
             -- long trips go up into the sky, across, and down (like Macroware) instead of straight
             -- through hills and buildings
             local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
-            if M.skyRoute and flat > M.skyMin then
+            if direct then
+                -- One continuous trip, even when the crab requires a shrine waypoint.
+                if direct.via and (root.Position - direct.via).Magnitude > 1 then leg(direct.via) end
+                leg(target)
+            elseif M.skyRoute and flat > M.skyMin then
                 local y = math.max(root.Position.Y, target.Y) + M.skyHeight
                 leg(Vector3.new(root.Position.X, y, root.Position.Z), 4)
                 leg(Vector3.new(target.X, y, target.Z))
@@ -139,10 +149,10 @@ return function(req)
             else
                 leg(target)
             end
-            bv:Destroy()
         end)
+        if bv then bv:Destroy() end
         release()
-        return ok and not M.stopped and not (myGen and M._gen ~= myGen)
+        return ok and not cancelled and not M.stopped and not (myGen and M._gen ~= myGen)
     end
 
     -- Movement Method "Walk": walk there like a player, AROUND the map (PathfindingService + Humanoid:MoveTo).
@@ -539,9 +549,11 @@ return function(req)
         end
         return tween(goal, gen)
     end
-    local function runTrip(goal, gen, walk)
+    local function runTrip(goal, gen, walk, direct)
         M.travelGen = gen
-        local ok, done = pcall(travel, goal, gen, walk)
+        local ok, done
+        if direct then ok, done = pcall(tween, goal, gen, direct)
+        else ok, done = pcall(travel, goal, gen, walk) end
         if M.travelGen == gen then M.travelGen = nil end
         if not ok then error(done, 0) end
         return done
@@ -569,6 +581,13 @@ return function(req)
         if M.stopped then return false end
         M._gen = M._gen + 1
         return runTrip(goal, M._gen, false)
+    end
+
+    -- Boss travel only. Both points are exact HRP positions, without the field standing offset.
+    function M.flyDirect(goal, via, active)
+        if M.stopped then return false end
+        M._gen = M._gen + 1
+        return runTrip(goal, M._gen, false, {via = via, active = active})
     end
 
     return M

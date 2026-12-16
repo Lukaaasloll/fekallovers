@@ -9,6 +9,12 @@ local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
+local Flight = req("bossflight")
+local function flyBoss(goal, via, name)
+    return Move.flyDirect(goal, via, function()
+        return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
+    end)
+end
 local lastStinger, lastAnt = 0, 0
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
 C.kills, C.deaths = {}, {}
@@ -250,10 +256,10 @@ local function alive(mon)
 end
 
 -- attack radius from the monster's Config (Coconut Crab 25, Stump Snail 15); unknown -> 25
-local function reach(mon)
+local function reach(mon, fallback)
     local r
     pcall(function() r = mon.model.Config.AttackRadius.Value end)
-    return tonumber(r) or 25
+    return tonumber(r) or fallback or 25
 end
 
 -- keep the player floating (BodyVelocity hold, like Macroware hovering)
@@ -414,6 +420,20 @@ local function tooStrong(mon, st)
     return true
 end
 
+local function approachCrab(crab)
+    local zones = workspace:FindFirstChild("FlowerZones")
+    local field = zones and zones:FindFirstChild("Coconut Field")
+    local from = S.position()
+    if not field or not from then return false end
+    local territories = workspace:FindFirstChild("Territories")
+    local territory = territories and territories:FindFirstChild("CoconutTerritory")
+    local npcs = workspace:FindFirstChild("NPCs")
+    local shrine = npcs and npcs:FindFirstChild("Wind Shrine")
+    local goal, via = Flight.crab(field, territory, shrine, from, crab)
+    if not via and (goal-from).Magnitude < 4 then return true end
+    return flyBoss(goal, via, "Crab")
+end
+
 local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
 -- landing on the pad = every kind of flying off: no hold/gyro, no leftover move velocity, tween cancelled,
 -- normal humanoid state - you just stand (and can walk) on the platform
@@ -493,6 +513,11 @@ local function attack(mon, maxTime, noLoot, force)
         local fz = workspace:FindFirstChild("FlowerZones")
         local cf = fz and fz:FindFirstChild("Coconut Field")
         if cf then
+            local here = S.position()
+            if not here then return end
+            if math.abs(here.X-cf.Position.X) > cf.Size.X/2 or math.abs(here.Z-cf.Position.Z) > cf.Size.Z/2 then
+                if not approachCrab(mon.root.Position) then return end
+            end
             crabSpot = cf.Position + up
             -- stay over the field: leaving it (even straight up 45 studs) heals the crab and despawns it
             box = { cf.Position, Vector3.new(cf.Size.X / 2 - 6, 0, cf.Size.Z / 2 - 6) }
@@ -546,6 +571,8 @@ local function attack(mon, maxTime, noLoot, force)
                 local want = cf.Position.Y + size.Y / 2 + math.clamp(tonumber(Cfg.flags.crabPadHeight) or 10, 3, 25)
                 local terr = workspace:FindFirstChild("Territories") and workspace.Territories:FindFirstChild("CoconutTerritory")
                 local hh = hum and hum.HipHeight or 2
+                -- Keep the standing root beyond melee range, allowing for the crab's jump.
+                want = math.max(want, mon.root.Position.Y + reach(mon) + 10 - hh - root.Size.Y / 2)
                 if terr and terr:IsA("BasePart") then
                     -- the whole character (head too) inside the box: with the head just over it the crab reset
                     want = math.min(want, terr.Position.Y + terr.Size.Y / 2 - hh - root.Size.Y / 2 - 5)
@@ -565,8 +592,11 @@ local function attack(mon, maxTime, noLoot, force)
             -- solid only when your feet are above it: coming up from below with it solid got the torso stuck
             -- INSIDE it (Freefall, couldn't walk or lift out, verified 17:47); standing on it (HRP = standY) it's solid
             crabPad.CanCollide = root.Position.Y > standY - 1.2
-            -- Macroware's spot: the MIDDLE of the Coconut Field on the platform
-            local spot = Vector3.new(box[1].X, 0, box[1].Z)
+            -- Approach above the crab, leaving room for the character at the edge of the pad.
+            local bp = mon.root.Position
+            local spot = Vector3.new(
+                math.clamp(bp.X, box[1].X-box[2].X+3, box[1].X+box[2].X-3), 0,
+                math.clamp(bp.Z, box[1].Z-box[2].Z+3, box[1].Z+box[2].Z-3))
             goal = Vector3.new(spot.X, standY + 0.5, spot.Z)
             onPad = flat(root.Position, goal) < 8 and root.Position.Y > standY - 1 and root.Position.Y < standY + 2.5
             -- once you've landed, the script lets go: you STAND on the platform (no flying, no hold) and can
@@ -582,10 +612,10 @@ local function attack(mon, maxTime, noLoot, force)
             end
             -- get there from ABOVE: below / level with the pad -> straight up first (it isn't solid from below),
             -- then across high, then down onto it - gliding over at crab height killed you (verified)
-            if not onPad and root.Position.Y < padY + 6 then
-                goal = Vector3.new(root.Position.X, padY + 14, root.Position.Z)
+            if not onPad and root.Position.Y < standY - 1 then
+                goal = Vector3.new(root.Position.X, standY + 1, root.Position.Z)
             elseif not onPad and flat(root.Position, goal) > 6 then
-                goal = Vector3.new(goal.X, math.max(root.Position.Y, padY + 14), goal.Z)
+                goal = Vector3.new(goal.X, math.max(root.Position.Y, standY + 1), goal.Z)
             end
         elseif crabSpot then
             if crabPad then crabPad:Destroy(); crabPad = nil end     -- hurt: off the platform, dodge
@@ -638,7 +668,7 @@ local function attack(mon, maxTime, noLoot, force)
             end
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
-            flyTo(goal)                 -- long trip: the normal smooth flight
+            if wanted(mon) == "boss" then flyBoss(goal) else flyTo(goal) end
         else
             -- glide (no blocking tween, so a new warning disk is still seen and dodged on the way)
             steer(root, goal, crabSpot and 70 or 55, mon.root.Position)
@@ -717,7 +747,7 @@ local function kite(mon, maxTime)
         local away = (root.Position - mon.root.Position)
         away = Vector3.new(away.X, 0, away.Z)
         away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
-        flyTo(mon.root.Position + away * (front and (far + 10) or (near + 4)))   -- land on OUR side of it, not over it
+        flyBoss(mon.root.Position + away * (front and (far + 10) or (near + 4)) + Vector3.new(0, 3, 0))   -- land on OUR side of it, not over it
     end
     local side = 1
     local dps = {}
@@ -787,7 +817,7 @@ local function kite(mon, maxTime)
             local away = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
             away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
             hold(r, false)
-            flyTo(groundSpot(bp, bp.Y, away, far + 6, r) or (bp + away * (far + 6)))
+            flyBoss((groundSpot(bp, bp.Y, away, far + 6, r) or (bp + away * (far + 6))) + Vector3.new(0, 3, 0))
             local _, r2 = S.char(); if r2 then hold(r2, false) end
             task.wait(0.3)
         else
@@ -882,61 +912,39 @@ local function kite(mon, maxTime)
         afterKill(mon, mon.root.Position)
     end
 end
--- Tunnel Bear: 1000 attack (one hit kills), 15 stud reach, walks only 6 studs/s down the 690-stud
--- TunnelBearTunnel (long axis X, it drops in at the west end x~345). Hovering above it walks right
--- into it (verified: 9 deaths in a minute), so stay on the tunnel floor ~32 studs east of it - the bees
--- still reach it - and keep backing off as it walks. Loot drops in a line along the tunnel.
-local ROOF_Y = 43.5   -- top of the Tunnel Bear tunnel's roof (Tunnel Ceiling Camo), verified
+-- The top of the roof is outside the fight volume. Follow below the ceiling
+-- with enough horizontal clearance for the bear's reach and its initial drop.
+local function tunnelTerritory()
+    local territories = workspace:FindFirstChild("Territories")
+    return territories and territories:FindFirstChild("TunnelBearTunnel")
+end
 local function tunnelFight(mon)
-    local terr
-    pcall(function() terr = workspace.MonsterSpawners.TunnelBear.Territory.Value end)
-    local minX, maxX, z = 330, 1005, -47
-    if terr then
-        minX = terr.Position.X - terr.Size.X / 2 + 8
-        maxX = terr.Position.X + terr.Size.X / 2 - 8
-        z = terr.Position.Z
-    end
-    local t0, floorY = os.clock(), nil
+    local terr = tunnelTerritory()
+    if not terr then return end
+    local t0, last = os.clock(), nil
     while on() and alive(mon) and S.alive() and wanted(mon) and os.clock() - t0 < 300 do
         local _, root = S.char()
         if not root then break end
         local bp = mon.root.Position
-        local landed = bp.Y < 40
-        if landed then floorY = bp.Y end
-        -- INSIDE the tunnel, on its floor, ~35 studs ahead (east) of the bear, backing off as it walks.
-        -- The roof (y 43.5) is outside its Territory box (y 2..34): standing there despawned the bear right
-        -- away (verified 21:38: gone in 3 s at full HP, nothing killed). Its reach is 15, it walks ~6 studs/s,
-        -- the bees kill its 10k HP in seconds.
-        if not landed then
-            -- still dropping in at the west end: wait inside the tunnel a bit east of where it lands
-            local spot = Vector3.new(math.clamp(bp.X + 45, minX, maxX), 8, z)
-            if (root.Position - spot).Magnitude > 12 then hold(root, false); flyTo(spot) else hold(root, false) end
+        local goal = Flight.tunnel(terr, bp, reach(mon, 15))
+        if bp.Y < goal.Y then last = bp end
+        if (goal - root.Position).Magnitude > 60 then
+            hold(root, false)
+            if not flyBoss(goal, nil, "Tunnel Bear") then break end
         else
-            local gx = math.clamp(bp.X + 35, minX, maxX)
-            local fy = floorY or 6
-            pcall(function()
-                local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
-                rp.FilterDescendantsInstances = { root.Parent, workspace:FindFirstChild("Monsters"), workspace:FindFirstChild("Bees") }
-                local r = workspace:Raycast(Vector3.new(gx, 28, z), Vector3.new(0, -40, 0), rp)
-                if r then fy = r.Position.Y end
-            end)
-            local goal = Vector3.new(gx, fy + 3, z)
-            local inside = root.Position.Y < 34 and root.Position.Y > fy - 3
-            if not inside or (goal - root.Position).Magnitude > 120 then
-                hold(root, false); flyTo(goal)
-            else
-                hold(root, false)
-                local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
-                if hum and math.abs(root.Position.X - gx) > 4 then hum:MoveTo(goal) end
-            end
+            steer(root, goal, 55, bp)
         end
-        task.wait(0.1)
+        task.wait(0.08)
     end
     local _, root = S.char()
     if root then hold(root, false) end
-    if C.running and S.alive() and not alive(mon) and mon.root then
+    if on() and S.alive() and not alive(mon) and last then
         task.wait(1)
-        grabLoot(Vector3.new(mon.root.Position.X, (floorY or 12) + 2, z), 90, 45)
+        local st = Hive.stats(0)
+        local killed = st and st.MonsterTimes and tonumber(st.MonsterTimes.TunnelBear)
+        if killed and os.time() - killed < 120 then
+            grabLoot(last, 90, 45)
+        end
     end
 end
 
@@ -1058,7 +1066,7 @@ local function visitMondo(list)
     if not mt then return false end
     nextTry.Mondo = os.clock() + 120
     C.busy = true
-    flyTo(mt.Position + Vector3.new(0, 4, 0))
+    if not flyBoss(mt.Position + Vector3.new(0, 7, 0), nil, "Mondo Chick") then C.busy = false; return false end
     local t0 = os.clock()
     while on() and os.clock() - t0 < 10 do
         for _, m in ipairs(monsters()) do if has(m.name, "Mondo") then return true end end
@@ -1068,22 +1076,24 @@ local function visitMondo(list)
     return false
 end
 
--- returns true if it went somewhere (the main loop then looks for the spawned boss)
--- the Wind Shrine platform's corner nearest to a point (the Coconut Field), standing height
-local function shrineCorner(toward)
-    local npcs = workspace:FindFirstChild("NPCs")
-    local ws = npcs and npcs:FindFirstChild("Wind Shrine")
-    if not ws then return nil end
-    local ok, cf, size = pcall(function() return ws:GetBoundingBox() end)
-    if not ok then return nil end
-    local c, hx, hz = cf.Position, size.X / 2 - 5, size.Z / 2 - 5
-    local best, bd
-    for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-        local p = Vector3.new(c.X + sx * hx, c.Y + size.Y / 2 + 3, c.Z + sz * hz)
-        local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(toward.X, 0, toward.Z)).Magnitude
-        if not bd or d < bd then best, bd = p, d end
-    end end
-    return best
+-- A high spawn point needs a hover until the boss appears.
+local function waitForSpawn(name)
+    local _, root = S.char()
+    local hover = root and (name == "Crab" or name == "Tunnel Bear")
+    if hover then hold(root, true) end
+    local ok, spawned = pcall(function()
+        local untilT = os.clock() + 12
+        while on() and Cfg.flags["boss_" .. name] and S.alive() and os.clock() < untilT do
+            for _, m in ipairs(monsters()) do
+                if has(m.name, name) and mine(m) then return true end
+            end
+            task.wait(0.2)
+        end
+        return false
+    end)
+    if hover then hold(root, false) end
+    if not ok then error(spawned, 0) end
+    return spawned
 end
 
 local function visitSpawner(list)
@@ -1109,21 +1119,19 @@ local function visitSpawner(list)
                     local tf = os.clock()
                     local okFly
                     if name == "Crab" then
-                        -- Macroware's way in: first onto the Wind Shrine's corner next to the Coconut Field, then
-                        -- across high above the field (entering its territory spawns the crab) - never low past it
-                        local corner = shrineCorner(pos)
-                        if corner then flyTo(corner) end
-                        okFly = flyTo(pos + Vector3.new(0, 40, 0))
+                        okFly = approachCrab()
+                    elseif name == "Tunnel Bear" then
+                        local terr = tunnelTerritory()
+                        okFly = terr and flyBoss(Flight.tunnel(terr), nil, name)
                     else
-                        okFly = flyTo(pos + Vector3.new(0, 4, 0))
+                        okFly = flyBoss(pos + Vector3.new(0, 7, 0), nil, name)
                     end
                     C.visitLog = ("%s %s: flew ok=%s in %.1fs"):format(os.date("%H:%M:%S"), name, tostring(okFly), os.clock() - tf)
-                    local t0 = os.clock()
-                    while on() and os.clock() - t0 < 12 do
-                        for _, m in ipairs(monsters()) do if has(m.name, name) then C.visitLog = C.visitLog .. ", spawned"; return true end end
-                        task.wait(0.5)
+                    if okFly and waitForSpawn(name) then
+                        C.visitLog = C.visitLog .. ", spawned"
+                        return true
                     end
-                    C.visitLog = C.visitLog .. (", waited %.1fs on=%s"):format(os.clock() - t0, tostring(on()))
+                    if not okFly then nextTry[key] = os.clock() + 10 end
                     C.busy = false
                 end
             end
@@ -1309,7 +1317,7 @@ function C.run()
             end
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
-            -- boss spawned at its spawner; next loop picks it up as target
+            continue -- hand off the hover to the fight without dropping between ticks
         elseif S.alive() and C.fieldOverride and not snail then
             -- mob field (Rhino Beetle, Ladybug, Spider, ...): fly there, keep clear until the bees have
             -- killed the mobs, then walk through the dropped tokens

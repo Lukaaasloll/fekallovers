@@ -222,3 +222,11 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - mobloot.lua records new collectibles during the Auto Farm mob wait, even for quest fields with
   Mob Kill switched off. Tokens have no source tag. Only chase item icons seen near a kill within
   its drop window. Keep separate positions and times for multiple mobs. Test with luau tests/mobloot.luau.
+
+## Combat flights
+- Selected bosses use Move.flyDirect with exact root positions and linear motion, even on Walk accounts.
+  Ordinary farm travel still uses its own routing. Coconut Crab alone gets a waypoint on the outer Wind
+  Shrine stage, on the Spirit Bear side, before the high approach over Coconut Field. Stay inside the
+  territory ceiling. Re-entering from inside the field does not repeat the shrine trip.
+- Tunnel Bear follows a high line inside TunnelBearTunnel (root Y=25, ceiling Y=28.4 to 29.3).
+  Add horizontal separation when the vertical distance alone is insufficient. Test with luau tests/bossflight.luau.
