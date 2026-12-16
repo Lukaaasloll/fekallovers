@@ -28,6 +28,8 @@ jobs:
           --collect-submodules winrt --collect-submodules pystray
           --hidden-import statmonitor --hidden-import bot --hidden-import ssb_tk
           --collect-all webview --add-data "ui.html;." --add-data "mini.html;." --add-data "build_id.txt;."
+          --add-data "vesper_sky.svg;." --add-data "vesper_mark.svg;." --add-data "VesperMacro.png;."
+          --icon vesper.ico
           ssb_app.py
       - name: Smoke test (imports)
         working-directory: ssb
@@ -42,4 +44,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ssb-latest --yes --cleanup-tag || true
-          gh release create ssb-latest ssb/dist/SSB.exe --title "SSB.exe (latest build)" --notes "Built from ${GITHUB_SHA}. Put SSB.exe next to settings.txt / notify.json."
+          gh release create ssb-latest ssb/dist/SSB.exe --title "Vesper Hub - SSB.exe (latest build)" --notes "Built from ${GITHUB_SHA}. Put SSB.exe next to settings.txt / notify.json."

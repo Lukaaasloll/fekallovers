@@ -2,466 +2,861 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SSB</title>
+<title>Vesper Hub</title>
 <style>
-  :root {
-    --bg: #14161b;
-    --side: #111318;
-    --panel: #1a1d23;
-    --panel-2: #1f232a;
-    --line: #262a32;
-    --line-2: #2e333c;
-    --text: #d9dce1;
-    --soft: #9aa0aa;
-    --mute: #6c727d;
-    --honey: #e2b462;
-    --honey-dim: rgba(226, 180, 98, .12);
-    --sage: #8fc4a2;
-    --sage-dim: rgba(143, 196, 162, .12);
-    --rose: #d98b8b;
-    --rose-dim: rgba(217, 139, 139, .12);
-    --sky: #8fb3d9;
-    --radius: 10px;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 13.5px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  body { display: grid; grid-template-columns: 208px 1fr; overflow: hidden; user-select: none; }
-  button, input, select { font: inherit; color: inherit; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #2a2e36; border-radius: 10px; border: 3px solid var(--bg); }
-
-  /* sidebar */
-  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px; }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 22px; }
-  .brand b { font-size: 15px; letter-spacing: .2px; }
-  .brand small { display: block; color: var(--mute); font-size: 11.5px; margin-top: -2px; }
-  nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--soft);
-    cursor: pointer; margin-bottom: 2px; transition: background .15s, color .15s; }
-  nav a:hover { background: #181b21; color: var(--text); }
-  nav a.on { background: var(--panel-2); color: var(--text); }
-  nav a svg { width: 16px; height: 16px; opacity: .85; }
-  .side-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); }
-  .botline { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--soft); }
-  .botuser { color: var(--mute); font-size: 11.5px; margin: 2px 0 10px 16px; min-height: 16px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); flex: none; }
-  .dot.online { background: var(--sage); box-shadow: 0 0 0 3px var(--sage-dim); }
-  .dot.connecting { background: var(--honey); box-shadow: 0 0 0 3px var(--honey-dim); animation: pulse 1.6s ease-in-out infinite; }
-  .dot.stopped, .dot.offline { background: #4a4f58; }
-  .dot.disconnected { background: var(--rose); box-shadow: 0 0 0 3px var(--rose-dim); }
-  @keyframes pulse { 50% { opacity: .45; } }
-  .botbtns { display: flex; gap: 6px; }
-
-  .update { margin: 0 4px 12px; padding: 10px 12px; border: 1px solid rgba(226, 180, 98, .25); background: var(--honey-dim);
-    border-radius: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  /* loading screen */
-  #splash { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px; transition: opacity .45s ease, visibility .45s; }
-  #splash.gone { opacity: 0; visibility: hidden; }
-  #splash .logo { width: 64px; height: 64px; animation: bob 2.6s ease-in-out infinite; }
-  #splash .logo path { fill: var(--honey); animation: cell 1.8s ease-in-out infinite; }
-  #splash .logo path:nth-child(2) { animation-delay: .3s; }
-  #splash .logo path:nth-child(3) { animation-delay: .6s; }
-  #splash h2 { margin: 6px 0 0; font-size: 20px; font-weight: 600; letter-spacing: .5px; }
-  #splash .step { color: var(--mute); font-size: 12.5px; min-height: 18px; }
-  #splash .track { width: 200px; height: 3px; border-radius: 3px; background: #22262d; overflow: hidden; }
-  #splash .track i { display: block; height: 100%; width: 0; background: var(--honey); border-radius: 3px; transition: width .5s ease; }
-  @keyframes bob { 50% { transform: translateY(-5px); } }
-  @keyframes cell { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-  /* buttons */
-  .btn { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 8px; padding: 6px 12px; cursor: pointer;
-    color: var(--text); transition: background .15s, border-color .15s; white-space: nowrap; }
-  .btn:hover { background: #262a32; border-color: #3a404a; }
-  .btn.sm { padding: 4px 10px; font-size: 12.5px; }
-  .btn.ghost { background: transparent; border-color: transparent; color: var(--soft); }
-  .btn.ghost:hover { background: #20242b; color: var(--text); }
-  .btn.accent { background: var(--honey); border-color: var(--honey); color: #1b1710; font-weight: 600; }
-  .btn.accent:hover { background: #ebc074; }
-  .btn.danger:hover { border-color: #5a3a3a; color: var(--rose); }
-  .btn:disabled { opacity: .45; cursor: default; }
-
-  /* main */
-  main { overflow: auto; padding: 26px 30px 26px; height: 100vh; }
-  .page { display: none; }
-  #p-stats.on { display: flex; flex-direction: column; height: 100%; }
-  .page.on { display: block; animation: fade .18s ease; }
-  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-  h1 { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: .1px; }
-  .sub { color: var(--mute); margin: 0 0 20px; }
-  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-  .head .sub { margin: 0; }
-
-  /* accounts */
-  .acc { display: grid; grid-template-columns: minmax(170px, 1.3fr) 1fr 1fr 1.2fr auto; align-items: center; gap: 16px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
-    transition: border-color .15s; }
-  .acc:hover { border-color: var(--line-2); }
-  .acc .who { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .acc .name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .acc .seen { color: var(--mute); font-size: 12px; }
-  .kv small { display: block; color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 2px; }
-  .kv span { font-variant-numeric: tabular-nums; }
-  .honey { color: var(--honey); }
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 20px; font-size: 12px;
-    background: #22262d; color: var(--soft); }
-  .chip.on { background: var(--sage-dim); color: var(--sage); }
-  .acts { display: flex; gap: 6px; justify-content: flex-end; }
-  .empty { border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 40px; text-align: center; color: var(--mute); }
-
-  /* toggle */
-  .sw { position: relative; width: 34px; height: 19px; flex: none; cursor: pointer; display: inline-block; vertical-align: middle; }
-  .sw input { display: none; }
-  .sw i { position: absolute; inset: 0; background: #2b3038; border-radius: 20px; transition: background .2s; }
-  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; border-radius: 50%;
-    background: #aab0ba; transition: transform .2s, background .2s; }
-  .sw input:checked + i { background: rgba(143, 196, 162, .35); }
-  .sw input:checked + i::after { transform: translateX(15px); background: var(--sage); }
-  .farmrow { display: flex; align-items: center; gap: 8px; }
-
-  /* statmonitor */
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
-  .seg button { border: 0; background: transparent; padding: 4px 11px; border-radius: 7px; cursor: pointer; color: var(--soft); }
-  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
-  .frame { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 0;
-    flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  /* the report scales with the window: as big as fits, never stretched out of shape */
-  .frame img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 6px; display: block; }
-  .live { display: inline-flex; align-items: center; gap: 6px; color: var(--mute); font-size: 12.5px; }
-  .live .dot { width: 7px; height: 7px; }
-  .muted { color: var(--mute); }
-  .spacer { flex: 1; }
-
-  /* settings */
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 18px; margin-bottom: 14px; }
-  .card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--mute); font-weight: 600; margin: 12px 0 2px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .card h3 + .row { border-top: 0; }
-  .row .t { font-weight: 500; }
-  .row .d { color: var(--mute); font-size: 12.5px; }
-  input[type=text], input[type=password], input[type=number], select {
-    background: #15171c; border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; outline: none; width: 300px; }
-  input:focus, select:focus { border-color: #4a5260; }
-  input[type=number] { width: 80px; }
-  .savebar { display: flex; justify-content: flex-end; gap: 8px; }
-
-  /* log */
-  pre.log { background: #101216; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0;
-    height: calc(100vh - 160px); overflow: auto; font: 12px/1.55 "Cascadia Mono", Consolas, monospace; color: #b8bdc6;
-    white-space: pre-wrap; user-select: text; }
-
-  /* modal + toast */
-  .veil { position: fixed; inset: 0; background: rgba(8, 9, 12, .55); display: none; align-items: center; justify-content: center; z-index: 10; }
-  .veil.on { display: flex; animation: fade .15s ease; }
-  .modal { background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; width: 470px; max-width: calc(100vw - 40px);
-    padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
-  .modal h2 { font-size: 16px; margin: 0 0 14px; font-weight: 600; }
-  .modal .row input, .modal .row select { width: 230px; }
-  .modal .lines { margin: 0; padding: 0; list-style: none; }
-  .modal .lines li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--soft); }
-  .modal .lines li:first-child { border-top: 0; }
-  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-  .toast { position: fixed; right: 22px; bottom: 22px; background: var(--panel-2); border: 1px solid var(--line-2);
-    border-left: 3px solid var(--sage); border-radius: 9px; padding: 10px 14px; max-width: 420px; color: var(--text);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 20; }
-  .toast.on { opacity: 1; transform: none; }
-  .toast.bad { border-left-color: var(--rose); }
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#12121d;--card:#1b1b2a;--nav:#171722;--border:#303043;--muted:#a19fb8;--lilac:#c0a6ff;--gold:#ffce7e;--mint:#78e1be;--red:#ff9ea9;--text:#f6f5ff}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0;transition:.16s}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--lilac);outline-offset:2px}
+button:active:not(:disabled){transform:translateY(1px)}
+button:hover:not(:disabled){filter:brightness(1.14)}
+[hidden]{display:none!important}
+.ico{width:18px;height:18px;flex-shrink:0;pointer-events:none}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,b,strong,.word{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:650}
+h1{font-size:24px;letter-spacing:-.7px}h2{font-size:17px;letter-spacing:-.3px}
+small,.muted{color:var(--muted);font-size:12.5px}small{display:block}
+.row{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}.end{margin-left:auto}
+.gold{color:var(--gold)}.mint{color:var(--mint)}.purple{color:var(--lilac)}.red{color:var(--red)}
+.ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.dot{display:inline-block;width:7px;height:7px;flex-shrink:0;border-radius:50%;background:currentColor}
+.dot.mint{box-shadow:0 0 9px #67e5c357}
+.offline{color:#aaa7bb}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#3a3550;border-radius:9px;border:2px solid var(--bg)}
+.btn,.iconbtn,select,input{border-radius:9px;border:1px solid #3b394d;background:#252536;padding:8px 13px;font-size:13px;font-weight:550;min-height:35px}
+.btn .ico{width:15px;height:15px}
+.btn:hover:not(:disabled),.iconbtn:hover{background:#323047}
+.primary{background:#bda4ff;color:#201734;border-color:transparent}.primary:hover:not(:disabled){background:#cfbaff}
+.soft{background:#32284a;border-color:#51416e;color:#d7c3ff}
+.danger{color:#ffb4bc;background:#451e30;border-color:#6a394a}
+.iconbtn{width:32px;height:32px;padding:0;border:0;min-height:30px;background:none;color:#b8b5cc}
+.textbtn{color:#c6abff;font-size:13px;font-weight:550;gap:5px}.textbtn:hover{text-decoration:underline}.textbtn .ico{width:15px;height:15px}
+.segment{padding:3px;display:inline-flex;align-items:center;gap:2px;border-radius:10px;background:#1a1928;border:1px solid #2c2b40}
+.segment button{color:#aeabc1;font-size:12.5px;font-weight:550;border-radius:7px;padding:5px 12px}
+.segment button:hover{background:#252334}.segment .on{background:#393050;color:#d9c8ff}
+.chip{padding:3px 8px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-size:12px;background:#2c293d;color:#bbb8d2;white-space:nowrap}
+.chip.yes{background:#1b3533;color:var(--mint)}.chip.bad{background:#3d1f2b;color:var(--red)}.chip .ico{width:14px;height:14px}
+.switch{width:34px;height:20px;border-radius:15px;background:#414156;padding:3px;flex-shrink:0;justify-content:flex-start;min-height:0}
+.switch:after{content:'';width:14px;height:14px;border-radius:50%;background:#dbd9e8;transition:.15s}
+.switch[aria-checked=true]{background:#ab88f8}.switch[aria-checked=true]:after{transform:translateX(14px);background:#fff}
+/* window */
+#app{display:grid;grid-template-columns:202px minmax(0,1fr);height:100vh}
+aside{background:var(--nav);display:flex;flex-direction:column;gap:4px;padding:0 13px 15px;border-right:1px solid #29293b;overflow:auto;min-height:0}
+#brand{justify-content:flex-start;gap:9px;height:84px;flex-shrink:0;padding:0 6px;margin-bottom:5px}
+#brand img{width:36px;height:36px}
+.word{font-size:22px;letter-spacing:-.8px;white-space:nowrap}.word span{color:var(--lilac);font-weight:550}
+.nav{justify-content:flex-start;gap:12px;border-radius:10px;min-height:41px;padding:0 13px;color:#b3b0c7;font-weight:500;margin:1px 0}
+.nav:hover{background:#ffffff08}
+.nav.active{color:#dccdff;background:linear-gradient(100deg,#433462,#302843);box-shadow:inset 0 0 0 1px #976df638}
+.nav.active .ico{color:#c5a5ff}
+.count{margin-left:auto;font-size:12px;font-weight:600;min-width:20px;text-align:center;padding:1px 5px;color:#d1bfff;border-radius:6px;background:#524071}
+.update{margin:auto 0 0;padding:10px 12px;border:1px solid #6a5a2e;background:#2c2618;border-radius:11px}
+.update b{font-size:13px}.update .btn{min-height:28px;padding:4px 10px;margin-top:8px;width:100%}
+.bot{background:#20202f;border:1px solid #313145;border-radius:13px;padding:13px;margin:12px 0 0}
+.bot.first{margin-top:auto}
+.bot b{font-size:15px}.bot small{font-size:12px;display:flex;gap:6px;align-items:center;margin-top:1px}
+.bot .btn{min-height:30px;flex:1;padding:6px;font-size:12px}.bot .btn .ico{width:13px;height:13px}
+.bot .row+.row{margin-top:13px;gap:7px}
+.pic{border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #ffffff18;background:#373158}
+.boticon{display:block;width:40px;height:40px;flex-shrink:0}
+.botinit{width:40px;height:40px;border-radius:50%;background:#373158;color:#d6c8ff;display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.info{min-width:0}.info b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+main{min-width:0;display:flex;flex-direction:column;padding:0 25px 20px;min-height:0}
+header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
+.view{overflow:auto;min-height:0;flex:1;padding-right:2px}
+.stack{display:grid;gap:16px;padding-bottom:4px}
+/* hero banner */
+.hero{height:162px;position:relative;display:flex;justify-content:center;flex-direction:column;align-items:flex-start;border-radius:16px;overflow:hidden;padding:0 25px;
+  background:#211e39 var(--sky) right center/cover no-repeat;box-shadow:inset 0 0 0 1px #aaa1ff29}
+.hero .overline{font-weight:600;color:#ded6f5;gap:8px;font-size:13px}
+.hero .balance{font-size:39px;letter-spacing:-1.3px;line-height:1.2;margin:5px 0 13px;color:var(--gold);font-weight:650}
+.hero .details{font-size:13px;color:#e5e0f7;gap:13px;font-weight:500}.details .row{gap:7px}.details .ico{width:16px;height:16px}.details>i{height:13px;width:1px;background:#ffffff30}
+.filters{min-height:36px}
+.search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid #323144;background:#1b1b29;border-radius:9px;color:#9b98b3;height:36px;max-width:190px}
+.search input{padding:0;border:none;background:none;width:100%;min-height:0;font-weight:400}.search input:focus{outline:none}.search:focus-within{border-color:var(--lilac)}.search .ico{width:15px}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.card,.panel{background:var(--card);border-radius:15px;border:1px solid var(--border);min-width:0}
+.card{cursor:pointer;position:relative;transition:.18s;padding:17px;overflow:hidden;isolation:isolate}
+.card:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 180px 100px at 14% 0%,#8a6cf0,transparent);opacity:.12;z-index:-1}
+.card:hover{border-color:#68558e;box-shadow:0 6px 18px #09091566}
+.card.disc{border-color:#6a394a}
+.portrait{position:relative;display:inline-block;flex-shrink:0;width:52px;height:52px}
+.portrait img,.portrait .init{width:100%;height:100%;object-fit:cover;border-radius:29%;background:linear-gradient(130deg,#b2a1ed,#604a92);border:1px solid #ffffff27}
+.portrait .init{display:grid;place-items:center;font-weight:700;font-size:18px;color:#f0eaff}
+.portrait .dot{position:absolute;right:-2px;bottom:-1px;width:14px;height:14px;border:3px solid #222130}
+.card .top{gap:12px}.card .top .iconbtn{margin-right:-7px;align-self:flex-start}
+.card h2{font-size:16px;line-height:1.35}
+.card .state,.identity .state{font-size:12px;margin-top:4px}
+.card .summary{border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:15px 0;padding:9px 0}
+.kv{min-height:38px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#c4c0d7;gap:7px}
+.kv .row{gap:9px}.kv .ico{width:16px;height:16px}.kv b{font-size:17px;letter-spacing:-.4px}
+.controls{gap:9px}.controls button{flex:1;padding:7px 8px;font-size:13px}
+.panel{padding:17px 19px}.panel h2{font-size:16px}.panel>.row:first-child{margin-bottom:13px}
+.event{min-height:31px;display:flex;align-items:center;gap:10px;font-size:13px;color:#c6c3d6}
+.event .ico{width:15px;height:15px;color:var(--lilac)}
+.event time{margin-left:auto;color:#9d9ab1;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:10px}
+.event+.event{border-top:1px solid #ffffff08}.event .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.event b{font-weight:600;color:#e7e5f4}
+.empty{padding:28px 18px;text-align:center;grid-column:1/-1;color:var(--muted)}.empty h2{color:#efecfa;margin:0 0 9px}
+/* account page */
+.identity{position:relative;overflow:hidden;background:linear-gradient(105deg,#27213ef2,#30264bdd),var(--sky) right center/cover no-repeat;padding:19px 22px;gap:15px;border-radius:15px}
+.identity .portrait{width:65px;height:65px}.identity h2{font-size:22px;letter-spacing:-.6px}.identity .state{font-size:13px}
+.identity .btn{background:#251f3d}.identity .primary{background:#ccbbff;color:#201734}
+.tabs{gap:22px;display:flex;align-items:center;border-bottom:1px solid var(--border);overflow:auto}
+.tabs button{color:#aeabc5;font-weight:550;font-size:14px;min-height:38px;padding:0 2px 10px;border-bottom:2px solid transparent;white-space:nowrap;border-radius:0}
+.tabs button.active{border-color:var(--lilac);color:#cab5ff}
+.crumb{font-size:14px;color:#b7afcc;gap:6px}.crumb:hover{color:#fff}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.numbers .panel{padding:14px 18px;text-align:left;width:100%}
+.numbers .row{font-size:13px;color:#bbb7cf;margin-bottom:4px!important}
+.numbers b{font-size:23px;letter-spacing:-.55px}
+button.panel:hover{border-color:var(--lilac)}button.panel{display:block}
+button.panel .row:after{content:"\2197";color:var(--lilac);margin-left:auto}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;min-height:50px;border-top:1px solid #303043;font-size:13px}
+.line:first-of-type{border-top:0}
+.line .row{gap:9px;color:#c4c0d7}.line .ico{width:16px;height:16px}
+.line b{font-size:14px}.line small{margin-top:3px}
+.line select,.line input{max-width:48%;font-weight:400}.line input[type=number]{width:80px}
+.formnote{color:#acabbd;font-size:12px;margin-top:14px}
+.chart{width:100%;display:block;height:220px;overflow:visible}
+.chart text{font:12px "Segoe UI";fill:#a19bb6}
+.plot{position:relative}
+.plot .tip{position:absolute;top:2%;font-size:12px;border:1px solid #504761;background:#262338;color:#ffe1a3;padding:6px 9px;border-radius:8px;pointer-events:none;transform:translateX(-50%);white-space:nowrap}
+.bars{height:10px;display:flex;gap:3px;overflow:hidden;border-radius:4px;margin:16px 0 12px;background:#26253a}
+.legend{gap:10px 20px;font-size:12px;color:#bdb9cf;display:flex;flex-wrap:wrap}.legend span{display:inline-flex;align-items:center;gap:6px}.legend b{color:#f4f2ff;font-weight:550}
+pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;padding:14px 16px;margin:0;min-height:300px;max-height:100%;overflow:auto;
+  font:12px/1.55 "Cascadia Mono",Consolas,monospace;color:#c3c0d6;white-space:pre-wrap;user-select:text}
+/* dialogs, menus, notice */
+.veil{position:fixed;inset:0;background:#05040ccc;display:none;align-items:center;justify-content:center;z-index:30;backdrop-filter:blur(4px)}
+.veil.on{display:flex}
+.dialog{background:#1c1c2b;color:#f4f3ff;border-radius:17px;border:1px solid #47425d;padding:22px;width:min(430px,90vw);box-shadow:0 40px 90px #0009}
+.dialog p{color:#c5c1d9;line-height:1.6;margin-top:8px}.dialog .foot{margin-top:20px;justify-content:flex-end}
+.menu{position:fixed;z-index:25;background:#1f1e2f;border:1px solid #47425d;border-radius:12px;padding:6px;min-width:210px;box-shadow:0 20px 50px #000a}
+.option{display:flex;width:100%;justify-content:flex-start;min-height:38px;padding:8px 10px;border-radius:8px;font-size:13px;color:#dcd8ee}
+.option:hover{background:#ffffff0a}.option .ico{width:16px;height:16px}.option.danger{background:none;border:0;color:#ffb4bc}
+.notice{position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);z-index:40;padding:12px 18px;border-radius:11px;background:#362f50;box-shadow:0 12px 45px #0009;
+  border:1px solid #75619d;font-size:13px;pointer-events:none;text-align:center;max-width:70vw}
+.notice.bad{background:#4a2430;border-color:#8a4558}
+/* intro (shooting stars, real progress) */
+#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;overflow:hidden;transition:opacity .45s,visibility .45s;
+  background:radial-gradient(ellipse at 12% 90%,#27154b66,transparent 37%),radial-gradient(ellipse at 96% 0%,#1a245b55,transparent 37%),radial-gradient(ellipse at 50% 46%,#271948 0%,#130e28 21%,#060613 48%,#010107 90%)}
+#intro.gone{opacity:0;visibility:hidden}
+#intro canvas{position:absolute;inset:0;width:100%;height:100%}
+#intro .inner{position:relative;display:flex;flex-direction:column;align-items:center;margin-top:-4vh}
+#imark{width:150px;height:150px;filter:drop-shadow(0 14px 32px #7d4cff55)}
+#imark svg{width:100%;height:100%;overflow:visible}
+#imark .ml,#imark .mr,#imark .v,#imark .spark{transform-box:fill-box;transform-origin:center;opacity:0}
+#intro.play #imark .ml{animation:ml .69s cubic-bezier(.2,.8,.3,1) .11s forwards}
+#intro.play #imark .mr{animation:mr .69s cubic-bezier(.2,.8,.3,1) .11s forwards}
+#intro.play #imark .v{animation:vv .65s cubic-bezier(.2,.8,.3,1) .39s forwards}
+#intro.play #imark .spark{animation:sp .54s cubic-bezier(.3,1.6,.5,1) .83s forwards}
+@keyframes ml{from{opacity:0;transform:translate(-38%,35%)}to{opacity:1;transform:none}}
+@keyframes mr{from{opacity:0;transform:translate(38%,35%)}to{opacity:1;transform:none}}
+@keyframes vv{from{opacity:0;transform:translateY(-52%)}to{opacity:1;transform:none}}
+@keyframes sp{from{opacity:0;transform:scale(.2) rotate(90deg)}to{opacity:1;transform:none}}
+#iname{font:700 54px/1.1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-2px;margin-top:4px;opacity:0}
+#iname span{color:var(--lilac);font-weight:550}
+#intro.play #iname{animation:nm .5s ease-out .7s forwards}
+@keyframes nm{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#iprogress{width:300px;position:absolute;bottom:9vh;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .45s}
+#intro.play #iprogress{opacity:1;transition-delay:.58s}
+#itrack{height:3px;border-radius:20px;background:#ffffff2b}
+#ifill{height:100%;width:0;background:linear-gradient(90deg,#845af8,#d5c6ff 84%,#ffe4a8);border-radius:20px;position:relative;transition:width .5s ease}
+#ifill:after{content:'';position:absolute;width:6px;height:6px;right:-2px;top:50%;border-radius:50%;transform:translateY(-50%);background:#fff1cf;box-shadow:0 0 9px 3px #ffcc78aa}
+#ilabel{margin-top:13px;display:flex;align-items:center;justify-content:space-between;color:#c3bfd8;font-size:13.5px;gap:12px}
+#icount{color:#e1dbff;font-variant-numeric:tabular-nums}
+#skip{position:absolute;right:22px;bottom:18px;color:#c2b9de;font-size:12px;background:#ffffff0b;padding:7px 14px;border-radius:7px}
+/* responsive */
+@media(max-width:1090px){#app{grid-template-columns:184px minmax(0,1fr)}main{padding:0 18px 16px}.card{padding:13px}.grid{gap:10px}.card .portrait{width:44px;height:44px}.card h2{font-size:15px}.controls button{padding:7px 4px}.word{font-size:20px}.hero{height:148px}.nav{padding:0 10px}.stack{gap:14px}}
+@media(max-width:970px){#app{grid-template-columns:68px minmax(0,1fr)}aside{padding:0 9px 14px}aside .word,.nav span,.nav .count,.bot .btn span,.update{display:none}
+  .nav,#brand{justify-content:center}.bot{padding:6px;border:0;background:none}.bot .row{flex-direction:column;gap:6px}.bot .btn{width:34px;flex:none}.bot .info{text-align:center}.bot .info b{font-size:11px}.bot .info small{justify-content:center;font-size:10px}.nav{gap:0}}
+@media(max-height:742px){header{height:58px}.hero{height:134px}.hero .balance{font-size:32px}.stack{gap:12px}.card .summary{margin:11px 0;padding:6px 0}.kv{min-height:34px}.panel{padding:14px 16px}#brand{height:68px}}
+@media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}.numbers b{font-size:19px}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<div id="splash">
-  <svg class="logo" viewBox="0 0 64 64"><path d="M32 6l10.4 6v12L32 30l-10.4-6V12z"/><path d="M19.6 29l10.4 6v12l-10.4 6-10.4-6V35z"/><path d="M44.4 29l10.4 6v12l-10.4 6-10.4-6V35z"/></svg>
-  <h2>SSB</h2>
-  <div class="track"><i id="splBar"></i></div>
-  <div class="step" id="splStep">Starting…</div>
+<div id="intro">
+  <canvas id="sky"></canvas>
+  <div class="inner">
+    <div id="imark"><svg viewBox="0 0 100 100" aria-hidden="true"><defs>
+      <linearGradient id="velvet" x2="0.2" y2="1"><stop stop-color="#b69aff"/><stop offset="1" stop-color="#7540e7"/></linearGradient>
+      <linearGradient id="ice" x1="0" x2=".28" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#efeaff"/><stop offset="1" stop-color="#b59aff"/></linearGradient>
+      <linearGradient id="facet" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a37bd"/><stop offset="1" stop-color="#9374ff"/></linearGradient>
+      <linearGradient id="starG" x1=".2" x2=".8" y2="1"><stop stop-color="#fff5c3"/><stop offset=".5" stop-color="#ffdc8a"/><stop offset="1" stop-color="#ff9f45"/></linearGradient></defs>
+      <g class="ml"><path d="M22 24h16L22 82 3 90z" fill="url(#velvet)"/><path d="M22 24h16l-9.5 34L19 35z" fill="url(#facet)"/></g>
+      <g class="mr"><path d="M78 24H62l16 58 19 8z" fill="url(#velvet)"/><path d="M78 24H62l9.5 34L81 35z" fill="url(#facet)"/></g>
+      <path class="v" fill="url(#ice)" d="M22 24h17l11 30 11-30h17L50 91z"/>
+      <path class="spark" fill="url(#starG)" d="M50 5c1.9 11.6 3.7 14 12 16-8.3 2-10.1 4.4-12 16-1.9-11.6-3.7-14-12-16 8.3-2 10.1-4.4 12-16Z"/></svg></div>
+    <div id="iname">Vesper <span>Hub</span></div>
+  </div>
+  <div id="iprogress"><div id="itrack"><div id="ifill"></div></div><div id="ilabel"><span id="itext">Starting Vesper Hub…</span><span id="icount">0%</span></div></div>
+  <button id="skip">Skip intro</button>
 </div>
-<aside>
-  <div class="brand">
-    <svg width="30" height="30" viewBox="0 0 30 30"><rect x="1" y="1" width="28" height="28" rx="8" fill="#20232a"/>
-      <path d="M15 6.5l7.4 4.25v8.5L15 23.5l-7.4-4.25v-8.5z" fill="#e2b462"/><path d="M15 10.6l3.8 2.2v4.4L15 19.4l-3.8-2.2v-4.4z" fill="#20232a"/></svg>
-    <div><b>SSB</b><small>Pollenix companion</small></div>
-  </div>
-  <nav>
-    <a data-p="accounts" class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.7-2.6 2.8-3.9 5.2-3.9s4.5 1.3 5.2 3.9"/></svg>Accounts</a>
-    <a data-p="stats"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 13.5h11M4.5 11V7.5M8 11V4M11.5 11V8.5"/></svg>StatMonitor</a>
-    <a data-p="settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5h10M3 8h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.3" fill="#111318"/><circle cx="10.5" cy="8" r="1.3" fill="#111318"/><circle cx="5" cy="11.5" r="1.3" fill="#111318"/></svg>Settings</a>
-    <a data-p="log"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6l2 2-2 2M8.5 10.5H11"/></svg>Log</a>
-  </nav>
-  <div class="update" id="updBox" style="display:none">
-    <div><b>Update ready</b><div class="muted" style="font-size:12px">A newer SSB is out.</div></div>
-    <button class="btn sm accent" id="updNow">Update</button>
-  </div>
-  <div class="side-foot">
-    <div class="botline"><span class="dot" id="botdot"></span><span id="botstate">Bot stopped</span></div>
-    <div class="botuser" id="botuser"></div>
-    <div class="botbtns">
-      <button class="btn sm" id="bStart">Start</button>
-      <button class="btn sm" id="bStop">Stop</button>
-      <button class="btn sm ghost" id="bRestart" title="Restart the app">Restart</button>
-      <button class="btn sm ghost" id="bMini" title="Small always-on-top view">Mini</button>
-    </div>
-  </div>
-</aside>
 
-<main>
-  <section class="page on" id="p-accounts">
-    <div class="head">
-      <div><h1>Accounts</h1><p class="sub">Every Roblox account running Pollenix on this PC.</p></div>
-      <button class="btn sm ghost" id="rejoinAll">Restart Roblox for all…</button>
+<div id="app">
+  <aside>
+    <div id="brand" class="row"><img src="__VM_SVG__" alt=""><span class="word">Vesper <span>Hub</span></span></div>
+    <button class="nav active" data-page="accounts" title="Accounts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 4a4 4 0 0 1 0 7m2 4a5 5 0 0 1 4 5"/></svg><span>Accounts</span><em class="count" id="navCount" style="font-style:normal">0</em></button>
+    <button class="nav" data-page="watchdog" title="Watchdog"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5c0 5 3 8 9 11 6-3 9-6 9-11V6Z M8.7 12l2 2 4.5-4.5"/></svg><span>Watchdog</span></button>
+    <button class="nav" data-page="settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
+    <div class="update" id="updBox" hidden><b>Update ready</b><small>A newer Vesper Hub is out.</small><button class="btn primary" id="updNow">Update</button></div>
+    <div class="bot first" id="botCard">
+      <div class="row"><span id="botPic"></span><div class="info grow"><b id="botName">Bot</b><small id="botState"><span class="dot offline"></span>Stopped</small></div></div>
+      <div class="row"><button class="btn" id="bStartStop"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 5h14v14H5Z"/></svg><span>Stop</span></button>
+        <button class="btn" id="bRestart" title="Restart the app"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span>Restart</span></button></div>
     </div>
-    <div id="accList"></div>
-  </section>
-
-  <section class="page" id="p-stats">
-    <div class="head"><div><h1>StatMonitor</h1><p class="sub">Live, the same report the webhook posts. The hours pick how far back it shows.</p></div></div>
-    <div class="bar">
-      <div class="seg" id="smAcc"></div>
-      <div class="seg" id="smHours">
-        <button data-h="1" class="on">1 h</button><button data-h="3">3 h</button><button data-h="6">6 h</button>
-        <button data-h="12">12 h</button><button data-h="24">24 h</button>
-      </div>
-      <span class="spacer"></span>
-      <span class="live"><span class="dot online" id="smLiveDot"></span><span id="smInfo"></span></span>
-      <button class="btn sm" id="smRefresh">Refresh</button>
-      <button class="btn sm ghost" id="smSave">Save PNG</button>
-    </div>
-    <div class="frame" id="smFrame"><span class="muted">Loading…</span></div>
-  </section>
-
-  <section class="page" id="p-settings">
-    <h1>Settings</h1><p class="sub">Saved next to SSB.exe. The token never leaves this PC.</p>
-    <div class="card">
-      <h3>Discord</h3>
-      <div class="row"><div><div class="t">Bot token</div><div class="d" id="tokState"></div></div><input type="password" id="sToken" placeholder="paste a new token to change it"></div>
-      <div class="row"><div><div class="t">Your Discord user id</div><div class="d">Only this user can use the bot's commands.</div></div><input type="text" id="sOwner"></div>
-    </div>
-    <div class="card">
-      <h3>Watchdog</h3>
-      <div class="row"><div><div class="t">Rejoin when Roblox stops</div><div class="d">Crash, freeze or disconnect: Roblox is restarted and joins your private server.</div></div><label class="sw"><input type="checkbox" id="sWatch"><i></i></label></div>
-      <div class="row"><div><div class="t">Minutes without a heartbeat</div><div class="d">How long an account may stay silent first.</div></div><input type="number" id="sMin" min="2" max="60"></div>
-      <div class="row"><div><div class="t">Private server link</div><div class="d" id="linkState"></div></div><input type="password" id="sLink" placeholder="paste to change"></div>
-    </div>
-    <div class="card">
-      <h3>Reports &amp; app</h3>
-      <div class="row"><div><div class="t">Hourly StatMonitor</div><div class="d">Posted with the webhook, or in your alert channel.</div></div><label class="sw"><input type="checkbox" id="sSM"><i></i></label></div>
-      <div class="row"><div><div class="t">Bot events</div><div class="d">Online / offline, live view, strangers using commands.</div></div><label class="sw"><input type="checkbox" id="sEv"><i></i></label></div>
-      <div class="row"><div><div class="t">Start with Windows</div><div class="d">Starts in the tray and logs the bot in.</div></div><label class="sw"><input type="checkbox" id="sAuto"><i></i></label></div>
-      <div class="row"><div><div class="t">App folder</div><div class="d" id="folder"></div></div><button class="btn sm" id="openFolder">Open</button></div>
-      <div class="row"><div><div class="t">Version</div><div class="d" id="verInfo">…</div></div><button class="btn sm" id="checkUpd">Check for updates</button></div>
-    </div>
-    <div class="savebar"><button class="btn accent" id="saveSettings">Save settings</button></div>
-  </section>
-
-  <section class="page" id="p-log">
-    <div class="head"><div><h1>Log</h1><p class="sub">What the bot printed since the app started.</p></div><button class="btn sm ghost" id="logClear">Clear view</button></div>
-    <pre class="log" id="log"></pre>
-  </section>
-</main>
-
-<div class="veil" id="veil"><div class="modal" id="modal"></div></div>
-<div class="toast" id="toast"></div>
+  </aside>
+  <main>
+    <header class="row" id="head"></header>
+    <div class="view" id="view"></div>
+  </main>
+</div>
+<div class="veil" id="veil"><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
+<div class="notice" id="notice" role="status" hidden></div>
 
 <script>
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-let api, logEnd = 0, accounts = [], smAcc = null, smHours = 1, page = "accounts";
+"use strict";
+const $ = q => document.querySelector(q);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SKY = "__SKY_SVG__";
+if (SKY) document.documentElement.style.setProperty("--sky", `url("${SKY}")`);
+const P = {
+  drop:"M12 2.7 6.3 9.4a7 7 0 1 0 11.4 0Z", trend:"M3 17l6-6 4 4 8-8M15 7h6v6", bees:"M8 3.5 11.5 5.5v4L8 11.5 4.5 9.5v-4ZM16 3.5l3.5 2v4l-3.5 2-3.5-2v-4ZM12 10.5l3.5 2v4l-3.5 2-3.5-2v-4Z",
+  leaf:"M5 19c0-9 6-14 15-15-1 9-6 15-15 15ZM5 19l8-8", shield:"M12 2 3 6v5c0 5 3 8 9 11 6-3 9-6 9-11V6Z", check:"M5 12l5 5L20 7",
+  status:"M3 4h18v13H3zM9 21h6m-3-4v4M6 11h3l2-4 3 7 2-3h2", rejoin:"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", more:"M5 12h.2M12 12h.2M19 12h.2",
+  mini:"M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 12h7v5h-7z", left:"m15 6-6 6 6 6", right:"m9 6 6 6-6 6",
+  activity:"M2 12h5l3-9 4.5 18 2.8-9H22", clock:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 7v5l3 2", route:"M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7",
+  field:"M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z", bag:"M6 8h12l1 13H5ZM9 8a3 3 0 0 1 6 0", users:"M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  server:"M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2M6 17.5h2", chrome:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 8h9M8.5 14 4 6M15.5 14 11 22",
+  pause:"M9 6v12M15 6v12", play:"M7 5v14l12-7Z", search:"M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4", download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  eye:"M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z", hide:"M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12a18 18 0 0 1-3 3.6M6.6 6.6A18 18 0 0 0 2 12q10 16 17 4", gear:"M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4",
+  log:"M4 4h16v16H4zM8 9l2 2-2 2M12 14h4", power:"M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0", edit:"m9 6 6 6-6 6", stop:"M5 5h14v14H5Z"
+};
+const ico = (k, cl = "") => `<svg class="ico ${cl}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === "more" ? 3.3 : (k === "pause" ? 3 : 1.75)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k] || ""}"/></svg>`;
+const fmt = n => { if (n === null || n === undefined || !isFinite(n)) return "\u2014"; for (const [d, s] of [[1e15,"Qa"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]]) if (Math.abs(n) >= d) return (n / d).toFixed(2) + s; return Math.round(n).toLocaleString("en-US"); };
+const ago = s => s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 
-function toast(text, ok = true) {
+let api = null, S = { accounts: [], hidden: [], bot: "stopped", botName: "", botAvatar: "", botId: "", hasToken: true };
+let page = "accounts", acc = null, tab = "Overview", hours = 1, filter = "All", query = "", logEnd = 0, logLines = [], logCleared = 0;
+let avatars = {}, avatarAsked = new Set(), detail = null, status = null, chart = null, actClearedAt = {}, actFilter = "All";
+let scrollMemo = {};
+
+function notice(text, ok = true) {
   if (!text) return;
-  const t = $("#toast"); t.textContent = text; t.className = "toast on" + (ok ? "" : " bad");
-  clearTimeout(t._h); t._h = setTimeout(() => t.className = "toast" + (ok ? "" : " bad"), 3800);
+  const n = $("#notice"); n.textContent = text; n.className = "notice" + (ok ? "" : " bad"); n.hidden = false;
+  clearTimeout(n._t); n._t = setTimeout(() => n.hidden = true, 3600);
 }
-function modal(html) { $("#modal").innerHTML = html; $("#veil").classList.add("on"); }
-function closeModal() { $("#veil").classList.remove("on"); }
-$("#veil").addEventListener("mousedown", e => { if (e.target.id === "veil") closeModal(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+function dialog(html) { $("#dialog").innerHTML = html; $("#veil").classList.add("on"); const f = $("#dialog [data-focus]"); if (f) f.focus(); }
+function closeDialog() { $("#veil").classList.remove("on"); }
+$("#veil").addEventListener("mousedown", e => { if (e.target.id === "veil") closeDialog(); });
+function closeMenu() { document.querySelectorAll(".menu").forEach(m => m.remove()); }
+function openMenu(anchor, items) {
+  closeMenu();
+  const m = document.createElement("div"); m.className = "menu"; m.setAttribute("role", "menu");
+  m.innerHTML = items.map((it, i) => `<button class="option ${it.danger ? "danger" : ""}" data-i="${i}" role="menuitem">${ico(it.icon || "edit")}${esc(it.label)}</button>`).join("");
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.bottom + 6) + "px";
+  m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + "px";
+  m.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (!b) return; e.stopPropagation(); closeMenu(); items[+b.dataset.i].run(); });
+  m.querySelector("button")?.focus();
+}
+document.addEventListener("click", e => { if (!e.target.closest(".menu") && !e.target.closest("[data-menu]")) closeMenu(); });
 
-document.querySelectorAll("nav a").forEach(a => a.onclick = () => {
-  document.querySelectorAll("nav a").forEach(x => x.classList.toggle("on", x === a));
-  page = a.dataset.p;
-  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
-  if (page === "stats") loadStats();
-  if (page === "settings") loadSettings();
+/* ---------------- shared bits */
+function portrait(a, size = "") {
+  const url = a.userId && avatars[a.userId];
+  const dot = a.state === "online" ? "mint" : a.state === "disconnected" ? "red" : "offline";
+  const inner = url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'init',textContent:'${esc((a.name || "?")[0].toUpperCase())}'}))">`
+                    : `<span class="init">${esc((a.name || "?")[0].toUpperCase())}</span>`;
+  return `<span class="portrait" ${size}>${inner}<i class="dot ${dot}"></i></span>`;
+}
+function stateText(a) {
+  if (a.state === "online") return `<span class="mint">Online</span>`;
+  if (a.state === "disconnected") return `<span class="red">Disconnected \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
+  return `<span class="offline">Offline \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
+}
+const accounts = () => S.accounts;
+const findAcc = n => S.accounts.find(a => a.name === n);
+function askAvatars() {
+  const ids = S.accounts.map(a => a.userId).filter(id => id && !avatarAsked.has(id));
+  if (!ids.length || !api) return;
+  ids.forEach(id => avatarAsked.add(id));
+  api.avatars(ids).then(r => { if (r && Object.keys(r).length) { Object.assign(avatars, r); render(true); renderBot(); } }).catch(() => ids.forEach(id => avatarAsked.delete(id)));
+}
+/* log lines -> events: "HH:MM:SS  text"; the account is whichever known name the line mentions */
+function events(name, max = 200) {
+  const names = S.accounts.map(a => a.name).concat(S.hidden || []);
+  const out = [];
+  for (let i = logLines.length - 1; i >= logCleared && out.length < max; i--) {
+    const m = /^(\d\d:\d\d:\d\d)\s+(.*)$/.exec(logLines[i]); if (!m) continue;
+    const text = m[2].trim(); if (!text) continue;
+    const who = names.find(n => text.includes(n)) || null;
+    if (name && who !== name) continue;
+    out.push({ i, time: m[1], text, who });
+  }
+  return out;
+}
+function kind(text) {
+  const t = text.toLowerCase();
+  if (/farm|field|honey|convert|route/.test(t)) return "Farming";
+  if (/online|offline|join|rejoin|disconnect|connect|heartbeat|roblox|watchdog|logged in/.test(t)) return "Connection";
+  return "Other";
+}
+function eventHTML(e) {
+  const icon = kind(e.text) === "Farming" ? "leaf" : "activity";
+  let t = esc(e.text);
+  if (e.who) t = t.split(esc(e.who)).join(`<b>${esc(e.who)}</b>`);
+  return `<div class="event">${ico(icon)}<span class="txt" title="${esc(e.text)}">${t}</span><time>${esc(e.time)}</time></div>`;
+}
+
+/* ---------------- navigation */
+document.querySelectorAll(".nav").forEach(b => b.onclick = () => go(b.dataset.page));
+function go(p, name) {
+  const v = $("#view"); scrollMemo[page + (acc || "")] = v.scrollTop;
+  page = p; if (p !== "account") acc = null;
+  if (name !== undefined) acc = name;
+  document.querySelectorAll(".nav").forEach(b => b.classList.toggle("active", b.dataset.page === (p === "account" || p === "log" ? "accounts" : p)));
+  render(); v.scrollTop = scrollMemo[page + (acc || "")] || 0;
+  if (p === "settings" || p === "watchdog") loadSettings();
+}
+function openAccount(name, keepTab) {
+  if (!keepTab) tab = "Overview";
+  detail = null; status = null; chart = null;
+  go("account", name); loadDetail(true);
+}
+window.hubOpenAccount = n => { if (findAcc(n)) openAccount(n); };
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if ($("#veil").classList.contains("on")) return closeDialog();
+    if (document.querySelector(".menu")) return closeMenu();
+    if (page === "account" || page === "log") go("accounts");
+  }
+  if (page === "account" && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); }
 });
+function step(d) {
+  const list = visibleAccounts().length ? visibleAccounts() : S.accounts;
+  const i = list.findIndex(a => a.name === acc); if (i < 0 || list.length < 2) return;
+  openAccount(list[(i + d + list.length) % list.length].name, true);
+}
+function visibleAccounts() {
+  const q = query.trim().toLowerCase();
+  return S.accounts.filter(a => (filter === "All" || (filter === "Online" ? a.state === "online" : a.state !== "online")) && (!q || a.name.toLowerCase().includes(q)));
+}
 
-const STATE = { online: "online", offline: "offline", disconnected: "disconnected" };
-function renderAccounts() {
-  const box = $("#accList");
-  if (!accounts.length) { box.innerHTML = '<div class="empty">No account has run Pollenix yet. Start Roblox with Pollenix and it shows up here.</div>'; return; }
-  box.innerHTML = accounts.map(a => `
-    <div class="acc" data-n="${esc(a.name)}">
-      <div class="who"><span class="dot ${a.state}"></span>
-        <div style="min-width:0"><div class="name">${esc(a.name)}</div>
-        <div class="seen">${a.state === "online" ? "online" : (a.state === "disconnected" ? "disconnected · " : "last seen ") + esc(a.seen) + (a.state === "online" ? "" : " ago")}</div></div></div>
-      <div class="kv"><small>Honey</small><span class="honey">${esc(a.honey)}</span></div>
-      <div class="kv"><small>Farm</small><div class="farmrow"><label class="sw"><input type="checkbox" data-act="farm" ${a.farm ? "checked" : ""} ${a.state === "online" ? "" : "disabled"}><i></i></label><span class="muted">${a.farm ? "on" : "off"}</span></div></div>
-      <div class="kv"><small>Watchdog</small><span class="chip ${a.watch ? "on" : ""}">${a.watch ? "watching" : "off"}</span>
-        ${a.chrome ? `<div class="muted" style="font-size:11.5px;margin-top:3px">Chrome · ${esc(a.chrome)}</div>` : ""}</div>
-      <div class="acts">
-        <button class="btn sm" data-act="status" ${a.state === "online" ? "" : "disabled"}>Status</button>
-        <button class="btn sm" data-act="rejoin">Rejoin</button>
-        <button class="btn sm ghost" data-act="edit" title="Account settings">⋯</button>
+/* ---------------- render */
+let lastSig = "";
+function render(force) {
+  if (page === "accounts") renderAccounts(force);
+  else if (page === "account") renderAccount(force);
+  else if (page === "watchdog") renderWatchdog(force);
+  else if (page === "settings") renderSettings(force);
+  else if (page === "log") renderLog(force);
+  $("#navCount").textContent = S.accounts.length;
+}
+function header(html) { if ($("#head").innerHTML !== html) $("#head").innerHTML = html; }
+function miniBtn() { return `<button class="btn" id="miniBtn">${ico("mini")}<span>Mini view</span></button>`; }
+document.addEventListener("click", e => { if (e.target.closest("#miniBtn") && api) api.mini(true); });
+
+function renderAccounts(force) {
+  header(`<h1>Accounts</h1><span class="grow"></span>${miniBtn()}<button class="iconbtn" data-menu="main" title="More" aria-label="More">${ico("more")}</button>`);
+  const on = S.accounts.filter(a => a.state === "online");
+  const nums = on.map(a => a.honeyN).filter(v => typeof v === "number" && isFinite(v));
+  const total = nums.length ? fmt(nums.reduce((x, y) => x + y, 0)) : "\u2014";
+  const farming = on.filter(a => a.farm).length, off = S.accounts.length - on.length;
+  const list = visibleAccounts();
+  const sig = JSON.stringify([S.accounts, filter, query, Object.keys(avatars).length, logLines.length, logCleared]);
+  if (!force && sig === lastSig && $("#view").dataset.p === "accounts") return;
+  lastSig = sig;
+  const v = $("#view"), keep = v.scrollTop, focusSearch = document.activeElement && document.activeElement.id === "find";
+  const caret = focusSearch ? document.activeElement.selectionStart : 0;
+  v.dataset.p = "accounts";
+  v.innerHTML = `<div class="stack">
+    <section class="hero"><div class="overline row">${ico("drop", "gold")}Honey across online accounts</div>
+      <div class="balance">${esc(total)}</div>
+      <div class="details row"><span class="row"><i class="dot mint"></i>${on.length} online</span><i></i><span class="row">${ico("leaf")}${farming} farming</span><i></i><span class="row"><i class="dot offline"></i>${off} offline</span></div></section>
+    <div class="row filters"><div class="segment" id="seg">${["All","Online","Offline"].map(f => `<button class="${f === filter ? "on" : ""}" data-f="${f}">${f}</button>`).join("")}</div>
+      <span class="grow"></span><label class="search">${ico("search")}<input id="find" placeholder="Find account" value="${esc(query)}" autocomplete="off"></label></div>
+    <div class="grid" id="grid">${list.length ? list.map(cardHTML).join("") : (S.accounts.length
+      ? `<div class="empty panel">No account matches.</div>`
+      : `<div class="empty panel"><h2>No accounts yet</h2>Start Roblox with Vesper on this PC and the account shows up here.</div>`)}</div>
+    <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="viewLog">View log${ico("right")}</button></div>
+      <div id="recent">${events(null, 5).map(eventHTML).join("") || `<div class="muted">Nothing yet.</div>`}</div></section></div>`;
+  v.scrollTop = keep;
+  if (focusSearch) { const f = $("#find"); f.focus(); f.setSelectionRange(caret, caret); }
+}
+function cardHTML(a) {
+  const online = a.state === "online";
+  return `<article class="card ${a.state === "disconnected" ? "disc" : ""}" tabindex="0" data-acc="${esc(a.name)}" aria-label="${esc(a.name)}">
+    <div class="row top">${portrait(a)}<div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
+      <button class="iconbtn" data-menu="acc" data-act="menu" title="More" aria-label="More for ${esc(a.name)}">${ico("more")}</button></div>
+    <div class="summary">
+      <div class="kv"><span class="row">${ico("drop", "gold")}${online ? "Honey" : "Last honey"}</span><b class="gold">${esc(a.honey)}</b></div>
+      <div class="kv"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${online ? (a.farm ? "On" : "Off") : "\u2014"}</small>
+        <button class="switch" role="switch" aria-checked="${online && a.farm}" data-act="farm" ${online ? "" : "disabled"} aria-label="Farm ${esc(a.name)}"></button></span></div>
+      <div class="kv"><span class="row">${ico("shield")}Watchdog</span>${a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
+    </div>
+    <div class="row controls"><button class="btn" data-act="open">${ico("status")}Status</button><button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button></div>
+  </article>`;
+}
+$("#view").addEventListener("input", e => {
+  if (e.target.id === "find") { query = e.target.value; renderAccounts(); }
+});
+$("#view").addEventListener("keydown", e => {
+  const c = e.target.closest && e.target.closest(".card");
+  if (c && e.key === "Enter" && e.target === c) openAccount(c.dataset.acc);
+});
+$("#view").addEventListener("click", async e => {
+  const seg = e.target.closest("#seg [data-f]"); if (seg) { filter = seg.dataset.f; renderAccounts(true); return; }
+  if (e.target.closest("#viewLog")) { go("log"); return; }
+  const card = e.target.closest(".card");
+  if (card) {
+    const name = card.dataset.acc, actEl = e.target.closest("[data-act]");
+    const act = actEl ? actEl.dataset.act : "open";
+    if (act !== "open") e.stopPropagation();
+    if (act === "open") return openAccount(name);
+    if (act === "farm") return toggleFarm(name, actEl);
+    if (act === "rejoin") return confirmRejoin(name);
+    if (act === "menu") return openMenu(actEl, [
+      { label: "Open account", icon: "status", run: () => openAccount(name) },
+      { label: "Account settings", icon: "gear", run: () => { tab = "Settings"; openAccount(name, true); } },
+      { label: "Hide account", icon: "hide", danger: true, run: () => hideAccount(name) }]);
+  }
+});
+document.addEventListener("click", e => {
+  const m = e.target.closest('[data-menu="main"]'); if (!m) return;
+  e.stopPropagation();
+  openMenu(m, [{ label: "Restart Roblox for all\u2026", icon: "power", danger: true, run: confirmRejoinAll },
+               { label: "Hidden accounts", icon: "eye", run: () => go("settings") },
+               { label: "View log", icon: "log", run: () => go("log") }]);
+});
+async function toggleFarm(name, el) {
+  const a = findAcc(name); if (!a || a.state !== "online") return;
+  const want = !(el.getAttribute("aria-checked") === "true");
+  el.setAttribute("aria-checked", want); el.disabled = true;
+  const r = await api.action(name, "farm", want).catch(e => ({ ok: false, text: String(e) }));
+  el.disabled = false;
+  if (!r.ok) el.setAttribute("aria-checked", !want); else a.farm = want;
+  notice(r.text || (r.ok ? "Done" : "No answer"), r.ok);
+}
+function confirmRejoin(name) {
+  dialog(`<h2>Rejoin ${esc(name)}?</h2><p>Opens the private server in the Chrome profile signed in to <b>${esc(name)}</b>. The other Roblox windows keep running.</p>
+    <div class="row foot"><button class="btn" onclick="closeDialog()">Cancel</button><button class="btn primary" id="goRejoin" data-focus>Rejoin ${esc(name)}</button></div>`);
+  $("#goRejoin").onclick = async () => { closeDialog(); notice(`Rejoining ${name}\u2026`); const r = await api.action(name, "rejoin"); notice(r.text, r.ok); };
+}
+function confirmRejoinAll() {
+  dialog(`<h2>Restart Roblox for all accounts?</h2><p>Closes every Roblox window and joins the private server again. Accounts with their own Chrome profile follow one by one.</p>
+    <div class="row foot"><button class="btn" onclick="closeDialog()" data-focus>Cancel</button><button class="btn danger" id="goAll">Restart all</button></div>`);
+  $("#goAll").onclick = async () => { closeDialog(); const r = await api.action("", "rejoin_all"); notice(r.text, r.ok); };
+}
+function hideAccount(name) {
+  dialog(`<h2>Hide ${esc(name)}?</h2><p>Its card disappears. Bring it back any time in Settings \u203a Hidden accounts.</p>
+    <div class="row foot"><button class="btn" onclick="closeDialog()" data-focus>Cancel</button><button class="btn danger" id="goHide">Hide</button></div>`);
+  $("#goHide").onclick = async () => { closeDialog(); const r = await api.action(name, "forget"); notice(r.text, r.ok); if (page === "account") go("accounts"); poll(true); };
+}
+
+/* ---------------- account page */
+async function loadDetail(first) {
+  const name = acc; if (!name || !api) return;
+  const d = await api.account_detail(name, 1).catch(() => null);
+  if (acc !== name || !d) return;                     // switched account while loading: drop the late answer
+  detail = d;
+  if (first && d.state === "online") {
+    api.account_status(name).then(s => { if (acc === name) { status = s; renderAccount(true); } }).catch(() => {});
+  }
+  renderAccount(true);
+  if (tab === "StatMonitor") loadChart();
+}
+function renderAccount(force) {
+  const a = findAcc(acc) || (detail && detail.found ? { name: acc, state: detail.state, ageS: detail.ageS, userId: detail.userId, farm: detail.farm, honey: fmt(detail.honeyN), honeyN: detail.honeyN } : null);
+  if (!a) { go("accounts"); return; }
+  header(`<button class="crumb row" id="back">${ico("left")}Accounts</button><span class="muted">${ico("right")}</span><b class="ellipsis" style="max-width:40%">${esc(a.name)}</b>
+    <span class="grow"></span><button class="iconbtn" id="prev" title="Previous account (Alt+\u2190)" aria-label="Previous account">${ico("left")}</button>
+    <button class="iconbtn" id="next" title="Next account (Alt+\u2192)" aria-label="Next account">${ico("right")}</button>${miniBtn()}`);
+  const v = $("#view");
+  const sig = JSON.stringify([a, tab, detail, status, hours, Object.keys(avatars).length, logLines.length, actFilter, actClearedAt[acc]]);
+  if (!force && v.dataset.sig === sig && v.dataset.p === "account") return;
+  // a form being edited on the Settings tab is never rebuilt by the background refresh
+  if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.acc === acc) return;
+  if (!force && tab === "StatMonitor" && v.dataset.p === "account" && v.dataset.acc === acc && v.dataset.tab === tab) { updateHeadOnly(a); return; }
+  v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.acc = acc; v.dataset.tab = tab;
+  const online = a.state === "online";
+  const keep = v.scrollTop;
+  v.innerHTML = `<div class="stack">
+    <section class="identity row" id="ident">${portrait(a, 'style="width:65px;height:65px"')}
+      <div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
+      <button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>
+      <button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>
+      <button class="iconbtn" data-menu="acc" id="dMore" aria-label="More">${ico("more")}</button></section>
+    <nav class="tabs" role="tablist">${["Overview","StatMonitor","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
+    <div id="tabBody">${tabBody(a)}</div></div>`;
+  v.scrollTop = keep;
+  if (tab === "StatMonitor") drawChart();
+  if (tab === "Settings") fillAccountSettings(a);
+}
+function updateHeadOnly(a) {
+  const st = $("#ident .state"); if (st) st.innerHTML = stateText(a);
+}
+function tabBody(a) {
+  const d = detail || {}, f = (status && status.fields) || {};
+  if (tab === "Overview") {
+    const bag = d.capacity ? `${fmt(d.pollen)} / ${fmt(d.capacity)}` : "\u2014";
+    const ev = events(acc, 6);
+    return `<div class="stack">
+      <div class="numbers">
+        <div class="panel"><div class="row">${ico("drop", "gold")}${a.state === "online" ? "Honey" : "Last honey"}</div><b class="gold">${esc(fmt(d.honeyN ?? a.honeyN))}</b></div>
+        <button class="panel" id="toChart"><div class="row">${ico("trend")}Earned \u00b7 1 h</div><b class="purple">${esc(fmt(d.earned))}</b></button>
+        <div class="panel"><div class="row">${ico("bees")}Bees</div><b class="mint">${esc(f.bees || "\u2014")}</b></div>
       </div>
-    </div>`).join("");
+      <div class="cols">
+        <section class="panel"><div class="row"><span class="purple">${ico("status")}</span><h2>Session status</h2></div>
+          <div class="line"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${a.state === "online" ? (a.farm ? "On" : "Off") : "\u2014"}</small>
+            <button class="switch" role="switch" aria-checked="${a.state === "online" && a.farm}" id="dFarmSw" ${a.state === "online" ? "" : "disabled"} aria-label="Farm"></button></span></div>
+          <div class="line"><span class="row">${ico("route")}Route</span><span class="ellipsis" style="max-width:60%">${esc(f.route || "\u2014")}</span></div>
+          <div class="line"><span class="row">${ico("field")}Field</span><span class="ellipsis" style="max-width:60%">${esc(f.field || (a.state === "online" && !status ? "\u2026" : "\u2014"))}</span></div>
+          <div class="line"><span class="row">${ico("bag")}Backpack</span><span>${esc(bag)}</span></div></section>
+        <section class="panel"><div class="row"><span class="purple">${ico("shield")}</span><h2>Connection</h2><span class="grow"></span><button class="textbtn" id="toSettings">Edit${ico("right")}</button></div>
+          <div class="line"><span class="row">${ico("clock")}Last heartbeat</span><span>${d.found ? esc(ago(d.ageS || 0)) : "\u2014"}</span></div>
+          <div class="line"><span class="row">${ico("shield")}Watchdog</span>${d.watch ?? a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
+          <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(d.chrome || "Default")}</span></div>
+          <div class="line"><span class="row">${ico("server")}Server</span><span>${esc(d.server || "\u2014")}</span></div></section>
+      </div>
+      <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="toActivity">All events${ico("right")}</button></div>
+        ${ev.map(eventHTML).join("") || `<div class="muted">Nothing logged for ${esc(acc)} yet.</div>`}</section></div>`;
+  }
+  if (tab === "StatMonitor") {
+    return `<div class="stack"><div class="row"><div class="segment" id="hrs">${[1,3,6,12,24].map(h => `<button class="${h === hours ? "on" : ""}" data-h="${h}">${h} h</button>`).join("")}</div>
+        <span class="grow"></span><span class="muted" id="smWhen"></span><button class="iconbtn" id="smRefresh" title="Refresh" aria-label="Refresh">${ico("rejoin")}</button><button class="btn soft" id="smSave">${ico("download")}Save PNG</button></div>
+      <section class="panel"><div class="row"><span class="purple">${ico("drop")}</span><h2>Honey earned</h2><span class="grow"></span><b class="gold" id="smTotal">\u2014</b></div>
+        <div class="plot" id="plot"><div class="muted" style="padding:40px 0;text-align:center">Loading\u2026</div></div></section>
+      <section class="panel"><div class="row"><span class="purple">${ico("clock")}</span><h2>Time by activity</h2><span class="grow"></span><span class="muted" id="smSpan">Last ${hours} h</span></div>
+        <div class="bars" id="bars"></div><div class="legend" id="legend"></div></section></div>`;
+  }
+  if (tab === "Activity") {
+    const all = events(acc, 300).filter(e => e.i >= (actClearedAt[acc] || 0)).filter(e => actFilter === "All" || kind(e.text) === actFilter);
+    return `<section class="panel"><div class="row"><div class="segment" id="actSeg">${["All","Connection","Farming"].map(f => `<button class="${f === actFilter ? "on" : ""}" data-af="${f}">${f}</button>`).join("")}</div>
+      <span class="grow"></span><button class="textbtn" id="actClear">Clear view</button></div>
+      <div>${all.map(eventHTML).join("") || `<div class="muted" style="padding:10px 0">No entries.</div>`}</div>
+      <div class="formnote">Lines from the app log that name ${esc(acc)}. Lines without an account name stay in the global log.</div></section>`;
+  }
+  return `<section class="panel" id="accForm"><div class="muted">Loading\u2026</div></section>`;
 }
-$("#accList").addEventListener("click", async e => {
-  const el = e.target.closest("[data-act]"); if (!el) return;
-  const name = el.closest(".acc").dataset.n, act = el.dataset.act;
-  if (act === "farm") {
-    const on = el.checked; el.disabled = true;
-    const r = await api.action(name, "farm", on); el.disabled = false;
-    if (!r.ok) el.checked = !on;
-    toast(r.text || (r.ok ? "Done" : "No answer"), r.ok); return;
+$("#view").addEventListener("click", async e => {
+  if (page !== "account") return;
+  const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; renderAccount(true); if (tab === "StatMonitor") loadChart(); return; }
+  const h = e.target.closest("#hrs [data-h]"); if (h) { hours = +h.dataset.h; chart = null; renderAccount(true); loadChart(); return; }
+  const af = e.target.closest("#actSeg [data-af]"); if (af) { actFilter = af.dataset.af; renderAccount(true); return; }
+  const id = (e.target.closest("button") || {}).id;
+  if (id === "toChart") { tab = "StatMonitor"; renderAccount(true); loadChart(); }
+  else if (id === "toSettings") { tab = "Settings"; renderAccount(true); }
+  else if (id === "toActivity") { tab = "Activity"; renderAccount(true); }
+  else if (id === "actClear") { actClearedAt[acc] = logLines.length; renderAccount(true); }
+  else if (id === "dFarm" || id === "dFarmSw") {
+    const a = findAcc(acc); if (!a) return;
+    const el = e.target.closest("button"); el.disabled = true;
+    const r = await api.action(acc, "farm", !a.farm).catch(err => ({ ok: false, text: String(err) }));
+    if (r.ok) a.farm = !a.farm; notice(r.text, r.ok); renderAccount(true);
   }
-  if (act === "status") {
-    el.disabled = true; const r = await api.action(name, "status"); el.disabled = false;
-    if (r.lines) modal(`<h2>${esc(name)}</h2><ul class="lines">${r.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><div class="foot"><button class="btn" onclick="closeModal()">Close</button></div>`);
-    else toast(r.text, r.ok); return;
-  }
-  if (act === "rejoin") {
-    modal(`<h2>Rejoin ${esc(name)}?</h2><p class="muted" style="margin:0">Opens your private server in the Chrome profile signed in to this account. The other Roblox windows keep running.</p>
-      <div class="foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="goRejoin">Rejoin</button></div>`);
-    $("#goRejoin").onclick = async () => { closeModal(); const r = await api.action(name, "rejoin"); toast(r.text, r.ok); }; return;
-  }
-  if (act === "edit") editAccount(name);
+  else if (id === "dRejoin") confirmRejoin(acc);
+  else if (id === "dMore") { e.stopPropagation(); const n = acc; openMenu(e.target.closest("button"), [{ label: "Account settings", icon: "gear", run: () => { tab = "Settings"; renderAccount(true); } }, { label: "Hide account", icon: "hide", danger: true, run: () => hideAccount(n) }]); }
+  else if (id === "smRefresh") loadChart();
+  else if (id === "smSave") { const r = await api.save_png(acc, hours); if (r.text) notice(r.text, r.ok); }
 });
-async function editAccount(name) {
-  const c = await api.account(name);
-  const opts = ['<option value="">Default profile</option>'].concat(c.profiles.map(p => `<option value="${esc(p.folder)}" ${p.folder === c.chrome ? "selected" : ""}>${esc(p.name)} (${esc(p.folder)})</option>`));
-  modal(`<h2>${esc(name)}</h2>
-    <div class="row" style="border-top:0"><div><div class="t">Watchdog</div><div class="d">Alert and rejoin when it stops answering.</div></div><label class="sw"><input type="checkbox" id="eW" ${c.watch ? "checked" : ""}><i></i></label></div>
-    <div class="row"><div><div class="t">Chrome profile</div><div class="d">The one signed in to this account on roblox.com.</div></div><select id="eP">${opts.join("")}</select></div>
-    <div class="row"><div><div class="t">Own private server</div><div class="d">${c.hasLink ? "saved" : "uses the main link"}</div></div><input type="password" id="eL" placeholder="paste to set"></div>
-    <div class="foot"><button class="btn ghost danger" id="eForget" style="margin-right:auto">Hide account</button><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="eSave">Save</button></div>`);
-  $("#eSave").onclick = async () => {
-    const r = await api.save_account(name, { watch: $("#eW").checked, chrome: $("#eP").value, link: $("#eL").value });
-    toast(r.text, r.ok); if (r.ok) closeModal();
+document.addEventListener("click", e => {
+  const id = (e.target.closest("button") || {}).id;
+  if (id === "back") go("accounts"); else if (id === "prev") step(-1); else if (id === "next") step(1);
+});
+
+/* StatMonitor chart: structured numbers from the same maths as the PNG; a late answer for another
+   account / window never replaces the one on screen */
+let chartReq = 0;
+async function loadChart() {
+  if (!acc || !api) return;
+  const my = ++chartReq, name = acc, h = hours;
+  const r = await api.stat_data(name, h).catch(() => null);
+  if (my !== chartReq || !r || r.name !== name || +r.hours !== h || acc !== name || tab !== "StatMonitor") return;
+  chart = r.data; drawChart();
+}
+const ACT = [["Gather","#ad8dff"],["Convert","#ffce7e"],["Travel","#64d2b8"],["Combat","#ff8fa6"],["Other","#86849c"]];
+function drawChart() {
+  const plot = $("#plot"); if (!plot) return;
+  const c = chart;
+  if (!c || !c.points || c.points.length < 2) {
+    plot.innerHTML = `<div class="muted" style="padding:40px 0;text-align:center">No stats for ${esc(acc)} in the last ${hours} h \u2014 Vesper has to run a few minutes.</div>`;
+    $("#smTotal").textContent = "\u2014"; $("#bars").innerHTML = ""; $("#legend").innerHTML = ""; return;
+  }
+  $("#smTotal").textContent = fmt(c.earned);
+  $("#smWhen").textContent = "updated " + new Date().toLocaleTimeString("en-GB", { hour12: false });
+  const W = 800, H = 220, L = 64, R = 12, T = 12, B = 28;
+  const t0 = c.t1 - c.hours * 3600, t1 = c.t1, ymax = Math.max(1, ...c.points.map(p => p[1])) * 1.08;
+  const X = t => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0), Y = v => T + (H - T - B) * (1 - v / ymax);
+  let grid = "";
+  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4, y = Y(v); grid += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#3a3850" stroke-dasharray="3 5"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${esc(fmt(v))}</text>`; }
+  for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4, m = Math.round((t - t1) / 60); grid += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${i === 4 ? "Now" : (m <= -120 ? Math.round(m / 60) + "h" : m + "m")}</text>`; }
+  const pts = c.points.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const last = c.points[c.points.length - 1];
+  plot.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffce7e" stop-opacity=".32"/><stop offset="1" stop-color="#ffce7e" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<polygon points="${X(c.points[0][0])},${Y(0)} ${pts} ${X(last[0])},${Y(0)}" fill="url(#fillg)"/><polyline points="${pts}" fill="none" stroke="#ffce7e" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="#ffce7e"/><line id="hov" y1="${T}" y2="${H - B}" stroke="#c0a6ff" stroke-width="1" opacity="0"/></svg><div class="tip" id="tip" hidden></div>`;
+  const svg = plot.querySelector("svg");
+  svg.onmousemove = ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
+    let best = c.points[0]; for (const p of c.points) if (Math.abs(X(p[0]) - x) < Math.abs(X(best[0]) - x)) best = p;
+    const hv = $("#hov"); hv.setAttribute("x1", X(best[0])); hv.setAttribute("x2", X(best[0])); hv.setAttribute("opacity", ".7");
+    const tip = $("#tip"); tip.hidden = false; tip.style.left = (X(best[0]) / W * 100) + "%";
+    tip.textContent = `${new Date(best[0] * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })} \u00b7 ${fmt(best[1])}`;
   };
-  $("#eForget").onclick = async () => { const r = await api.action(name, "forget"); toast(r.text, r.ok); closeModal(); };
+  svg.onmouseleave = () => { $("#tip").hidden = true; $("#hov").setAttribute("opacity", "0"); };
+  const tot = ACT.reduce((s, [k]) => s + (c.activity[k] || 0), 0) || 1;
+  $("#bars").innerHTML = ACT.map(([k, col]) => (c.activity[k] ? `<i style="display:block;height:100%;background:${col};width:${100 * c.activity[k] / tot}%"></i>` : "")).join("");
+  $("#legend").innerHTML = ACT.map(([k, col]) => `<span><i class="dot" style="color:${col}"></i>${k} <b>${Math.round(100 * (c.activity[k] || 0) / tot)}%</b></span>`).join("");
+  $("#smSpan").textContent = `Last ${hours} h`;
 }
-$("#rejoinAll").onclick = () => {
-  modal(`<h2>Restart Roblox for all accounts?</h2><p class="muted" style="margin:0">Closes every Roblox window and joins your private server again. Accounts with their own Chrome profile follow one by one.</p>
-    <div class="foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn accent" id="goAll">Restart</button></div>`);
-  $("#goAll").onclick = async () => { closeModal(); const r = await api.action("", "rejoin_all"); toast(r.text, r.ok); };
-};
 
-/* StatMonitor */
-function renderSmAccounts() {
-  const names = accounts.map(a => a.name);
-  if (!smAcc || !names.includes(smAcc)) smAcc = names[0] || null;
-  const html = names.map(n => `<button data-a="${esc(n)}" class="${n === smAcc ? "on" : ""}">${esc(n)}</button>`).join("");
-  if ($("#smAcc").innerHTML !== html) $("#smAcc").innerHTML = html;
+/* per-account settings: built once when the tab opens, never overwritten by the refresh */
+async function fillAccountSettings(a) {
+  const name = a.name, c = await api.account(name);
+  if (acc !== name || tab !== "Settings") return;
+  const opts = ['<option value="">Default profile</option>'].concat(c.profiles.map(p => `<option value="${esc(p.folder)}" ${p.folder === c.chrome ? "selected" : ""}>${esc(p.name)} (${esc(p.folder)})</option>`));
+  $("#accForm").innerHTML = `<div class="row"><span class="purple">${ico("gear")}</span><h2>${esc(name)} settings</h2></div>
+    <div class="line"><div><b>Watchdog</b><small>Alert and rejoin when this account stops answering.</small></div><button class="switch" role="switch" aria-checked="${c.watch}" id="eW"></button></div>
+    <div class="line"><div><b>Chrome profile</b><small>The one signed in to this account on roblox.com.</small></div><select id="eP">${opts.join("")}</select></div>
+    <div class="line"><div><b>Own private server</b><small>${c.hasLink ? "Saved \u2014 used instead of the main link." : "Not set \u2014 uses the main link."}</small></div>
+      <span class="row" style="max-width:52%"><input type="password" id="eL" placeholder="paste to set" autocomplete="off">${c.hasLink ? `<button class="btn" id="eClear">Remove</button>` : ""}</span></div>
+    <div class="row foot" style="margin-top:16px"><button class="btn danger" id="eHide">${ico("hide")}Hide account</button><span class="grow"></span><button class="btn primary" id="eSave">Save</button></div>`;
+  $("#eW").onclick = e => e.currentTarget.setAttribute("aria-checked", e.currentTarget.getAttribute("aria-checked") !== "true");
+  let clear = false;
+  if ($("#eClear")) $("#eClear").onclick = () => { clear = true; $("#eClear").textContent = "Will be removed"; $("#eClear").disabled = true; };
+  $("#eHide").onclick = () => hideAccount(name);
+  $("#eSave").onclick = async () => {
+    const r = await api.save_account(name, { watch: $("#eW").getAttribute("aria-checked") === "true", chrome: $("#eP").value, link: $("#eL").value, clearLink: clear });
+    notice(r.text, r.ok); if (r.ok) { $("#eL").value = ""; poll(true); fillAccountSettings(findAcc(name) || a); }
+  };
 }
-$("#smAcc").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; smAcc = b.dataset.a; renderSmAccounts(); loadStats(); });
-$("#smHours").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
-  smHours = +b.dataset.h; document.querySelectorAll("#smHours button").forEach(x => x.classList.toggle("on", x === b)); loadStats(); });
-let smBusy = false, smKey = "";
-async function loadStats() {
-  renderSmAccounts();
-  if (!smAcc) { $("#smFrame").innerHTML = '<span class="muted">No account yet.</span>'; return; }
-  if (smBusy) return;
-  smBusy = true;
-  const key = smAcc + "|" + smHours;
-  try {
-    const url = await api.statmonitor(smAcc, smHours);
-    if (!url) {
-      $("#smFrame").innerHTML = `<span class="muted">No stats for ${esc(smAcc)} yet — Pollenix has to run a few minutes.</span>`;
-      $("#smInfo").textContent = ""; $("#smLiveDot").className = "dot offline";
-    } else {
-      // swap only once the new picture is decoded: no flicker on the 10 s updates
-      const img = new Image();
-      img.onload = () => {
-        const cur = $("#smFrame img");
-        if (cur && smKey === key) cur.src = url; else { $("#smFrame").innerHTML = ""; $("#smFrame").appendChild(img); }
-        smKey = key;
-      };
-      img.src = url;
-      const acc = accounts.find(a => a.name === smAcc);
-      const live = acc && acc.state === "online";
-      $("#smLiveDot").className = "dot " + (live ? "online" : "offline");
-      $("#smInfo").textContent = (live ? "live · " : "not running · ") +
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-    }
-  } finally { smBusy = false; }
-}
-$("#smRefresh").onclick = loadStats;
-$("#smSave").onclick = async () => { if (smAcc) { const r = await api.save_png(smAcc, smHours); toast(r.text, r.ok); } };
-// Pollenix writes a stats line every 10 s: follow it. (document.hidden is not reliable inside WebView2 - the
-// live view stood still until Refresh; the window being in the tray is checked in Python instead)
-async function smLoop() {
-  try { if (page === "stats" && await api.visible()) await loadStats(); } catch (e) { }
-  setTimeout(smLoop, 10000);
-}
-window.addEventListener("pywebviewready", () => setTimeout(smLoop, 10000));
 
-/* settings */
-async function loadSettings() {
-  const s = await api.settings();
-  $("#tokState").textContent = s.hasToken ? "Saved in settings.txt." : "Missing — the bot can't log in.";
-  $("#sOwner").value = s.owner; $("#sWatch").checked = s.watchdog; $("#sMin").value = s.minutes;
-  $("#linkState").textContent = s.hasLink ? "Saved." : "Not set yet.";
-  $("#sSM").checked = s.statmonitor; $("#sEv").checked = s.events; $("#sAuto").checked = s.autostart;
-  $("#folder").textContent = s.folder; $("#sToken").value = ""; $("#sLink").value = "";
+/* ---------------- watchdog + settings */
+let SET = null;
+async function loadSettings() { try { SET = await api.settings(); } catch (e) { SET = null; } render(true); }
+function renderWatchdog(force) {
+  header(`<h1>Watchdog</h1><span class="grow"></span>${miniBtn()}`);
+  const v = $("#view"); if (!force && v.dataset.p === "watchdog") return;
+  v.dataset.p = "watchdog";
+  const s = SET || {};
+  v.innerHTML = `<div class="stack"><section class="panel"><div class="row"><span class="purple">${ico("shield")}</span><h2>Rejoin when Roblox stops</h2></div>
+      <div class="line"><div><b>Watchdog</b><small>Crash, freeze or disconnect: Roblox restarts and joins your private server.</small></div><button class="switch" role="switch" aria-checked="${!!s.watchdog}" id="wOn"></button></div>
+      <div class="line"><div><b>Minutes without a heartbeat</b><small>How long an account may stay silent first.</small></div><input type="number" id="wMin" min="2" max="60" value="${esc(s.minutes || 4)}"></div>
+      <div class="line"><div><b>Private server link</b><small>${s.hasLink ? "Saved." : "Not set yet."} Never shown or logged.</small></div><input type="password" id="wLink" placeholder="paste to change" autocomplete="off"></div>
+      <div class="row foot" style="margin-top:16px"><span class="grow"></span><button class="btn primary" id="wSave">Save</button></div></section>
+    <section class="panel"><div class="row"><span class="purple">${ico("users")}</span><h2>Accounts</h2></div>
+      ${S.accounts.map(a => `<div class="line"><span class="row">${portrait(a, 'style="width:34px;height:34px"')}<span><b>${esc(a.name)}</b><small>${stateText(a)}${a.chrome ? " \u00b7 Chrome " + esc(a.chrome) : ""}</small></span></span>
+        <span class="row">${a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}<button class="textbtn" data-wacc="${esc(a.name)}">Edit${ico("right")}</button></span></div>`).join("") || `<div class="muted">No accounts yet.</div>`}</section>
+    <section class="panel"><div class="row"><span class="red">${ico("power")}</span><h2>All accounts</h2></div>
+      <div class="line"><div><b>Restart Roblox for all</b><small>Closes every Roblox window and joins again. Asks first.</small></div><button class="btn danger" id="wAll">Restart all\u2026</button></div></section></div>`;
+  $("#wOn").onclick = e => e.currentTarget.setAttribute("aria-checked", e.currentTarget.getAttribute("aria-checked") !== "true");
+  $("#wAll").onclick = confirmRejoinAll;
+  $("#wSave").onclick = async () => {
+    const cur = await api.settings();
+    const r = await api.save_settings({ watchdog: $("#wOn").getAttribute("aria-checked") === "true", minutes: $("#wMin").value, link: $("#wLink").value,
+      statmonitor: cur.statmonitor, events: cur.events, autostart: cur.autostart });
+    notice(r.text, r.ok); if (r.ok) loadSettings();
+  };
+  v.querySelectorAll("[data-wacc]").forEach(b => b.onclick = () => { tab = "Settings"; openAccount(b.dataset.wacc, true); });
 }
-$("#saveSettings").onclick = async () => {
-  const r = await api.save_settings({ token: $("#sToken").value, owner: $("#sOwner").value, watchdog: $("#sWatch").checked,
-    minutes: $("#sMin").value, link: $("#sLink").value, statmonitor: $("#sSM").checked, events: $("#sEv").checked, autostart: $("#sAuto").checked });
-  toast(r.text, r.ok); if (r.ok) loadSettings();
-};
-$("#openFolder").onclick = () => api.open_folder();
+function renderSettings(force) {
+  header(`<h1>Settings</h1><span class="grow"></span>${miniBtn()}`);
+  const v = $("#view"); if (!force && v.dataset.p === "settings") return;
+  v.dataset.p = "settings";
+  const s = SET || {};
+  const sw = (id, on) => `<button class="switch" role="switch" aria-checked="${!!on}" id="${id}"></button>`;
+  v.innerHTML = `<div class="stack">
+    ${S.hasToken ? "" : `<section class="panel" style="border-color:#6a5a2e"><b class="gold">The bot can't log in yet.</b><small>Add the bot token and your Discord user id below, then press Save and Start.</small></section>`}
+    <section class="panel"><div class="row"><span class="purple">${ico("users")}</span><h2>Discord</h2></div>
+      <div class="line"><div><b>Bot token</b><small>${s.hasToken ? "Saved in settings.txt on this PC." : "Missing \u2014 the bot can't log in."}</small></div><input type="password" id="sToken" placeholder="paste a new token to change it" autocomplete="off"></div>
+      <div class="line"><div><b>Your Discord user id</b><small>Only this user can use the bot's commands.</small></div><input type="text" id="sOwner" value="${esc(s.owner || "")}" autocomplete="off"></div></section>
+    <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Reports</h2></div>
+      <div class="line"><div><b>Hourly StatMonitor</b><small>Posted with the webhook, or in your alert channel.</small></div>${sw("sSM", s.statmonitor)}</div>
+      <div class="line"><div><b>Bot events</b><small>Online / offline, live view, strangers using commands.</small></div>${sw("sEv", s.events)}</div></section>
+    <section class="panel"><div class="row"><span class="purple">${ico("gear")}</span><h2>App</h2></div>
+      <div class="line"><div><b>Start with Windows</b><small>Starts in the tray and logs the bot in.</small></div>${sw("sAuto", s.autostart)}</div>
+      <div class="line"><div><b>Mini view when minimised</b><small>The small always-on-top window instead of the taskbar.</small></div>${sw("sMini", s.miniOnMinimize !== false)}</div>
+      <div class="line"><div><b>App folder</b><small class="ellipsis" style="max-width:420px">${esc(s.folder || "")}</small></div><button class="btn" id="openFolder">Open</button></div>
+      <div class="line"><div><b>Version</b><small id="verInfo">\u2026</small></div><button class="btn" id="checkUpd">Check for updates</button></div></section>
+    <section class="panel"><div class="row"><span class="purple">${ico("eye")}</span><h2>Hidden accounts</h2></div>
+      ${(S.hidden || []).map(n => `<div class="line"><b>${esc(n)}</b><button class="btn" data-unhide="${esc(n)}">Show again</button></div>`).join("") || `<div class="muted">None.</div>`}</section>
+    <div class="row"><span class="grow"></span><button class="btn primary" id="saveSettings">Save settings</button></div></div>`;
+  v.querySelectorAll(".switch").forEach(b => b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"));
+  const on = id => $("#" + id).getAttribute("aria-checked") === "true";
+  $("#saveSettings").onclick = async () => {
+    if (!SET) { notice("Settings didn't load - try again in a moment.", false); loadSettings(); return; }
+    const r = await api.save_settings({ token: $("#sToken").value, owner: $("#sOwner").value, watchdog: s.watchdog, minutes: s.minutes,
+      statmonitor: on("sSM"), events: on("sEv"), autostart: on("sAuto"), miniOnMinimize: on("sMini") });
+    notice(r.text, r.ok); if (r.ok) { $("#sToken").value = ""; loadSettings(); }
+  };
+  $("#openFolder").onclick = () => api.open_folder();
+  $("#checkUpd").onclick = () => checkUpdate(true);
+  v.querySelectorAll("[data-unhide]").forEach(b => b.onclick = async () => { const r = await api.unhide(b.dataset.unhide); notice(r.text, r.ok); await poll(true); loadSettings(); });
+  showVersion();
+}
+function renderLog(force) {
+  header(`<button class="crumb row" id="back">${ico("left")}Accounts</button><span class="muted">${ico("right")}</span><b>Log</b><span class="grow"></span><button class="textbtn" id="logClear">Clear view</button>`);
+  const v = $("#view");
+  if (force || v.dataset.p !== "log") {
+    v.dataset.p = "log";
+    v.innerHTML = `<pre class="log" id="log"></pre>`;
+    $("#log").textContent = logLines.slice(logCleared).join("\n");
+    $("#log").scrollTop = $("#log").scrollHeight;
+  }
+}
+document.addEventListener("click", e => { if (e.target.closest("#logClear")) { logCleared = logLines.length; renderLog(true); } });
+
+/* ---------------- updates */
+let UPD = null;
+function showVersion() {
+  const el = $("#verInfo"); if (!el) return;
+  if (!UPD) { el.textContent = "\u2026"; return; }
+  const cur = (UPD.current || "dev").slice(0, 7);
+  el.textContent = UPD.error ? `build ${cur} \u00b7 couldn't check` : `build ${cur}` + (UPD.newer ? ` \u00b7 ${(UPD.latest || "").slice(0, 7)} is available` : " \u00b7 up to date");
+}
 async function checkUpdate(loud) {
-  const u = await api.update_info();
-  const cur = (u.current || "dev").slice(0, 7);
-  if (u.error) { $("#verInfo").textContent = "build " + cur + " · couldn't check: " + u.error; if (loud) toast("Couldn't check for updates.", false); return; }
-  $("#verInfo").textContent = "build " + cur + (u.newer ? " · " + (u.latest || "").slice(0, 7) + " is available" : " · up to date");
-  $("#updBox").style.display = u.newer ? "flex" : "none";
-  if (loud) toast(u.newer ? "An update is available." : "You have the latest SSB.");
+  try { UPD = await api.update_info(); } catch (e) { UPD = { error: String(e) }; }
+  showVersion(); $("#updBox").hidden = !(UPD && UPD.newer);
+  if (loud) notice(UPD.error ? "Couldn't check for updates." : (UPD.newer ? "An update is available." : "You have the latest Vesper Hub."), !UPD.error);
 }
-async function doUpdate() { toast("Downloading the update…"); const r = await api.update_now(); toast(r.text, r.ok); }
-$("#checkUpd").onclick = () => checkUpdate(true);
-$("#updNow").onclick = doUpdate;
+$("#updNow").onclick = async () => { notice("Downloading the update\u2026"); const r = await api.update_now(); notice(r.text, r.ok); };
 
-/* bot + polling */
-$("#bStart").onclick = async () => toast(await api.bot("start"));
-$("#bStop").onclick = async () => toast(await api.bot("stop"));
-$("#bRestart").onclick = () => api.bot("restart");
-$("#bMini").onclick = () => api.mini(true);
-/* loading screen: real steps, gone once the bot is online (or after a few seconds when it isn't starting) */
-const splT0 = Date.now();
-function splash(s) {
-  const el = $("#splash"); if (el.classList.contains("gone")) return;
-  let p = 35, step = "Reading your accounts…";
-  if (s.bot === "connecting") { p = 70; step = "Logging in to Discord…"; }
-  if (s.bot === "online") { p = 100; step = "Ready"; }
-  $("#splBar").style.width = p + "%"; $("#splStep").textContent = step;
-  const waited = Date.now() - splT0;
-  if (s.bot === "online" || (s.bot === "stopped" && waited > 2500) || waited > 9000)
-    setTimeout(() => el.classList.add("gone"), s.bot === "online" ? 350 : 0);
+/* ---------------- bot card */
+const BOT = { online: ["mint", "Online"], connecting: ["gold", "Connecting\u2026"], stopped: ["offline", "Stopped"] };
+let botPicUrl = "";
+function renderBot() {
+  const [cls, label] = BOT[S.bot] || ["offline", S.bot];
+  const name = S.botName || "Bot";
+  $("#botName").textContent = name; $("#botName").title = name;
+  $("#botState").innerHTML = `<span class="dot ${cls}"></span>${esc(label)}`;
+  // a new picture is loaded first and swapped in only when it's there (no empty flash)
+  const want = S.botAvatar || "";
+  if (want !== botPicUrl) {
+    if (!want) { botPicUrl = ""; $("#botPic").innerHTML = `<span class="botinit">${esc(name[0].toUpperCase())}</span>`; }
+    else { const img = new Image(); img.referrerPolicy = "no-referrer"; img.onload = () => { botPicUrl = want; $("#botPic").innerHTML = ""; img.className = "pic boticon"; img.alt = ""; $("#botPic").appendChild(img); }; img.src = want; }
+  } else if (!want && !$("#botPic").innerHTML) $("#botPic").innerHTML = `<span class="botinit">${esc(name[0].toUpperCase())}</span>`;
+  const run = S.bot !== "stopped";
+  $("#bStartStop").innerHTML = run ? `${ico("stop")}<span>Stop</span>` : `${ico("play")}<span>Start</span>`;
 }
-setTimeout(() => { $("#splBar").style.width = "15%"; }, 50);
-$("#logClear").onclick = () => { $("#log").textContent = ""; };
-const BOT = { online: "Bot online", connecting: "Connecting…", stopped: "Bot stopped" };
-async function poll() {
+$("#bStartStop").onclick = async () => { const r = await api.bot(S.bot === "stopped" ? "start" : "stop"); notice(r); poll(true); };
+$("#bRestart").onclick = () => { dialog(`<h2>Restart Vesper Hub?</h2><p>The app closes and starts again; the bot logs in again.</p><div class="row foot"><button class="btn" onclick="closeDialog()" data-focus>Cancel</button><button class="btn primary" id="goRestart">Restart</button></div>`); $("#goRestart").onclick = () => { closeDialog(); api.bot("restart"); }; };
+
+/* ---------------- polling */
+let polling = false;
+async function poll(once) {
+  if (polling && !once) return;
   try {
     const s = await api.state(logEnd);
-    $("#botdot").className = "dot " + s.bot; $("#botstate").textContent = BOT[s.bot] || s.bot;
-    $("#botuser").textContent = s.user; $("#bStart").disabled = s.bot !== "stopped"; $("#bStop").disabled = s.bot === "stopped";
-    const sig = JSON.stringify(s.accounts);
-    if (sig !== poll._sig) { poll._sig = sig; accounts = s.accounts; renderAccounts(); if (page === "stats") renderSmAccounts(); }
-    if (s.log.length) {
-      const el = $("#log"), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
-      el.textContent += s.log.join("\n") + "\n"; if (atEnd) el.scrollTop = el.scrollHeight;
-    }
+    const accSig = JSON.stringify(s.accounts), hidSig = JSON.stringify(s.hidden);
+    const changed = accSig !== JSON.stringify(S.accounts) || hidSig !== JSON.stringify(S.hidden);
+    S = Object.assign(S, s);
+    if (s.log && s.log.length) { logLines = logLines.concat(s.log); if (logLines.length > 4000) { const cut = logLines.length - 3000; logLines = logLines.slice(cut); logCleared = Math.max(0, logCleared - cut); } }
     logEnd = s.logEnd;
-    poll._err = 0;
-    splash(s);
+    renderBot(); askAvatars();
+    if (page === "log" && s.log && s.log.length) { const el = $("#log"); if (el) { const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30; el.textContent += (el.textContent ? "\n" : "") + s.log.join("\n"); if (atEnd) el.scrollTop = el.scrollHeight; } }
+    else if (changed || (s.log && s.log.length && page === "accounts")) render();
+    intro.step(s);
+    poll.err = 0;
   } catch (e) {
-    poll._err = (poll._err || 0) + 1; if (poll._err === 3) toast("The window can't reach SSB: " + (e && e.message || e), false);
+    poll.err = (poll.err || 0) + 1; if (poll.err === 3) notice("The window can't reach Vesper Hub: " + (e && e.message || e), false);
   }
-  setTimeout(poll, 2000);
 }
+// account page: numbers again every ~10 s, only while the window is really on screen (Api.visible)
+async function detailLoop() {
+  try { if (page === "account" && acc && await api.visible()) { await loadDetail(false); } } catch (e) {}
+  setTimeout(detailLoop, 10000);
+}
+
+/* ---------------- intro: shooting stars on a canvas, progress from the real start-up */
+const intro = (() => {
+  const el = $("#intro"), cv = $("#sky"), g = cv.getContext("2d");
+  let W = 0, H = 0, raf = 0, t0 = performance.now(), done = false, shownAt = 0, p = 0;
+  const specks = [], meteors = [];
+  function size() { const d = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); }
+  function seed() {
+    specks.length = 0;
+    for (let i = 0; i < 170; i++) {
+      const glow = Math.random() < .08;
+      specks.push({ x: Math.random(), y: Math.random(), r: glow ? 1.6 + Math.random() : .5 + Math.random() * 1.1, glow, gold: Math.random() < .28, ph: Math.random() * 7, sp: .4 + Math.random() * .9 });
+    }
+  }
+  function launch(t) {
+    const gold = meteors.filter(m => m.gold).length < 1 && Math.random() < .55;
+    for (let k = 0; k < 8; k++) {
+      const x = W * (.25 + Math.random() * .85), y = H * (-.05 + Math.random() * .55), len = 360 + Math.random() * 200;
+      const ex = x - Math.cos(.75) * len, ey = y + Math.sin(.75) * len;
+      // keep them off the name and the progress text
+      const cx = W / 2, cy = H * .56;
+      let hit = false; for (let s = 0; s <= 10; s++) { const px = x + (ex - x) * s / 10, py = y + (ey - y) * s / 10; if (Math.abs(px - cx) < 220 && py > cy - 10 && py < H * .95) hit = true; }
+      if (!hit) { meteors.push({ x, y, ex, ey, t, life: 1300 + Math.random() * 400, gold }); return; }
+    }
+  }
+  let next = 0;
+  function frame(now) {
+    const t = now - t0;
+    g.clearRect(0, 0, W, H);
+    for (const s of specks) {
+      const a = .45 + .55 * (0.5 + 0.5 * Math.sin(t / (330 + s.sp * 400) + s.ph));
+      const x = s.x * W, y = s.y * H;
+      if (s.glow) { const gr = g.createRadialGradient(x, y, 0, x, y, s.r * 7); gr.addColorStop(0, s.gold ? "rgba(255,220,140,.55)" : "rgba(179,155,255,.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.globalAlpha = a; g.fillRect(x - s.r * 7, y - s.r * 7, s.r * 14, s.r * 14); }
+      g.globalAlpha = a; g.fillStyle = s.glow ? "#fffafa" : (s.gold ? "#ffc168" : "#b4a1ff");
+      g.beginPath(); g.arc(x, y, s.r, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    if (t > next) { if (meteors.length < (Math.random() < .25 ? 3 : 2)) launch(t); next = t + 450 + Math.random() * 400; }
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i], f = (t - m.t) / m.life;
+      if (f >= 1) { meteors.splice(i, 1); continue; }
+      const hx = m.x + (m.ex - m.x) * f, hy = m.y + (m.ey - m.y) * f, op = Math.min(1, f * 4, (1 - f) * 3.3);
+      const tl = 150, dx = (m.x - m.ex), dy = (m.y - m.ey), d = Math.hypot(dx, dy), tx = hx + dx / d * tl, ty = hy + dy / d * tl;
+      const gr = g.createLinearGradient(hx, hy, tx, ty);
+      gr.addColorStop(0, `rgba(255,255,255,${op})`); gr.addColorStop(.25, m.gold ? `rgba(255,220,140,${op * .85})` : `rgba(197,175,255,${op * .85})`); gr.addColorStop(1, "rgba(130,90,255,0)");
+      g.strokeStyle = gr; g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.moveTo(hx, hy); g.lineTo(tx, ty); g.stroke();
+      const hg = g.createRadialGradient(hx, hy, 0, hx, hy, 14); hg.addColorStop(0, `rgba(255,255,255,${op})`); hg.addColorStop(.3, m.gold ? `rgba(255,210,120,${op * .6})` : `rgba(180,150,255,${op * .6})`); hg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = hg; g.fillRect(hx - 14, hy - 14, 28, 28);
+    }
+    if (!done) raf = requestAnimationFrame(frame);
+  }
+  function set(v, text) { p = Math.max(p, v); $("#ifill").style.width = (p * 100) + "%"; $("#icount").textContent = Math.round(p * 100) + "%"; if (text) $("#itext").textContent = text; }
+  function finish(ready) {
+    if (done) return;
+    if (ready) set(1, "Ready");
+    setTimeout(() => { done = true; el.classList.add("gone"); cancelAnimationFrame(raf); setTimeout(() => el.remove(), 500); }, ready ? 380 : 0);
+  }
+  size(); seed(); addEventListener("resize", size);
+  requestAnimationFrame(() => { el.classList.add("play"); shownAt = performance.now(); raf = requestAnimationFrame(frame); });
+  set(.12, "Starting Vesper Hub\u2026");
+  $("#skip").onclick = () => finish(false);         // skips the picture only - the app keeps starting
+  return {
+    pageReady() { set(.3, "Reading accounts\u2026"); },
+    step(s) {
+      if (done) return;
+      const waited = performance.now() - shownAt;
+      if (!s.hasToken) { set(1, "Ready"); finish(true); go("settings"); return; }
+      if (S.accounts) set(.55, "Reading accounts\u2026");
+      if (s.bot === "connecting") set(.78, "Connecting to Discord\u2026");
+      if (s.bot === "online") { finish(true); return; }
+      if ((s.bot === "stopped" && waited > 3500) || waited > 14000) { $("#itext").textContent = s.bot === "stopped" ? "Bot stopped \u2014 opening anyway" : "Discord is slow \u2014 opening anyway"; finish(false); }
+    }
+  };
+})();
+
 window.addEventListener("pywebviewready", () => {
-  api = window.pywebview.api; poll(); loadSettings();
+  api = window.pywebview.api;
+  intro.pageReady();
+  render(true); poll(true); setInterval(() => poll(), 2000);
+  loadSettings();
+  setTimeout(detailLoop, 10000);
+  setInterval(() => { if (page === "account" && tab === "StatMonitor") api.visible().then(v => { if (v) loadChart(); }).catch(() => {}); }, 10000);
   setTimeout(() => checkUpdate(false), 4000); setInterval(() => checkUpdate(false), 3 * 3600 * 1000);
 });
 </script>

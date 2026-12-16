@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import io
 import json
-import math
 import time
 from datetime import datetime
 from pathlib import Path
@@ -215,6 +214,36 @@ def _activity_panel(cv, x, y, seconds):
         cv.d.text((x + 155, yy), name, font=cv.f_small, fill=TEXT, anchor="lm")
         cv.d.text((x + 300, yy), dur(value), font=cv.f_small, fill=TEXT, anchor="rm")
         cv.d.text((x + 374, yy), f"{100 * value / total:.1f}%", font=cv.f_small, fill=TEXT, anchor="rm")
+
+
+def summary(bridge_dir, hours: float = 1.0, tag: str = "", max_points: int = 240) -> dict | None:
+    """The numbers behind render(), for the app's interactive chart (same window, same earnings and time maths).
+
+    None when there is no data yet. points = [[t, cumulative honey earned], ...] (gains only - a purchase is not
+    a loss of income), activity = recorded seconds per state (offline time is not counted)."""
+    rows, extra = load(Path(bridge_dir), tag)
+    if len(rows) < 3:
+        return None
+    t1 = rows[-1]["t"]
+    t0 = t1 - int(float(hours) * 3600)
+    win = [r for r in rows if r["t"] >= t0]
+    if len(win) < 2:
+        return None
+    pts = _earnings(win)
+    if len(pts) > max_points:                       # keep the shape, drop points evenly, always keep the last
+        step = len(pts) / max_points
+        pts = [pts[int(i * step)] for i in range(max_points - 1)] + [pts[-1]]
+    earned = pts[-1][1]
+    span_h = max(1e-6, (win[-1]["t"] - win[0]["t"]) / 3600)
+    secs = _times(win, t0)
+    last = win[-1]
+    return {
+        "t0": t0, "t1": t1, "hours": float(hours), "earned": earned, "hourly": earned / span_h,
+        "points": [[int(t), float(v)] for t, v in pts],
+        "activity": {ACTIVITIES[k][0]: int(v) for k, v in secs.items()},
+        "honey": last["honey"], "pollen": last["pollen"], "capacity": last["cap"], "state": last["state"],
+        "player": extra.get("player"), "rejoins": extra.get("rejoins", 0),
+    }
 
 
 def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:

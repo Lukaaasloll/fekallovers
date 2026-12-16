@@ -1,6 +1,7 @@
 """
-SSB.exe - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts, StatMonitor, settings, log.
-Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
+Vesper Hub (SSB.exe) - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts, StatMonitor,
+watchdog, settings, log. Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
+The technical names (ssb/, SSB.exe, the ssb-latest release, settings.txt, notify.json) stay as they were.
 
 Files live next to SSB.exe: settings.txt (bot token, owner id), notify.json (everything else).
 """
@@ -189,6 +190,135 @@ def download_update(url: str):
     tmp.rename(target)
 
 
+# ---------------------------------------------------------------- the bot's own name and picture
+class Identity:
+    """Display name + avatar URL of the logged-in bot, plain strings only (never Discord objects or the token).
+    Read from ssb.bot.user whenever the page asks; about once a minute it is also re-fetched through the running
+    client (outside the UI thread) so a rename / new picture shows without a restart. A failed fetch keeps the
+    last known identity; a different bot id replaces it at once (never shows another bot's profile)."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._data = {"id": "", "name": "", "avatar": ""}
+        self._next = 0.0
+        self._busy = False
+
+    @staticmethod
+    def from_user(u) -> dict:
+        if u is None:
+            return {}
+        name = getattr(u, "global_name", None) or getattr(u, "display_name", None) or getattr(u, "name", None) or ""
+        av = ""
+        try:
+            av = str(u.display_avatar.url)              # the default avatar when the picture was removed
+        except Exception:
+            pass
+        return {"id": str(getattr(u, "id", "") or ""), "name": str(name)[:80], "avatar": av}
+
+    def update(self, info: dict):
+        if not info or not info.get("id"):
+            return
+        with self._lock:
+            if info["id"] != self._data["id"]:
+                self._data = {"id": info["id"], "name": "", "avatar": ""}
+            if info.get("name"):
+                self._data["name"] = info["name"]
+            if info.get("avatar"):
+                self._data["avatar"] = info["avatar"]
+
+    def get(self) -> dict:
+        try:
+            if ssb.bot.is_ready() and ssb.bot.user:
+                cur = self.from_user(ssb.bot.user)
+                with self._lock:
+                    known = self._data["id"] == cur.get("id")
+                if not known:
+                    self.update(cur)
+        except Exception:
+            pass
+        self.maybe_refresh()
+        with self._lock:
+            return dict(self._data)
+
+    def maybe_refresh(self):
+        if self._busy or time.time() < self._next or RUN.status != "online":
+            return
+        self._busy, self._next = True, time.time() + 60
+
+        def work():
+            try:
+                uid = ssb.bot.user.id
+
+                async def fetch():
+                    return await ssb.bot.fetch_user(uid)
+                self.update(self.from_user(RUN.call(fetch, timeout=15)))
+            except Exception:
+                self._next = time.time() + 120        # Discord unreachable / rate limited: try again later
+            finally:
+                self._busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+
+IDENTITY = Identity()
+
+
+class RobloxAvatars:
+    """Head shots from Roblox's public thumbnail API by user id: batched, cached per id for an hour, no cookies."""
+    API = "https://thumbnails.roblox.com/v1/users/avatar-headshot?size=150x150&format=Png&isCircular=false&userIds="
+
+    def __init__(self, fetch=None):
+        self._cache: dict[str, tuple[float, str]] = {}
+        self._fetch = fetch or self._http
+
+    @staticmethod
+    def _http(url: str) -> dict:
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": "VesperHub"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read().decode())
+
+    def get(self, ids) -> dict:
+        now = time.time()
+        ids = [str(i) for i in ids if str(i).isdigit()]
+        want = [i for i in ids if i not in self._cache or now - self._cache[i][0] > 3600]
+        if want:
+            try:
+                data = self._fetch(self.API + ",".join(want[:100]))
+                for e in data.get("data", []):
+                    url = e.get("imageUrl") or ""
+                    if e.get("state") == "Completed" and url.startswith("https://"):
+                        self._cache[str(e.get("targetId"))] = (now, url)
+            except Exception:
+                pass                                   # offline: initials in the page
+        return {i: self._cache[i][1] for i in ids if i in self._cache}
+
+
+AVATARS = RobloxAvatars()
+
+
+def _num(v):
+    try:
+        f = float(v)
+        return f if f == f else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _status_fields(lines) -> dict:
+    """Pick field / route / farm out of Pollenix's status lines (Now: ..., Farm running, field X, Route: ...)."""
+    out = {}
+    for line in lines or []:
+        line = str(line)
+        if line.startswith("Now: "):
+            out["now"] = line[5:]
+        elif line.startswith("Farm ") and ", field " in line:
+            out["field"] = line.split(", field ", 1)[1]
+        elif line.startswith("Route: "):
+            out["route"] = line[7:]
+        elif line.startswith("Last error: "):
+            out["error"] = line[12:]
+    return out
+
+
 # ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)
 class Api:
     # no public attributes besides the methods: pywebview walks the js_api object and a Window in it broke the
@@ -215,6 +345,15 @@ class Api:
 
     _shown = True
 
+    def open_account(self, name):
+        """Mini view: a click on an account opens the big window right on that account's page."""
+        self.mini(False)
+        if self._window:
+            try:
+                self._window.evaluate_js("window.hubOpenAccount && window.hubOpenAccount(" + json.dumps(str(name)) + ")")
+            except Exception:
+                pass
+
     def visible(self):
         return self._shown
 
@@ -230,17 +369,22 @@ class Api:
             if a["name"] in hidden:
                 continue
             c = cfg.get("accounts", {}).get(a["name"], {})
+            hn = _num(a.get("honey"))
             accs.append({
-                "name": a["name"], "honey": ssb.fmt_num(a.get("honey")), "farm": bool(a.get("farm")),
+                "name": a["name"], "honey": ssb.fmt_num(hn) if hn is not None else "\u2014", "honeyN": hn,
+                "farm": bool(a.get("farm")),
                 "state": "disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
-                "seen": ssb.fmt_age(a["age"]), "watch": c.get("watch", True),
+                "seen": ssb.fmt_age(a["age"]), "ageS": int(a["age"]), "watch": c.get("watch", True),
                 "chrome": c.get("chrome_profile") or "", "ownLink": bool(c.get("link")),
+                "userId": str(a.get("user") or ""),
             })
         with _LOG_LOCK:
             total = len(LOG)
             lines = [] if log_from < 0 else (LOG[log_from:] if log_from <= total else LOG[-300:])
-        return {"bot": RUN.status, "user": str(ssb.bot.user) if ssb.bot.is_ready() and ssb.bot.user else "",
-                "accounts": accs, "log": lines, "logEnd": total}
+        me = IDENTITY.get()
+        return {"bot": RUN.status, "user": me.get("name", ""), "botName": me.get("name", ""), "botAvatar": me.get("avatar", ""),
+                "botId": me.get("id", ""), "hasToken": bool(ssb.TOKEN and ssb.OWNER_ID),
+                "accounts": accs, "hidden": sorted(hidden), "log": lines, "logEnd": total}
 
     def bot(self, cmd):
         if cmd == "start":
@@ -270,7 +414,7 @@ class Api:
                 if name not in h:
                     h.append(name)
                 ssb.bot.save()
-                return {"ok": True, "text": f"{name} hidden. It comes back when it runs Pollenix again."}
+                return {"ok": True, "text": f"{name} hidden. Bring it back in Settings."}
         except Exception as e:
             return {"ok": False, "text": str(e)}
         return {"ok": False, "text": "?"}
@@ -279,6 +423,56 @@ class Api:
         c = ssb.bot.cfg.get("accounts", {}).get(name, {})
         return {"watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""), "hasLink": bool(c.get("link")),
                 "profiles": chrome_profiles()}
+
+    def avatars(self, ids):
+        """{userId: headshot url} for the cards (cached; missing ids -> initials in the page)."""
+        return AVATARS.get(ids or [])
+
+    def account_detail(self, name, hours=1):
+        """Everything the account page shows that doesn't need the game to answer (works offline too)."""
+        a = next((x for x in ssb.accounts() if x["name"] == name), None)
+        c = ssb.bot.cfg.get("accounts", {}).get(name, {})
+        out = {"name": name, "found": a is not None, "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),
+               "ownLink": bool(c.get("link")), "server": ("Own private server" if c.get("link") else
+                                                          ("Private server" if ssb.bot.cfg.get("private_link") else None))}
+        if a:
+            out.update(state="disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
+                       ageS=int(a["age"]), seen=ssb.fmt_age(a["age"]), honeyN=_num(a.get("honey")), farm=bool(a.get("farm")),
+                       userId=str(a.get("user") or ""))
+            try:
+                sm = ssb.statmonitor.summary(ssb.POLLENIX_BRIDGE, float(hours or 1), a.get("tag", ""))
+            except Exception:
+                sm = None
+            if sm:
+                out.update(earned=sm["earned"], hourly=sm["hourly"], pollen=sm["pollen"], capacity=sm["capacity"],
+                           activity=sm["activity"])
+        return out
+
+    def account_status(self, name):
+        """The game's own status lines (online accounts only; asked once when the page opens)."""
+        r = ssb.account_call_sync(name, "status")
+        r = r if isinstance(r, dict) else {"ok": False}
+        r["fields"] = _status_fields(r.get("lines"))
+        r["name"] = name
+        return r
+
+    def stat_data(self, name, hours):
+        """The StatMonitor numbers for the interactive chart (the PNG export uses the same maths)."""
+        tag = next((a.get("tag", "") for a in ssb.accounts() if a["name"] == name), None)
+        if tag is None:
+            return {"name": name, "hours": hours, "data": None}
+        try:
+            data = ssb.statmonitor.summary(ssb.POLLENIX_BRIDGE, float(hours or 1), tag)
+        except Exception:
+            data = None
+        return {"name": name, "hours": hours, "data": data}
+
+    def unhide(self, name):
+        h = ssb.bot.cfg.setdefault("hidden_accounts", [])
+        if name in h:
+            h.remove(name)
+            ssb.bot.save()
+        return {"ok": True, "text": f"{name} is back."}
 
     def save_account(self, name, data):
         link = (data.get("link") or "").strip()
@@ -299,7 +493,7 @@ class Api:
         return {"hasToken": bool(ssb.TOKEN), "owner": str(ssb.OWNER_ID or ""), "watchdog": cfg.get("watchdog", False),
                 "minutes": int(cfg.get("watchdog_minutes", 4)), "hasLink": bool(cfg.get("private_link")),
                 "statmonitor": cfg.get("statmonitor", True), "events": cfg.get("events", True),
-                "autostart": startup_file().exists(), "folder": str(APP_DIR)}
+                "autostart": startup_file().exists(), "folder": str(APP_DIR), "miniOnMinimize": cfg.get("mini_on_minimize", True)}
 
     def save_settings(self, d):
         cfg = ssb.bot.cfg
@@ -310,6 +504,8 @@ class Api:
             cfg["private_link"] = link
         cfg.update(watchdog=bool(d.get("watchdog")), watchdog_minutes=max(2, min(60, int(d.get("minutes") or 4))),
                    statmonitor=bool(d.get("statmonitor")), events=bool(d.get("events")))
+        if "miniOnMinimize" in d:
+            cfg["mini_on_minimize"] = bool(d.get("miniOnMinimize"))
         ssb.bot.save()
         msg = "Saved."
         tok, own = (d.get("token") or "").strip(), (d.get("owner") or "").strip()
@@ -386,11 +582,14 @@ def make_tray(window, api=None):
         from PIL import Image, ImageDraw
     except Exception:
         return None
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((6, 6, 58, 58), radius=16, fill=(32, 35, 42))
-    d.polygon([(32, 14), (47, 23), (47, 41), (32, 50), (17, 41), (17, 23)], fill=(230, 180, 92))
-    d.polygon([(32, 22), (40, 27), (40, 37), (32, 42), (24, 37), (24, 27)], fill=(32, 35, 42))
+    try:
+        img = Image.open(RES_DIR / "VesperMacro.png").convert("RGBA").resize((64, 64))
+    except Exception:                     # the VM mark from shapes when the picture isn't bundled
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.polygon([(14, 15), (24, 15), (14, 52), (2, 57)], fill=(150, 110, 245))
+        d.polygon([(50, 15), (40, 15), (50, 52), (62, 57)], fill=(150, 110, 245))
+        d.polygon([(14, 15), (25, 15), (32, 35), (39, 15), (50, 15), (32, 58)], fill=(238, 232, 255))
 
     def quit_all(icon=None, item=None):
         try:
@@ -410,12 +609,24 @@ def make_tray(window, api=None):
             window.show()
             if api:
                 api._shown = True
-    menu = pystray.Menu(pystray.MenuItem("Open SSB", open_main, default=True),
+    menu = pystray.Menu(pystray.MenuItem("Open Vesper Hub", open_main, default=True),
                         pystray.MenuItem("Mini view", lambda i, it: api and api.mini(True)),
                         pystray.MenuItem("Quit", quit_all))
-    icon = pystray.Icon("SSB", img, "SSB", menu)
+    icon = pystray.Icon("SSB", img, "Vesper Hub", menu)
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
+
+
+def with_art(html: str) -> str:
+    """The Vesper pictures (banner sky, VM mark) go into the page as data URLs, so the built EXE needs no web
+    access for them. A missing file leaves an empty URL and the page's plain gradient shows instead."""
+    for token, name in (("__SKY_SVG__", "vesper_sky.svg"), ("__VM_SVG__", "vesper_mark.svg")):
+        try:
+            data = "data:image/svg+xml;base64," + base64.b64encode((RES_DIR / name).read_bytes()).decode()
+        except Exception:
+            data = ""
+        html = html.replace(token, data)
+    return html
 
 
 def main():
@@ -428,9 +639,9 @@ def main():
         ssb_tk.main()
         return
     api = Api()
-    html = (RES_DIR / "ui.html").read_text(encoding="utf-8")
-    window = webview.create_window("SSB", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
-                                   background_color="#14161B", hidden="--autostart" in sys.argv)
+    html = with_art((RES_DIR / "ui.html").read_text(encoding="utf-8"))
+    window = webview.create_window("Vesper Hub", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
+                                   background_color="#12121D", hidden="--autostart" in sys.argv)
     api._window = window
     # the mini view: a small always-on-top card (bottom right) - shown when the big window is minimized
     mini_w, mini_h, mx, my = 300, 210, None, None
@@ -439,9 +650,9 @@ def main():
         mx, my = sc.width - mini_w - 24, sc.height - mini_h - 64
     except Exception:
         pass
-    mini = webview.create_window("SSB mini", html=(RES_DIR / "mini.html").read_text(encoding="utf-8"), js_api=api,
+    mini = webview.create_window("Vesper Hub mini", html=with_art((RES_DIR / "mini.html").read_text(encoding="utf-8")), js_api=api,
                                  width=mini_w, height=mini_h, x=mx, y=my, frameless=True, easy_drag=True, on_top=True,
-                                 resizable=False, hidden=True, background_color="#14161B")
+                                 resizable=False, hidden=True, background_color="#171724")
     api._mini = mini
 
     def on_minimized():

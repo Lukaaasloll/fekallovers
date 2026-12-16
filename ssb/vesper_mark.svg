@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" role="img" aria-label="VesperMacro"><defs>
+<linearGradient id="velvet" x2="0.2" y2="1"><stop stop-color="#b69aff"/><stop offset="1" stop-color="#7540e7"/></linearGradient>
+<linearGradient id="ice" x1="0" x2=".28" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#efeaff"/><stop offset="1" stop-color="#b59aff"/></linearGradient>
+<linearGradient id="facet" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a37bd"/><stop offset="1" stop-color="#9374ff"/></linearGradient>
+<linearGradient id="starG" x1=".2" x2=".8" y2="1"><stop stop-color="#fff5c3"/><stop offset=".5" stop-color="#ffdc8a"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
+</defs>
+<g class="ml"><path d="M22 24h16L22 82 3 90z" fill="url(#velvet)"/><path d="M22 24h16l-9.5 34L19 35z" fill="url(#facet)"/></g>
+<g class="mr"><path d="M78 24H62l16 58 19 8z" fill="url(#velvet)"/><path d="M78 24H62l9.5 34L81 35z" fill="url(#facet)"/></g>
+<path class="v" fill="url(#ice)" d="M22 24h17l11 30 11-30h17L50 91z"/>
+<path class="spark" fill="url(#starG)" d="M50 5c1.9 11.6 3.7 14 12 16-8.3 2-10.1 4.4-12 16-1.9-11.6-3.7-14-12-16 8.3-2 10.1-4.4 12-16Z"/></svg>

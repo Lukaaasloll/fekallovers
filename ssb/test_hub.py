@@ -1,0 +1,166 @@
+"""Vesper Hub backend: bot identity, Roblox avatars, account state, chart data - with separate test data only
+(temporary bridge folder, fake bot user, no Discord, no Roblox, no network)."""
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+_out, _err = sys.stdout, sys.stderr
+import ssb_app  # noqa: E402  (it tees stdout/stderr into its log; give the test runner its streams back)
+sys.stdout, sys.stderr = _out, _err
+import statmonitor  # noqa: E402
+
+ssb = ssb_app.ssb
+
+
+def user(uid, name, avatar_url, global_name=None):
+    return SimpleNamespace(id=uid, name=name, global_name=global_name, display_name=global_name or name,
+                           display_avatar=SimpleNamespace(url=avatar_url))
+
+
+class IdentityTests(unittest.TestCase):
+    def test_new_avatar_replaces_old_one(self):
+        ident = ssb_app.Identity()
+        ident.update(ident.from_user(user(5, "vesper", "https://cdn/avatars/5/aaa.png")))
+        ident.update(ident.from_user(user(5, "vesper", "https://cdn/avatars/5/bbb.png")))
+        self.assertEqual(ident._data["avatar"], "https://cdn/avatars/5/bbb.png")
+
+    def test_rename_shows_without_restart(self):
+        ident = ssb_app.Identity()
+        ident.update(ident.from_user(user(5, "old", "https://cdn/a.png")))
+        ident.update(ident.from_user(user(5, "old", "https://cdn/a.png", global_name="Vesper Bot")))
+        self.assertEqual(ident._data["name"], "Vesper Bot")
+
+    def test_missing_profile_keeps_last_known(self):
+        ident = ssb_app.Identity()
+        ident.update(ident.from_user(user(5, "Vesper Bot", "https://cdn/a.png")))
+        ident.update(ident.from_user(None))
+        ident.update({"id": "5", "name": "", "avatar": ""})
+        self.assertEqual(ident._data, {"id": "5", "name": "Vesper Bot", "avatar": "https://cdn/a.png"})
+
+    def test_other_bot_id_never_shows_old_profile(self):
+        ident = ssb_app.Identity()
+        ident.update(ident.from_user(user(5, "Old Bot", "https://cdn/old.png")))
+        ident.update({"id": "9", "name": "", "avatar": ""})
+        self.assertEqual(ident._data, {"id": "9", "name": "", "avatar": ""})
+
+    def test_removed_picture_uses_default_avatar_url(self):
+        info = ssb_app.Identity.from_user(user(5, "b", "https://cdn.discordapp.com/embed/avatars/3.png"))
+        self.assertIn("embed/avatars", info["avatar"])
+
+    def test_only_plain_strings_go_to_the_page(self):
+        info = ssb_app.Identity.from_user(user(5, "b", "https://cdn/a.png"))
+        self.assertTrue(all(isinstance(v, str) for v in info.values()))
+        self.assertEqual(json.loads(json.dumps(info)), info)
+
+
+class AvatarTests(unittest.TestCase):
+    def test_batched_cached_and_offline_safe(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            ids = url.split("userIds=")[1].split(",")
+            return {"data": [{"targetId": int(i), "state": "Completed", "imageUrl": f"https://tr.rbxcdn.com/{i}.png"} for i in ids]}
+        av = ssb_app.RobloxAvatars(fetch)
+        self.assertEqual(av.get(["1", "2", "x"]), {"1": "https://tr.rbxcdn.com/1.png", "2": "https://tr.rbxcdn.com/2.png"})
+        av.get(["1", "2"])
+        self.assertEqual(len(calls), 1)                    # cached by id, one batched request
+
+        def down(url):
+            raise OSError("offline")
+        self.assertEqual(ssb_app.RobloxAvatars(down).get(["3"]), {})   # -> initials in the page
+
+
+class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.bridge = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(ssb, "POLLENIX_BRIDGE", self.bridge))
+        self.enterContext(patch.object(ssb.bot, "cfg", {"accounts": {}, "hidden_accounts": []}))
+        self.enterContext(patch.object(ssb_app.IDENTITY, "get", lambda: {"id": "1", "name": "Bot", "avatar": ""}))
+
+    def hb(self, name, honey, age, user_id=0, farm=False, disconnected=False):
+        fn = "heartbeat.json" if name == "main" else f"heartbeat_{name}.json"
+        (self.bridge / fn).write_text(json.dumps({"name": name, "honey": honey, "t": time.time() - age, "user": user_id,
+                                                  "farm": farm, "disconnected": disconnected}), encoding="utf-8")
+
+    def test_zero_one_three_accounts_and_numbers(self):
+        api = ssb_app.Api()
+        self.assertEqual(api.state(-1)["accounts"], [])
+        self.hb("main", 22.13e9, 5, 271936084)
+        self.assertEqual(api.state(-1)["accounts"][0]["honeyN"], 22.13e9)
+        self.hb("alt", "?", 10, 1065609, farm=True)
+        self.hb("old_one_with_a_really_long_name_" + "x" * 40, 9.57e12, 3000)
+        accs = api.state(-1)["accounts"]
+        self.assertEqual(len(accs), 3)
+        alt = next(a for a in accs if a["name"] == "alt")
+        self.assertIsNone(alt["honeyN"])                  # unknown balance stays unknown, not 0
+        self.assertEqual(alt["honey"], "—")
+        self.assertEqual([a["state"] for a in accs if a["honeyN"] == 9.57e12], ["offline"])
+
+    def test_disconnected_is_not_farm_off(self):
+        self.hb("alt", 5, 10, farm=True, disconnected=True)
+        a = ssb_app.Api().state(-1)["accounts"][0]
+        self.assertEqual((a["state"], a["farm"]), ("disconnected", True))
+
+    def test_rejoin_one_account_uses_only_that_account(self):
+        seen = []
+
+        def call(fn, *args, **kw):
+            seen.append((fn, args))
+            return (True, "ok")
+        with patch.object(ssb_app.RUN, "call", call):
+            r = ssb_app.Api().action("alt", "rejoin")
+        self.assertTrue(r["ok"])
+        self.assertEqual(seen, [(ssb.rejoin_account, ("alt", "rejoin asked"))])
+
+    def test_chart_answer_names_its_account_and_window(self):
+        now = int(time.time())
+        lines = [f"{now - 600 + i * 10},{1000 + i * 100},10,100,G,0,0,0,0,0,0" for i in range(60)]
+        (self.bridge / "stats_log_alt.csv").write_text("\n".join(lines), encoding="utf-8")
+        self.hb("alt", 7000, 5)
+        api = ssb_app.Api()
+        r = api.stat_data("alt", 3)
+        self.assertEqual((r["name"], r["hours"]), ("alt", 3))  # the page drops answers for another account / window
+        self.assertAlmostEqual(r["data"]["earned"], 5900)
+        self.assertIsNone(api.stat_data("nobody", 1)["data"])
+
+    def test_status_lines_to_fields(self):
+        f = ssb_app._status_fields(["Now: farming Pine Tree Forest", "Honey: 1M", "Farm running, field Pine Tree Forest",
+                                    "Route: Blue Hive - step 26/70"])
+        self.assertEqual(f["field"], "Pine Tree Forest")
+        self.assertEqual(f["route"], "Blue Hive - step 26/70")
+
+
+class SummaryTests(unittest.TestCase):
+    def setUp(self):
+        self.bridge = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def write(self, rows):
+        (self.bridge / "stats_log.csv").write_text("\n".join(f"{t},{h},0,100,{s},0,0,0,0,0,0" for t, h, s in rows), encoding="utf-8")
+
+    def test_no_data(self):
+        self.assertIsNone(statmonitor.summary(self.bridge))
+        self.write([(1, 5, "G")])
+        self.assertIsNone(statmonitor.summary(self.bridge))
+
+    def test_purchase_is_not_a_loss_and_offline_time_not_counted(self):
+        self.write([(1000, 100, "G"), (1010, 300, "G"), (1020, 50, "C"), (1030, 80, "G"), (2000, 90, "G")])
+        s = statmonitor.summary(self.bridge, 1)
+        self.assertEqual(s["earned"], 240)                 # +200, purchase, +30, +10
+        self.assertEqual(sum(s["activity"].values()), 50)  # 5 rows x 10 s each; the 970 s gap (offline) is not filled
+        self.assertEqual(s["points"][-1], [2000, 240.0])
+
+    def test_long_logs_are_thinned_but_keep_the_end(self):
+        self.write([(t, t, "G") for t in range(1000, 1000 + 10 * 2000, 10)])
+        s = statmonitor.summary(self.bridge, 24, max_points=100)
+        self.assertEqual(len(s["points"]), 100)
+        self.assertEqual(s["points"][-1][1], s["earned"])
+
+
+if __name__ == "__main__":
+    unittest.main()
