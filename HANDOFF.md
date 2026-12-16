@@ -163,3 +163,5 @@ Chrome profile if set.
 5) Main account with the owner: "Roll for 500B (SSA)" at the Supreme generator (prompt not captured yet).
 6) SSB.exe: test the Update button, mini window, per-account rejoin; keep pywebview API attributes private.
 Always: Czech replies, no premium currency, push + reload after each change, static checks before push.
+
+- Home header: Start + "Stop all" button (= Stop Everything; turns red and reads "Resume" while stopped). The old "Idle" label and the Stop Everything row on Home are gone. Feature switches (Auto Planters etc.) still run on their own without Start; Stop all is the way to make the script do nothing.

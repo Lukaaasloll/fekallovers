@@ -785,6 +785,7 @@ local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,fun
 local pHome=addTab("Home","home")
 local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
 local t0=os.clock()
+local setStopped   -- Stop Everything (defined further down, used by the header button)
 do
 local Prog; pcall(function() Prog=req("progression") end)
 -- what is it doing right now (one line, shared by the Activity card)
@@ -804,8 +805,13 @@ corner(startBtn,10)
 local startIco=drawIcon(startBtn,"play",14,T.panel,UDim2.new(0,44,0.5,-7))
 local stopIco=drawIcon(startBtn,"stop",14,T.panel,UDim2.new(0,44,0.5,-7))
 local startLbl=make("TextLabel",{Size=UDim2.new(1,-66,1,0),Position=UDim2.fromOffset(64,0),BackgroundTransparency=1,Text="Start",TextColor3=T.panel,Font=FONTB,TextSize=16,TextXAlignment=Enum.TextXAlignment.Left},startBtn)
-local statePill=make("TextLabel",{Size=UDim2.fromOffset(88,40),Position=UDim2.fromOffset(162,0),BackgroundColor3=T.row,Text="Idle",TextColor3=T.text,Font=FONTB,TextSize=13,BorderSizePixel=0},headerRight)
-corner(statePill,10); stroke(statePill,T.stroke)
+-- Stop all = Stop Everything: every feature off and all movement blocked; click again to resume
+local STOP_RED=Color3.fromRGB(214,92,92)
+local stopAllBtn=make("TextButton",{Size=UDim2.fromOffset(88,40),Position=UDim2.fromOffset(162,0),BackgroundColor3=T.row,Text="Stop all",TextColor3=T.text,Font=FONTB,TextSize=13,AutoButtonColor=true,BorderSizePixel=0},headerRight)
+corner(stopAllBtn,10); local stopAllStroke=stroke(stopAllBtn,T.stroke)
+stopAllBtn.MouseButton1Click:Connect(function()
+    if setStopped then task.spawn(setStopped, not Core.stopped) end
+end)
 startBtn.MouseButton1Click:Connect(function()
     if Core.stopped then return end      -- Stop Everything is on: switch that off first
     task.spawn(Core.toggle, not Core.farmOn)
@@ -844,8 +850,10 @@ task.spawn(function()
         startLbl.Text=running and "Stop" or "Start"
         startIco.frame.Visible=not running; stopIco.frame.Visible=running
         startBtn.BackgroundTransparency=Core.stopped and 0.5 or 0
-        statePill.Text=Core.stopped and "Stopped" or (Combat.busy and "Fighting") or (running and "Running") or "Idle"
-        statePill.TextColor3=(running and not Core.stopped) and T.accent or T.text
+        stopAllBtn.Text=Core.stopped and "Resume" or "Stop all"
+        stopAllBtn.BackgroundColor3=Core.stopped and STOP_RED or T.row
+        stopAllBtn.TextColor3=Core.stopped and T.panel or T.text
+        if stopAllStroke then stopAllStroke.Color=Core.stopped and STOP_RED or T.stroke end
         statVals.Activity.Text=activity()
         statVals.Session.Text=hms(os.clock()-t0)
         if os.clock()-lastBees>10 then
@@ -931,7 +939,7 @@ end)
 local STOP_KEEP={speedhack=true,autosave=true,hidename=true,anonmode=true,hidefx=true,hidetokens=true,savecpu=true,
     reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true,themeV=true}
 local stopBackup
-toggle(pHome,"Stop Everything",false,function(on)
+setStopped=function(on)
     if on then
         if Core.stopped then return end
         stopBackup={farm=Core.farmOn,flags={}}
@@ -957,7 +965,7 @@ toggle(pHome,"Stop Everything",false,function(on)
         end
         stopBackup=nil
     end
-end,function() return Core.stopped end)
+end
 section(pHome,"Session Stats")
 local Stats; pcall(function() Stats=req("sessionstats") end)
 local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.AutomaticSize=Enum.AutomaticSize.Y
