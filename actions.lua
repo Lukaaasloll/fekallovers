@@ -3,6 +3,7 @@ return function(req)
 local RS = game:GetService("ReplicatedStorage")
 local Events = RS:WaitForChild("Events")
 local A, cache = {}, {}
+A.materials = req("materials")
 local function rem(n) if cache[n] == nil then cache[n] = Events:FindFirstChild(n) end return cache[n] end
 local function fire(n, ...)
     local r = rem(n); if not r then return end
@@ -42,6 +43,7 @@ function A.buy(t, amount, cat)
     local parts = cost.Category and { cost } or cost
     if #parts == 0 then return false end
     for _, part in pairs(parts) do if not A.allowedCost(part) then return false end end
+    if not A.materials.permits(parts, 1, require(RS.ClientStatCache):Get().Eggs) then return false end
     return inv("ItemPackageEvent", "Purchase", pack)
 end
 
@@ -162,7 +164,8 @@ function A.blend(recipe, count)
     local r = A.recipe(recipe)
     if not r or type(r.Ingredients) ~= "table" or #r.Ingredients == 0 then return false end
     for _, part in ipairs(r.Ingredients) do if not A.allowedCost(part) then return false end end
-    fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 })
+    if not A.materials.permits(r.Ingredients, count or 1, require(RS.ClientStatCache):Get().Eggs) then return false end
+    return fire("BlenderCommand", "PlaceOrder", { Recipe = recipe, Count = count or 1 })
 end
 A.blendStop    = function() fire("BlenderCommand", "StopOrder") end   -- collects a finished order
 A.recipe = function(name)

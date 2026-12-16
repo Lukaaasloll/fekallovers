@@ -145,7 +145,7 @@ local function afford(pack, st)
             local have = tonumber(st.Honey) or 0
             if have < need then missing[#missing + 1] = "honey " .. (need - have) end
         elseif part.Category == "Eggs" and part.Type then
-            local have = tonumber(st.Eggs and st.Eggs[part.Type]) or 0
+            local have = A.materials.free(st.Eggs, part.Type)
             if have < need then missing[#missing + 1] = (need - have) .. " " .. part.Type end
         end
     end
@@ -250,7 +250,7 @@ local function doStep(s, st)
         local goalStuck = false
         if G and not tostring(missing):match("^honey [%d]+$") then
             -- Item Goals already collects for an earlier (parked) purchase: park this one too, its turn comes
-            if Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoalOn and Cfg.flags.itemGoal ~= pack.Type then
+            if Cfg.flags.itemGoalOn and Cfg.flags.itemGoal ~= pack.Type then
                 return true, ("parked %s (missing %s; Item Goals is busy with %s)"):format(item, txt, tostring(Cfg.flags.itemGoal)), item
             end
             if Cfg.flags.itemGoal ~= pack.Type or not Cfg.flags.itemGoalOn then
@@ -364,7 +364,7 @@ function R.tick()
             end
         end
         -- nothing being collected: Item Goals takes the oldest parked purchase that's short of items
-        if Cfg.flags.routeUseGoals ~= false and not (Cfg.flags.itemGoalOn and Cfg.flags.itemGoalByRoute) then
+        if Cfg.flags.routeUseGoals ~= false and not Cfg.flags.itemGoalOn then
             for _, item in ipairs(pk) do
                 local pack = R.resolve(item)
                 local ok, missing = false, nil

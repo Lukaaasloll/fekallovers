@@ -5,6 +5,8 @@ local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), r
 local Core = { running = false, lastDispenser = 0, questStatus = "None", _activeAt = {} }
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
+local Motion = req("fieldmotion")
+Core.fieldMotion = Motion
 -- fields the bee count has unlocked (zones at 5 / 10 / 15 / 25 / 35 bees); bee count re-read every 30 s
 local beesAt, beesN = -1e9, 0
 local function bees()
@@ -290,14 +292,17 @@ local function bestPuff()
 end
 
 -- nearest active object (Sprouts / Puffshrooms) to center the pattern on when enabled
-local function nearestActive(folderName)
+local function nearestActive(folderName, center, size, pos)
     local f = workspace:FindFirstChild(folderName); if not f then return end
     local best, bd
     for _, m in ipairs(f:GetChildren()) do
         local part = (m:IsA("BasePart") and m) or m:FindFirstChildWhichIsA("BasePart")
         if part then
             local d = part.Position
-            if not bd or d.Magnitude < bd then bd = d.Magnitude; best = d end
+            local dist = (d - pos).Magnitude
+            if isInField(d,center,size,0) and math.abs(d.Y-center.Y) < 20 and (not bd or dist < bd) then
+                bd, best = dist, d
+            end
         end
     end
     return best
@@ -656,6 +661,7 @@ end
 local function clearMobs(center, size)
     local t0, jumpAt, moveAt = os.clock(), 0, 0
     if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
+    Motion.mark("field combat")
     local encounter = trackDrops(center, size)
     local trip = Move._gen
     local function active()
@@ -668,7 +674,7 @@ local function clearMobs(center, size)
         if not mobs then
             encounter.collect(function()
                 return active() and not Core.roboRound and not mobsIn(center, size)
-            end, moveTo)
+            end, moveTo, Motion)
             break
         end
         local p = S.position()
@@ -684,14 +690,19 @@ local function clearMobs(center, size)
         pcall(A.collect)
         task.wait(0.15)
     end
+    Motion.mark(nil)
     -- gave up: farm on for a minute before waiting for that mob again (else every pattern step waits 25 s)
     if os.clock() - t0 >= 25 then Core._mobWaitAt = os.clock() end
 end
 local function walkStep(pt)
+    local trip = Move._gen
+    if Move.travelGen or Core.converting then return end
+    Motion.mark("pattern", pt)
     moveTo(pt)
     local t0 = os.clock()
     local lastThreat = 0
-    while live() do
+    local anchor, moved, stage, sideUntil = nil, t0, 0, nil
+    while live() and Move._gen == trip and not Core.converting and not Move.travelGen do
         local p = S.position(); if not p then break end
         if Core.roboRound and projDodge and os.clock() < projDodge.untilT then
             dodgeProjectile(p); moveTo(pt); t0 = os.clock()
@@ -706,9 +717,36 @@ local function walkStep(pt)
         local fb = Core._fieldBox   -- knocked / teleported out of the field: stop walking right away
         if fb and not isInField(p, fb[1], fb[2], 20) then break end
         if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
-        if os.clock() - t0 > 8 then break end
+        local now = os.clock()
+        if now - t0 > 8 then Motion.incident("pattern timeout", pt); break end
+        if not Core.roboRound then
+            if sideUntil and now >= sideUntil then
+                moveTo(pt)
+                sideUntil, moved, anchor = nil, now, p
+            end
+            if not anchor or (V(p.X,0,p.Z)-V(anchor.X,0,anchor.Z)).Magnitude >= 1 then
+                anchor, moved = p, now
+            elseif not sideUntil and now - moved > 1.2 then
+                moved, stage = now, stage + 1
+                if stage == 1 then
+                    Motion.attempts += 1
+                    Motion.incident("pattern stalled", pt)
+                    local side = Motion.side(p, pt, Core._fieldBox)
+                    if side then moveTo(side); sideUntil = now + 0.45 else stage = 2 end
+                end
+                if stage == 2 then
+                    local _,_,hum = S.char()
+                    if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true end
+                    moveTo(pt)
+                elseif stage > 2 then
+                    Motion.incident("abandoned pattern point", pt)
+                    break
+                end
+            end
+        end
         task.wait(0.08)
     end
+    Motion.mark(nil)
 end
 
 -- Crossing the centre at speed isn't arrival. Wait for the character to
@@ -744,7 +782,17 @@ local function centerOnPad(hive, trip)
 end
 
 -- convert: Hive (ToggleHoneyMaking, wait until empty) or Converter fallback
-local function convert()
+local lastBalloon, nextBalloonCheck = os.time(), 0
+local function balloonDue(grace)
+    if not Cfg.flags.convballoon or Core.roboRound or Combat.snail or Combat.fieldOverride then return false end
+    local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
+    if os.time() - lastBalloon < every - math.min(grace, every * 0.1) then return false end
+    if not S.hivePosition() then return false end
+    local pol, part = S.balloon()
+    return part and (pol or 0) > 0
+end
+local function convert(balloonOnly)
+    if Core.converting or Core.paused or Combat.busy or Move.travelGen or not live() then return end
     local hrp = S.position(); if not hrp then return end
     -- Auto Honey Mask: wear the Honey Mask while converting, then put the default mask back
     if Cfg.flags.honeymask then pcall(A.equip, "Honey Mask", "Accessory") end
@@ -757,8 +805,8 @@ local function convert()
         local m = Cfg.flags.defaultMask
         if Cfg.flags.honeymask and m and m ~= "" and m ~= "None" then pcall(A.equip, m, "Accessory") end
     end
-    if Cfg.convertMode == "Converter" then
-        Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2); return
+    if not balloonOnly and Cfg.convertMode == "Converter" then
+        Move.tweenTo(Map.nearestConverter(hrp)); task.wait(2); restoreMask(); return
     end
     local hive = S.hivePosition()
     if hive then
@@ -808,6 +856,18 @@ local function convert()
                 if os.clock() - lastDrop > 40 then break end
             end
             if os.clock() - t0 > 900 then break end
+        end
+        -- Finish a due balloon on the same visit, without a second trip across the map.
+        if live() and not Core.paused and not Combat.busy and Move._gen == trip and (balloonOnly or balloonDue(60)) then
+            local untilAt = os.clock() + 180
+            while Cfg.flags.convballoon and live() and S.alive() and not Core.paused and not Combat.busy
+                and Move._gen == trip and os.clock() < untilAt do
+                local pol, part = S.balloon()
+                if not part or pol == 0 then lastBalloon = os.time(); break end
+                if not S.isMakingHoney() then pcall(A.toggleHoney) end
+                task.wait(1)
+            end
+            nextBalloonCheck = os.clock() + 30
         end
         Core._fieldBox = savedBox
         Core.converting = false
@@ -867,6 +927,10 @@ function Core.run()
             convert()
             continue
         end
+        if os.clock() >= nextBalloonCheck and not Move.travelGen and not Core.waitingForFireflies then
+            nextBalloonCheck = os.clock() + 10
+            if balloonDue(0) then convert(true); continue end
+        end
         Core.targetField, Core.targetReason = Core.farmField()
         local fld = Core.targetField
         if not fld then task.wait(2); continue end
@@ -881,7 +945,7 @@ function Core.run()
                 local base = center
                 local follow = Ev.followBase(center, size)
                 if follow then base = follow
-                elseif Cfg.flags.sprouts then base = nearestActive("Sprouts") or base
+                elseif Cfg.flags.sprouts then base = nearestActive("Sprouts", center, size, p) or base
                 elseif Cfg.flags.puffshrooms then base = bestPuff() or base
                 elseif Cfg.flags.underballoons then base = overhead(center, size, "balloons") or base
                 elseif Cfg.flags.underclouds then base = overhead(center, size, "clouds") or base end
@@ -955,7 +1019,7 @@ function Core.run()
                     -- something else took the character (Memory Match, a boss fight, sticker / rare
                     -- pickup): stop walking right away (before, the pattern kept walking and even flew
                     -- off to convert in the middle of a Memory Match - verified)
-                    if Core.paused or Combat.busy then break end
+                    if Core.paused or Combat.busy or Core.converting or Move.travelGen then break end
                     -- knocked / teleported out of the field: fly back instead of walking the pattern
                     -- from wherever we are (it walked into the cliff under Pine Tree for 12 s - verified)
                     local pp = S.position()
@@ -970,7 +1034,9 @@ function Core.run()
                         if not live() or Core.paused or Combat.busy or Core.farmField() ~= fld
                             or (Cfg.autoConvert and S.bagFull(Cfg.convertAt)) then break end
                     end
+                    local trip = Move._gen
                     walkStep(pt)
+                    if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen ~= trip then break end
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles(center, size) -- bubbles inside this field only
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
@@ -996,6 +1062,13 @@ function Core.run()
                 -- a flight from here cancelled theirs, so the planter flew towards Spider Field every 45 s
                 -- and got pulled back to the farm field halfway (verified: "could not plant" over and over)
                 if Core.paused or Combat.busy or Core.converting then task.wait(0.2); continue end
+                if Move.travelGen then task.wait(0.25); continue end
+                if Cfg.autoConvert and Cfg.convertMode ~= "Converter" and S.bagFull(Cfg.convertAt)
+                    and not Core.roboRound and not Combat.fieldOverride and not Combat.snail and S.hivePosition() then
+                    convert()
+                    task.wait(0.5)
+                    continue
+                end
                 if Move.rec then pcall(Move.rec, ("farm -> field %s"):format(tostring(fld))) end
                 Move.tweenTo(center + off)
                 local here = S.position()
@@ -1032,6 +1105,7 @@ function Core.start()
         while true do
             local ok, err = pcall(Core.run)
             if ok or not Core.running or (getgenv and getgenv().PollenixSID ~= SID) then break end
+            Core.converting = false
             noteError("farm", err)
             pcall(function() local _, root = S.char(); local bv = root and root:FindFirstChild("KSMove"); if bv then bv:Destroy() end end)
             task.wait(2)
@@ -1043,7 +1117,12 @@ function Core.stop()
     Core.running, Core.waitingForFireflies = false, false
     Fireflies.reset()
 end
-function Core.toggle(on) Core.farmOn = on; if on then Core.start() else Core.stop() end end
+function Core.toggle(on)
+    if on and Core.stopped then return end
+    Core.farmOn, Cfg.flags._farmWasOn = on, on == true
+    if on then Core.start() else Core.stop() end
+    if Core.checkpoint then pcall(Core.checkpoint) end
+end
 -- Robo Bear rounds are played by the farm loop even with Auto Farm OFF: start it for the
 -- round, stop it again afterwards (unless you have Auto Farm on yourself)
 loop(function()

@@ -141,6 +141,10 @@ function G.plan(goal, qty)
     local plan = { goal = goal, qty = qty, base = {}, blend = {}, honey = 0, other = {}, how = nil }
     plan.stock = { MagicBean = inv.MagicBean, Stinger = inv.Stinger, Gumdrops = inv.Gumdrops }
     local gk = key(goal)
+    -- Output goals count the entire stock. Ingredients count only the spendable part.
+    for k, n in pairs(inv) do
+        if k ~= gk then inv[k] = math.max(0, n - A.materials.keep(k)) end
+    end
     if materialGoal(gk) then
         plan.how, plan.honeyNow = "material", honeyNow
         plan.goalHave = inv[gk] or 0
@@ -211,7 +215,7 @@ function G.requirements(goal, qty)
         out.how, out.honey, list = "buy", c.honey or 0, c.items
     end
     for _, it in ipairs(list or {}) do
-        out.items[#out.items + 1] = { name = it.type, have = tonumber(inv[it.type]) or 0, need = it.amount }
+        out.items[#out.items + 1] = { name = it.type, have = A.materials.free(inv, it.type), need = it.amount }
     end
     return out
 end
@@ -246,6 +250,44 @@ local function restore()
     if core then core.goalField = nil end
 end
 G.restore = restore
+function G.savedFlags(flags)
+    -- Temporary switches belonging to a goal must not become permanent after a rejoin.
+    for k, s in pairs(saved or {}) do flags[k] = s.v end
+end
+function G.queue()
+    local f = Cfg.flags
+    if type(f.goalQueue) ~= "table" then f.goalQueue = {} end
+    return f.goalQueue
+end
+function G.enqueue(name, qty, priority)
+    local q = G.queue()
+    if not name or name == "" or #q >= 12 then return false end
+    local entry = {name=name, qty=math.clamp(math.floor(tonumber(qty) or 1),1,1000000),
+        priority=math.clamp(math.floor(tonumber(priority) or 5),1,9)}
+    local i = #q+1
+    while i > 1 and q[i-1].priority > entry.priority do i -= 1 end
+    table.insert(q,i,entry)
+    if G.checkpoint then pcall(G.checkpoint) end
+    return true
+end
+function G.nextGoal()
+    local f, q = Cfg.flags, G.queue()
+    if f.itemGoalOn or not q[1] then return false end
+    restore()
+    local entry = table.remove(q,1)
+    f.itemGoal, f.itemGoalQty = entry.name, entry.qty
+    f.itemGoalByRoute, f.itemGoalOn = false, true
+    G.status, G.lines = "starting " .. entry.name, {}
+    if G.checkpoint then pcall(G.checkpoint) end
+    return true
+end
+local function finish(plan)
+    local f = Cfg.flags
+    if f.itemGoal ~= plan.goal or not f.itemGoalOn or (tonumber(f.itemGoalQty) or 1) ~= plan.qty then return end
+    f.itemGoalOn, f.itemGoalByRoute = false, false
+    restore()
+    if not G.nextGoal() and G.checkpoint then pcall(G.checkpoint) end
+end
 
 -- blender free? a finished order is collected first (StopOrder), like Auto Blender does
 local function blenderIdle(st)
@@ -303,10 +345,19 @@ end
 
 local function fieldTarget(missing, core)
     if not core then return end
+    -- Keep gathering a needed fruit on this field instead of crossing the map.
+    -- Incidental sources (e.g. Stingers) must not starve a farmable ingredient.
+    local best, score
     for _, m in ipairs(missing) do
         local src = SOURCES[m.k]
-        if m.n > 0 and src and src.field and core.fieldOpen(src.field) then return m end
+        if m.n > 0 and src and src.field and core.fieldOpen(src.field) then
+            local incidental = m.k == "Stinger" or m.k == "MoonCharm" or m.k == "Gumdrops"
+            local value = (incidental and 0 or 4) + (core.targetField == src.field and 2 or 0)
+                + (core.goalField == src.field and 1 or 0)
+            if not best or value > score then best, score = m, value end
+        end
     end
+    return best
 end
 
 -- A saved goal can load before the new core is published. Resolve just the
@@ -327,13 +378,20 @@ local function step(dry)
     local goal = f.itemGoal
     if not goal or goal == "" then G.status = "pick an item"; return end
     local plan = G.plan(goal, f.itemGoalQty)
-    if not dry then rememberMoonGoal(plan) end
+    local function valid()
+        return f.itemGoalOn and f.itemGoal == goal and (tonumber(f.itemGoalQty) or 1) == plan.qty
+            and (not getgenv or getgenv().PollenixSID == SID)
+    end
+    if not dry then
+        if not valid() then return end
+        rememberMoonGoal(plan)
+    end
     local lines = {}
     G.lastPlan, G.blending = plan, nil
     if plan.owned then
         G.status = "done: you already have " .. goal
         G.lines = {}
-        if f.itemGoalOn and not dry then f.itemGoalOn = false; restore() end
+        if not dry then finish(plan) end
         return
     end
     if plan.how == "unknown" then
@@ -361,7 +419,9 @@ local function step(dry)
                 if n >= 1 then
                     local total = honeyPrice(m.k, n)
                     if total and total <= have then
-                        pcall(A.buy, m.k, n, "Eggs")
+                        if not valid() then return end
+                        local ok,result = pcall(A.buy, m.k, n, "Eggs")
+                        if not ok or result == false then continue end
                         lines[#lines + 1] = ("bought %dx %s for %s honey"):format(n, m.k, fmtH(total))
                         task.wait(1); st = Hive.stats(0) or st
                         m.n = m.n - n
@@ -388,18 +448,20 @@ local function step(dry)
     end
     if plan.how == "material" and (not missing[1] or missing[1].n <= 0) then
         G.status, G.lines = "done: " .. goal, lines
-        if not dry then f.itemGoalOn = false; restore() end
+        if not dry then finish(plan) end
         return
     end
     -- blend whatever we can now (deepest first, the blender has to be free)
     local blended
+    if not dry and not valid() then return end
     if not dry and blenderIdle(st) then
         local inv = st.Eggs or {}
         for _, b in ipairs(plan.blend) do
             local can = b.count
-            for _, ing in ipairs(b.ings) do can = math.min(can, math.floor((tonumber(inv[ing.type]) or 0) / ing.amount)) end
+            for _, ing in ipairs(b.ings) do can = math.min(can, math.floor(A.materials.free(inv, ing.type) / ing.amount)) end
             if can > 0 then
-                pcall(A.blend, b.recipe, can)
+                local ok,result = pcall(A.blend, b.recipe, can)
+                if not ok or result == false then continue end
                 blended = ("blending %dx %s"):format(can, b.recipe)
                 break
             end
@@ -414,23 +476,26 @@ local function step(dry)
             if (plan.goalCount or 0) <= 0 then
                 G.status = "done: you have " .. tostring(plan.goalHave) .. "x " .. goal
                 hook("Item Goal done: " .. tostring(plan.goalHave) .. "x " .. goal)
-                f.itemGoalOn = false; restore(); return
+                finish(plan); return
             elseif blenderIdle(st) then
-                pcall(A.blend, key(goal), plan.goalCount)
-                blended = ("blending %dx %s (the goal)"):format(plan.goalCount, goal)
+                if not valid() then return end
+                local ok,result = pcall(A.blend, key(goal), plan.goalCount)
+                if ok and result ~= false then blended = ("blending %dx %s (the goal)"):format(plan.goalCount, goal) end
             end
         elseif honeyOk then
             local cat = plan.cat or categoryOf(goal)
-            local ok, res = pcall(A.buy, goal, f.itemGoalQty or 1, cat)
+            if not valid() then return end
+            local ok, res = pcall(A.buy, goal, plan.qty, cat)
             if ok and res ~= false then
                 G.status = "bought " .. goal .. " (" .. tostring(cat) .. ")"
                 hook("Item Goal: bought " .. goal)
                 G.lines = {}
-                f.itemGoalOn = false; restore(); return
+                finish(plan); return
             end
             lines[#lines + 1] = "buying failed: " .. tostring(res)
         end
     end
+    if not dry and not valid() then return end
     -- go get the first base material that has a known source
     local core = getgenv and getgenv().Pollenix
     local boost = {}
@@ -479,14 +544,21 @@ local function step(dry)
     G.status = blended or (G.blending and ("blender busy: " .. G.blending)) or (focus and ("collecting " .. focus.k) or (#missing > 0 and "missing items with no known source")
         or (not honeyOk and "waiting for honey") or "working")
 end
-G.step = step
+local working = false
+function G.step(dry)
+    if working then return end
+    working = true
+    local ok,err = pcall(step,dry)
+    working = false
+    if not ok then error(err,0) end
+end
 
 task.spawn(function()
     local was = false
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.itemGoalOn then
             was = true
-            local ok, err = pcall(step)
+            local ok, err = pcall(G.step)
             if not ok then G.status = "error: " .. tostring(err) end
         elseif was or saved then          -- also when a route started / stopped it between two checks
             was = false

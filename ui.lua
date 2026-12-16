@@ -886,7 +886,7 @@ local function dropdown(page,text,values,default,cb)
         if not open then filter.Text=""; open=true; build(); setOpen(true); if searchable then filter:CaptureFocus() end
         else setOpen(false) end
     end)
-    return r
+    return r,box
 end
 -- multi-select: tick any number of values; the set lives in Cfg.flags[key] as { [value] = true }
 local function multiselect(page,text,values,key,cb)
@@ -945,7 +945,7 @@ local function input(page,text,default,cb)
     local box=make("TextBox",{Size=UDim2.fromOffset(110,26),Position=UDim2.new(1,-122,0.5,-13),BackgroundColor3=T.panel2,Text=tostring(default or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false},r)
     corner(box,7); stroke(box,T.stroke)
     box.FocusLost:Connect(function() if cb then task.spawn(cb,box.Text) end end)
-    return r
+    return r,box
 end
 -- flag toggle shorthand (stores to Cfg.flags[key])
 -- both follow Cfg.flags live (presets / quests flip flags from code, the switch must show it)
@@ -1344,6 +1344,18 @@ end)
 button(pHome,"Reset Session Stats",function() if Stats then Stats.reset(); toast("Session stats reset","Counting from zero again.","good") end end)
 -- (the separate SSB text stats are gone: the webhook message + StatMonitor image cover them)
 Cfg.flags.statsDiscord=false
+do
+    section(pHome,"Overnight Report")
+    info(pHome,"22:00 to 08:00 local time. Each account saves its own report in Pollenix_bridge. Inventory changes are sampled every 10 seconds.")
+    ft(pHome,"Send morning report to Discord","overnightDiscord")
+    local night=info(pHome,"Waiting for a sample")
+    task.spawn(function()
+        while night.Parent and Stats do
+            night.Text=Stats.reportError or table.concat(Stats.overnight(),"\n")
+            task.wait(10)
+        end
+    end)
+end
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
 info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
 button(pHome,"Redeem Codes",function() toast("Redeeming codes...","Every known code is tried once.",nil); A.redeemAll() end)
@@ -1357,14 +1369,22 @@ bFavor=button(pHome,"Check Windy Favor",function()
     if tonumber(wf) then toast("Windy Favor: "..spacedNum(wf),"",tonumber(wf)>0 and "good" or nil)
     else toast("Windy Favor: ?","The game didn't report it right now - try again in a moment.","warn") end
 end)
-section(pHome,"Boss Timers")
+section(pHome,"Boss Tracker")
 -- {label, spawner key in stats.MonsterTimes, respawn cooldown in seconds}
-local BOSSES={{"Commando Chick","Commando Chick",1800},{"Coconut Crab","CoconutCrab",129600},{"Tunnel Bear","TunnelBear",172800},{"Stump Snail","StumpSnail",345600},{"King Beetle","King Beetle Cave",86400}}
+local BOSSES={{"Commando Chick","Commando Chick",1800},{"Coconut Crab","CoconutCrab",129600},{"Tunnel Bear","TunnelBear",172800},{"Stump Snail","StumpSnail",345600},{"King Beetle","King Beetle Cave",86400},{"Mondo Chick"}}
 local lBoss={}
 for _,b in ipairs(BOSSES) do lBoss[b[1]]=info(pHome,b[1]..": \u{2014}") end
 local function shortN(n) n=tonumber(n); if not n then return "?" end local u={"","K","M","B","T","Qa"} local i=1 while n>=1000 and i<#u do n=n/1000 i=i+1 end return (i==1 and tostring(math.floor(n)) or string.format("%.2f%s",n,u[i])) end
 -- boss timer: last kill time (stats.MonsterTimes) + respawn cooldown; spawner label as fallback
 local function bossTimer(b)
+    if b[1]=="Mondo Chick" then
+        local now=os.date("*t")
+        local mons=workspace:FindFirstChild("Monsters")
+        for _,mob in ipairs(mons and mons:GetChildren() or {}) do
+            if mob.Name:find("Mondo Chick",1,true) then return "Spawned" end
+        end
+        return now.min<18 and "Spawn window" or "Next window in "..hms(3600-now.min*60-now.sec)
+    end
     local st=Hive.stats(30)
     local mt=st and st.MonsterTimes
     local last=mt and tonumber(mt[b[2]])
@@ -1476,7 +1496,9 @@ task.spawn(function()
         elseif h and hBase then lDaily.Text="Daily Honey: "..shortN(h-hBase) end
         for _,b in ipairs(BOSSES) do
             local ok,t=pcall(bossTimer,b)
-            lBoss[b[1]].Text=b[1]..": "..((ok and t) or "\u{2014}")
+            local enabled=Cfg.flags["boss_"..(b[1]=="Coconut Crab" and "Crab" or b[1])]
+            lBoss[b[1]].Text=b[1].."  /  "..((ok and t) or "Unknown").."  /  "..(enabled and "Tracking" or "Off")
+            lBoss[b[1]].TextColor3=enabled and t=="Ready" and T.accent or T.sub
         end
         task.wait(1)
     end
@@ -1556,8 +1578,8 @@ local Goals=req("itemgoals")
 local pIG=addTab("Item Goals")
 section(pIG,"Item Goals")
 info(pIG,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials; Tickets only with the switches under Spend Tickets, Robux never.")
-dropdown(pIG,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
-input(pIG,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
+local _,goalBox=dropdown(pIG,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Goals.restore(); Cfg.flags.itemGoalByRoute=false; Cfg.flags.itemGoal=v end)
+local _,qtyBox=input(pIG,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
 ft(pIG,"Go For Item Goal","itemGoalOn")
 ft(pIG,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
 fs(pIG,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
@@ -1583,6 +1605,8 @@ local lIGl={}
 for i=1,6 do lIGl[i]=label(pIG,"") end
 task.spawn(function()
     while lIG.Parent do
+        goalBox.Text=Cfg.flags.itemGoal or "Pick an item"
+        if not qtyBox:IsFocused() then qtyBox.Text=tostring(Cfg.flags.itemGoalQty or 1) end
         local status="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
         local missing=Goals.missingMoonCharms()
         if missing>0 then
@@ -1594,6 +1618,64 @@ task.spawn(function()
         task.wait(2)
     end
 end)
+do
+    section(pIG,"Goal Queue")
+    info(pIG,"Finish the current goal first. Lower numbers run first, with ties in insertion order. Pausing keeps the queue.")
+    local name,qty,priority=nil,1,5
+    dropdown(pIG,"Next item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,"Pick an item",function(v) name=v end)
+    input(pIG,"Quantity",1,function(v) qty=tonumber(v) or 1 end)
+    slider(pIG,"Priority",1,9,5,function(v) priority=v end)
+    local list=info(pIG,"Queue empty")
+    button(pIG,"Add to queue",function()
+        if not Goals.enqueue(name,qty,priority) then toast("Goal queue","Pick an item. The queue holds up to 12 goals.","warn") end
+    end)
+    button(pIG,"Start next queued goal",function()
+        if not Goals.nextGoal() then toast("Goal queue","Pause the active goal first and make sure the queue has an item.","warn") end
+    end)
+    local idx=1
+    input(pIG,"Queue position to remove",1,function(v) idx=math.floor(tonumber(v) or 0) end)
+    button(pIG,"Remove queued goal",function()
+        local q=Goals.queue()
+        if q[idx] then table.remove(q,idx); if Goals.checkpoint then pcall(Goals.checkpoint) end end
+    end)
+    section(pIG,"Material Reserves")
+    info(pIG,"Keep these amounts when buying gear or crafting in either blender queue. Other uses such as feeding bees are separate. Set zero to clear.")
+    local reserves=Cfg.flags.materialReserves or {}
+    Cfg.flags.materialReserves=reserves
+    local selected="MoonCharm"
+    local amountBox
+    dropdown(pIG,"Material",function()
+        local names,seen={},{}
+        local function add(k)
+            if not seen[k] and A.allowedMaterial(k) then table.insert(names,k); seen[k]=true end
+        end
+        for k in pairs(Goals.SOURCES) do add(k) end
+        for k in pairs(Goals.BLENDABLE) do add(k) end
+        for k in pairs((Hive.stats(5) or {}).Eggs or {}) do add(k) end
+        for k in pairs(reserves) do add(k) end
+        table.sort(names)
+        return names
+    end,selected,function(v) selected=v; amountBox.Text=tostring(reserves[v] or 0) end)
+    local _,box=input(pIG,"Keep at least",reserves[selected] or 0,function(v)
+        local n=tonumber(v)
+        if n and n>=0 and n<=1e9 then reserves[selected]=n>=1 and math.floor(n) or nil end
+        amountBox.Text=tostring(reserves[selected] or 0)
+        if Goals.checkpoint then pcall(Goals.checkpoint) end
+    end)
+    amountBox=box
+    local limits=info(pIG,"No material reserves")
+    task.spawn(function()
+        while list.Parent do
+            local lines,items={},{}
+            for i,g in ipairs(Goals.queue()) do lines[i]=("%d. %s x%d  (priority %d)"):format(i,g.name,g.qty,g.priority) end
+            for k,n in pairs(reserves) do table.insert(items,k.." "..spacedNum(n)) end
+            table.sort(items)
+            list.Text=#lines>0 and table.concat(lines,"\n") or "Queue empty"
+            limits.Text=#items>0 and table.concat(items,"  /  ") or "No material reserves"
+            task.wait(1)
+        end
+    end)
+end
 section(pIG,"Spend Tickets")
 info(pIG,"Buy only missing Item Goal materials: Magic Beans for sprouts, Stingers and Gumdrops. Pick MagicBean as a goal to stock up. Blender speed-up applies to any active order. Both options start off and share the reserve. Drag a slider or click its number and press Enter to set an exact value.")
 ft(pIG,"Buy items with Tickets","tkItems")
@@ -2029,7 +2111,7 @@ end
 do
 local pMisc=addTab("Miscellaneous","misc")
 section(pMisc,"Performance")
-ft(pMisc,"Save CPU","savecpu")
+ft(pMisc,"Performance Mode (Save CPU)","savecpu")
 ft(pMisc,"Hide Tokens","hidetokens")
 ft(pMisc,"Hide Frogs","hidefrogs")
 ft(pMisc,"Hide Decoration","hidedeco")
@@ -2216,8 +2298,17 @@ local function snapshot()
     for k,v in pairs(Cfg.flags) do
         if not TRANSIENT[k] and not qo[k] then copy.flags[k]=v end
     end
+    req("itemgoals").savedFlags(copy.flags)
     return copy
 end
+-- Persist a manual pause and a queue handoff before the next periodic save.
+local function checkpoint()
+    if Cfg.flags.autosave ~= false and not Core.stopped and writefile and getgenv and getgenv().PollenixCfgFile then
+        writefile(getgenv().PollenixCfgFile, HttpSvc:JSONEncode(snapshot()))
+    end
+end
+Core.checkpoint=checkpoint
+req("itemgoals").checkpoint=checkpoint
 local function saveTo(name)
     if not writefile then return false end
     return pcall(function() writefile("KittySense_"..name..".json", HttpSvc:JSONEncode(snapshot())) end)

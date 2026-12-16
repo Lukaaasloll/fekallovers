@@ -69,3 +69,23 @@ token(-30, "Blueberry")
 stopped.sample()
 stopped.collect(function() return false end, function() error("paused farm moved") end)
 print("Mob loot passed: two kills, early and delayed drops, old items, ability tokens, height, range, pause")
+
+objects, player = {}, pos(0)
+local encounter = start(center,size)
+local bug = mob(5)
+encounter.watch(bug,bug,bug)
+bug.Health=0
+local blocked, stalled, good = token(4,"Ticket"), token(10,"Blueberry"), token(18,"Ticket")
+encounter.sample()
+local count, skips = 0, {}
+local t0 = now
+encounter.collect(active,function(pt)
+    if pt == stalled.Position then count+=1 else walk(pt) end
+end,{
+    blocked=function(_,pt) return pt==blocked.Position and "PineappleEgg" or nil end,
+    mark=function() end,
+    skip=function(_,reason) skips[reason]=true end,
+})
+assert(skips.PineappleEgg and skips["no progress"] and count==1)
+assert(picked[good] and not picked[blocked] and now-t0<3)
+print("Drop recovery passed: blocked and stalled drops skipped, reachable drop collected")

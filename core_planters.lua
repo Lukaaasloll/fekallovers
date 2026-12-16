@@ -44,10 +44,17 @@ local function plantFor(nectar, mine)
     local allowedF = setOf(f.allowedFields)
     local taken = {}
     for _, pl in ipairs(mine) do local z = zoneAt(pl.pos); if z then taken[z] = true end end
-    local field
+    local field, bestDist
+    local pos = S.position()
     for _, fn in ipairs(NECTAR_FIELDS[nectar]) do
         -- only fields your bee count has unlocked (a 17-bee alt was sent towards Coconut / Pepper)
-        if (not allowedF or allowedF[fn]) and not taken[fn] and Core.fieldOpen(fn) then field = fn; break end
+        if (not allowedF or allowedF[fn]) and not taken[fn] and Core.fieldOpen(fn) then
+            local center = fieldInfo(fn)
+            if center then
+                local dist = pos and (center-pos).Magnitude or 0
+                if not bestDist or dist < bestDist then field, bestDist = fn, dist end
+            end
+        end
     end
     if not field then return false, "no allowed free field for " .. nectar end
     local allowedP = setOf(f.allowedPlanters)
@@ -69,7 +76,9 @@ local function plantFor(nectar, mine)
     if not center then return false, "unknown field " .. field end
     Core.paused, Core.pauseWhat = true, "Planting " .. pick .. " in " .. field
     local okRun = pcall(function()
-        Move.tweenTo(center); task.wait(0.6)
+        if zoneAt(S.position()) ~= field and not Move.tweenTo(center) then return end
+        task.wait(0.6)
+        if Combat.busy or not f.autoplanters or zoneAt(S.position()) ~= field then return end
         A.placePlanter(pick); task.wait(2)
         if f.glitter then pcall(A.useActive, "Glitter") end
     end)
@@ -95,10 +104,20 @@ loop(function()
                 local minp = tonumber(Cfg.flags["min_" .. n]) or 80
                 if Cfg.flags["nectar_" .. n] and not growing[n] and (lv[n] or 0) < minp then want[#want + 1] = n end
             end
-            table.sort(want, function(a, b) return (tonumber(Cfg.flags["prio_" .. a]) or 5) < (tonumber(Cfg.flags["prio_" .. b]) or 5) end)
-            if want[1] and #mine < 3 then
-                local ok, why = plantFor(want[1], mine)
-                if not ok and why then Core.planterStatus = os.date("%H:%M ") .. why end
+            table.sort(want, function(a, b)
+                local x, y = tonumber(Cfg.flags["prio_" .. a]) or 5, tonumber(Cfg.flags["prio_" .. b]) or 5
+                if x ~= y then return x < y end
+                local da = (tonumber(Cfg.flags["min_" .. a]) or 80) - (lv[a] or 0)
+                local db = (tonumber(Cfg.flags["min_" .. b]) or 80) - (lv[b] or 0)
+                if da ~= db then return da > db end
+                return a < b
+            end)
+            if #mine < 3 and not Move.travelGen then
+                for _, nectar in ipairs(want) do
+                    local ok, why = plantFor(nectar, mine)
+                    if ok or not why then break end
+                    Core.planterStatus = os.date("%H:%M ") .. why
+                end
             end
         end
         task.wait(45)

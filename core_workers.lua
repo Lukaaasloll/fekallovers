@@ -181,39 +181,6 @@ loop(function()
     end
 end)
 
--- Convert Hive Balloon: every N minutes (setting), while farming, go to YOUR hive and make honey until the
--- balloon is converted (it disappears). Before: it read the balloon's pollen number as "minutes", so it
--- fired every 5 s, flew up to the balloon itself and straight back - the jumping at the balloon.
-local lastBalloon = os.time()
-loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
-        if Cfg.flags.convballoon and Core.running and not Core.converting and not Core.paused
-            and not Combat.busy and not Core.roboRound and S.alive() then
-            local pol, part = S.balloon()
-            local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
-            local hive = S.hivePosition()
-            if part and hive and (pol or 0) > 0 and os.time() - lastBalloon >= every then
-                lastBalloon = os.time()
-                Core.converting = true
-                pcall(function()
-                    Move.tweenTo(hive); task.wait(0.4)
-                    if not S.isMakingHoney() then A.toggleHoney() end
-                    local t0 = os.clock()
-                    while live() and S.alive() and os.clock() - t0 < 180 do
-                        task.wait(1)
-                        local _, still = S.balloon()
-                        if not still then break end
-                        if not S.isMakingHoney() then pcall(A.toggleHoney) end
-                    end
-                    if S.isMakingHoney() then pcall(A.toggleHoney) end
-                end)
-                Core.converting = false
-            end
-        end
-        task.wait(5)
-    end
-end)
-
 -- Auto Claim Badges: a badge tier you have reached (Bamboo Badge - Junior, ...) is claimed like pressing its
 -- button in the Badges menu (Badges.ClientCollect = BadgeEvent "Collect"; the game's GetSetData says when)
 loop(function()
@@ -295,7 +262,7 @@ local function blendCount(recipe, st)
     local eggs = (st and st.Eggs) or {}
     local n = math.huge
     for _, ing in ipairs(r.Ingredients or {}) do
-        n = math.min(n, math.floor((tonumber(eggs[ing.Type]) or 0) / math.max(1, ing.Amount or 1)))
+        n = math.min(n, math.floor(A.materials.free(eggs, ing.Type) / math.max(1, ing.Amount or 1)))
     end
     if n == math.huge then n = fixed end
     if method == "Fixed" then n = math.min(n, fixed) end
@@ -334,8 +301,8 @@ loop(function()
                         Core._blendIdx = Core._blendIdx % #q + 1
                         local recipe = q[Core._blendIdx]
                         local n = blendCount(recipe, st)
-                        if n > 0 then
-                            A.blend(recipe, n); Hive.stats(0)
+                        if n > 0 and A.blend(recipe, n) ~= false then
+                            Hive.stats(0)
                             Core.blenderStatus = os.date("%H:%M ") .. "blending " .. n .. "x " .. recipe
                             placed = true
                             break

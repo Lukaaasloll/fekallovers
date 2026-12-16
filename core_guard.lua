@@ -14,6 +14,13 @@ task.spawn(function()
     end)
 end)
 
+task.spawn(function()
+    while not getgenv or getgenv().PollenixSID == SID do
+        if Core.running then pcall(Core.fieldMotion.sample, Core, Combat) end
+        task.wait(0.5)
+    end
+end)
+
 -- Void / stuck watchdog: if we fall through the map (or get stuck), return to the hive
 task.spawn(function()
     local lastPos, stuckT = nil, 0
@@ -25,7 +32,7 @@ task.spawn(function()
                 if p.Y < -50 then
                     local hive = S.hivePosition()
                     if hive then pcall(function() Move.tweenTo(hive) end) end
-                elseif Core.waitingForFireflies then
+                elseif Core.waitingForFireflies or Move.travelGen or Core.roboRound then
                     -- Standing on the last landing field between swarms is intentional.
                     stuckT = 0
                 elseif lastPos and (p - lastPos).Magnitude < 1 then
@@ -33,7 +40,11 @@ task.spawn(function()
                     if stuckT >= 12 then  -- no movement for 12s while farming
                         local field = Core.farmField()
                         local c = field and fieldInfo(field)
-                        if c and not Move.travelGen then pcall(function() Move.tweenTo(c) end) end
+                        if c and not Move.travelGen then
+                            Core.fieldMotion.incident("watchdog return to center")
+                            Core.fieldMotion.attempts += 1
+                            pcall(function() Move.tweenTo(c) end)
+                        end
                         stuckT = 0
                     end
                 else
@@ -55,17 +66,27 @@ local function hideTree(root)
     end
     if root:IsA("BasePart") then hidePart(root) end
 end
+local hiddenFx = setmetatable({}, {__mode="k"})
+local function restoreFx()
+    for d in pairs(hiddenFx) do
+        pcall(function() if d.Parent then d.Enabled = true end end)
+        hiddenFx[d] = nil
+    end
+end
 local function fxOff(d)
     local f = Cfg.flags
     if (f.hidefx or f.savecpu) and (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam")
         or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles")) then
-        pcall(function() d.Enabled = false end)
+        pcall(function() if d.Enabled then hiddenFx[d] = true; d.Enabled = false end end)
     end
 end
 task.spawn(function()
     -- full workspace sweep only when the toggle turns on (100k+ objects), afterwards just new ones
-    local swept, qualitySet = false, false
-    workspace.DescendantAdded:Connect(function(d)
+    local swept, quality, nextHide = false, nil, 0
+    local function restoreQuality()
+        if quality then pcall(function() settings().Rendering.QualityLevel = quality end); quality = nil end
+    end
+    local connection = workspace.DescendantAdded:Connect(function(d)
         if getgenv and getgenv().PollenixSID ~= SID then return end
         if swept and (Cfg.flags.hidefx or Cfg.flags.savecpu) then fxOff(d) end
     end)
@@ -74,16 +95,24 @@ task.spawn(function()
         if (f.hidefx or f.savecpu) and not swept then
             for i, d in ipairs(workspace:GetDescendants()) do
                 fxOff(d)
-                if i % 5000 == 0 then task.wait() end
+                if i % 5000 == 0 then
+                    task.wait()
+                    if getgenv and getgenv().PollenixSID ~= SID then break end
+                end
             end
             swept = true
-        elseif not (f.hidefx or f.savecpu) then
+        elseif swept and not (f.hidefx or f.savecpu) then
             swept = false
+            restoreFx()
         end
-        if f.savecpu and not qualitySet then
-            pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
-            qualitySet = true
-        end
+        if f.savecpu and not quality then
+            pcall(function()
+                quality = settings().Rendering.QualityLevel
+                settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+            end)
+        elseif not f.savecpu then restoreQuality() end
+        if os.clock() < nextHide then task.wait(2); continue end
+        nextHide = os.clock() + 10
         if f.hidefrogs then
             local fr = workspace:FindFirstChild("Frogs")
             if fr then hideTree(fr) end
@@ -92,8 +121,11 @@ task.spawn(function()
             local deco = workspace:FindFirstChild("Decorations")
             if deco then hideTree(deco) end
         end
-        task.wait(10)
+        task.wait(2)
     end
+    connection:Disconnect()
+    restoreFx()
+    restoreQuality()
 end)
 -- Hide Tokens: tokens spawn constantly, so this runs every second (collection uses
 -- positions, not visibility, so farming is unaffected)

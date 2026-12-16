@@ -73,6 +73,20 @@ sess.hist = type(sess.hist) == "table" and sess.hist or {}
 if h0 then table.insert(sess.hist, { os.time(), h0 }) end
 function St.history() return sess.hist end
 St.session = sess
+local Report = req("nightreport")
+sess.timing = sess.timing or Report.new("session")
+local account = game:GetService("Players").LocalPlayer.Name
+local nightPath = DIR .. "/overnight_" .. account
+local night, previous
+pcall(function()
+    if isfile(nightPath .. ".json") then
+        local state = HttpService:JSONDecode(readfile(nightPath .. ".json"))
+        if state.account == account then night, previous = state.night, state.previous end
+    end
+end)
+function St.overnight()
+    return night and Report.lines(night,account,short) or {"Recording starts at 22:00."}
+end
 -- honey made this session: honey now minus the start, spending left out (buying gear / Royal Jelly does
 -- not make the farm look slower: every drop of honey goes to sess.spent and moves the start down)
 local function madeNow(hn) return (hn or 0) - (sess.startHoney or hn or 0) end
@@ -107,10 +121,15 @@ function St.lines()
     end
     if (tonumber(sess.spent) or 0) > 0 then lines[#lines + 1] = "Honey spent: " .. short(sess.spent) end
     lines[#lines + 1] = "Honey now: " .. short(hn)
+    lines[#lines+1] = Report.split(sess.timing)
+    local d = Core.fieldMotion
+    lines[#lines+1] = ("Recovery attempts %d / Skipped drops %d (this load)"):format(d.attempts,d.skipped)
+    if d.last then lines[#lines+1] = d.last end
     return lines
 end
 
 function St.reset()
+    sess.timing = Report.new("session")
     local hn = honey() or 0
     sess.start, sess.startHoney, sess.fields, sess.rejoins, sess.hist, sess.spent = os.time(), hn, {}, 0, { { os.time(), hn } }, 0
     samples = { { t = os.time(), m = 0 } }
@@ -137,9 +156,52 @@ local function ssbEvent(ev)
 end
 St.ssbEvent = ssbEvent
 
+local function saveNight()
+    ensureDir()
+    writefile(nightPath .. ".json", HttpService:JSONEncode({account=account,night=night,previous=previous}))
+    writefile(nightPath .. ".txt",table.concat(St.overnight(),"\n"))
+end
+local function overnightTick(now,hn,states,tick)
+    local day = Report.window(now)
+    if night and night.day ~= day and not night.finished then
+        night.finished = true
+        saveNight()
+        if Cfg.flags.overnightDiscord and not day then
+            ssbEvent({type="stats", game="Vesper | "..account, lines=St.overnight()})
+        end
+    end
+    if not day then return end
+    if not night or night.day ~= day then night, previous = Report.new(day), nil end
+    local motion = Core.fieldMotion
+    local sample = {t=now, job=game.JobId, sid=SID, honey=hn, attempts=motion.attempts, skipped=motion.skipped,
+        kills=Core.Combat.bossKills or 0, stock=Report.snapshot((req("hive").stats(5) or {}).Eggs)}
+    Report.observe(night,states,sample,previous)
+    previous = sample
+    local f = Cfg.flags
+    if f.itemGoalOn and f.itemGoal then
+        local goals = req("itemgoals")
+        night.goal = f.itemGoal .. " / " .. tostring(goals.status)
+        if tick % 6 == 1 or night.lastGoal ~= f.itemGoal then
+            night.lastGoal, night.progress = f.itemGoal, nil
+            local ok, r = pcall(goals.requirements,f.itemGoal,f.itemGoalQty)
+            if ok and r then
+                local score, count = 0,0
+                for _,it in ipairs(r.items) do
+                    if it.need>0 then score+=math.min(1,it.have/it.need); count+=1 end
+                end
+                if count>0 then night.progress=math.floor(100*score/count) end
+            end
+        end
+        if night.progress then night.goal ..= (" / ingredients %d%%"):format(night.progress) end
+    elseif night.lastGoal then
+        night.goal = night.lastGoal .. " / " .. tostring(req("itemgoals").status)
+    end
+    if tick == 1 or tick%2 == 0 then saveNight() end
+end
+
 -- ===== resume the farm after a rejoin =====
 task.delay(12, function()
-    if alive() and Cfg.flags.resumefarm ~= false and Cfg.flags._farmWasOn and not Core.farmOn and not Core.stopped then
+    if alive() and Cfg.flags.resumefarm ~= false and Cfg.flags._farmWasOn and Core.farmOn == nil and not Core.stopped then
         pcall(Core.toggle, true)
     end
 end)
@@ -294,7 +356,13 @@ task.spawn(function()
             end
             lastH = hn
         end
-        if hn then pcall(statLog, now, hn, table.concat(states)) end
+        local sequence = table.concat(states)
+        Report.activity(sess.timing,sequence)
+        if hn then
+            pcall(statLog, now, hn, sequence)
+            local ok,err = pcall(overnightTick,now,hn,sequence,tick)
+            St.reportError = not ok and tostring(err) or nil
+        end
         if tick % 6 == 0 and hn then
             samples[#samples + 1] = { t = now, m = madeNow(hn) }
             while #samples > 61 do table.remove(samples, 1) end

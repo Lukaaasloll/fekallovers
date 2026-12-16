@@ -64,7 +64,7 @@ return function(center, size)
         return false
     end
 
-    function encounter.collect(active, moveTo)
+    function encounter.collect(active, moveTo, motion)
         if #deaths == 0 then return end
         local deadline, tries = os.clock() + 12, {}
         while active() and os.clock() < deadline do
@@ -75,17 +75,37 @@ return function(center, size)
             for token, time in pairs(born) do
                 if (tries[token] or 0) < 2 and matches(token, time) then
                     local d = distance(here, token.Position)
-                    if not nearest or d < nearest then best, nearest = token, d end
+                    if not nearest or d < nearest then
+                        local hit = motion and motion.blocked(here, token.Position)
+                        if hit then
+                            tries[token] = 2
+                            motion.skip(token.Position, hit)
+                        else
+                            best, nearest = token, d
+                        end
+                    end
                 end
             end
             if best then
                 tries[best] = (tries[best] or 0) + 1
+                if motion then motion.mark("drop " .. tostring(Tok.name(best) or "item"), best.Position) end
                 moveTo(best.Position)
+                local progress, closest = os.clock(), nearest
                 local stop = math.min(deadline, os.clock() + 2.5)
                 while best.Parent and active() and os.clock() < stop do
                     if os.clock() - deaths[#deaths].time < 2.5 then scan(os.clock()) end
                     local pos = S.position()
-                    if not pos or distance(pos, best.Position) <= 2 then break end
+                    if not pos then break end
+                    local remaining = distance(pos, best.Position)
+                    if remaining <= 3 then tries[best] = 2; break end
+                    if remaining < closest - 0.5 then
+                        progress, closest = os.clock(), remaining
+                    elseif os.clock() - progress > 0.8 then
+                        tries[best] = 2
+                        if motion then motion.skip(best.Position, "no progress") end
+                        moveTo(pos)
+                        break
+                    end
                     task.wait(0.06)
                 end
                 task.wait(0.1)

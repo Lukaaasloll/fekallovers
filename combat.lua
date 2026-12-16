@@ -1273,7 +1273,7 @@ function C.run()
                     -- bosses before Vicious / Windy / Stick Bug, the nearest first; stay on the current fight
                     local d = myRoot and (m.root.Position - myRoot.Position).Magnitude or 0
                     local score = (kind == "boss" and 0 or 10000) + d - (base == C.fightName and 5000 or 0)
-                    if not bestScore or score < bestScore then target, bestScore = m, score end
+                    if not bestScore or score < bestScore then target, bestScore = m, score; target.isBoss = kind == "boss" end
                 end
             end
         end
@@ -1308,6 +1308,7 @@ function C.run()
                 C.lastError = os.date("%H:%M ") .. target.name:gsub("%s*%(.*$", "") .. " vanished without being killed (it reset)"
             elseif not alive(target) and S.alive() then
                 C.kills[base] = (C.kills[base] or 0) + 1
+                if target.isBoss then C.bossKills = (C.bossKills or 0) + 1 end
                 if Hook and Hook.event and Cfg.flags["whs_Send on boss kill"] then
                     pcall(Hook.event, ("Killed %s (%d this session)"):format(target.name, C.kills[base]))
                 end

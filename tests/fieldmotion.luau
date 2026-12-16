@@ -1,0 +1,24 @@
+local build=require("../fieldmotion")
+local function v(x,y,z) return {X=x,Y=y,Z=z} end
+local pos=v(0,0,0)
+local clock=0
+local path,body
+setfenv(build,setmetatable({
+    Vector3={new=v}, os={clock=function() return clock end,date=function() return tostring(clock) end},
+    getgenv=function() return {PollenixAcctTag="_Test"} end,
+    writefile=function(name,s) path,body=name,s end,
+},{__index=getfenv()}))
+local d=build(function() return {position=function() return pos end,char=function() return nil,nil,{} end} end)
+local box={pos,v(60,0,60)}
+d.blocked=function(a,b) return b.Z>0 and "PineappleEgg" or nil end
+assert(d.side(pos,v(20,0,0),box).Z==-7)
+assert(not d.side(pos,v(20,0,0),{pos,v(10,0,10)}))
+for i=0,36 do
+    clock=i
+    d.mark("point-"..i,v(i,0,i))
+    d.sample({targetField="Pineapple Patch"},{})
+end
+d.skip(pos,"PineappleEgg")
+assert(path=="Pollenix_bridge/field_issue_Test.txt" and body:find("PineappleEgg"))
+assert(body:find("point%-6 ") and not body:find("point%-5 ") and body:find("point%-36 "))
+print("Field motion passed: sidesteps, bounds, account isolation and 30-second trace")
