@@ -1,0 +1,103 @@
+-- vesper.lua - VesperMacro look: colours, the VM mark and the image assets (shared by intro.lua and ui.lua)
+-- Images are the repo's own files in assets/vesper/, cached in the executor workspace and shown with
+-- getcustomasset (no Roblox asset ids). Without getcustomasset everything falls back to plain frames.
+return function(req)
+local V = {}
+
+local function hex(h) return Color3.fromRGB(tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)) end
+V.hex = hex
+V.C = {
+    void = hex("010107"), haze = hex("271948"), haze2 = hex("130E28"),
+    panel = hex("12121C"), nav = hex("181823"), card = hex("1B1B28"), line = hex("30303E"),
+    text = hex("F5F4FF"), sub = hex("A19FB6"), accent = hex("B49AFF"), honey = hex("FFCD79"), live = hex("77DBC5"),
+    wingA = hex("B69AFF"), wingB = hex("7540E7"), lav = hex("C9B8FF"), gold = hex("FFD58A"),
+}
+
+local BASE = (getgenv and (getgenv().PollenixBase or (getgenv().PollenixHub and getgenv().PollenixHub.base)))
+    or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+local DIR = "Pollenix_assets/vesper1/"     -- bump the folder name when an image changes
+local cache = {}
+-- content id for one of the images, or nil (no getcustomasset / download failed)
+function V.asset(name)
+    if cache[name] ~= nil then return cache[name] or nil end
+    local id = false
+    pcall(function()
+        if not (getcustomasset and writefile and isfile) then return end
+        local path = DIR .. name
+        if not isfile(path) then
+            pcall(function() if makefolder then makefolder("Pollenix_assets"); makefolder("Pollenix_assets/vesper1") end end)
+            local body = game:HttpGet(BASE .. "assets/vesper/" .. name)
+            if type(body) ~= "string" or #body < 64 or body:sub(1, 1) == "<" or body:find("^404") then return end
+            writefile(path, body)
+        end
+        local cid = getcustomasset(path)
+        if type(cid) == "string" and #cid > 0 then id = cid end
+    end)
+    cache[name] = id
+    return id or nil
+end
+
+local function make(class, props, parent)
+    local x = Instance.new(class)
+    for k, v in pairs(props or {}) do x[k] = v end
+    if parent then x.Parent = parent end
+    return x
+end
+V.make = make
+
+-- the VM mark: four layers (left wing, right wing, V, star) on one square so the intro can move them apart.
+-- Returns { frame = holder, ml = , mr = , v = , spark = , image = true/false }
+function V.mark(parent, size, props)
+    local holder = make("Frame", { Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Name = "VesperMark" }, parent)
+    for k, v in pairs(props or {}) do holder[k] = v end
+    local out = { frame = holder, image = true }
+    local ids = { ml = V.asset("vm_ml.png"), mr = V.asset("vm_mr.png"), v = V.asset("vm_v.png"), spark = V.asset("vm_spark.png") }
+    if ids.ml and ids.mr and ids.v and ids.spark then
+        for _, n in ipairs({ "ml", "mr", "v", "spark" }) do
+            out[n] = make("ImageLabel", { Name = n, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundTransparency = 1, Image = ids[n], ScaleType = Enum.ScaleType.Fit }, holder)
+        end
+        return out
+    end
+    -- fallback: the same shapes from rotated bars (units: the 100 x 100 logo grid)
+    out.image = false
+    local s = size / 100
+    local function layer(n) local f = make("Frame", { Name = n, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }, holder); out[n] = f; return f end
+    local function bar(p, x1, y1, x2, y2, w, c1, c2)
+        local dx, dy = x2 - x1, y2 - y1
+        local f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((x1 + x2) / 2 * s, (y1 + y2) / 2 * s),
+            Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) * s, w * s), Rotation = math.deg(math.atan2(dy, dx)), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, p)
+        make("UIGradient", { Color = ColorSequence.new(c1, c2), Rotation = 0 }, f)
+        return f
+    end
+    bar(layer("ml"), 30, 24, 12, 86, 15, V.C.wingA, V.C.wingB)
+    bar(layer("mr"), 70, 24, 88, 86, 15, V.C.wingA, V.C.wingB)
+    local vl = layer("v")
+    bar(vl, 30, 24, 50, 88, 15, Color3.new(1, 1, 1), hex("B59AFF"))
+    bar(vl, 70, 24, 50, 88, 15, Color3.new(1, 1, 1), hex("B59AFF"))
+    local sp = layer("spark")
+    for _, rot in ipairs({ 0, 90 }) do
+        make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(50 * s, 21 * s), Size = UDim2.fromOffset(6 * s, 30 * s),
+            Rotation = rot, BackgroundColor3 = V.C.gold, BorderSizePixel = 0 }, sp)
+    end
+    return out
+end
+
+-- a soft round glow (image when we have it, else a faint round frame)
+function V.glow(parent, color, transparency, props)
+    local id = V.asset("glow.png")
+    local g
+    if id then
+        g = make("ImageLabel", { BackgroundTransparency = 1, Image = id, ImageColor3 = color, ImageTransparency = transparency or 0.3,
+            AnchorPoint = Vector2.new(0.5, 0.5) }, parent)
+    else
+        g = make("Frame", { BackgroundColor3 = color, BackgroundTransparency = math.max(0.75, transparency or 0.3), BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 0.5) }, parent)
+        make("UICorner", { CornerRadius = UDim.new(1, 0) }, g)
+    end
+    for k, v in pairs(props or {}) do g[k] = v end
+    return g
+end
+
+return V
+end

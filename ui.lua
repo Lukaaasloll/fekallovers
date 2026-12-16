@@ -1,4 +1,4 @@
--- ui.lua - Pollenix dashboard and settings (dark plum + honey; outline icons drawn from GUI frames)
+-- ui.lua - the Vesper menu (VesperMacro; internal names stay Pollenix): dashboard + settings, outline icons drawn from GUI frames
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
@@ -25,7 +25,8 @@ local function flag(name, on) Cfg.flags[name] = on end
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
 local THEMES = {
-    ["Pollenix"]      = {"1C1620","211922","3A2D2A","2C222F","4C3D4D","F8EDE0","C1B0BF","FFC354","EDB968","5E5061"},
+    ["Vesper"]        = {"12121C","181823","2A2540","1B1B28","30303E","F5F4FF","A19FB6","B49AFF","8F6FEA","444456"},
+    ["Plum honey"]    = {"1C1620","211922","3A2D2A","2C222F","4C3D4D","F8EDE0","C1B0BF","FFC354","EDB968","5E5061"},
     ["Matcha"]        = {"1B1F1C","1E2320","2A312C","232925","2E3530","E6EAE4","8F988F","9CC3A5","7FA388","38403A"},
     ["Lavender mist"] = {"1D1E26","20212A","2C2D3A","25262F","30323F","E7E6EE","9493A6","B4A7E6","9A8FCB","3A3B4A"},
     ["Dusty rose"]    = {"1E1A20","221D24","2E272F","262027","332B34","EDE6EA","9E929A","D9A5B8","B98A9C","3D343E"},
@@ -36,8 +37,8 @@ local THEMES = {
     ["Mono soft"]     = {"1A1A1B","1D1D1E","2D2D2F","232324","2F2F31","ECECEE","99999E","D9D9DC","B4B4B8","3A3A3D"},
     ["Mint frost"]    = {"191E1E","1C2222","2A3232","212828","2D3535","E5EDEA","90A19B","A6DCC6","86BBA5","344040"},
 }
-local DEFAULT_THEME = "Pollenix"
-local THEME_NAMES = {DEFAULT_THEME,"Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
+local DEFAULT_THEME = "Vesper"
+local THEME_NAMES = {DEFAULT_THEME,"Plum honey","Matcha","Lavender mist","Dusty rose","Honey milk","Ocean calm","Peach cream","Sky dusk","Mono soft","Mint frost"}
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
     local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
@@ -45,8 +46,12 @@ local function palette(name)
     t.on = t.accent
     return t
 end
--- the new look is plum + honey: switch everyone over once (picking another theme afterwards sticks)
-if Cfg.flags.themeV ~= 2 then Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 2 end
+-- the Vesper look: the old default (plum + honey, "Pollenix") moves to Vesper once; a theme you picked yourself stays
+if Cfg.flags.themeV ~= 3 then
+    if Cfg.flags.theme == nil or Cfg.flags.theme == "Pollenix" then Cfg.flags.theme = DEFAULT_THEME end
+    Cfg.flags.themeV = 3
+end
+if Cfg.flags.theme == "Pollenix" then Cfg.flags.theme = "Plum honey" end
 if not THEMES[Cfg.flags.theme or ""] then Cfg.flags.theme = DEFAULT_THEME end
 local T = palette(Cfg.flags.theme)
 local FONT, FONTB = Enum.Font.GothamMedium, Enum.Font.GothamBold
@@ -264,14 +269,23 @@ ICONS.chevron = function(d) d.poly(false, 7, 9.5, 12, 14.5, 17, 9.5) end
 ICONS.search = function(d) d.circle(10.5, 10.5, 6.2); d.line(15.2, 15.2, 20.5, 20.5) end
 ICONS.play = function(d) d.poly(true, 7.5, 5, 18.5, 12, 7.5, 19) end
 ICONS.stop = function(d) d.rect(6, 6, 12, 12, 2) end
-
--- Pollenix logo: three filled honey hexagons (each = three rotated bars, so no image is needed)
-local function hexFill(parent, cx, cy, r, color)
-    for _, rot in ipairs({0, 60, 120}) do
-        make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(r * math.sqrt(3), r),
-            Rotation = rot, BackgroundColor3 = color, BorderSizePixel = 0}, parent)
-    end
-end
+-- Vesper set
+ICONS.grid = function(d) d.rect(3.5, 3.5, 7.5, 7.5, 2); d.rect(13, 3.5, 7.5, 7.5, 2); d.rect(3.5, 13, 7.5, 7.5, 2); d.rect(13, 13, 7.5, 7.5, 2) end
+ICONS.leaf = function(d) d.poly(true, 5, 19, 5.5, 11, 10, 6, 19.5, 4.5, 18.5, 13, 13.5, 18, 5, 19); d.line(5, 19, 13.5, 10.5) end
+ICONS.chart = function(d) d.line(4, 20, 20, 20); d.line(7.5, 20, 7.5, 15); d.line(12, 20, 12, 11); d.line(16.5, 20, 16.5, 13); d.poly(false, 5, 10.5, 10, 6.5, 14, 8.5, 19, 4.5) end
+ICONS.shield = function(d) d.poly(true, 12, 3, 19, 5.8, 19, 12, 12, 20.5, 5, 12, 5, 5.8); d.line(12, 8.5, 12, 12.5); d.dot(12, 15.6, 1) end
+ICONS.box = function(d) d.poly(true, 12, 3, 20, 7, 20, 17, 12, 21, 4, 17, 4, 7); d.poly(false, 4, 7, 12, 11, 20, 7); d.line(12, 11, 12, 21) end
+ICONS.tools = function(d) d.line(4.5, 19.5, 13.2, 10.8); d.circle(16, 8, 3.6); d.line(19.5, 19.5, 10.5, 10.5); d.poly(false, 4, 6.5, 6.5, 4, 9.5, 7, 7, 9.5, 4, 6.5) end
+ICONS.pause = function(d) d.line(9, 6.5, 9, 17.5); d.line(15, 6.5, 15, 17.5) end
+ICONS.minus = function(d) d.line(6, 12, 18, 12) end
+ICONS.close = function(d) d.line(6.5, 6.5, 17.5, 17.5); d.line(17.5, 6.5, 6.5, 17.5) end
+ICONS.expand = function(d) d.poly(false, 13.5, 4, 20, 4, 20, 10.5); d.poly(false, 10.5, 20, 4, 20, 4, 13.5); d.line(20, 4, 14, 10); d.line(4, 20, 10, 14) end
+ICONS.drop = function(d) d.poly(true, 12, 3.5, 17, 10.5, 18, 14.5, 16, 18.5, 12, 20.5, 8, 18.5, 6, 14.5, 7, 10.5) end
+ICONS.trend = function(d) d.poly(false, 3.5, 17, 9, 11.5, 13, 15, 20, 8); d.poly(false, 15, 8, 20, 8, 20, 13) end
+ICONS.backpack = function(d) d.rect(5, 7, 14, 14, 3); d.poly(false, 9, 7, 9, 4, 15, 4, 15, 7); d.rect(8, 12.5, 8, 5, 1.5) end
+ICONS.route = function(d) d.circle(6, 18, 2.2); d.circle(18, 6, 2.2); d.poly(false, 8.2, 18, 15, 18, 17, 16, 16, 13.5, 8, 10.5, 7, 8, 9, 6, 15.8, 6) end
+ICONS.target = function(d) d.circle(12, 12, 8); d.circle(12, 12, 4); d.dot(12, 12, 1.2) end
+ICONS.menu = function(d) d.line(4, 7, 20, 7); d.line(4, 12, 20, 12); d.line(4, 17, 20, 17) end
 
 ----------------------------------------------------------------------
 -- ROOT
@@ -285,122 +299,216 @@ do local sid=getgenv and getgenv().PollenixSID
     task.spawn(function() while gui.Parent do if getgenv and getgenv().PollenixSID~=sid then gui:Destroy() break end task.wait(2) end end) end
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
+-- every connection to a service-wide event goes through `bind`, so a reload (gui destroyed) leaves nothing behind
+local binds = {}
+local function bind(sig, fn) local c=sig:Connect(fn); binds[#binds+1]=c; return c end
+gui.Destroying:Connect(function() for _,c in ipairs(binds) do pcall(function() c:Disconnect() end) end end)
 
-local WIDTH, HEIGHT, TOP, NAV = 760, 536, 56, 200
-local CONTENT_X = NAV + 20
-local win = make("Frame",{
-    Size=UDim2.fromOffset(WIDTH,HEIGHT), Position=UDim2.fromScale(0.5,0.5),
-    AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=T.panel, BorderSizePixel=0, ClipsDescendants=false,
-},gui)
-corner(win,16); stroke(win,T.stroke,1)
--- small screens: shrink the whole window to fit
-local uiScale = make("UIScale", {}, win)
-local function fitWindow()
-    local size = gui.AbsoluteSize
-    if size.X > 0 and size.Y > 0 then
-        uiScale.Scale = math.max(0.1, math.min(1, (size.X - 20) / WIDTH, (size.Y - 20) / HEIGHT))
-    end
-end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindow)
-fitWindow()
-
-local topbar = make("Frame",{Size=UDim2.new(1,0,0,TOP),BackgroundTransparency=1,Active=true},win)
-do
-    local logo = make("Frame",{Size=UDim2.fromOffset(30,30),Position=UDim2.fromOffset(18,13),BackgroundTransparency=1},topbar)
-    hexFill(logo, 15, 7.5, 7, T.accent)
-    hexFill(logo, 8.6, 19, 7, T.accent)
-    hexFill(logo, 21.4, 19, 7, T.accent)
-end
-make("TextLabel",{Size=UDim2.fromOffset(120,TOP),Position=UDim2.fromOffset(56,0),BackgroundTransparency=1,Text="Pollenix",TextColor3=T.text,Font=FONTB,TextSize=22,TextXAlignment=Enum.TextXAlignment.Left},topbar)
+local Vs = req("vesper")
 local VERSION = (tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or (getgenv and getgenv().PollenixBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")
-make("TextLabel",{Size=UDim2.fromOffset(120,TOP),Position=UDim2.fromOffset(160,2),BackgroundTransparency=1,Text="v1 \u{00B7} "..VERSION,TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},topbar)
-do
-local hide = make("TextButton",{Size=UDim2.fromOffset(118,32),Position=UDim2.new(1,-134,0,12),BackgroundColor3=T.row,Text="Hide UI  [\u{016F}]",TextColor3=T.text,Font=FONTB,TextSize=12,BorderSizePixel=0,AutoButtonColor=true},topbar)
-corner(hide,8); stroke(hide,T.stroke)
-hide.Activated:Connect(function() win.Visible = false end)
--- hidden: a status pill up in Roblox's top bar, right after its menu / chat / mic buttons and in their style
--- (dark glass, 44 px tall, round): logo, what it's doing, honey. Click = open the menu, drag = move it (the spot
--- is remembered; the ů key still works too)
-local reopen = make("TextButton",{Name="ReopenPollenix",Size=UDim2.fromOffset(250,44),Position=UDim2.fromOffset(220,12),
-    BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
-corner(reopen,22)
-make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.9,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},reopen)
-reopen.ClipsDescendants = true
-local pillLogo = make("Frame",{Size=UDim2.fromOffset(26,26),Position=UDim2.fromOffset(10,9),BackgroundTransparency=1},reopen)
--- three honey cells, each in its own holder so they can light up one after another
-local pillCells = {}
-for i, xy in ipairs({ {13, 6.5}, {7.4, 16.5}, {18.6, 16.5} }) do
-    local h = make("Frame",{Size=UDim2.fromOffset(26,26),BackgroundTransparency=1},pillLogo)
-    hexFill(h, xy[1], xy[2], 6, T.accent)
-    pillCells[i] = h
-end
-local pillDot = make("Frame",{Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(43,10),BackgroundColor3=T.accent,BorderSizePixel=0},reopen)
-corner(pillDot,3)
-local pillWhat = make("TextLabel",{Size=UDim2.new(1,-130,0,16),Position=UDim2.fromOffset(54,6),BackgroundTransparency=1,Text="Pollenix",
-    TextColor3=Color3.fromRGB(240,240,242),Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},reopen)
-local pillSub = make("TextLabel",{Size=UDim2.new(1,-130,0,14),Position=UDim2.fromOffset(54,23),BackgroundTransparency=1,Text="",
-    TextColor3=Color3.fromRGB(170,172,180),Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},reopen)
-local pillHoney = make("TextLabel",{Size=UDim2.new(0,70,1,0),Position=UDim2.new(1,-82,0,0),BackgroundTransparency=1,Text="",TextColor3=T.accent,
-    Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right},reopen)
-make("Frame",{Size=UDim2.new(0,1,0,24),Position=UDim2.new(1,-90,0,10),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.88,BorderSizePixel=0},reopen)
+local function tw(o, t, props, style) local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props); a:Play(); return a end
 local function short(n)
     n = tonumber(n) or 0
     for _, u in ipairs({ { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }) do
-        if n >= u[1] then return ("%.2f%s"):format(n / u[1], u[2]) end
+        if n >= u[1] then return ("%.1f%s"):format(n / u[1], u[2]) end
     end
     return tostring(math.floor(n))
 end
--- animations: grows out of a circle when the menu hides, cells glow in turn while it farms, the dot breathes,
--- new text fades in from below, honey counts up to the new value, hover lifts the glass a little
-local PILL_W = 250
-local pillAnim = { honey = 0, shown = 0, farming = false }
-local function tw(o, t, props, style) local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props); a:Play(); return a end
-local function setText(lbl, text)
-    if lbl.Text == text then return end
-    lbl.Text = text
-    local y = lbl.Position.Y.Offset
-    lbl.TextTransparency = 1
-    lbl.Position = UDim2.new(lbl.Position.X.Scale, lbl.Position.X.Offset, 0, y + 4)
-    tw(lbl, 0.35, { TextTransparency = 0, Position = UDim2.new(lbl.Position.X.Scale, lbl.Position.X.Offset, 0, y) })
+
+-- reference layout (Vesper): 1060 x 686, a 198 px navigation column, 25 px content margins
+local W, H, NAV, HEAD, PAD = 1060, 686, 198, 76, 25
+local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
+    AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
+corner(win,22); stroke(win,T.stroke)
+local uiScale = make("UIScale", {}, win)
+
+-- NAVIGATION COLUMN: the VM mark + Vesper on top, the pages in two groups, Settings and your profile at the bottom
+local nav = make("Frame",{Name="Nav",Size=UDim2.new(0,NAV,1,0),BackgroundColor3=T.nav,BorderSizePixel=0,ZIndex=3},win)
+corner(nav,22)
+make("Frame",{Size=UDim2.new(0,22,1,0),Position=UDim2.new(1,-22,0,0),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
+divider(nav, UDim2.new(0,1,1,0), UDim2.new(1,0,0,0))
+local brand = make("Frame",{Size=UDim2.new(1,0,0,78),BackgroundTransparency=1,Active=true},nav)
+Vs.mark(brand,35,{Position=UDim2.fromOffset(22,21)})
+make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(66,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=23,TextXAlignment=Enum.TextXAlignment.Left},brand)
+local navList = make("ScrollingFrame",{Size=UDim2.new(1,-26,1,-(78+148)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
+    ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
+make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navList)
+local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,148),Position=UDim2.new(0,13,1,-148),BackgroundTransparency=1},nav)
+
+-- CONTENT: page title, search + minimise + close on the right, one scrolling page per section
+local content = make("Frame",{Name="Content",Size=UDim2.new(1,-NAV,1,0),Position=UDim2.fromOffset(NAV,0),BackgroundTransparency=1},win)
+local dragZone = make("Frame",{Size=UDim2.new(1,0,0,HEAD),BackgroundTransparency=1,Active=true},content)
+local header = make("TextLabel",{Size=UDim2.new(1,-(PAD+330),0,HEAD),Position=UDim2.fromOffset(PAD,0),BackgroundTransparency=1,Text="Overview",
+    TextColor3=T.text,Font=FONTB,TextSize=23,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},content)
+local burger = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.fromOffset(PAD-6,22),BackgroundTransparency=1,Text="",Visible=false},content)
+drawIcon(burger,"menu",18,T.sub,UDim2.fromOffset(6.5,6.5))
+local headRight = make("Frame",{Size=UDim2.fromOffset(282,34),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-(PAD-6),0,21),BackgroundTransparency=1},content)
+local searchWrap = make("Frame",{Size=UDim2.fromOffset(186,32),Position=UDim2.fromOffset(0,1),BackgroundColor3=T.row,BorderSizePixel=0},headRight)
+corner(searchWrap,8); stroke(searchWrap,T.stroke)
+drawIcon(searchWrap,"search",14,T.sub,UDim2.fromOffset(10,9))
+local searchBox = make("TextBox",{Size=UDim2.new(1,-86,1,0),Position=UDim2.fromOffset(31,0),BackgroundTransparency=1,PlaceholderText="Search",PlaceholderColor3=T.sub,
+    Text="",TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},searchWrap)
+local kbd = make("TextLabel",{Size=UDim2.fromOffset(44,18),Position=UDim2.new(1,-50,0.5,-9),BackgroundColor3=T.panel2,Text="Ctrl K",TextColor3=T.sub,Font=FONT,TextSize=10,BorderSizePixel=0},searchWrap)
+corner(kbd,4); stroke(kbd,T.stroke)
+divider(headRight,UDim2.fromOffset(1,21),UDim2.fromOffset(198,6))
+local minBtn = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.fromOffset(210,1),BackgroundColor3=T.text,BackgroundTransparency=1,Text="",AutoButtonColor=false},headRight)
+corner(minBtn,8); drawIcon(minBtn,"minus",16,T.sub,UDim2.fromOffset(7.5,7.5))
+local closeBtn = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.fromOffset(250,1),BackgroundColor3=T.text,BackgroundTransparency=1,Text="",AutoButtonColor=false},headRight)
+corner(closeBtn,8); drawIcon(closeBtn,"close",16,T.sub,UDim2.fromOffset(7.5,7.5))
+for _,b in ipairs({minBtn,closeBtn,burger}) do
+    b.MouseEnter:Connect(function() b.BackgroundTransparency=0.95 end)
+    b.MouseLeave:Connect(function() b.BackgroundTransparency=1 end)
 end
-reopen:GetPropertyChangedSignal("Visible"):Connect(function()
-    if not reopen.Visible then return end
-    reopen.Size = UDim2.fromOffset(44, 44)
-    reopen.BackgroundTransparency = 0.6
-    for _, l in ipairs({ pillWhat, pillSub, pillHoney }) do l.TextTransparency = 1 end
-    tw(reopen, 0.55, { Size = UDim2.fromOffset(PILL_W, 44), BackgroundTransparency = 0.28 }, Enum.EasingStyle.Back)
-    task.delay(0.18, function() for _, l in ipairs({ pillWhat, pillSub, pillHoney }) do tw(l, 0.4, { TextTransparency = 0 }) end end)
+
+-- the pages. The old tabs are grouped into the Vesper sections; every original page is still there,
+-- as a titled group inside its section (Planters, Blender, Stickers and Items under Inventory, ...)
+local NAV_ITEMS = {
+    {"Overview","grid"}, {label="Automation"}, {"Auto Farm","leaf"}, {"Progression","chart"}, {"Quests","quest"}, {"Hive","hive"}, {"Combat","shield"},
+    {label="Manage"}, {"Inventory","box"}, {"Tools","tools"},
+}
+local TAB_TARGET = {Home="Overview",["Auto Progression"]="Progression",["Auto Quest"]="Quests",Amulets="Hive",
+    ["Auto Planters"]="Inventory",["Auto Blender"]="Inventory",Stickers="Inventory",Items="Inventory",
+    Teleports="Tools",Miscellaneous="Tools",["Server Hop"]="Tools",Webhook="Settings",Config="Settings"}
+local GROUP_TITLE = {["Auto Planters"]="Planters",["Auto Blender"]="Blender",Stickers="Stickers",Items="Items",
+    Teleports="Teleports",Miscellaneous="Miscellaneous",["Server Hop"]="Server Hop",Amulets="Amulets",Webhook="Webhook",Config="Config"}
+local pages, navByName = {}, {}
+local current = "Overview"
+local compact, navOpen = false, false
+local scrim
+local function newPage(name)
+    local page=make("ScrollingFrame",{Name=name,Size=UDim2.new(1,-(PAD*2-8),1,-(HEAD+16)),Position=UDim2.fromOffset(PAD,HEAD),BackgroundTransparency=1,BorderSizePixel=0,
+        ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},content)
+    make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
+    make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
+    pages[name]=page
+    return page
+end
+local function paintNav(rec, on)
+    rec.btn.BackgroundColor3 = on and T.panel2 or T.text
+    rec.btn.BackgroundTransparency = on and 0 or 1
+    rec.ring.Enabled = on
+    rec.icon.setColor(on and T.accent or T.sub)
+    rec.lbl.TextColor3 = on and T.text or T.sub
+end
+local function showPage(name)
+    if not pages[name] then return end
+    current = name
+    for n,p in pairs(pages) do p.Visible=(n==name) end
+    header.Text=name
+    for n,rec in pairs(navByName) do paintNav(rec, n==name) end
+    if compact and navOpen then navOpen=false; nav.Visible=false; if scrim then scrim.Visible=false end end
+end
+local function navButton(parent, name, icon, order)
+    local btn=make("TextButton",{Size=UDim2.new(1,0,0,39),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0,LayoutOrder=order},parent)
+    corner(btn,9)
+    local ring=make("UIStroke",{Color=T.accent,Transparency=0.82,Thickness=1,Enabled=false,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},btn)
+    local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(14,10.5))
+    local lbl=make("TextLabel",{Size=UDim2.new(1,-50,1,0),Position=UDim2.fromOffset(45,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},btn)
+    local rec={btn=btn,ring=ring,icon=ic,lbl=lbl,name=name}
+    navByName[name]=rec
+    btn.MouseEnter:Connect(function() if current~=name then btn.BackgroundTransparency=0.965 end end)
+    btn.MouseLeave:Connect(function() if current~=name then btn.BackgroundTransparency=1 end end)
+    btn.MouseButton1Click:Connect(function() showPage(name) end)
+    return rec
+end
+for i,it in ipairs(NAV_ITEMS) do
+    if it.label then
+        local l=make("TextLabel",{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1,Text=it.label:upper(),TextColor3=Vs.hex("89869F"),Font=FONTB,TextSize=10,
+            TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom,LayoutOrder=i},navList)
+        make("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingBottom=UDim.new(0,5)},l)
+    else
+        navButton(navList,it[1],it[2],i)
+        newPage(it[1])
+    end
+end
+navButton(navBottom,"Settings","gear",1).btn.Position=UDim2.fromOffset(0,0)
+newPage("Settings")
+divider(navBottom,UDim2.new(1,-8,0,1),UDim2.fromOffset(4,52))
+-- profile: initial in a circle, name (or the anonymous name), hive colour; the dot shows whether it farms
+local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,74),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
+corner(avatar,17)
+local avLetter = make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",TextColor3=Vs.hex("DFCFFF"),Font=FONTB,TextSize=14},avatar)
+local liveDot = make("Frame",{Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-9,1,-9),BackgroundColor3=Vs.C.live,BorderSizePixel=0},avatar)
+corner(liveDot,5); make("UIStroke",{Color=T.nav,Thickness=2},liveDot)
+local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,74),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local profSub = make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(51,93),BackgroundTransparency=1,Text="",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local function shownName()
+    if Cfg.flags.anonmode then
+        local n=Cfg.flags.anonname
+        return (type(n)=="string" and n~="") and n or "Anonymous"
+    end
+    return plr.DisplayName
+end
+task.spawn(function()
+    while gui.Parent do
+        local n=shownName()
+        profName.Text=n; avLetter.Text=n:sub(1,1):upper()
+        local ok,c=pcall(Core.hiveColor)
+        profSub.Text=(ok and c and c~="?") and (tostring(c).." Hive") or "Bee Swarm"
+        liveDot.BackgroundColor3=(Core.farmOn or Core.running) and Vs.C.live or Vs.hex("6E6C80")
+        task.wait(2)
+    end
 end)
-reopen.MouseEnter:Connect(function() tw(reopen, 0.2, { BackgroundTransparency = 0.12 }) end)
-reopen.MouseLeave:Connect(function() tw(reopen, 0.25, { BackgroundTransparency = 0.28 }) end)
+
+-- old tab name -> its Vesper section (with a group title when several old tabs share one section)
+local function addTab(name)
+    local target = TAB_TARGET[name] or name
+    local page = pages[target] or newPage(target)
+    local title = GROUP_TITLE[name]
+    if title then
+        make("TextLabel",{Name="Group",Size=UDim2.new(1,0,0,38),BackgroundTransparency=1,Text=title,TextColor3=T.text,Font=FONTB,TextSize=17,
+            TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page)
+    end
+    return page
+end
+
+-- SIZE: fit the screen; narrow screens get a fold-away navigation (the burger) and full-width content
+local function clampWin()
+    local vp=gui.AbsoluteSize
+    if vp.X<=0 then return end
+    local a,sz=win.AbsolutePosition,win.AbsoluteSize
+    local dx,dy=0,0
+    if a.Y<0 then dy=-a.Y elseif a.Y>vp.Y-60 then dy=vp.Y-60-a.Y end
+    if a.X+sz.X<140 then dx=140-(a.X+sz.X) elseif a.X>vp.X-140 then dx=vp.X-140-a.X end
+    if dx~=0 or dy~=0 then win.Position=UDim2.new(win.Position.X.Scale,win.Position.X.Offset+dx,win.Position.Y.Scale,win.Position.Y.Offset+dy) end
+end
+local function layout()
+    local vp=gui.AbsoluteSize
+    if vp.X<=0 or vp.Y<=0 then return end
+    compact = (vp.X-24)/W < 0.72
+    local w = compact and (W-NAV) or W
+    win.Size=UDim2.fromOffset(w,H)
+    uiScale.Scale=math.max(0.45, math.min(1,(vp.X-24)/w,(vp.Y-24)/H))
+    if compact then
+        content.Position=UDim2.fromOffset(0,0); content.Size=UDim2.fromScale(1,1)
+        header.Position=UDim2.fromOffset(PAD+34,0); burger.Visible=true
+        nav.Visible=navOpen
+    else
+        content.Position=UDim2.fromOffset(NAV,0); content.Size=UDim2.new(1,-NAV,1,0)
+        header.Position=UDim2.fromOffset(PAD,0); burger.Visible=false
+        nav.Visible=true; navOpen=false
+        if scrim then scrim.Visible=false end
+    end
+    clampWin()
+end
+scrim = make("TextButton",{Size=UDim2.fromScale(1,1),BackgroundColor3=Vs.hex("060612"),BackgroundTransparency=0.35,Text="",AutoButtonColor=false,Visible=false,ZIndex=2},win)
+corner(scrim,22)
+scrim.MouseButton1Click:Connect(function() navOpen=false; nav.Visible=false; scrim.Visible=false end)
+burger.MouseButton1Click:Connect(function() navOpen=not navOpen; nav.Visible=navOpen; scrim.Visible=navOpen end)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+layout()
+
+-- DRAG: by the page header or the brand; the header always stays on screen
 do
-    local t0 = os.clock()
-    local conn
-    conn = game:GetService("RunService").RenderStepped:Connect(function()
-        if not gui.Parent then conn:Disconnect() return end
-        if not reopen.Visible then return end
-        local t = os.clock() - t0
-        for i, cell in ipairs(pillCells) do
-            local a = pillAnim.farming and (0.5 + 0.5 * math.sin(t * 2.6 - i * 2.1)) or 1
-            for _, b in ipairs(cell:GetChildren()) do b.BackgroundTransparency = 0.5 * (1 - a) end
-        end
-        local p = pillAnim.farming and (0.5 + 0.5 * math.sin(t * 3.2)) or 0
-        pillDot.Size = UDim2.fromOffset(6 + p * 2, 6 + p * 2)
-        pillDot.Position = UDim2.fromOffset(43 - p, 10 - p)
-        pillDot.BackgroundTransparency = 0.15 * p
-    end)
+    local dragging,sp,so
+    local function begin(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true; sp=i.Position; so=win.Position end end
+    dragZone.InputBegan:Connect(begin); brand.InputBegan:Connect(begin)
+    bind(UIS.InputChanged,function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then local d=i.Position-sp; win.Position=UDim2.new(so.X.Scale,so.X.Offset+d.X,so.Y.Scale,so.Y.Offset+d.Y) end end)
+    bind(UIS.InputEnded,function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then dragging=false; clampWin() end end)
 end
--- honey counts up (or down after a purchase) over ~0.7 s
-local honeyVal = make("NumberValue",{Value=0},reopen)
-honeyVal:GetPropertyChangedSignal("Value"):Connect(function() pillHoney.Text = short(honeyVal.Value) end)
-local function setHoney(n)
-    n = tonumber(n) or 0
-    if math.abs(n - honeyVal.Value) < 1 then return end
-    if honeyVal.Value == 0 then honeyVal.Value = n return end
-    tw(honeyVal, 0.7, { Value = n }, Enum.EasingStyle.Quad)
-end
--- where Roblox's own top-bar buttons end (their width depends on chat / voice being on): the right edge of the
--- left-hand top-bar items, read from CoreGui; 220 when it can't be read
+
+-- MINI BAR (minimise) and the small "Open Vesper" chip (close): up in Roblox's top bar next to its own
+-- buttons. Neither changes the farm. Click = open the menu again, drag = move (the spot is remembered).
 local function topbarEnd()
     local best
     pcall(function()
@@ -415,200 +523,227 @@ local function topbarEnd()
     end)
     return best and (best + 12) or 220
 end
-local function placePill()
-    local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
-    if x and y then reopen.Position = UDim2.fromOffset(x, y) else reopen.Position = UDim2.fromOffset(topbarEnd(), 12) end
+local mode = "open"
+local MINI_W = 372
+local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI_W,46),BackgroundColor3=Vs.hex("171726"),BackgroundTransparency=0.04,Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false,ClipsDescendants=true},gui)
+corner(mini,15); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
+Vs.mark(mini,28,{Position=UDim2.fromOffset(11,9)})
+local miniDot = make("Frame",{Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(49,13),BackgroundColor3=Vs.C.live,BorderSizePixel=0},mini)
+corner(miniDot,3)
+local miniWhat = make("TextLabel",{Size=UDim2.new(1,-210,0,16),Position=UDim2.fromOffset(60,6),BackgroundTransparency=1,Text="Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
+local miniSub = make("TextLabel",{Size=UDim2.new(1,-210,0,14),Position=UDim2.fromOffset(60,24),BackgroundTransparency=1,Text="",TextColor3=Vs.C.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},mini)
+local miniHoney = make("TextLabel",{Size=UDim2.fromOffset(70,46),Position=UDim2.new(1,-150,0,0),BackgroundTransparency=1,Text="",TextColor3=Vs.C.honey,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right},mini)
+local miniPause = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.new(1,-74,0.5,-15.5),BackgroundColor3=Vs.hex("FFFFFF"),BackgroundTransparency=0.94,Text="",AutoButtonColor=true},mini)
+corner(miniPause,8)
+local mpPause = drawIcon(miniPause,"pause",15,Vs.C.text,UDim2.fromOffset(8,8))
+local mpPlay = drawIcon(miniPause,"play",15,Vs.C.text,UDim2.fromOffset(8,8))
+local miniOpen = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.new(1,-38,0.5,-15.5),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=true},mini)
+corner(miniOpen,8); drawIcon(miniOpen,"expand",15,Vs.C.text,UDim2.fromOffset(8,8))
+local chip = make("TextButton",{Name="VesperOpen",Size=UDim2.fromOffset(148,40),BackgroundColor3=Vs.hex("30274D"),Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
+corner(chip,12); make("UIStroke",{Color=Vs.hex("51436D"),Thickness=1},chip)
+Vs.mark(chip,22,{Position=UDim2.fromOffset(12,9)})
+make("TextLabel",{Size=UDim2.new(1,-46,1,0),Position=UDim2.fromOffset(42,0),BackgroundTransparency=1,Text="Open Vesper",TextColor3=Vs.C.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},chip)
+
+local function setMode(m)
+    mode = m
+    win.Visible = (m=="open")
+    mini.Visible = (m=="mini")
+    chip.Visible = (m=="closed")
+    if m=="mini" then
+        mini.Size=UDim2.fromOffset(46,46)
+        tw(mini,0.5,{Size=UDim2.fromOffset(MINI_W,46)},Enum.EasingStyle.Back)
+    elseif m=="open" then
+        clampWin()
+    end
 end
+minBtn.MouseButton1Click:Connect(function() setMode("mini") end)
+closeBtn.MouseButton1Click:Connect(function() setMode("closed") end)
+miniOpen.MouseButton1Click:Connect(function() setMode("open") end)
+miniPause.MouseButton1Click:Connect(function() if not Core.stopped then task.spawn(Core.toggle, not Core.farmOn) end end)
+local function placeFloat()
+    local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
+    local p = (x and y) and UDim2.fromOffset(x, y) or UDim2.fromOffset(topbarEnd(), 12)
+    mini.Position = p; chip.Position = UDim2.fromOffset(p.X.Offset, p.Y.Offset + 3)
+end
+placeFloat()
+-- click (no drag) on the bar / chip opens the menu; a drag moves both and is saved
+for _, f in ipairs({ mini, chip }) do
+    local down, moved, sp, so
+    f.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            down, moved, sp, so = true, false, i.Position, f.Position
+        end
+    end)
+    bind(UIS.InputChanged, function(i)
+        if down and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - sp
+            if d.Magnitude > 4 then moved = true end
+            if moved then f.Position = UDim2.fromOffset(so.X.Offset + d.X, so.Y.Offset + d.Y) end
+        end
+    end)
+    bind(UIS.InputEnded, function(i)
+        if down and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+            down = false
+            if moved then
+                Cfg.flags.pillX, Cfg.flags.pillY = f.Position.X.Offset, f.Position.Y.Offset - (f == chip and 3 or 0)
+                placeFloat()
+            else setMode("open") end
+        end
+    end)
+end
+-- the bar's live text: activity, route step / quest, honey (counts up), pause or play
+local honeyVal = make("NumberValue",{Value=0},mini)
+honeyVal:GetPropertyChangedSignal("Value"):Connect(function() miniHoney.Text = short(honeyVal.Value) end)
 task.spawn(function()
     while gui.Parent do
-        if reopen.Visible then
+        if mini.Visible then
             pcall(function()
-                local core = getgenv and getgenv().Pollenix or Core
-                local C = core and core.Combat or Combat or {}
                 local what, sub
-                if core.pauseWhat then what = core.pauseWhat
-                elseif C.busy then what = "Fighting " .. tostring(C.fightName or "a monster")
-                elseif core.converting then what = "Converting"
-                elseif core.running then what = tostring((core.targetField or Cfg.field or "Farming"):gsub(" Field$", ""))
-                else what = "Idle" end
-                local R = core.Route
-                if Cfg.flags.routeRun and R and R.step then sub = ("Route %s/%s"):format(tostring(R.step), tostring(R.total or "?"))
-                elseif core.questStatus and core.questStatus ~= "None" then sub = tostring(core.questStatus)
-                else sub = core.running and "farming" or "farm off" end
-                setText(pillWhat, what); setText(pillSub, sub)
-                setHoney(State.honey and State.honey())
-                pillAnim.farming = core.running == true
-                pillDot.BackgroundColor3 = core.running and Color3.fromRGB(143, 196, 162) or Color3.fromRGB(120, 122, 130)
+                if Core.stopped then what = "Stopped"
+                elseif Core.pauseWhat and Core.paused then what = tostring(Core.pauseWhat)
+                elseif Combat.busy then what = "Fighting " .. tostring(Combat.fightName or "a monster")
+                elseif Core.converting then what = "Converting"
+                elseif Core.running then what = tostring((Core.targetField or Cfg.field or "Farming"))
+                else what = "Paused" end
+                local R = Core.Route
+                if Cfg.flags.routeRun and R and R.step then sub = ("%s \u{00B7} %s / %s"):format(tostring(Cfg.flags.routeName or "Route"):gsub("%.json$",""), tostring(R.step), tostring(R.total or "?"))
+                elseif Core.questStatus and Core.questStatus ~= "None" then sub = tostring(Core.questStatus)
+                else sub = (Core.farmOn or Core.running) and "farming" or "farm off" end
+                miniWhat.Text = what; miniSub.Text = sub
+                local h = tonumber(State.honey and State.honey()) or 0
+                if honeyVal.Value == 0 then honeyVal.Value = h elseif math.abs(h - honeyVal.Value) >= 1 then tw(honeyVal, 0.7, { Value = h }, Enum.EasingStyle.Quad) end
+                local on = Core.farmOn or Core.running
+                mpPause.frame.Visible = on; mpPlay.frame.Visible = not on
+                miniDot.BackgroundColor3 = on and Vs.C.live or Vs.hex("6E6C80")
             end)
-            if not (Cfg.flags.pillX and Cfg.flags.pillY) then placePill() end
+            if not (Cfg.flags.pillX and Cfg.flags.pillY) then placeFloat() end
         end
         task.wait(1)
     end
 end)
--- click = open, drag = move (a drag doesn't open it; the spot is saved)
+-- the dot breathes while it farms (only while the bar is on screen)
 do
-    local down, moved, sp, so
-    reopen.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            down, moved, sp, so = true, false, i.Position, reopen.Position
-        end
-    end)
-    UIS.InputChanged:Connect(function(i)
-        if down and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - sp
-            if d.Magnitude > 4 then moved = true end
-            if moved then reopen.Position = UDim2.fromOffset(so.X.Offset + d.X, so.Y.Offset + d.Y) end
-        end
-    end)
-    UIS.InputEnded:Connect(function(i)
-        if down and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
-            down = false
-            if moved then Cfg.flags.pillX, Cfg.flags.pillY = reopen.Position.X.Offset, reopen.Position.Y.Offset
-            else win.Visible = true end
-        end
+    local t0 = os.clock()
+    bind(game:GetService("RunService").RenderStepped, function()
+        if not mini.Visible then return end
+        local p = (Core.farmOn or Core.running) and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
+        miniDot.Size = UDim2.fromOffset(6 + p * 2, 6 + p * 2)
+        miniDot.Position = UDim2.fromOffset(49 - p, 13 - p)
     end)
 end
-placePill()
-win:GetPropertyChangedSignal("Visible"):Connect(function() reopen.Visible = not win.Visible end)
+
+-- SEARCH: every page, group, section and setting by name. Ctrl+K opens it, Enter jumps to the first
+-- (or the highlighted) result, Up / Down pick, Esc closes. Keys are ignored while you type in another field.
+local results = make("Frame",{Size=UDim2.fromOffset(300,0),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-(PAD-6),0,60),BackgroundColor3=T.nav,
+    BorderSizePixel=0,Visible=false,ZIndex=10,AutomaticSize=Enum.AutomaticSize.Y},content)
+corner(results,12); stroke(results,T.stroke)
+make("UIListLayout",{Padding=UDim.new(0,2),SortOrder=Enum.SortOrder.LayoutOrder},results)
+make("UIPadding",{PaddingTop=UDim.new(0,6),PaddingBottom=UDim.new(0,6),PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6)},results)
+local hits, sel = {}, 1
+local function rowText(row)
+    if row:IsA("TextLabel") then return row.Text end
+    if row:IsA("TextButton") then return row.Text end
+    local t=row:FindFirstChild("t")
+    if t and t:IsA("TextLabel") and t.TextColor3~=T.sub then return t.Text end
 end
-divider(win, UDim2.new(1,0,0,1), UDim2.fromOffset(0,TOP))
-do
-    local dragging,sp,so
-    topbar.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true; sp=i.Position; so=win.Position end end)
-    UIS.InputChanged:Connect(function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then local d=i.Position-sp; win.Position=UDim2.new(so.X.Scale,so.X.Offset+d.X,so.Y.Scale,so.Y.Offset+d.Y) end end)
-    UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end end)
-end
-
-----------------------------------------------------------------------
--- SIDEBAR: search on top, the tabs, your profile at the bottom
-----------------------------------------------------------------------
-local nav = make("Frame",{Size=UDim2.fromOffset(NAV,HEIGHT-TOP-1),Position=UDim2.fromOffset(0,TOP+1),BackgroundColor3=T.nav,BorderSizePixel=0},win)
-corner(nav,16)
--- square off the top-right / right edge (only the window's bottom-left corner stays round)
-make("Frame",{Size=UDim2.new(0,16,1,0),Position=UDim2.new(1,-16,0,0),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
-make("Frame",{Size=UDim2.new(1,0,0,16),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
-divider(win, UDim2.fromOffset(1,HEIGHT-TOP-1), UDim2.fromOffset(NAV,TOP+1))
-
-local searchWrap = make("Frame",{Size=UDim2.new(1,-28,0,36),Position=UDim2.fromOffset(14,14),BackgroundColor3=T.row,BorderSizePixel=0},nav)
-corner(searchWrap,9); stroke(searchWrap,T.stroke)
-drawIcon(searchWrap,"search",15,T.sub,UDim2.fromOffset(11,10.5))
-local searchBox = make("TextBox",{Size=UDim2.new(1,-40,1,0),Position=UDim2.fromOffset(34,0),BackgroundTransparency=1,PlaceholderText="Search modules",PlaceholderColor3=T.sub,Text="",TextColor3=T.text,Font=FONT,TextSize=13,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left},searchWrap)
-
-local PROFILE_H = 74
-local navScroll = make("ScrollingFrame",{Size=UDim2.new(1,-16,1,-(62+PROFILE_H+8)),Position=UDim2.fromOffset(8,60),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
-make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},navScroll)
-make("UIPadding",{PaddingTop=UDim.new(0,4),PaddingRight=UDim.new(0,6)},navScroll)
-
-divider(nav, UDim2.new(1,-28,0,1), UDim2.new(0,14,1,-PROFILE_H))
-local card = make("Frame",{Size=UDim2.new(1,-28,0,PROFILE_H-14),Position=UDim2.new(0,14,1,-PROFILE_H+7),BackgroundTransparency=1},nav)
-local avH = make("Frame",{Size=UDim2.fromOffset(44,44),Position=UDim2.fromOffset(2,8),BackgroundColor3=T.accent2,BorderSizePixel=0,ClipsDescendants=true},card)
-corner(avH,22)
-make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=(plr.DisplayName:sub(1,1)):lower(),TextColor3=T.panel,Font=FONTB,TextSize=18},avH)
-make("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image="rbxthumb://type=AvatarHeadShot&id="..plr.UserId.."&w=150&h=150"},avH)
-make("TextLabel",{Size=UDim2.new(1,-56,0,20),Position=UDim2.fromOffset(56,10),BackgroundTransparency=1,Text=plr.DisplayName,TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
-make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(56,31),BackgroundTransparency=1,Text="@"..plr.Name,TextColor3=T.accent,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},card)
-
-----------------------------------------------------------------------
--- CONTENT: page title (+ Start/Stop and the state on Home), one scrolling page per tab
-----------------------------------------------------------------------
-local header = make("TextLabel",{Size=UDim2.new(1,-CONTENT_X-260,0,40),Position=UDim2.fromOffset(CONTENT_X,TOP+14),BackgroundTransparency=1,Text="Home",TextColor3=T.text,Font=FONTB,TextSize=26,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},win)
-local headerRight = make("Frame",{Size=UDim2.fromOffset(250,40),Position=UDim2.new(1,-268,0,TOP+14),BackgroundTransparency=1},win)
-
--- tab order in the sidebar, in groups (a group row opens its own page and unfolds its sub-tabs):
---   Auto Farm  > Auto Planters, Auto Quest, Auto Blender, Auto Progression
---   Hive       > Items, Amulets, Stickers
---   Settings   > Webhook, Config, Server Hop
-local NAV_ORDER = {"Home","Auto Farm","Auto Planters","Auto Quest","Auto Blender","Auto Progression","Combat",
-    "Hive","Items","Amulets","Stickers","Teleports","Miscellaneous","Settings","Webhook","Config","Server Hop"}
-local NAV_PARENT = {["Auto Planters"]="Auto Farm",["Auto Quest"]="Auto Farm",["Auto Blender"]="Auto Farm",["Auto Progression"]="Auto Farm",
-    ["Items"]="Hive",["Amulets"]="Hive",["Stickers"]="Hive",
-    ["Webhook"]="Settings",["Config"]="Settings",["Server Hop"]="Settings"}
-local orderOf = {}
-for i, n in ipairs(NAV_ORDER) do orderOf[n] = i end
-
-local pages, navItems, navByName = {}, {}, {}
-local current = "Home"
-local expanded = {}
-local refreshNav
-local function showPage(name)
-    current = name
-    for n,p in pairs(pages) do p.Visible=(n==name) end
-    header.Text=name
-    headerRight.Visible = (name == "Home")
-end
-local function paint(rec, on)
-    rec.btn.BackgroundColor3 = on and T.panel2 or T.nav
-    rec.btn.BackgroundTransparency = on and 0 or 1
-    rec.stripe.Visible = on
-    rec.icon.setColor(on and T.accent or T.sub)
-    rec.lbl.TextColor3 = on and T.text or T.sub
-end
-local function setActive(rec)
-    for _,it in ipairs(navItems) do paint(it, it == rec) end
-end
-local function addTab(name, iconName)
-    local child = NAV_PARENT[name] ~= nil
-    local indent = child and 18 or 0
-    local btn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.nav,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0,LayoutOrder=orderOf[name] or 99},navScroll)
-    corner(btn,9)
-    local stripe=make("Frame",{Size=UDim2.fromOffset(3,22),Position=UDim2.new(0,0,0.5,-11),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
-    corner(stripe,2)
-    local icon=drawIcon(btn, iconName or "", 20, T.sub, UDim2.fromOffset(14+indent,10))
-    local lbl=make("TextLabel",{Size=UDim2.new(1,-(46+indent+26),1,0),Position=UDim2.fromOffset(44+indent,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},btn)
-    local page=make("ScrollingFrame",{Size=UDim2.new(1,-CONTENT_X-16,1,-(TOP+70)),Position=UDim2.fromOffset(CONTENT_X,TOP+64),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Visible=false},win)
-    make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
-    make("UIPadding",{PaddingRight=UDim.new(0,10),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
-    pages[name]=page
-    local rec={btn=btn,icon=icon,lbl=lbl,stripe=stripe,name=name,parent=NAV_PARENT[name]}
-    navItems[#navItems+1]=rec; navByName[name]=rec
-    -- a tab with children (Auto Farm): the row opens its page and unfolds the group, the arrow folds it
-    for c, p in pairs(NAV_PARENT) do
-        if p == name and not rec.chev then
-            rec.chevOpen = drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-24,0.5,-7))
-            rec.chevShut = drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-24,0.5,-7))
-            rec.chevShut.frame.Rotation = -90
-            rec.chev = make("TextButton",{Size=UDim2.fromOffset(30,40),Position=UDim2.new(1,-32,0,0),BackgroundTransparency=1,Text="",ZIndex=3},btn)
-            rec.chev.MouseButton1Click:Connect(function() expanded[name] = not expanded[name]; refreshNav() end)
-        end
-    end
-    btn.MouseButton1Click:Connect(function()
-        if rec.chev then expanded[name] = true end
-        if rec.parent then expanded[rec.parent] = true end
-        setActive(rec); showPage(name); refreshNav()
-    end)
-    if refreshNav then refreshNav() end
-    return page
-end
--- which rows show: no search -> top level + the children of unfolded groups; searching -> every match,
--- a match inside a folded group too (Auto Planters), with its group row above it
-refreshNav = function()
-    local q = searchBox.Text:lower()
-    local hit = {}
-    for _, it in ipairs(navItems) do hit[it.name] = (q == "" or it.name:lower():find(q, 1, true) ~= nil) end
-    for _, it in ipairs(navItems) do
-        local show
-        if q == "" then
-            show = (not it.parent) or expanded[it.parent] == true
-        else
-            show = hit[it.name]
-            if not show then
-                for _, c in ipairs(navItems) do if c.parent == it.name and hit[c.name] then show = true end end
+local function searchIndex()
+    local out={}
+    for pname,page in pairs(pages) do
+        out[#out+1]={text=pname,page=pname}
+        local group
+        for _,row in ipairs(page:GetChildren()) do
+            if row:IsA("GuiObject") then
+                if row.Name=="Group" then group=row.Text end
+                local txt=rowText(row)
+                if txt and #txt>1 and #txt<70 then out[#out+1]={text=txt,page=pname,row=row,group=group} end
+                if row:IsA("Frame") and row.Name=="Fold" then
+                    for _,c in ipairs(row:GetChildren()) do
+                        local ct=c:IsA("GuiObject") and rowText(c)
+                        if ct and #ct>1 and #ct<70 then out[#out+1]={text=ct,page=pname,row=c,fold=row,group="Diagnostics"} end
+                    end
+                end
             end
         end
-        it.btn.Visible = show
-        if it.chev then
-            local open = expanded[it.name] == true or (q ~= "" and show)
-            it.chevOpen.frame.Visible = open
-            it.chevShut.frame.Visible = not open
-        end
+    end
+    return out
+end
+local function nice(t) t=tostring(t); if t==t:upper() and #t>3 then t=t:sub(1,1)..t:sub(2):lower() end return t end
+local function closeSearch()
+    results.Visible=false
+    searchBox.Text=""
+    if searchBox:IsFocused() then searchBox:ReleaseFocus() end
+end
+local function goTo(h)
+    if not h then return end
+    closeSearch()
+    if mode~="open" then setMode("open") end
+    showPage(h.page)
+    if h.fold then h.fold.Visible=true end
+    if h.row then
+        task.wait()
+        local page=pages[h.page]
+        local y=(h.row.AbsolutePosition.Y-page.AbsolutePosition.Y)/uiScale.Scale+page.CanvasPosition.Y
+        page.CanvasPosition=Vector2.new(0,math.max(0,y-24))
+        local flash=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=T.accent,BackgroundTransparency=0.7,BorderSizePixel=0,ZIndex=5},h.row)
+        corner(flash,9)
+        tw(flash,1.1,{BackgroundTransparency=1})
+        task.delay(1.2,function() flash:Destroy() end)
     end
 end
-searchBox:GetPropertyChangedSignal("Text"):Connect(refreshNav)
+local function drawResults()
+    for _,c in ipairs(results:GetChildren()) do if c:IsA("TextButton") or (c:IsA("TextLabel")) then c:Destroy() end end
+    if #hits==0 then
+        make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Nothing found",TextColor3=T.sub,Font=FONT,TextSize=12,ZIndex=11},results)
+        return
+    end
+    for i,h in ipairs(hits) do
+        local b=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=Vs.hex("302843"),BackgroundTransparency=(i==sel) and 0 or 1,Text="",AutoButtonColor=false,LayoutOrder=i,ZIndex=11},results)
+        corner(b,8)
+        make("TextLabel",{Size=UDim2.new(1,-20,0,16),Position=UDim2.fromOffset(10,3),BackgroundTransparency=1,Text=nice(h.text),TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=12},b)
+        make("TextLabel",{Size=UDim2.new(1,-20,0,14),Position=UDim2.fromOffset(10,19),BackgroundTransparency=1,Text=h.page..(h.group and (" \u{203A} "..h.group) or ""),TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=12},b)
+        b.MouseEnter:Connect(function() sel=i; for _,o in ipairs(results:GetChildren()) do if o:IsA("TextButton") then o.BackgroundTransparency=(o.LayoutOrder==sel) and 0 or 1 end end end)
+        b.MouseButton1Down:Connect(function() goTo(h) end)
+    end
+end
+local function runSearch()
+    local q=searchBox.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+    if q=="" then results.Visible=false; hits={}; return end
+    local all, a, b = searchIndex(), {}, {}
+    for _,h in ipairs(all) do
+        local t=h.text:lower()
+        local at=t:find(q,1,true)
+        if at==1 then a[#a+1]=h elseif at then b[#b+1]=h end
+    end
+    hits={}
+    local seen={}
+    for _,list in ipairs({a,b}) do for _,h in ipairs(list) do
+        local k=h.page.."|"..h.text:lower()
+        if not seen[k] and #hits<8 then seen[k]=true; hits[#hits+1]=h end
+    end end
+    sel=1; results.Visible=true; drawResults()
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(runSearch)
+searchBox.FocusLost:Connect(function(enter)
+    if enter then goTo(hits[sel]) else task.delay(0.15,function() if not searchBox:IsFocused() then results.Visible=false end end) end
+end)
+bind(UIS.InputBegan,function(i,gp)
+    if searchBox:IsFocused() then
+        if i.KeyCode==Enum.KeyCode.Down and #hits>0 then sel=math.min(#hits,sel+1); drawResults()
+        elseif i.KeyCode==Enum.KeyCode.Up and #hits>0 then sel=math.max(1,sel-1); drawResults()
+        elseif i.KeyCode==Enum.KeyCode.Escape then closeSearch() end
+        return
+    end
+    if gp then return end   -- typing in another box / Roblox chat: hands off
+    if i.KeyCode==Enum.KeyCode.K and (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then
+        if mode~="open" then setMode("open") end
+        searchBox:CaptureFocus()
+    end
+end)
 
 ----------------------------------------------------------------------
 -- CONTROLS
 ----------------------------------------------------------------------
-local function section(page,text) make("TextLabel",{Size=UDim2.new(1,0,0,20),BackgroundTransparency=1,Text=text:upper(),TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},page) end
+local function section(page,text) make("TextLabel",{Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Text=text:upper(),TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page) end
 local function baseRow(page,h)
     local r=make("Frame",{Size=UDim2.new(1,0,0,h or 38),BackgroundColor3=T.row,BorderSizePixel=0},page); corner(r,9); stroke(r,T.stroke)
     local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-120,1,0),Position=UDim2.fromOffset(12,0),BackgroundTransparency=1,TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},r)
@@ -626,14 +761,12 @@ local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18
 local function toggle(page,text,default,cb,get)
     local r,t=baseRow(page); t.Text=text
     if get then default=get() and true or false end
-    local tr=make("Frame",{Size=UDim2.fromOffset(42,22),Position=UDim2.new(1,-96,0.5,-11),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,11)
-    local onoff=make("TextLabel",{Size=UDim2.fromOffset(40,22),Position=UDim2.new(1,-48,0.5,-11),BackgroundTransparency=1,Text=default and "ON" or "OFF",TextColor3=default and T.accent or T.sub,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},r)
-    local dot=make("Frame",{Size=UDim2.fromOffset(16,16),Position=default and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,8)
+    local tr=make("Frame",{Size=UDim2.fromOffset(36,20),Position=UDim2.new(1,-50,0.5,-10),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,10)
+    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=default and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,7)
     local st=default or false
     local function show(v)
         Tween:Create(tr,TweenInfo.new(0.15),{BackgroundColor3=v and T.on or T.off}):Play()
-        Tween:Create(dot,TweenInfo.new(0.15),{Position=v and UDim2.new(1,-19,0.5,-8) or UDim2.new(0,3,0.5,-8)}):Play()
-        onoff.Text=v and "ON" or "OFF"; onoff.TextColor3=v and T.accent or T.sub
+        Tween:Create(dot,TweenInfo.new(0.15),{Position=v and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7)}):Play()
     end
     make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text=""},r).MouseButton1Click:Connect(function()
         st=not st
@@ -779,167 +912,19 @@ local function fi(page,text,def,key) local cur=Cfg.flags[key]; return input(page
 local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,function(v) Cfg.flags[key]=v end) end
 
 ----------------------------------------------------------------------
--- TABS (1:1 structure from the Macroware screenshots)
+-- OVERVIEW (live: what it does now, honey, the route and the item goal, quick switches)
 ----------------------------------------------------------------------
--- HOME
-local pHome=addTab("Home","home")
+local pHome=addTab("Home")
 local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
 local t0=os.clock()
-local setStopped   -- Stop Everything (defined further down, used by the header button)
-do
-local Prog; pcall(function() Prog=req("progression") end)
--- what is it doing right now (one line, shared by the Activity card)
-local function activity()
-    if Core.stopped then return "Stopped" end
-    if Combat.busy then return "Fighting "..tostring(Combat.fightName or "a monster") end
-    if Core.roboRound then return "Robo Bear round" end
-    if Core.converting then return "Converting honey" end
-    if Core.paused then return tostring(Core.pauseWhat or "Fetching something") end
-    if Core.running then return "Farming "..tostring(Core.targetField or Cfg.field or "") end
-    return "Idle"
-end
-
--- Start / Stop (= Auto Farm, the same switch as on the Auto Farm page) and the run state, next to the title
-local startBtn=make("TextButton",{Size=UDim2.fromOffset(150,40),Position=UDim2.fromOffset(0,0),BackgroundColor3=T.accent,Text="",AutoButtonColor=true,BorderSizePixel=0},headerRight)
-corner(startBtn,10)
-local startIco=drawIcon(startBtn,"play",14,T.panel,UDim2.new(0,44,0.5,-7))
-local stopIco=drawIcon(startBtn,"stop",14,T.panel,UDim2.new(0,44,0.5,-7))
-local startLbl=make("TextLabel",{Size=UDim2.new(1,-66,1,0),Position=UDim2.fromOffset(64,0),BackgroundTransparency=1,Text="Start",TextColor3=T.panel,Font=FONTB,TextSize=16,TextXAlignment=Enum.TextXAlignment.Left},startBtn)
--- Stop all = Stop Everything: every feature off and all movement blocked; click again to resume
-local STOP_RED=Color3.fromRGB(214,92,92)
-local stopAllBtn=make("TextButton",{Size=UDim2.fromOffset(88,40),Position=UDim2.fromOffset(162,0),BackgroundColor3=T.row,Text="Stop all",TextColor3=T.text,Font=FONTB,TextSize=13,AutoButtonColor=true,BorderSizePixel=0},headerRight)
-corner(stopAllBtn,10); local stopAllStroke=stroke(stopAllBtn,T.stroke)
-stopAllBtn.MouseButton1Click:Connect(function()
-    if setStopped then task.spawn(setStopped, not Core.stopped) end
-end)
-startBtn.MouseButton1Click:Connect(function()
-    if Core.stopped then return end      -- Stop Everything is on: switch that off first
-    task.spawn(Core.toggle, not Core.farmOn)
-end)
-
--- the stat card: hive, activity, session time
-local statCard=make("Frame",{Size=UDim2.new(1,0,0,84),BackgroundColor3=T.row,BorderSizePixel=0},pHome)
-corner(statCard,12); stroke(statCard,T.stroke)
-local statVals={}
-for i,name in ipairs({"Hive","Activity","Session"}) do
-    local col=make("Frame",{Size=UDim2.new(1/3,0,1,0),Position=UDim2.new((i-1)/3,0,0,0),BackgroundTransparency=1},statCard)
-    make("TextLabel",{Size=UDim2.new(1,-36,0,18),Position=UDim2.fromOffset(18,16),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},col)
-    statVals[name]=make("TextLabel",{Size=UDim2.new(1,-36,0,26),Position=UDim2.fromOffset(18,42),BackgroundTransparency=1,Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},col)
-    if i>1 then divider(col,UDim2.new(0,1,0,48),UDim2.fromOffset(0,18)) end
-end
--- bees in the hive / hive slots (ClientStatCache Honeycomb: a cell table per slot, Type when a bee is in it)
-local function beeCount()
-    local bees,slots=0,0
-    pcall(function()
-        local st=Hive.stats(30)
-        for _,col in pairs(st and st.Honeycomb or {}) do
-            if type(col)=="table" then
-                for _,cell in pairs(col) do
-                    if type(cell)=="table" then slots=slots+1; if cell.Type then bees=bees+1 end end
-                end
-            end
-        end
-    end)
-    if slots==0 and Prog then pcall(function() bees=Prog.beeCount() end) end
-    return bees,slots
-end
-task.spawn(function()
-    local lastBees=0
-    while statCard.Parent do
-        local running=Core.farmOn or Core.running
-        startLbl.Text=running and "Stop" or "Start"
-        startIco.frame.Visible=not running; stopIco.frame.Visible=running
-        startBtn.BackgroundTransparency=Core.stopped and 0.5 or 0
-        stopAllBtn.Text=Core.stopped and "Resume" or "Stop all"
-        stopAllBtn.BackgroundColor3=Core.stopped and STOP_RED or T.row
-        stopAllBtn.TextColor3=Core.stopped and T.panel or T.text
-        if stopAllStroke then stopAllStroke.Color=Core.stopped and STOP_RED or T.stroke end
-        statVals.Activity.Text=activity()
-        statVals.Session.Text=hms(os.clock()-t0)
-        if os.clock()-lastBees>10 then
-            lastBees=os.clock()
-            local b,s=beeCount()
-            statVals.Hive.Text=s>0 and ("%d / %d bees"):format(b,s) or (b.." bees")
-        end
-        task.wait(1)
-    end
-end)
-
-end
-
--- quick switches: the very same settings as on the Auto Farm / Auto Quest / Auto Planters pages
-make("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Quick controls",TextColor3=T.text,Font=FONTB,TextSize=17,TextXAlignment=Enum.TextXAlignment.Left},pHome)
-toggle(pHome,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
-ft(pHome,"Auto Quest","autoquests")
-ft(pHome,"Auto Planters","autoplanters")
-
--- Diagnostics: folded away, one click opens it
-local diag
-do
-local diagBtn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.panel2,Text="Diagnostics  \u{203A}",TextColor3=T.accent,Font=FONTB,TextSize=14,BorderSizePixel=0,AutoButtonColor=true},pHome)
-corner(diagBtn,10); stroke(diagBtn,T.stroke)
-diag=make("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},pHome)
-make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},diag)
-diagBtn.MouseButton1Click:Connect(function()
-    diag.Visible=not diag.Visible
-    diagBtn.Text=diag.Visible and "Diagnostics  \u{2039}" or "Diagnostics  \u{203A}"
-end)
-end
-
--- (everything below that is diagnostics goes into `diag`)
-section(diag,"Script")
-info(diag,"Script version: Pollenix v1 ("..VERSION..")")
-local lTask=info(diag,"Current Task: Stopped")
-section(diag,"Stats Tracker")
-local lUp=info(diag,"Uptime: 00:00:00")
-local lSrv=info(diag,"Server Uptime: 00:00:00")
-local lDaily=info(diag,"Daily Honey: ?")
-local lHourly=info(diag,"Hourly Honey: ?")
-section(diag,"Debug")
-local lDbgId
-button(diag,"Upload Debug Info",function()
-    local out={}
-    local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
-    out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
-    out[#out+1]="Uptime: "..hms(os.clock()-t0).." | Farming: "..tostring(Core.running).." | Field: "..tostring(Cfg.field)
-    pcall(function() out[#out+1]="Config: "..HttpSvc:JSONEncode(Cfg) end)
-    pcall(function()
-        local hist=game:GetService("LogService"):GetLogHistory()
-        out[#out+1]="--- last console messages ---"
-        for i=math.max(1,#hist-30),#hist do out[#out+1]=hist[i].message end
-    end)
-    local txt=table.concat(out,"\n")
-    local f=setclipboard or toclipboard or writeclipboard
-    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
-end)
-lDbgId=info(diag,"ID: Waiting for upload..")
-info(diag,"Data Uploaded:")
-info(diag,"\u{2192} Executor Name")
-info(diag,"\u{2192} Console messages")
-info(diag,"\u{2192} Config currently in memory")
-info(diag,"\u{2192} Script State (uptime, etc)")
-
--- last error / kills: folded into Diagnostics (not on Home any more)
-local lErr=info(diag,"Last error: none")
-local lKills=info(diag,"Kills this session: none")
-task.spawn(function()
-    while lErr.Parent do
-        local e=Core.lastError
-        if Combat.lastError and (not e or Combat.lastError>e) then e=Combat.lastError end
-        lErr.Text="Last error: "..(e and e:sub(1,90) or "none")
-        local ks={}
-        for n,c in pairs(Combat.kills or {}) do ks[#ks+1]=n.." "..c end
-        lKills.Text="Kills this session: "..(#ks>0 and table.concat(ks,", ") or "none")
-        task.wait(1)
-    end
-end)
+local HONEY, LIVE, INK = Vs.C.honey, Vs.C.live, Vs.hex("1B132E")
 -- Stop Everything: a pause switch. ON = every feature off and all movement blocked (the speed hack,
 -- walk/tween speed and the safety/cosmetic settings stay as they are); OFF = everything you had on comes back.
 -- While stopped nothing is auto-saved, so the stop never overwrites your config.
 local STOP_KEEP={speedhack=true,autosave=true,hidename=true,anonmode=true,hidefx=true,hidetokens=true,savecpu=true,
     reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true,themeV=true}
 local stopBackup
-setStopped=function(on)
+local function setStopped(on)
     if on then
         if Core.stopped then return end
         stopBackup={farm=Core.farmOn,flags={}}
@@ -966,11 +951,341 @@ setStopped=function(on)
         stopBackup=nil
     end
 end
-section(pHome,"Session Stats")
+do
+local Prog; pcall(function() Prog=req("progression") end)
+local Route; pcall(function() Route=req("route") end)
+local Goals; pcall(function() Goals=req("itemgoals") end)
+local function card(parent,h,props)
+    local f=make("Frame",{Size=UDim2.new(1,0,0,h),BackgroundColor3=T.row,BorderSizePixel=0},parent); corner(f,14); stroke(f,T.stroke)
+    for k,v in pairs(props or {}) do f[k]=v end
+    return f
+end
+local function txt(parent,props)
+    props.BackgroundTransparency=1; props.Font=props.Font or FONT
+    props.TextXAlignment=props.TextXAlignment or Enum.TextXAlignment.Left
+    return make("TextLabel",props,parent)
+end
+local function meter(parent,pos,size,c1,c2)
+    local tr=make("Frame",{Position=pos,Size=size,BackgroundColor3=T.off,BorderSizePixel=0},parent); corner(tr,4)
+    local fl=make("Frame",{Size=UDim2.fromScale(0,1),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0},tr); corner(fl,4)
+    make("UIGradient",{Name="VKeep",Color=ColorSequence.new(c1,c2)},fl)
+    return fl
+end
+local function spaced(k) return (tostring(k):gsub("(%l)(%u)","%1 %2")) end
+local function cap(s) s=tostring(s or ""); return s:sub(1,1):upper()..s:sub(2) end
+
+-- HERO: the illustration with what it does right now, the field and why, Pause / Resume and Stop all
+local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("211D37"),BorderSizePixel=0},pHome)
+corner(hero,16); make("UIStroke",{Color=Vs.hex("D3B3FF"),Transparency=0.85,Thickness=1},hero)
+do
+    local land=Vs.asset("landscape.jpg")
+    if land then
+        local img=make("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=land,ScaleType=Enum.ScaleType.Crop},hero)
+        corner(img,16)
+    else
+        make("UIGradient",{Name="VKeep",Color=ColorSequence.new(Vs.hex("211D37"),Vs.hex("4A3468")),Rotation=0},hero)
+    end
+end
+local eyeDot=make("Frame",{Size=UDim2.fromOffset(7,7),Position=UDim2.fromOffset(26,32),BackgroundColor3=LIVE,BorderSizePixel=0},hero); corner(eyeDot,4)
+local eyebrow=txt(hero,{Size=UDim2.fromOffset(300,14),Position=UDim2.fromOffset(40,29),Text="",TextColor3=Vs.hex("84EFD2"),Font=FONTB,TextSize=11})
+local heroTitle=txt(hero,{Size=UDim2.new(0.6,0,0,42),Position=UDim2.fromOffset(25,47),Text="\u{2014}",TextColor3=Color3.new(1,1,1),Font=FONTB,TextSize=32,TextTruncate=Enum.TextTruncate.AtEnd})
+local heroSub=txt(hero,{Size=UDim2.new(0.56,0,0,18),Position=UDim2.fromOffset(26,92),Text="",TextColor3=Vs.hex("D2CDE4"),TextSize=14,TextTruncate=Enum.TextTruncate.AtEnd})
+local farmBtn=make("TextButton",{Size=UDim2.fromOffset(126,35),Position=UDim2.fromOffset(26,134),BackgroundColor3=Vs.hex("EEE7FF"),Text="",AutoButtonColor=true,BorderSizePixel=0},hero)
+corner(farmBtn,9)
+local fIcoPause=drawIcon(farmBtn,"pause",14,INK,UDim2.fromOffset(16,10.5))
+local fIcoPlay=drawIcon(farmBtn,"play",14,INK,UDim2.fromOffset(16,10.5))
+local farmLbl=txt(farmBtn,{Size=UDim2.new(1,-40,1,0),Position=UDim2.fromOffset(38,0),Text="Pause farm",TextColor3=INK,Font=FONTB,TextSize=13})
+local stopBtn=make("TextButton",{Size=UDim2.fromOffset(86,35),Position=UDim2.fromOffset(162,134),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=0.88,
+    Text="Stop all",TextColor3=Color3.new(1,1,1),Font=FONTB,TextSize=13,AutoButtonColor=true,BorderSizePixel=0},hero)
+corner(stopBtn,9)
+-- Pause / Resume = the same switch as Auto Farm (Quick controls and the Auto Farm page follow it)
+farmBtn.MouseButton1Click:Connect(function() if Core.stopped then return end task.spawn(Core.toggle, not Core.farmOn) end)
+stopBtn.MouseButton1Click:Connect(function() task.spawn(setStopped, not Core.stopped) end)
+-- why this field (Core.farmField's reason), in words
+local function reasonText(r, f)
+    r=tostring(r or ""):match("%((.-)%)") or ""
+    local out
+    if r=="quest" then
+        local q=Core.questStatus
+        out=(q and q~="None") and ("For your quest: "..tostring(q)) or "For your quest"
+    elseif r=="item goal" or r=="route" then
+        local g=Cfg.flags.itemGoal
+        out=(type(g)=="string" and g~="") and ("Collecting for "..g) or "Collecting for your route"
+    elseif r=="monsters" then out="Monsters to clear here"
+    elseif r=="boosted" then out="Field boost is on"
+    elseif r=="Robo round" then out="Robo Bear round"
+    elseif r=="fallback" then out="Best field you can reach"
+    else out=Cfg.flags.autoprog and "Best field for your hive" or "Your farming field" end
+    local qf=Core.questField
+    if qf and f and qf~=f and r~="quest" then out=out.." \u{00B7} quest field: "..tostring(qf) end
+    return out
+end
+local function heroState()
+    local f=Core.targetField or Cfg.field
+    if Core.stopped then return "STOPPED",Vs.hex("FF9D9D"),"Everything stopped","Stop all is on \u{2014} Resume brings back what you had on" end
+    if Combat.busy then return "FIGHTING",Vs.C.accent,tostring(Combat.fightName or "Monster"),"Your bees are on it" end
+    if Core.roboRound then return "ROBO BEAR",Vs.C.accent,"Robo Bear Challenge",tostring(Core.questStatus or "") end
+    if Core.converting then return "CONVERTING",HONEY,"Making honey","Back to "..tostring(f or "the field").." when the bag is empty" end
+    if Core.paused then return "BUSY",HONEY,tostring(Core.pauseWhat or "Fetching"),"The farm waits for this" end
+    if Core.farmOn or Core.running then
+        local why=reasonText(Core.targetReason,f)
+        if Move.travelGen then return "TRAVELLING",LIVE,tostring(f or "\u{2014}"),"On the way \u{00B7} "..why end
+        return "FARMING",LIVE,tostring(f or "\u{2014}"),why
+    end
+    return "PAUSED",Vs.hex("FED793"),tostring(Cfg.field or "Farm off"),"Resume farm starts it again"
+end
+
+-- METRICS: honey, honey / hour (gains only, purchases don't pull it down), backpack. Sparklines from what we measured.
+local metrics=card(pHome,88)
+local function metric(i,w,x,icon,name,color)
+    local col=make("Frame",{Size=UDim2.new(w,0,1,0),Position=UDim2.new(x,0,0,0),BackgroundTransparency=1},metrics)
+    if i>1 then divider(col,UDim2.new(0,1,0,54),UDim2.fromOffset(0,17)) end
+    drawIcon(col,icon,15,color or T.sub,UDim2.fromOffset(21,18))
+    txt(col,{Size=UDim2.new(1,-60,0,16),Position=UDim2.fromOffset(44,17),Text=name,TextColor3=T.sub,TextSize=13})
+    local val=txt(col,{Size=UDim2.new(0.62,-21,0,30),Position=UDim2.fromOffset(21,40),Text="\u{2014}",TextColor3=color or T.text,Font=FONTB,TextSize=24,TextTruncate=Enum.TextTruncate.AtEnd})
+    return col,val
+end
+local mHoneyCol,mHoney=metric(1,0.32,0,"drop","Honey",HONEY)
+local mRateCol,mRate=metric(2,0.32,0.32,"trend","Honey / hour",nil)
+local mBagCol,mBag=metric(3,0.36,0.64,"backpack","Backpack",nil)
+local mBagPct=txt(mBagCol,{Size=UDim2.fromOffset(60,16),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-21,0,17),Text="",TextColor3=LIVE,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
+mBag.RichText=true
+-- a sparkline: fixed segments (reused), drawn in the box from the measured series
+local function sparkline(parent,color)
+    local box=make("Frame",{Size=UDim2.new(0.34,0,0,35),AnchorPoint=Vector2.new(1,1),Position=UDim2.new(0.92,0,1,-12),BackgroundTransparency=1,ClipsDescendants=false},parent)
+    local segs={}
+    for i=1,23 do
+        local s=make("Frame",{AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=color,BorderSizePixel=0,Visible=false},box)
+        corner(s,1); segs[i]=s
+    end
+    return function(series)
+        local n=#series
+        local w,h=box.AbsoluteSize.X/uiScale.Scale,box.AbsoluteSize.Y/uiScale.Scale
+        if n<3 or w<=0 then for _,s in ipairs(segs) do s.Visible=false end box.Visible=false return end
+        box.Visible=true
+        local lo,hi=math.huge,-math.huge
+        for _,v in ipairs(series) do lo=math.min(lo,v); hi=math.max(hi,v) end
+        if hi-lo<1e-9 then hi=lo+1 end
+        local pts={}
+        local m=math.min(n,24)
+        for i=1,m do
+            local v=series[n-m+i]
+            pts[i]=Vector2.new((i-1)/(m-1)*w, h-2-(v-lo)/(hi-lo)*(h-4))
+        end
+        for i,s in ipairs(segs) do
+            local a,b=pts[i],pts[i+1]
+            if a and b then
+                local d=b-a
+                s.Visible=true
+                s.Position=UDim2.fromOffset((a.X+b.X)/2,(a.Y+b.Y)/2)
+                s.Size=UDim2.fromOffset(d.Magnitude+1.5,2)
+                s.Rotation=math.deg(math.atan2(d.Y,d.X))
+            else s.Visible=false end
+        end
+    end
+end
+local sparkHoney=sparkline(mHoneyCol,HONEY)
+local sparkRate=sparkline(mRateCol,Vs.hex("A98BFF"))
+
+-- ROUTE + ITEM GOAL: two cards side by side
+local pair=make("Frame",{Size=UDim2.new(1,0,0,203),BackgroundTransparency=1},pHome)
+local routeCard=card(pair,203,{Size=UDim2.new(0.5,-7,1,0)})
+local goalCard=card(pair,203,{Size=UDim2.new(0.5,-7,1,0),Position=UDim2.new(0.5,7,0,0)})
+local function cardHead(c,icon,title,linkText,onLink)
+    drawIcon(c,icon,18,T.accent,UDim2.fromOffset(20,19))
+    local t=txt(c,{Size=UDim2.new(1,-160,0,20),Position=UDim2.fromOffset(46,18),Text=title,TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
+    local l=make("TextButton",{Size=UDim2.fromOffset(110,20),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,18),BackgroundTransparency=1,
+        Text=linkText.."  \u{203A}",TextColor3=Vs.hex("BFA5FF"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},c)
+    l.MouseButton1Click:Connect(onLink)
+    return t,l
+end
+local function badge(c,icon)
+    local b=make("Frame",{Size=UDim2.fromOffset(44,44),Position=UDim2.fromOffset(20,56),BackgroundColor3=Vs.hex("373053"),BorderSizePixel=0},c); corner(b,11)
+    drawIcon(b,icon,24,Vs.hex("BDA4FF"),UDim2.fromOffset(10,10))
+end
+-- "Details" / "View route" jump to the matching part of Progression
+local function jump(pageName, sectionText)
+    showPage(pageName)
+    local page=pages[pageName]
+    for _,c in ipairs(page:GetChildren()) do
+        if c:IsA("TextLabel") and c.Text==sectionText:upper() then
+            task.wait()
+            page.CanvasPosition=Vector2.new(0,math.max(0,(c.AbsolutePosition.Y-page.AbsolutePosition.Y)/uiScale.Scale+page.CanvasPosition.Y-10))
+            break
+        end
+    end
+end
+local rTitle=cardHead(routeCard,"route","Route","View route",function() jump("Progression","Route (Macroware style)") end)
+badge(routeCard,"hive")
+local rStep=txt(routeCard,{Size=UDim2.new(1,-96,0,20),Position=UDim2.fromOffset(77,58),Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
+local rSub=txt(routeCard,{Size=UDim2.new(1,-96,0,16),Position=UDim2.fromOffset(77,81),Text="",TextColor3=T.sub,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd})
+local rFill=meter(routeCard,UDim2.fromOffset(20,129),UDim2.new(1,-150,0,6),Vs.hex("885BEA"),Vs.hex("C3A5FF"))
+local rCount=txt(routeCard,{Size=UDim2.fromOffset(110,18),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,123),Text="",TextColor3=T.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right})
+drawIcon(routeCard,"drop",14,T.sub,UDim2.fromOffset(20,163))
+local rHint=txt(routeCard,{Size=UDim2.new(1,-62,0,18),Position=UDim2.fromOffset(41,161),Text="",TextColor3=Vs.hex("AAA9BC"),TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
+
+local _,gLink=cardHead(goalCard,"target","Item goal","Details",function() jump("Progression","Item Goals") end)
+badge(goalCard,"box")
+local gName=txt(goalCard,{Size=UDim2.new(1,-96,0,20),Position=UDim2.fromOffset(77,58),Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
+local gSub=txt(goalCard,{Size=UDim2.new(1,-96,0,16),Position=UDim2.fromOffset(77,81),Text="",TextColor3=T.sub,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd})
+local gRows={}
+for i=1,3 do
+    local y=114+(i-1)*27
+    local nm=txt(goalCard,{Size=UDim2.new(0.44,-20,0,18),Position=UDim2.fromOffset(20,y),Text="",TextColor3=T.text,TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
+    local fl=meter(goalCard,UDim2.new(0.44,6,0,y+6),UDim2.new(0.33,0,0,5),Vs.hex("885BEA"),Vs.hex("C3A5FF"))
+    local ct=txt(goalCard,{Size=UDim2.fromOffset(84,18),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,y),Text="",TextColor3=Vs.hex("CEB8FF"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
+    gRows[i]={nm=nm,fl=fl,ct=ct}
+end
+
+-- QUICK CONTROLS: the very same switches as on the Auto Farm / Quests / Inventory pages
+local quick=card(pHome,58)
+txt(quick,{Size=UDim2.fromOffset(160,58),Position=UDim2.fromOffset(20,0),Text="Quick controls",TextColor3=T.text,Font=FONTB,TextSize=16})
+local function inlineSwitch(xScale,xOff,text,get,set)
+    local holder=make("TextButton",{Size=UDim2.fromOffset(170,58),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(xScale,xOff,0,0),BackgroundTransparency=1,Text="",AutoButtonColor=false},quick)
+    txt(holder,{Size=UDim2.new(1,-46,1,0),Text=text,TextColor3=T.text,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right})
+    local tr=make("Frame",{Size=UDim2.fromOffset(35,20),Position=UDim2.new(1,-35,0.5,-10),BackgroundColor3=T.off,BorderSizePixel=0},holder); corner(tr,10)
+    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=UDim2.fromOffset(3,3),BackgroundColor3=Vs.hex("DBD9E8"),BorderSizePixel=0},tr); corner(dot,7)
+    local st
+    local function show(v)
+        st=v
+        tw(tr,0.15,{BackgroundColor3=v and Vs.hex("AA87FA") or T.off}); tw(dot,0.15,{Position=UDim2.fromOffset(v and 18 or 3,3),BackgroundColor3=v and Color3.new(1,1,1) or Vs.hex("DBD9E8")})
+    end
+    show(get() and true or false)
+    holder.MouseButton1Click:Connect(function() local v=not st; show(v); task.spawn(set,v) end)
+    task.spawn(function() while holder.Parent do local r=get() and true or false; if r~=st then show(r) end task.wait(0.5) end end)
+end
+inlineSwitch(0.52,0,"Auto Farm",function() return Core.farmOn end,function(v) if Core.stopped and v then return end Core.toggle(v) end)
+inlineSwitch(0.76,0,"Auto Quest",function() return Cfg.flags.autoquests end,function(v) Cfg.flags.autoquests=v end)
+inlineSwitch(1,-20,"Auto Planters",function() return Cfg.flags.autoplanters end,function(v) Cfg.flags.autoplanters=v end)
+
+-- the live loop: hero (1 s), numbers + sparklines (sample every 10 s), route + goal (2 s)
+local samples={}            -- { t, honey } every 10 s, the last ~30 min
+local rates={}              -- honey / hour, one per sample
+local lastSample=0
+local function goalShown()
+    local g=Cfg.flags.itemGoal
+    if type(g)=="string" and g~="" and g~="Pick an item" and (Cfg.flags.itemGoalOn or Cfg.flags.routeRun) then return g end
+    local parked=Route and Route.parked
+    if parked and parked[1] then return parked[1] end
+    return nil
+end
+local goalCache,goalAt,goalFor=nil,0,nil
+task.spawn(function()
+    local tick=0
+    while hero.Parent do
+        tick=tick+1
+        -- hero
+        local tag,col,title,sub=heroState()
+        eyebrow.Text=tag; eyebrow.TextColor3=col; eyeDot.BackgroundColor3=col
+        heroTitle.Text=title; heroSub.Text=sub
+        local on=Core.farmOn or Core.running
+        farmLbl.Text=on and "Pause farm" or "Resume farm"
+        fIcoPause.frame.Visible=on; fIcoPlay.frame.Visible=not on
+        farmBtn.BackgroundTransparency=Core.stopped and 0.5 or 0
+        stopBtn.Text=Core.stopped and "Resume all" or "Stop all"
+        stopBtn.Size=UDim2.fromOffset(Core.stopped and 100 or 86,35)
+        stopBtn.BackgroundColor3=Core.stopped and Vs.hex("D65C5C") or Color3.new(1,1,1)
+        stopBtn.BackgroundTransparency=Core.stopped and 0 or 0.88
+        -- numbers
+        local h=tonumber(State.honey and State.honey())
+        if h then mHoney.Text=short(h) else mHoney.Text="\u{2014}" end
+        local cur,capv=State.pollen()
+        if cur and capv and capv>0 then
+            mBag.Text=short(cur)..' <font size="14" color="#A19FB6">/ '..short(capv)..'</font>'
+            mBagPct.Text=math.floor(cur/capv*100+0.5).."%"
+        else mBag.Text="\u{2014}"; mBagPct.Text="" end
+        if h and os.clock()-lastSample>=10 then
+            lastSample=os.clock()
+            samples[#samples+1]={os.clock(),h}
+            if #samples>180 then table.remove(samples,1) end
+            -- honey / hour from the gains over the last 10 min (a purchase is not a loss of income)
+            local gain,span=0,0
+            for i=#samples,2,-1 do
+                local a,b=samples[i-1],samples[i]
+                if samples[#samples][1]-a[1]>600 then break end
+                gain=gain+math.max(0,b[2]-a[2]); span=samples[#samples][1]-a[1]
+            end
+            if span>=60 then rates[#rates+1]=gain/span*3600; if #rates>180 then table.remove(rates,1) end end
+            local hs={} for i,s in ipairs(samples) do hs[i]=s[2] end
+            sparkHoney(hs); sparkRate(rates)
+        end
+        mRate.Text=rates[#rates] and short(rates[#rates]) or "\u{2014}"
+        -- route / progression + item goal
+        if tick%2==0 then
+            pcall(function()
+                local bees,slots=0,0
+                if Prog then pcall(function() bees=Prog.beeCount() end) end
+                local st=Hive.stats(30)
+                for _,c in pairs(st and st.Honeycomb or {}) do if type(c)=="table" then for _,cell in pairs(c) do if type(cell)=="table" then slots=slots+1 end end end end
+                if Cfg.flags.routeRun and Route and Route.status then
+                    rTitle.Text=tostring(Cfg.flags.routeName or "Route"):gsub("%.json$","")
+                    local i,n,typ,msg=tostring(Route.status):match("step (%d+)/(%d+) ([^:]+): (.*)")
+                    if i then
+                        local item=msg:match("[Bb]uy%w* (.-) ?%(") or msg:match("for an? (.-) %(") or msg:match("for (.-) %(")
+                        rStep.Text=(typ=="Bees" and "Grow your hive") or (typ=="Purchase" and ("Buy "..tostring(item or "the next item"))) or (typ=="Farming Field" and "Farm a new field") or (typ=="Codes" and "Redeem codes") or tostring(typ)
+                        rSub.Text=("Step %s of %s"):format(i,n)
+                        local b1,b2=msg:match("(%d+)/(%d+) bees")
+                        if b1 then rFill.Size=UDim2.fromScale(math.clamp(tonumber(b1)/math.max(1,tonumber(b2)),0,1),1); rCount.Text=b1.." / "..b2.." bees"
+                        else rFill.Size=UDim2.fromScale(math.clamp(tonumber(i)/math.max(1,tonumber(n)),0,1),1); rCount.Text=i.." / "..n.." steps" end
+                        rHint.Text=cap(msg:gsub(" %- %d+/%d+ bees",""))
+                    else
+                        rStep.Text=cap(tostring(Route.status)); rSub.Text=""; rCount.Text=""; rHint.Text=""
+                    end
+                else
+                    rTitle.Text=Cfg.flags.autoprog and "Auto Progression" or "Progression"
+                    local stg=Prog and Prog.stage and Prog.stage(bees)
+                    rStep.Text=stg and tostring(stg.name) or "No route running"
+                    rSub.Text=stg and tostring(stg.goal) or "Pick a route in Progression"
+                    rFill.Size=UDim2.fromScale(slots>0 and math.clamp(bees/slots,0,1) or 0,1)
+                    rCount.Text=slots>0 and (bees.." / "..slots.." bees") or (bees.." bees")
+                    rHint.Text=Prog and cap(tostring(Prog.status or ""):gsub("^%d+:%d+ ","")) or ""
+                end
+                -- item goal: what it takes and what you have (no sample numbers)
+                local g=goalShown()
+                if not g then
+                    gName.Text="No item goal"; gSub.Text="Pick one in Progression \u{203A} Item Goals"
+                    for _,r in ipairs(gRows) do r.nm.Text=""; r.ct.Text=""; r.fl.Parent.Visible=false end
+                    gLink.Text="Details  \u{203A}"
+                else
+                    if g~=goalFor or os.clock()-goalAt>10 then
+                        goalFor,goalAt=g,os.clock()
+                        local ok,rq=pcall(Goals.requirements,g,Cfg.flags.itemGoalQty or 1)
+                        goalCache=ok and rq or nil
+                    end
+                    gName.Text=g
+                    local s=tostring(Goals and Goals.status or "")
+                    gSub.Text=(Cfg.flags.itemGoalOn and s~="off" and s~="") and cap(s) or "Gathering materials"
+                    local rows={}
+                    for _,it in ipairs(goalCache and goalCache.items or {}) do rows[#rows+1]={spaced(it.name),it.have,it.need,false} end
+                    if goalCache and (goalCache.honey or 0)>0 then rows[#rows+1]={"Honey",goalCache.honeyHave or 0,goalCache.honey,true} end
+                    for i,r in ipairs(gRows) do
+                        local e=rows[i]
+                        r.fl.Parent.Visible=e~=nil
+                        if e then
+                            r.nm.Text=e[1]
+                            r.fl.Size=UDim2.fromScale(math.clamp((tonumber(e[2]) or 0)/math.max(1,tonumber(e[3]) or 1),0,1),1)
+                            r.ct.Text=e[4] and (short(e[2]).." / "..short(e[3])) or (tostring(math.floor(e[2])).." / "..tostring(math.floor(e[3])))
+                            r.ct.TextColor3=e[4] and HONEY or Vs.hex("CEB8FF")
+                        else r.nm.Text=""; r.ct.Text="" end
+                    end
+                    gLink.Text=(#rows>3) and ("Details ("..#rows..")  \u{203A}") or "Details  \u{203A}"
+                    if #rows==0 then gRows[1].nm.Text=goalCache and "Nothing else needed" or "Reading the recipe..." end
+                end
+            end)
+        end
+        task.wait(1)
+    end
+end)
+end
+
+-- SESSION (below the cards): session stats, rejoin, codes, Windy Favor, boss timers
+section(pHome,"Session")
 local Stats; pcall(function() Stats=req("sessionstats") end)
+local lSession=info(pHome,"Session: 00:00:00")
 local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.AutomaticSize=Enum.AutomaticSize.Y
 task.spawn(function()
     while statLbl.Parent do
+        lSession.Text="Session: "..hms(os.clock()-t0)
         if Stats and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
         task.wait(5)
     end
@@ -1016,6 +1331,65 @@ local function bossTimer(b)
         return "Ready"
     end
 end
+
+-- DIAGNOSTICS: in Tools, folded away at the bottom (one click opens it)
+local diag
+do
+local pTools=pages["Tools"]
+local diagBtn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.panel2,Text="Diagnostics  \u{203A}",TextColor3=T.accent,Font=FONTB,TextSize=14,BorderSizePixel=0,AutoButtonColor=true,LayoutOrder=9000},pTools)
+corner(diagBtn,10); stroke(diagBtn,T.stroke)
+diag=make("Frame",{Name="Fold",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false,LayoutOrder=9001},pTools)
+make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},diag)
+diagBtn.MouseButton1Click:Connect(function()
+    diag.Visible=not diag.Visible
+    diagBtn.Text=diag.Visible and "Diagnostics  \u{2039}" or "Diagnostics  \u{203A}"
+end)
+end
+section(diag,"Script")
+info(diag,"Script version: Vesper v1 ("..VERSION..")")
+local lTask=info(diag,"Current Task: Stopped")
+section(diag,"Stats Tracker")
+local lUp=info(diag,"Uptime: 00:00:00")
+local lSrv=info(diag,"Server Uptime: 00:00:00")
+local lDaily=info(diag,"Daily Honey: ?")
+local lHourly=info(diag,"Hourly Honey: ?")
+section(diag,"Debug")
+local lDbgId
+button(diag,"Upload Debug Info",function()
+    local out={}
+    local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
+    out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
+    out[#out+1]="Uptime: "..hms(os.clock()-t0).." | Farming: "..tostring(Core.running).." | Field: "..tostring(Cfg.field)
+    pcall(function() out[#out+1]="Config: "..HttpSvc:JSONEncode(Cfg) end)
+    pcall(function()
+        local hist=game:GetService("LogService"):GetLogHistory()
+        out[#out+1]="--- last console messages ---"
+        for i=math.max(1,#hist-30),#hist do out[#out+1]=hist[i].message end
+    end)
+    local txt=table.concat(out,"\n")
+    local f=setclipboard or toclipboard or writeclipboard
+    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
+end)
+lDbgId=info(diag,"ID: Waiting for upload..")
+info(diag,"Data Uploaded:")
+info(diag,"\u{2192} Executor Name")
+info(diag,"\u{2192} Console messages")
+info(diag,"\u{2192} Config currently in memory")
+info(diag,"\u{2192} Script State (uptime, etc)")
+-- last error / kills
+local lErr=info(diag,"Last error: none")
+local lKills=info(diag,"Kills this session: none")
+task.spawn(function()
+    while lErr.Parent do
+        local e=Core.lastError
+        if Combat.lastError and (not e or Combat.lastError>e) then e=Combat.lastError end
+        lErr.Text="Last error: "..(e and e:sub(1,90) or "none")
+        local ks={}
+        for n,c in pairs(Combat.kills or {}) do ks[#ks+1]=n.." "..c end
+        lKills.Text="Kills this session: "..(#ks>0 and table.concat(ks,", ") or "none")
+        task.wait(1)
+    end
+end)
 task.spawn(function()
     local hBase,hBaseT=nil,os.clock()
     local daily,lastStats=nil,0
@@ -1651,7 +2025,7 @@ local function applyTheme(name)
     local props = {"BackgroundColor3","TextColor3","PlaceholderColor3","ScrollBarImageColor3","Color","ImageColor3"}
     for _, d in ipairs(gui:GetDescendants()) do
         if d:IsA("UIGradient") then
-            d.Color = ColorSequence.new(new.accent2, new.accent)
+            if d.Name ~= "VKeep" then d.Color = ColorSequence.new(new.accent2, new.accent) end
         else
             for _, pr in ipairs(props) do
                 pcall(function()
@@ -1848,7 +2222,14 @@ end
 ----------------------------------------------------------------------
 -- INIT
 ----------------------------------------------------------------------
-setActive(navByName["Home"]); showPage("Home"); refreshNav()
-UIS.InputBegan:Connect(function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then win.Visible=not win.Visible end end)
-return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS }
+showPage("Overview")
+-- the menu key (the one right of L - "u with ring" on a Czech keyboard): open <-> mini bar
+bind(UIS.InputBegan,function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then setMode(mode=="open" and "mini" or "open") end end)
+-- loader: the menu fades in while the intro leaves
+local function reveal()
+    local base=uiScale.Scale
+    uiScale.Scale=base*0.94
+    tw(uiScale,0.5,{Scale=base},Enum.EasingStyle.Back)
+end
+return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS, reveal=reveal, show=setMode }
 end

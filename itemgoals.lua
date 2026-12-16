@@ -175,6 +175,32 @@ function G.plan(goal, qty)
     return plan
 end
 
+-- what the goal itself takes and what you have of it (read only - for the menu's Item goal card):
+-- { items = { { name, have, need }, ... }, honey = n, honeyHave = n, how = "blend" / "buy" } or nil
+function G.requirements(goal, qty)
+    if not goal or goal == "" then return nil end
+    qty = math.max(1, tonumber(qty) or 1)
+    local st = Hive.stats(10) or {}
+    local inv = st.Eggs or {}
+    local out = { items = {}, honey = 0, honeyHave = tonumber(st.Honey) or 0 }
+    pcall(function() out.honeyHave = req("state").honey() or out.honeyHave end)
+    local r = recipeOf(key(goal))
+    local list
+    if r then
+        out.how = "blend"
+        list = {}
+        for _, ing in ipairs(r) do list[#list + 1] = { type = ing.type, amount = ing.amount * qty } end
+    else
+        local c = shopCost(goal, qty)
+        if not c then return nil end
+        out.how, out.honey, list = "buy", c.honey or 0, c.items
+    end
+    for _, it in ipairs(list or {}) do
+        out.items[#out.items + 1] = { name = it.type, have = tonumber(inv[it.type]) or 0, need = it.amount }
+    end
+    return out
+end
+
 -- ---------- doing it ----------
 local saved      -- flags we changed, to put back
 local function setFlag(k, v)
