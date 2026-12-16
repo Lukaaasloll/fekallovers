@@ -547,7 +547,8 @@ local function placeFloat()
     local x, y = tonumber(Cfg.flags.pillX), tonumber(Cfg.flags.pillY)
     if x and y then mini.Position = UDim2.fromOffset(x, y) return end
     local tx, ty = topbarSpot()
-    mini.Position = UDim2.fromOffset(tx, ty - MINI / 2)   -- centred on Roblox's buttons
+    -- centred on Roblox's buttons: their pill is drawn ~4 px below its frame (measured on a screenshot)
+    mini.Position = UDim2.fromOffset(tx, ty - MINI / 2 + 4)
 end
 placeFloat()
 do
