@@ -165,3 +165,4 @@ Chrome profile if set.
 Always: Czech replies, no premium currency, push + reload after each change, static checks before push.
 
 - Home header: Start + "Stop all" button (= Stop Everything; turns red and reads "Resume" while stopped). The old "Idle" label and the Stop Everything row on Home are gone. Feature switches (Auto Planters etc.) still run on their own without Start; Stop all is the way to make the script do nothing.
+- Home: the "Session details" block (Last error, Kills this session) moved into the folded Diagnostics panel.

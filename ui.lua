@@ -919,9 +919,9 @@ info(diag,"\u{2192} Console messages")
 info(diag,"\u{2192} Config currently in memory")
 info(diag,"\u{2192} Script State (uptime, etc)")
 
-section(pHome,"Session details")
-local lErr=info(pHome,"Last error: none")
-local lKills=info(pHome,"Kills this session: none")
+-- last error / kills: folded into Diagnostics (not on Home any more)
+local lErr=info(diag,"Last error: none")
+local lKills=info(diag,"Kills this session: none")
 task.spawn(function()
     while lErr.Parent do
         local e=Core.lastError
