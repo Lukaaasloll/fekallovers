@@ -1279,7 +1279,8 @@ task.spawn(function()
                     rSub.Text=stg and tostring(stg.goal) or "Pick a route in Progression"
                     rFill.Size=UDim2.fromScale(slots>0 and math.clamp(bees/slots,0,1) or 0,1)
                     rCount.Text=slots>0 and (bees.." / "..slots.." bees") or (bees.." bees")
-                    rHint.Text=Prog and cap(tostring(Prog.status or ""):gsub("^%d+:%d+ ","")) or ""
+                    local ps=Prog and tostring(Prog.status or ""):gsub("^%d+:%d+ ","") or ""
+                    rHint.Text=(ps=="off" or ps=="") and "Auto Progression is off" or cap(ps)
                 end
                 -- item goal: what it takes and what you have (no sample numbers)
                 local g=goalShown()
