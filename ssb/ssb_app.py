@@ -129,9 +129,6 @@ RUN = Runner()
 
 # ---------------------------------------------------------------- updates (GitHub release "ssb-latest")
 RELEASE_API = "https://api.github.com/repos/Lukaaasloll/fekallovers/releases/tags/ssb-latest"
-UPDATE_EXE = APP_DIR / "SSB_update.exe"
-
-
 def build_id() -> str:
     try:
         return (RES_DIR / "build_id.txt").read_text(encoding="utf-8").strip()
@@ -139,18 +136,28 @@ def build_id() -> str:
         return "dev"
 
 
+def _waiting_updates() -> list[Path]:
+    """Downloaded updates next to the exe (SSB_next*.exe; SSB_update.exe from older builds), newest first."""
+    found = list(APP_DIR.glob("SSB_next*.exe")) + ([APP_DIR / "SSB_update.exe"] if (APP_DIR / "SSB_update.exe").exists() else [])
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
 def apply_update_if_waiting():
-    """SSB_update.exe next to SSB.exe: swap it in (a tiny script waits until this process is gone) and restart."""
-    if not getattr(sys, "frozen", False) or not UPDATE_EXE.exists():
+    """A downloaded update next to SSB.exe: a tiny script waits until this process is gone, moves the update over
+    the running exe (whatever it is called) and starts it again. Leftover older downloads are deleted."""
+    if not getattr(sys, "frozen", False):
         return
-    me = Path(sys.executable)
-    if me.resolve() == UPDATE_EXE.resolve():
+    me = Path(sys.executable).resolve()
+    ups = [p for p in _waiting_updates() if p.resolve() != me]
+    if not ups:
         return
+    new, old = ups[0], ups[1:]
     script = APP_DIR / "ssb_update.cmd"
-    script.write_text(
-        "@echo off\r\ncd /d \"%~dp0\"\r\n"
-        f":wait\r\ntimeout /t 1 /nobreak >nul\r\nmove /y \"{UPDATE_EXE.name}\" \"{me.name}\" >nul 2>&1 || goto wait\r\n"
-        f"start \"\" \"{me.name}\"\r\n(goto) 2>nul & del \"%~f0\"\r\n", encoding="utf-8")
+    lines = ["@echo off", 'cd /d "%~dp0"', ":wait", "timeout /t 1 /nobreak >nul",
+             f'move /y "{new.name}" "{me.name}" >nul 2>&1 || goto wait']
+    lines += [f'del /q "{p.name}" >nul 2>&1' for p in old]
+    lines += [f'start "" "{me.name}"', '(goto) 2>nul & del "%~f0"']
+    script.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
     subprocess.Popen(["cmd", "/c", str(script)], cwd=str(APP_DIR), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     os._exit(0)
 
@@ -168,15 +175,18 @@ def check_update() -> dict:
 
 
 def download_update(url: str):
+    """To a NEW file name every time (SSB_next_<time>.exe): replacing an existing SSB_update.exe failed with
+    "access denied" when that very file was the one running."""
     import urllib.request
-    tmp = APP_DIR / "SSB_update.part"
+    target = APP_DIR / f"SSB_next_{int(time.time())}.exe"
+    tmp = target.with_suffix(".part")
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SSB"}), timeout=120) as r, open(tmp, "wb") as f:
         while True:
             chunk = r.read(1 << 16)
             if not chunk:
                 break
             f.write(chunk)
-    os.replace(tmp, UPDATE_EXE)
+    tmp.rename(target)
 
 
 # ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)

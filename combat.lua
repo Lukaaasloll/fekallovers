@@ -679,10 +679,32 @@ local function kite(mon, maxTime)
         end
         return nil
     end
+    -- black box: what happened in this fight (written when it ends - the alt died to King Beetle at once
+    -- and nothing said why)
+    local box, boxT = {}, 0
+    local function boxLine(r, hum, bp, d, v, note)
+        if os.clock() - boxT < 0.3 and not note then return end
+        boxT = os.clock()
+        box[#box + 1] = ("%6.1f hp %3d/%d d %5.1f boss v %4.1f me (%.0f,%.0f,%.0f) boss (%.0f,%.0f,%.0f)%s%s"):format(os.clock() - t0,
+            hum.Health, hum.MaxHealth, d, v.Magnitude, r.Position.X, r.Position.Y, r.Position.Z, bp.X, bp.Y, bp.Z,
+            healing and " healing" or "", note and (" " .. note) or "")
+        if #box > 900 then table.remove(box, 1) end
+    end
+    local function boxWrite(why)
+        if not writefile then return end
+        local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+        pcall(writefile, "Pollenix_bridge/fight_" .. tostring(mon.name):gsub("[^%w]", "") .. tag .. ".txt",
+            os.date("%Y-%m-%d %H:%M:%S ") .. tostring(mon.name) .. " - " .. why .. "\n" .. table.concat(box, "\n"))
+    end
     while on() and alive(mon) and S.alive() and wanted(mon) do
         local _, r, hum = S.char()
         if not (r and hum) then break end
         local bp = mon.root.Position
+        do
+            local vv = mon.root.AssemblyLinearVelocity
+            boxLine(r, hum, bp, (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude,
+                Vector3.new(vv.X, 0, vv.Z), (not safe(r.Position)) and "on a warning disk" or nil)
+        end
         if front and (r.Position.Y < bp.Y - 15 or (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude > far + 70) then
             -- fell off the plateau / far behind: go back up, landing on our side of it
             local away = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
@@ -755,6 +777,8 @@ local function kite(mon, maxTime)
         task.wait(0.15)
         end -- not fallen off
     end
+    boxWrite((not alive(mon) and "it died") or (not S.alive() and "you died") or (not on() and "stopped")
+        or (os.clock() - t0 > (maxTime or 300) and "time limit") or "left (too strong / not wanted)")
     local _, r = S.char()
     if r then hold(r, false) end
     -- grab the loot where it died
