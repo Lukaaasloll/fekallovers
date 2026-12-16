@@ -18,10 +18,45 @@ pcall(function()
     local plr = game:GetService("Players").LocalPlayer
     local g = getgenv and getgenv() or {}
     if g.PollenixDeathConn then pcall(function() g.PollenixDeathConn:Disconnect() end) end
+    -- the last ~20 s of every fight (where we were, HP, the nearest monsters and who they chase), written
+    -- to Pollenix_bridge/death_<fight><account>.txt when we die in it: the alt died to King Beetle three
+    -- times with no clue (not even inside the on-foot fight - its black box stayed empty)
+    local trail = {}
+    task.spawn(function()
+        while getgenv and getgenv().PollenixSID == SID do
+            if C.busy then
+                pcall(function()
+                    local ch = plr.Character
+                    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+                    local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                    if not r then return end
+                    local ms = {}
+                    for _, m in ipairs(workspace.Monsters:GetChildren()) do
+                        local mr = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+                        if mr and (mr.Position - r.Position).Magnitude < 120 then
+                            local tg = m:FindFirstChild("Target")
+                            ms[#ms + 1] = ("%s d%.0f ->%s"):format(m.Name, (mr.Position - r.Position).Magnitude, tostring(tg and tg.Value))
+                        end
+                    end
+                    trail[#trail + 1] = ("%s %s hp %d me (%.0f,%.0f,%.0f) | %s"):format(os.date("%H:%M:%S"), tostring(C.fightName),
+                        h and h.Health or -1, r.Position.X, r.Position.Y, r.Position.Z, table.concat(ms, "; "))
+                    if #trail > 80 then table.remove(trail, 1) end
+                end)
+            end
+            task.wait(0.25)
+        end
+    end)
     local function watch(char)
         local hum = char:WaitForChild("Humanoid", 10)
         if hum then hum.Died:Connect(function()
-            if C.busy and C.fightName then table.insert(C.deaths, { t = os.clock(), name = C.fightName }) end
+            if C.busy and C.fightName then
+                table.insert(C.deaths, { t = os.clock(), name = C.fightName })
+                if writefile then
+                    local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+                    pcall(writefile, "Pollenix_bridge/death_" .. tostring(C.fightName):gsub("[^%w]", "") .. tag .. ".txt",
+                        os.date("%Y-%m-%d %H:%M:%S died fighting ") .. tostring(C.fightName) .. "\n" .. table.concat(trail, "\n"))
+                end
+            end
         end) end
     end
     if plr.Character then task.spawn(watch, plr.Character) end
