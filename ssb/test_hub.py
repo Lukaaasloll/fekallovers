@@ -136,6 +136,23 @@ class StateTests(unittest.TestCase):
         self.assertEqual(f["route"], "Blue Hive - step 26/70")
 
 
+class ActivityTests(unittest.TestCase):
+    def test_state_changes_become_events_and_survive_restart(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "events.json"
+        act = ssb_app.Activity(path)
+        act.scan([{"name": "alt", "age": 3000}])               # first sight of an old heartbeat: no event
+        self.assertEqual(act.recent(), [])
+        act.scan([{"name": "alt", "age": 5, "farm": True}])
+        act.scan([{"name": "alt", "age": 5, "farm": False}])
+        act.scan([{"name": "alt", "age": 5, "disconnected": True}])
+        texts = [(e["kind"], e["text"]) for e in act.recent()]
+        self.assertEqual(texts, [("Connection", "alt is online again"), ("Farming", "alt started farming"),
+                                 ("Farming", "alt stopped farming"), ("Connection", "alt was disconnected")])
+        self.assertEqual(len(ssb_app.Activity(path).recent()), 4)   # kept next to the exe
+        act.scan([{"name": "alt", "age": 5, "disconnected": True}])
+        self.assertEqual(len(act.recent()), 4)                  # no change, no event
+
+
 class SummaryTests(unittest.TestCase):
     def setUp(self):
         self.bridge = Path(self.enterContext(tempfile.TemporaryDirectory()))

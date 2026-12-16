@@ -295,6 +295,74 @@ class RobloxAvatars:
 AVATARS = RobloxAvatars()
 
 
+class Activity:
+    """Real per-account events for the account pages: online / offline / disconnected and farm on / off, from
+    the heartbeats every few seconds (the app log rarely names an account). Kept in events_hub.json next to the
+    exe so the history survives a restart."""
+    FILE = "events_hub.json"
+
+    def __init__(self, path: Path | None = None):
+        self._lock = threading.Lock()
+        self._path = path or (APP_DIR / self.FILE)
+        self._last: dict[str, tuple] = {}
+        self.events: list[dict] = []
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            self.events = [e for e in data.get("events", []) if isinstance(e, dict)][-500:]
+            self._last = {k: tuple(v) for k, v in data.get("last", {}).items()}
+        except Exception:
+            pass
+
+    def _add(self, name, kind, text, t=None):
+        t = t or time.time()
+        self.events.append({"t": t, "time": time.strftime("%H:%M:%S", time.localtime(t)), "account": name, "kind": kind, "text": text})
+        if len(self.events) > 500:
+            del self.events[:-500]
+
+    def scan(self, accs: list[dict]):
+        changed = False
+        with self._lock:
+            for a in accs:
+                st = "disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline")
+                farm = bool(a.get("farm")) and st == "online"
+                prev = self._last.get(a["name"])
+                if prev != (st, farm):
+                    changed = True
+                    pst, pfarm = prev if prev else (None, False)
+                    n = a["name"]
+                    if st != pst:
+                        if st == "online":
+                            self._add(n, "Connection", f"{n} is online" + (" again" if pst else ""))
+                        elif st == "disconnected":
+                            self._add(n, "Connection", f"{n} was disconnected")
+                        elif pst:                       # first sight of an old heartbeat isn't news
+                            self._add(n, "Connection", f"{n} went offline (no heartbeat)")
+                    if farm != pfarm and (st == "online" or pfarm):
+                        self._add(n, "Farming", f"{n} started farming" if farm else f"{n} stopped farming")
+                    self._last[n] = (st, farm)
+            if changed:
+                try:
+                    self._path.write_text(json.dumps({"events": self.events, "last": self._last}), encoding="utf-8")
+                except Exception:
+                    pass
+
+    def recent(self, limit=300) -> list[dict]:
+        with self._lock:
+            return list(self.events[-limit:])
+
+
+ACTIVITY = Activity()
+
+
+def _activity_loop():
+    while True:
+        try:
+            ACTIVITY.scan(ssb.accounts())
+        except Exception:
+            pass
+        time.sleep(5)
+
+
 def _num(v):
     try:
         f = float(v)
@@ -382,7 +450,9 @@ class Api:
             total = len(LOG)
             lines = [] if log_from < 0 else (LOG[log_from:] if log_from <= total else LOG[-300:])
         me = IDENTITY.get()
-        return {"bot": RUN.status, "user": me.get("name", ""), "botName": me.get("name", ""), "botAvatar": me.get("avatar", ""),
+        if log_from >= 0:
+            ACTIVITY.scan(ssb.accounts())
+        return {"events": ACTIVITY.recent() if log_from >= 0 else [], "bot": RUN.status, "user": me.get("name", ""), "botName": me.get("name", ""), "botAvatar": me.get("avatar", ""),
                 "botId": me.get("id", ""), "hasToken": bool(ssb.TOKEN and ssb.OWNER_ID),
                 "accounts": accs, "hidden": sorted(hidden), "log": lines, "logEnd": total}
 
@@ -672,6 +742,7 @@ def main():
         api._shown = False
         return False
     window.events.closing += on_closing
+    threading.Thread(target=_activity_loop, daemon=True).start()
     if ssb.TOKEN and ssb.OWNER_ID:
         threading.Timer(0.8, RUN.start).start()
     try:

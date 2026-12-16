@@ -290,18 +290,27 @@ function askAvatars() {
   ids.forEach(id => avatarAsked.add(id));
   api.avatars(ids).then(r => { if (r && Object.keys(r).length) { Object.assign(avatars, r); render(true); renderBot(); } }).catch(() => ids.forEach(id => avatarAsked.delete(id)));
 }
-/* log lines -> events: "HH:MM:SS  text"; the account is whichever known name the line mentions */
-function events(name, max = 200) {
+/* events: the app's own per-account events (online / offline / disconnected, farm on / off - from the
+   heartbeats) + app log lines ("HH:MM:SS  text") that name an account; lines without a name stay global */
+function logEpoch(hms) {
+  const [h, m, s] = hms.split(":").map(Number), d = new Date(); d.setHours(h, m, s, 0);
+  let t = d.getTime() / 1000; if (t > Date.now() / 1000 + 60) t -= 86400; return t;
+}
+function events(name, max = 200, since = 0) {
   const names = S.accounts.map(a => a.name).concat(S.hidden || []);
   const out = [];
-  for (let i = logLines.length - 1; i >= logCleared && out.length < max; i--) {
+  for (const e of (S.events || [])) {
+    if (name && e.account !== name) continue;
+    out.push({ t: e.t, time: e.time, text: e.text, who: e.account, kind: e.kind });
+  }
+  for (let i = logLines.length - 1; i >= logCleared && i >= 0 && i > logLines.length - 800; i--) {
     const m = /^(\d\d:\d\d:\d\d)\s+(.*)$/.exec(logLines[i]); if (!m) continue;
     const text = m[2].trim(); if (!text) continue;
     const who = names.find(n => text.includes(n)) || null;
     if (name && who !== name) continue;
-    out.push({ i, time: m[1], text, who });
+    out.push({ t: logEpoch(m[1]), time: m[1], text, who, kind: null });
   }
-  return out;
+  return out.filter(e => e.t >= since).sort((a, b) => b.t - a.t).slice(0, max);
 }
 function kind(text) {
   const t = text.toLowerCase();
@@ -310,7 +319,7 @@ function kind(text) {
   return "Other";
 }
 function eventHTML(e) {
-  const icon = kind(e.text) === "Farming" ? "leaf" : "activity";
+  const icon = (e.kind || kind(e.text)) === "Farming" ? "leaf" : "activity";
   let t = esc(e.text);
   if (e.who) t = t.split(esc(e.who)).join(`<b>${esc(e.who)}</b>`);
   return `<div class="event">${ico(icon)}<span class="txt" title="${esc(e.text)}">${t}</span><time>${esc(e.time)}</time></div>`;
@@ -371,7 +380,7 @@ function renderAccounts(force) {
   const total = nums.length ? fmt(nums.reduce((x, y) => x + y, 0)) : "\u2014";
   const farming = on.filter(a => a.farm).length, off = S.accounts.length - on.length;
   const list = visibleAccounts();
-  const sig = JSON.stringify([S.accounts, filter, query, Object.keys(avatars).length, logLines.length, logCleared]);
+  const sig = JSON.stringify([S.accounts, filter, query, Object.keys(avatars).length, logLines.length, logCleared, (S.events || []).length]);
   if (!force && sig === lastSig && $("#view").dataset.p === "accounts") return;
   lastSig = sig;
   const v = $("#view"), keep = v.scrollTop, focusSearch = document.activeElement && document.activeElement.id === "find";
@@ -480,12 +489,12 @@ function renderAccount(force) {
     <span class="grow"></span><button class="iconbtn" id="prev" title="Previous account (Alt+\u2190)" aria-label="Previous account">${ico("left")}</button>
     <button class="iconbtn" id="next" title="Next account (Alt+\u2192)" aria-label="Next account">${ico("right")}</button>${miniBtn()}`);
   const v = $("#view");
-  const sig = JSON.stringify([a, tab, detail, status, hours, Object.keys(avatars).length, logLines.length, actFilter, actClearedAt[acc]]);
+  const sig = JSON.stringify([a, tab, detail, status, hours, Object.keys(avatars).length, logLines.length, actFilter, actClearedAt[acc], (S.events || []).length]);
   if (!force && v.dataset.sig === sig && v.dataset.p === "account") return;
   // a form being edited on the Settings tab is never rebuilt by the background refresh
-  if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.acc === acc) return;
-  if (!force && tab === "StatMonitor" && v.dataset.p === "account" && v.dataset.acc === acc && v.dataset.tab === tab) { updateHeadOnly(a); return; }
-  v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.acc = acc; v.dataset.tab = tab;
+  if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.vacc === acc) return;
+  if (!force && tab === "StatMonitor" && v.dataset.p === "account" && v.dataset.vacc === acc && v.dataset.vtab === tab) { updateHeadOnly(a); return; }
+  v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.vacc = acc; v.dataset.vtab = tab;
   const online = a.state === "online";
   const keep = v.scrollTop;
   v.innerHTML = `<div class="stack">
@@ -539,24 +548,24 @@ function tabBody(a) {
         <div class="bars" id="bars"></div><div class="legend" id="legend"></div></section></div>`;
   }
   if (tab === "Activity") {
-    const all = events(acc, 300).filter(e => e.i >= (actClearedAt[acc] || 0)).filter(e => actFilter === "All" || kind(e.text) === actFilter);
+    const all = events(acc, 300, actClearedAt[acc] || 0).filter(e => actFilter === "All" || (e.kind || kind(e.text)) === actFilter);
     return `<section class="panel"><div class="row"><div class="segment" id="actSeg">${["All","Connection","Farming"].map(f => `<button class="${f === actFilter ? "on" : ""}" data-af="${f}">${f}</button>`).join("")}</div>
       <span class="grow"></span><button class="textbtn" id="actClear">Clear view</button></div>
       <div>${all.map(eventHTML).join("") || `<div class="muted" style="padding:10px 0">No entries.</div>`}</div>
-      <div class="formnote">Lines from the app log that name ${esc(acc)}. Lines without an account name stay in the global log.</div></section>`;
+      <div class="formnote">${esc(acc)} coming online, going offline or disconnecting, farm on / off, and app log lines that name ${esc(acc)}. Log lines without an account name stay in the global log.</div></section>`;
   }
   return `<section class="panel" id="accForm"><div class="muted">Loading\u2026</div></section>`;
 }
 $("#view").addEventListener("click", async e => {
   if (page !== "account") return;
-  const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; renderAccount(true); if (tab === "StatMonitor") loadChart(); return; }
+  const t = e.target.closest(".tabs [data-tab]"); if (t) { tab = t.dataset.tab; renderAccount(true); if (tab === "StatMonitor") loadChart(); return; }
   const h = e.target.closest("#hrs [data-h]"); if (h) { hours = +h.dataset.h; chart = null; renderAccount(true); loadChart(); return; }
   const af = e.target.closest("#actSeg [data-af]"); if (af) { actFilter = af.dataset.af; renderAccount(true); return; }
   const id = (e.target.closest("button") || {}).id;
   if (id === "toChart") { tab = "StatMonitor"; renderAccount(true); loadChart(); }
   else if (id === "toSettings") { tab = "Settings"; renderAccount(true); }
   else if (id === "toActivity") { tab = "Activity"; renderAccount(true); }
-  else if (id === "actClear") { actClearedAt[acc] = logLines.length; renderAccount(true); }
+  else if (id === "actClear") { actClearedAt[acc] = Date.now() / 1000 + 1; renderAccount(true); }
   else if (id === "dFarm" || id === "dFarmSw") {
     const a = findAcc(acc); if (!a) return;
     const el = e.target.closest("button"); el.disabled = true;
@@ -757,7 +766,7 @@ async function poll(once) {
   try {
     const s = await api.state(logEnd);
     const accSig = JSON.stringify(s.accounts), hidSig = JSON.stringify(s.hidden);
-    const changed = accSig !== JSON.stringify(S.accounts) || hidSig !== JSON.stringify(S.hidden);
+    const changed = accSig !== JSON.stringify(S.accounts) || hidSig !== JSON.stringify(S.hidden) || (s.events || []).length !== (S.events || []).length;
     S = Object.assign(S, s);
     if (s.log && s.log.length) { logLines = logLines.concat(s.log); if (logLines.length > 4000) { const cut = logLines.length - 3000; logLines = logLines.slice(cut); logCleared = Math.max(0, logCleared - cut); } }
     logEnd = s.logEnd;
