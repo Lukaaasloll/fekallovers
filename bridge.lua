@@ -6,6 +6,8 @@
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"))()
 --
 -- Only files inside your executor's workspace/Pollenix_bridge are run. Stop: getgenv().PollenixBridge.stop()
+-- Several Roblox accounts on one PC: every account runs its own bridge. A job in Pollenix_bridge/ runs in
+-- whichever account picks it up first; a job in Pollenix_bridge/<AccountName>/ runs only in that account.
 
 local env = (getgenv and getgenv()) or _G
 local DIR = "Pollenix_bridge"
@@ -15,9 +17,17 @@ if not (readfile and writefile and listfiles and isfolder and makefolder and del
     warn("[Pollenix bridge] executor lacks file functions")
     return
 end
-if env.PollenixBridge and env.PollenixBridge.stop then pcall(env.PollenixBridge.stop) end
+pcall(function() if not game:IsLoaded() then game.Loaded:Wait() end end)
+local Players = game:GetService("Players")
+while not Players.LocalPlayer do task.wait(0.1) end
+local ME = Players.LocalPlayer.Name
+local MYDIR = DIR .. "/" .. ME
+-- one bridge per account (keyed by name, in case the executor shares getgenv between Roblox windows)
+local KEY = "PollenixBridge_" .. ME
+if env[KEY] and env[KEY].stop then pcall(env[KEY].stop) end
 
-local B = { running = true }
+local B = { running = true, account = ME }
+env[KEY] = B
 env.PollenixBridge = B
 function B.stop()
     B.running = false
@@ -25,9 +35,10 @@ function B.stop()
 end
 
 if not isfolder(DIR) then makefolder(DIR) end
+if not isfolder(MYDIR) then pcall(makefolder, MYDIR) end
 
 local function log(line)
-    local text = os.date("%H:%M:%S") .. "  " .. line .. "\n"
+    local text = os.date("%H:%M:%S") .. "  [" .. ME .. "] " .. line .. "\n"
     pcall(function()
         if appendfile and isfile and isfile(DIR .. "/log.txt") then appendfile(DIR .. "/log.txt", text)
         else
@@ -53,7 +64,7 @@ end)
 -- why did it stop? the disconnect message (kick, lost connection, ...) goes to last_words.txt and the log
 pcall(function()
     game:GetService("GuiService").ErrorMessageChanged:Connect(function(msg)
-        if msg and #tostring(msg) > 0 and env.PollenixBridge == B then
+        if msg and #tostring(msg) > 0 and env[KEY] == B then
             local who = ""
             pcall(function() who = game:GetService("Players").LocalPlayer.Name end)
             pcall(writefile, DIR .. "/last_words_" .. who .. ".txt", os.date("%Y-%m-%d %H:%M:%S") .. "  " .. tostring(msg))
@@ -62,16 +73,16 @@ pcall(function()
     end)
 end)
 
-local function scan()
-        local ok, files = pcall(listfiles, DIR)
+local function scanDir(dir)
+        local ok, files = pcall(listfiles, dir)
         if ok then
             table.sort(files)
             for _, path in ipairs(files) do
                 local name = path:match("([^/\\]+)$") or path
                 if name:sub(-4) == ".lua" then
                     local src
-                    pcall(function() src = readfile(DIR .. "/" .. name) end)
-                    pcall(delfile, DIR .. "/" .. name)
+                    pcall(function() src = readfile(dir .. "/" .. name) end)
+                    pcall(delfile, dir .. "/" .. name)
                     if src then
                         local fn, err = loadstring(src, "=" .. name)
                         if not fn then
@@ -88,17 +99,23 @@ local function scan()
             end
         end
 end
+local function scan()
+    scanDir(MYDIR)       -- this account's own jobs first
+    scanDir(DIR)
+end
 -- one bad scan (an odd file name, a busy file...) must never kill the loop: it stopped once without a trace
 task.spawn(function()
     local lastBeat = 0
-    while B.running and env.PollenixBridge == B do
+    while B.running and env[KEY] == B do
         local ok, err = pcall(scan)
         if not ok then log("scan error: " .. tostring(err)) end
         if os.clock() - lastBeat > 10 then
             lastBeat = os.clock()
-            pcall(writefile, DIR .. "/bridge_alive.txt", os.date("%Y-%m-%d %H:%M:%S") .. "  " .. (game:GetService("Players").LocalPlayer and game:GetService("Players").LocalPlayer.Name or "?"))
+            local stamp = os.date("%Y-%m-%d %H:%M:%S") .. "  " .. ME
+            pcall(writefile, DIR .. "/bridge_alive.txt", stamp)
+            pcall(writefile, MYDIR .. "/bridge_alive.txt", stamp)
         end
         task.wait(1)
     end
-    log("bridge stopped" .. ((env.PollenixBridge ~= B) and " (another bridge took over)" or ""))
+    log("bridge stopped" .. ((env[KEY] ~= B) and " (a newer bridge took over)" or ""))
 end)

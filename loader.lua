@@ -200,6 +200,16 @@ elseif intro then
     pcall(intro.finish, false, Core and "Loaded without the menu - farming still works (F9 for details)" or "Couldn't load Vesper - see the console (F9)")
 end
 
+-- the file bridge (Pollenix tooling, one per account): when it's switched on for this PC (enabled.txt) but not
+-- running in THIS Roblox window, start it - a second account never got one before
+pcall(function()
+    local key = "PollenixBridge_" .. plr.Name
+    local b = getgenv()[key]
+    if isfile and isfile("Pollenix_bridge/enabled.txt") and not (b and b.running) then
+        task.spawn(function() pcall(function() loadstring(game:HttpGet(BASE .. "bridge.lua"), "=bridge")() end) end)
+    end
+end)
+
 if okUI then
     warn("=== Pollenix loaded  (press the key right of L to hide/show menu) ===")
 else
