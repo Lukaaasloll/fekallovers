@@ -444,7 +444,7 @@ task.spawn(function()
         local n=shownName()
         profName.Text=n; avLetter.Text=n:sub(1,1):upper()
         local ok,c=pcall(Core.hiveColor)
-        profSub.Text=(ok and c and c~="?") and (tostring(c).." Hive") or "Bee Swarm"
+        profSub.Text=(ok and c and c~="?") and (tostring(c):sub(1,1):upper()..tostring(c):sub(2).." Hive") or "Bee Swarm"
         liveDot.BackgroundColor3=(Core.farmOn or Core.running) and Vs.C.live or Vs.hex("6E6C80")
         task.wait(2)
     end

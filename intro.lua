@@ -156,7 +156,7 @@ function Intro.new()
     local tip = make("Frame", { Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
         BackgroundColor3 = V.hex("FFF1CF"), BorderSizePixel = 0, ZIndex = 8 }, fill)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, tip)
-    local phase = make("TextLabel", { Size = UDim2.new(1, -60, 0, 18), Position = UDim2.fromOffset(0, 14), BackgroundTransparency = 1, Text = "Loading profile...",
+    local phase = make("TextLabel", { Size = UDim2.new(1, -60, 0, 18), Position = UDim2.fromOffset(0, 14), BackgroundTransparency = 1, Text = "Good to see you again...",
         TextColor3 = V.hex("C3BFD8"), Font = Enum.Font.GothamMedium, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, prog)
     local pct = make("TextLabel", { Size = UDim2.new(0, 60, 0, 18), Position = UDim2.new(1, -60, 0, 14), BackgroundTransparency = 1, Text = "0%",
@@ -291,7 +291,7 @@ function Intro.new()
         if not self.alive then return end
         if ok then
             self.done = true
-            self.progress(1, "Ready")
+            self.progress(1, "Ready - have a sweet session")
             task.delay(0.35, function()
                 if not self.alive then return end
                 self.leaving = true
