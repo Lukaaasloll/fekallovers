@@ -214,3 +214,11 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   switches do not enable the combined option.
 - mobspacing.lua keeps field jumps away from nearby mobs in Auto Farm and Mob Kill. It considers
   other mobs and the field edges. Test with luau tests/fireflies.luau tests/moon_goals.luau tests/tickets.luau tests/mobspacing.luau.
+
+## Auto Dig and drops during normal farming
+- dig.lua sends the existing collect action once per dig and plays the character's ToolSlashAnim
+  through its Animator. No mouse input, menu hit testing or input hooks. Collection also works
+  while the character rig is loading. Test with luau tests/dig.luau.
+- mobloot.lua records new collectibles during the Auto Farm mob wait, even for quest fields with
+  Mob Kill switched off. Tokens have no source tag. Only chase item icons seen near a kill within
+  its drop window. Keep separate positions and times for multiple mobs. Test with luau tests/mobloot.luau.

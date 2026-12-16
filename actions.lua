@@ -12,64 +12,7 @@ end
 local function inv(n, ...) local r = rem(n); if r then return r:InvokeServer(...) end end
 
 -- farming / hive
--- dig: collectors are Accessories now (no Tool), the game's own click fires ToolCollect() with
--- no args about every 0.55 s (captured from ClickManager -> Collectors.LocalCollect). Same here,
--- throttled to the game's own rhythm so it never spams the server.
-local lastDig = 0
--- "Dig Animation": click like a player instead (VirtualInputManager mouse click on the world, right side
--- of the screen, away from the menu): the game's own click handler swings the collector with its
--- animation and fires ToolCollect itself (verified: 6 clicks -> 10 ToolCollect fired by the game)
-A.digAnim = false
-local VIM
--- while YOU use the mouse/keyboard (last 6 s) the animated dig doesn't click: it would click for you
--- (close menus, shops, chat, interrupt what you do). Our own clicks are ignored for that.
-A._userAt, A._synthAt = -1e9, -1e9
-pcall(function()
-    local UIS = game:GetService("UserInputService")
-    local T = Enum.UserInputType
-    local watch = { [T.MouseMovement] = true, [T.MouseButton1] = true, [T.MouseButton2] = true, [T.MouseButton3] = true,
-        [T.MouseWheel] = true, [T.Keyboard] = true, [T.Touch] = true, [T.Gamepad1] = true }
-    local function seen(i)
-        if watch[i.UserInputType] and os.clock() - A._synthAt > 0.4 then A._userAt = os.clock() end
-    end
-    UIS.InputBegan:Connect(seen)
-    UIS.InputChanged:Connect(seen)
-end)
-A.collect = function()
-    if os.clock() - lastDig < 0.5 then return end
-    lastDig = os.clock()
-    if A.digAnim then
-        VIM = VIM or game:GetService("VirtualInputManager")
-        local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-        local x, y = vp and math.floor(vp.X * 0.82), vp and math.floor(vp.Y * 0.45)
-        -- never click into a menu: our own (A.overMenu, set by the UI) or a button of the game's GUI
-        local blocked = not vp or (A.overMenu and A.overMenu(x, y))
-        -- no clicking while the Roblox menu (Esc) is open or you type in chat: a click closed the menu / chat
-        if os.clock() - A._userAt < 6 then blocked = true end
-        pcall(function()
-            if game:GetService("GuiService").MenuIsOpen then blocked = true end
-            if game:GetService("UserInputService"):GetFocusedTextBox() then blocked = true end
-        end)
-        if not blocked then
-            pcall(function()
-                local gs = game:GetService("GuiService"):GetGuiInset()
-                for _, o in ipairs(game:GetService("Players").LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(x, y - gs.Y)) do
-                    if o.Visible and (o:IsA("GuiButton") or o:IsA("TextBox")) then blocked = true; break end
-                end
-            end)
-        end
-        if not blocked then
-            A._synthAt = os.clock()
-            local ok = pcall(function()
-                VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
-                task.wait(0.03)
-                VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
-            end)
-            if ok then return end
-        end
-    end
-    fire("ToolCollect")
-end
+A.collect, A.releaseDig = req("dig")(function() fire("ToolCollect") end)
 A.collectPlanter = function(i) fire("PlanterModelCollect", i or 1) end
 A.toggleHoney    = function() fire("PlayerHiveCommand", "ToggleHoneyMaking") end
 A.claimHive      = function(s) fire("ClaimHive", s or 1) end

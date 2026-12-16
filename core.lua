@@ -631,7 +631,8 @@ end
 -- jumping and stepping away if any of them get too close.
 local spacing = req("mobspacing")
 local FIELD_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
-local function mobsIn(center, size)
+local trackDrops = req("mobloot")
+local function mobsIn(center, size, encounter)
     local positions
     local mons = workspace:FindFirstChild("Monsters")
     for _, m in ipairs(mons and mons:GetChildren() or {}) do
@@ -643,6 +644,7 @@ local function mobsIn(center, size)
                     and math.abs(part.Position.Y - center.Y) < 20 then
                     positions = positions or {}
                     positions[#positions + 1] = part.Position
+                    if encounter then encounter.watch(m, part, hum) end
                     break
                 end
             end
@@ -654,9 +656,21 @@ end
 local function clearMobs(center, size)
     local t0, jumpAt, moveAt = os.clock(), 0, 0
     if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
-    while live() and S.alive() and not Core.paused and not Combat.busy and os.clock() - t0 < 25 do
-        local mobs = mobsIn(center, size)
-        if not mobs then break end
+    local encounter = trackDrops(center, size)
+    local trip = Move._gen
+    local function active()
+        return live() and S.alive() and not Core.paused and not Core.converting
+            and not Combat.busy and Move._gen == trip
+    end
+    while active() and os.clock() - t0 < 25 do
+        local mobs = mobsIn(center, size, encounter)
+        encounter.sample()
+        if not mobs then
+            encounter.collect(function()
+                return active() and not Core.roboRound and not mobsIn(center, size)
+            end, moveTo)
+            break
+        end
         local p = S.position()
         if p and os.clock() - moveAt > 0.25 then
             moveAt = os.clock()
@@ -951,7 +965,11 @@ function Core.run()
                     local pt = base + off
                     local mx, mz = size.X / 2 - 6, size.Z / 2 - 6
                     pt = V(math.clamp(pt.X, center.X - mx, center.X + mx), pt.Y, math.clamp(pt.Z, center.Z - mz, center.Z + mz))
-                    if os.clock() - (Core._mobWaitAt or -1e9) > 60 and mobsIn(center, size) then clearMobs(center, size) end
+                    if os.clock() - (Core._mobWaitAt or -1e9) > 60 and mobsIn(center, size) then
+                        clearMobs(center, size)
+                        if not live() or Core.paused or Combat.busy or Core.farmField() ~= fld
+                            or (Cfg.autoConvert and S.bagFull(Cfg.convertAt)) then break end
+                    end
                     walkStep(pt)
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles(center, size) -- bubbles inside this field only

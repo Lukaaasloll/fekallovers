@@ -1667,19 +1667,8 @@ section(pFarm,"Auto Farm")
 dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
 ft(pFarm,"Auto Dig","autodig",true)
--- Auto Dig always digs with the animation (clicks like a player); old dig settings are dropped
+-- Retire the old click-based animation settings.
 Cfg.flags.diganim=nil; Cfg.flags.digmode=nil
--- the animated dig clicks the screen: never where our menu is
-A.overMenu=function(x,y)
-    if not gui.Enabled then return false end
-    for _,f in ipairs(gui:GetChildren()) do
-        if f:IsA("GuiObject") and f.Visible then
-            local p,sz=f.AbsolutePosition,f.AbsoluteSize
-            if x>=p.X and x<=p.X+sz.X and y>=p.Y and y<=p.Y+sz.Y then return true end
-        end
-    end
-    return false
-end
 toggle(pFarm,"Auto Sprinkler",Cfg.useSprinkler,function(on) Cfg.useSprinkler=on end)
 ft(pFarm,"Ignore Honey Token","ignorehoney")
 ft(pFarm,"Farm Bubbles","farmbubbles")
