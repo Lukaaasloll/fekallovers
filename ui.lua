@@ -740,6 +740,47 @@ bind(UIS.InputBegan,function(i,gp)
     end
 end)
 
+-- TOASTS: small cards bottom right for one-off results (Windy Favor, what's missing, codes, debug info...)
+-- instead of rewriting a button's text. Up to 4 stacked, each fades out after a few seconds or on click.
+local toastHolder = make("Frame",{Size=UDim2.fromOffset(320,400),AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-18,1,-18),BackgroundTransparency=1},gui)
+make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder,VerticalAlignment=Enum.VerticalAlignment.Bottom,HorizontalAlignment=Enum.HorizontalAlignment.Right},toastHolder)
+local toastN = 0
+local function toast(title, body, kind)
+    toastN = toastN + 1
+    local accent = (kind == "warn" and Vs.C.honey) or (kind == "good" and Vs.C.live) or Vs.C.accent
+    local holder = make("Frame",{Size=UDim2.fromOffset(300,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,LayoutOrder=toastN},toastHolder)
+    local card = make("CanvasGroup",{Size=UDim2.fromScale(1,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Vs.hex("171726"),BorderSizePixel=0,GroupTransparency=1,Position=UDim2.fromOffset(24,0)},holder)
+    corner(card,12); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1},card)
+    make("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,14)},card)
+    make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},card)
+    make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=tostring(title),TextColor3=accent,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,LayoutOrder=1},card)
+    if body and body ~= "" then
+        make("TextLabel",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Text=tostring(body),TextColor3=Vs.C.text,Font=FONT,TextSize=13,
+            TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,LayoutOrder=2},card)
+    end
+    local hit = make("TextButton",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",ZIndex=5},holder)
+    local kids = toastHolder:GetChildren()
+    local frames = {}
+    for _, c in ipairs(kids) do if c:IsA("Frame") then frames[#frames+1] = c end end
+    if #frames > 4 then table.sort(frames,function(a,b) return a.LayoutOrder<b.LayoutOrder end); frames[1]:Destroy() end
+    tw(card,0.3,{GroupTransparency=0,Position=UDim2.fromOffset(0,0)})
+    local gone = false
+    local function close()
+        if gone then return end
+        gone = true
+        tw(card,0.25,{GroupTransparency=1,Position=UDim2.fromOffset(24,0)})
+        task.delay(0.3,function() holder:Destroy() end)
+    end
+    hit.MouseButton1Click:Connect(close)
+    task.delay(math.clamp(3 + #tostring(body or "")/25, 4, 9), close)
+end
+-- 532438 -> "532 438"
+local function spacedNum(n)
+    local s = tostring(math.floor(tonumber(n) or 0))
+    local out = s:reverse():gsub("(%d%d%d)","%1 "):reverse()
+    return (out:gsub("^ ",""))
+end
+
 ----------------------------------------------------------------------
 -- CONTROLS
 ----------------------------------------------------------------------
@@ -1290,18 +1331,21 @@ task.spawn(function()
         task.wait(5)
     end
 end)
-button(pHome,"Reset Session Stats",function() if Stats then Stats.reset() end end)
+button(pHome,"Reset Session Stats",function() if Stats then Stats.reset(); toast("Session stats reset","Counting from zero again.","good") end end)
 -- (the separate SSB text stats are gone: the webhook message + StatMonitor image cover them)
 Cfg.flags.statsDiscord=false
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
 info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
-button(pHome,"Redeem Codes",function() A.redeemAll() end)
+button(pHome,"Redeem Codes",function() toast("Redeeming codes...","Every known code is tried once.",nil); A.redeemAll() end)
 local bFavor
 bFavor=button(pHome,"Check Windy Favor",function()
     local st=Hive.stats(0)
-    local wf=st and st.WindShrine and st.WindShrine.WindyFavor
-    bFavor.Text=wf and ("Windy Favor: "..tostring(wf)) or "Windy Favor: ?"
-    task.delay(6,function() bFavor.Text="Check Windy Favor" end)
+    if not (st and st.WindShrine) then pcall(function() st=require(game:GetService("ReplicatedStorage").ClientStatCache):Get() end) end
+    local wf
+    pcall(function() wf=st.WindShrine and st.WindShrine.WindyFavor end)
+    if wf==nil then pcall(function() wf=st.WindyFavor or (st.Totals and st.Totals.WindyFavor) end) end
+    if tonumber(wf) then toast("Windy Favor: "..spacedNum(wf),"",tonumber(wf)>0 and "good" or nil)
+    else toast("Windy Favor: ?","The game didn't report it right now - try again in a moment.","warn") end
 end)
 section(pHome,"Boss Timers")
 -- {label, spawner key in stats.MonsterTimes, respawn cooldown in seconds}
@@ -1368,7 +1412,8 @@ button(diag,"Upload Debug Info",function()
     end)
     local txt=table.concat(out,"\n")
     local f=setclipboard or toclipboard or writeclipboard
-    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard" else lDbgId.Text="ID: Clipboard not supported" end
+    if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard"; toast("Debug info copied","Paste it wherever you need it.","good")
+    else lDbgId.Text="ID: Clipboard not supported"; toast("Debug info","Your executor has no clipboard support.","warn") end
 end)
 lDbgId=info(diag,"ID: Waiting for upload..")
 info(diag,"Data Uploaded:")
@@ -1504,7 +1549,23 @@ input(pProg,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoal
 ft(pProg,"Go For Item Goal","itemGoalOn")
 ft(pProg,"Buy materials with honey (Royal Jelly, Treats)","itemGoalBuyMats",true)
 fs(pProg,"Keep honey (billions) - never spend below",0,1000,0,"itemGoalKeepHoney")
-button(pProg,"Check What's Missing",function() pcall(Goals.step,true) end)
+button(pProg,"Check What's Missing",function()
+    local goal=Cfg.flags.itemGoal
+    if type(goal)~="string" or goal=="" or goal=="Pick an item" then toast("Pick an item first","Choose an item above, then check again.","warn") return end
+    pcall(Goals.step,true)
+    local ok,rq=pcall(Goals.requirements,goal,Cfg.flags.itemGoalQty or 1)
+    local miss={}
+    if ok and rq then
+        for _,it in ipairs(rq.items) do
+            local m=(tonumber(it.need) or 0)-(tonumber(it.have) or 0)
+            if m>0 then miss[#miss+1]=("Missing %s %s"):format(spacedNum(m),(tostring(it.name):gsub("(%l)(%u)","%1 %2"))) end
+        end
+        if (rq.honey or 0)>(rq.honeyHave or 0) then miss[#miss+1]="Missing "..spacedNum(rq.honey-rq.honeyHave).." honey" end
+    end
+    if #miss>0 then toast(goal,table.concat(miss,"\n"),"warn")
+    elseif ok and rq then toast(goal,"You have everything it needs.","good")
+    else toast(goal,tostring(Goals.status or "Couldn't read its recipe"),"warn") end
+end)
 local lIG=info(pProg,"Item Goal: off")
 local lIGl={}
 for i=1,6 do lIGl[i]=label(pProg,"") end
