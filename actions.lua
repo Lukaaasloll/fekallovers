@@ -102,6 +102,54 @@ function A.buy(t, amount, cat)
     return inv("ItemPackageEvent", "Purchase", pack)
 end
 
+-- Tickets: ONLY through these, and only when the player switched it on (Item Goals page, "Spend Tickets").
+-- The materials the shops sell for Tickets (read from ItemPackages.GetCost 16.12: Magic Bean 20, Stinger 10,
+-- Gumdrops 1). Eggs, bees, Star Treats, storage slots: never.
+A.TICKET_MATERIALS = { MagicBean = true, Stinger = true, Gumdrops = true }
+local function statsNow() return require(RS.ClientStatCache):Get() end
+function A.tickets(st) st = st or statsNow(); return tonumber(st and st.Eggs and st.Eggs.Ticket) or 0 end
+-- price in Tickets of n of a material, nil unless the price is Tickets and nothing else
+function A.ticketPrice(t, n)
+    if not A.TICKET_MATERIALS[t] then return nil end
+    local ok, cost = pcall(function() return require(RS.ItemPackages).GetCost({ Type = t, Amount = n or 1, Category = "Eggs" }, statsNow()) end)
+    if not ok or type(cost) ~= "table" then return nil end
+    local parts = cost.Category and { cost } or cost
+    local total = 0
+    for _, part in pairs(parts) do
+        if part.Category ~= "Eggs" or part.Type ~= "Ticket" or not tonumber(part.Amount) then return nil end
+        total = total + tonumber(part.Amount)
+    end
+    return total > 0 and total or nil
+end
+-- buy n with Tickets, never going below keep; returns the Tickets spent (0 = nothing bought)
+function A.buyWithTickets(t, n, keep)
+    n = math.floor(tonumber(n) or 0)
+    if n < 1 then return 0 end
+    local price = A.ticketPrice(t, n)
+    if not price or A.tickets() - price < (tonumber(keep) or 0) then return 0 end
+    local ok = pcall(inv, "ItemPackageEvent", "Purchase", { Type = t, Amount = n, Category = "Eggs" })
+    return ok and price or 0
+end
+-- the blender order: seconds left and what "Speed Up" costs now (the game's own formula, BlenderGui)
+function A.blenderSpeedCost(st)
+    st = st or statsNow()
+    local b = st and st.BlenderState
+    if not (b and b.Recipe) then return nil end
+    local r = A.recipe(b.Recipe)
+    if not (r and tonumber(r.Time) and tonumber(r.AutoCompletePerTicket)) then return nil end
+    local count = tonumber(b.Count) or 1
+    local total = r.Time * count
+    local now = (tonumber(st.PlaytimeAtLoad) or 0) + (os.time() - (tonumber(st.LoadTime) or os.time()))
+    local elapsed = now - (tonumber(b.StartTime) or now)
+    local left = total - elapsed
+    if left <= 0 then return 0, 0 end
+    local p = math.clamp(elapsed / total, 0, 1)
+    local apt = r.AutoCompletePerTicket
+    local cost = math.ceil((count - math.floor(math.floor(p * count) / apt) * apt) / apt)
+    return cost, left
+end
+function A.blendSpeedUp() fire("BlenderCommand", "SpeedUpOrder") end
+
 -- stats (note: RetrievePlayerStats = full table incl. EquippedSprinkler)
 A.getStats       = function() return inv("RetrievePlayerStats") end
 A.getCollector   = function() return inv("RetrievePlayerStat", "EquippedCollector") end

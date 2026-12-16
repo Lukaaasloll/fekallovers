@@ -6,7 +6,7 @@
 --     switches on the dispensers / bosses / extras that give them (Coconut Crab, sprouts, ...)
 --   * blender items: blends them (deepest first) as soon as the ingredients are there and the blender is free
 --   * the goal itself: blends it or buys it once everything is together (honey + materials only)
--- It never spends Tickets or Robux items. Everything it switched on is switched back off when you stop it
+-- It never spends Robux; Tickets only with the "Spend Tickets" switches (off by default). Everything it switched on is switched back off when you stop it
 -- or the goal is done.
 return function(req)
 local SID = getgenv and getgenv().PollenixSID
@@ -334,6 +334,26 @@ local function step(dry)
                         task.wait(1); st = Hive.stats(0) or st
                         m.n = m.n - n
                     end
+                end
+            end
+        end
+    end
+    -- materials sold for Tickets (Magic Bean 20, Stinger 10, Gumdrops 1) - ONLY with the player's own
+    -- switches "Buy Magic Beans with Tickets" / "Buy missing Item Goal items with Tickets", never below
+    -- "Keep Tickets" (asked for 16.12: Magic Beans by farming would take years)
+    if not dry and (f.tkBeans or f.tkGoalItems) then
+        local keep = math.max(0, tonumber(f.tkKeep) or 500)
+        for _, m in ipairs(missing) do
+            local on = (m.k == "MagicBean" and f.tkBeans) or (m.k ~= "MagicBean" and f.tkGoalItems)
+            local unit = on and m.n > 0 and A.ticketPrice(m.k, 1)
+            if unit then
+                local n = math.min(m.n, math.floor((A.tickets() - keep) / unit), 500)
+                local spent = n >= 1 and A.buyWithTickets(m.k, n, keep) or 0
+                if spent > 0 then
+                    lines[#lines + 1] = ("bought %dx %s for %d Tickets"):format(n, m.k, spent)
+                    G.lastTickets = os.date("%H:%M ") .. ("bought %dx %s for %d Tickets"):format(n, m.k, spent)
+                    task.wait(1); st = Hive.stats(0) or st
+                    m.n = m.n - n
                 end
             end
         end

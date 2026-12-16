@@ -1554,7 +1554,7 @@ local Goals=req("itemgoals")
 -- Item Goals has its own page now (it was a section of Progression - "people get lost in there", user)
 local pIG=addTab("Item Goals")
 section(pIG,"Item Goals")
-info(pIG,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials only - never Tickets or Robux.")
+info(pIG,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials; Tickets only with the switches under Spend Tickets, Robux never.")
 dropdown(pIG,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Cfg.flags.itemGoal=v end)
 input(pIG,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
 ft(pIG,"Go For Item Goal","itemGoalOn")
@@ -1585,6 +1585,28 @@ task.spawn(function()
         lIG.Text="Item Goal: "..((Cfg.flags.itemGoalOn or tostring(Goals.status):find("^done") or tostring(Goals.status):find("^bought")) and tostring(Goals.status) or ("off"..(Goals.lastPlan and (" (last check: "..tostring(Goals.status)..")") or "")))
         for i=1,6 do lIGl[i].Text=(Goals.lines and Goals.lines[i]) and ("  \u{2022} "..Goals.lines[i]) or "" end
         task.wait(2)
+    end
+end)
+section(pIG,"Spend Tickets")
+info(pIG,"Off by default. Tickets are spent only on what you switch on here, never below 'Keep Tickets'. Robux never. Sold for Tickets: Magic Bean 20, Stinger 10, Gumdrops 1.")
+ft(pIG,"Buy Magic Beans with Tickets","tkBeans")
+ft(pIG,"Buy missing Item Goal items with Tickets (Stinger, Gumdrops)","tkGoalItems")
+ft(pIG,"Speed up Blender with Tickets","tkBlender")
+fs(pIG,"Keep Tickets - never spend below",0,5000,500,"tkKeep")
+fs(pIG,"Max Tickets per Blender speed-up",1,500,50,"tkBlendMax")
+local lTk=info(pIG,"Tickets: \u{2014}")
+task.spawn(function()
+    while lTk.Parent do
+        pcall(function()
+            local have=A.tickets()
+            local cost=A.blenderSpeedCost()
+            local t="Tickets: "..spacedNum(have)
+            if cost and cost>0 then t=t.."  |  Blender speed-up now: "..cost end
+            local last=Core.ticketStatus or Goals.lastTickets
+            if last then t=t.."\n"..tostring(last) end
+            lTk.Text=t
+        end)
+        task.wait(3)
     end
 end)
 local Route=req("route")
