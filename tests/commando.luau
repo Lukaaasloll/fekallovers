@@ -15,7 +15,8 @@ local function step(p,b,w,clear)
 end
 local boss,p=v(515,160,47.6),v(535,160)
 assert(not c.outside(arena.entry,arena) and c.outside(v(0,0),arena))
-assert(distance(step(p,boss,v(0,0)),p)<0.01)
+local side=step(p,boss,v(0,0))
+assert(math.abs(distance(side,boss)-c.gap)<0.01 and distance(side,p)>8)
 for _,w in ipairs({v(32.5,0),v(-32.5,0),v(0,32.5),v(0,-32.5),v(15,18)}) do
     local q=step(p,boss,w)
     assert(math.abs(q.X-p.X-w.X*0.16)<0.01 and math.abs(q.Z-p.Z-w.Z*0.16)<0.01)

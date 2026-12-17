@@ -313,8 +313,14 @@ local function statLog(now, hn, samples)
             for _, pl in ipairs(okP and mine or {}) do
                 pls[#pls + 1] = { type = tostring(pl.type), growth = pl.growth, field = pl.pos and fieldOf(pl.pos) or "" }
             end
+            local okProfile, profile = pcall(function()
+                local hive = req("hive")
+                return req("accountprofile")(hive.stats(10) or {}, hive)
+            end)
+            if not okProfile then St.profileError = tostring(profile) else St.profileError = nil end
             writefile(DIR .. "/stats_extra" .. TAG .. ".json", HttpService:JSONEncode({
-                start = sess.start, rejoins = sess.rejoins or 0, player = game:GetService("Players").LocalPlayer.Name, planters = pls }))
+                start = sess.start, updated = now, rejoins = sess.rejoins or 0, player = account,
+                profile = okProfile and profile or nil, planters = pls }))
         end)
     end
 end

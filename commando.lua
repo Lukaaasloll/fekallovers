@@ -33,6 +33,21 @@ function M.step(arena, p, boss, velocity, safe)
     local lead = math.min(0.16,6/math.max(1,speed))
     local bx,bz = boss.X+vx*lead,boss.Z+vz*lead
     local angle = math.atan2(dz,dx)
+    -- A stationary chick still attacks. Sidestep at the same radius while it
+    -- is stopped, then immediately mirror its heading when it starts moving.
+    if speed < 1 and math.abs(dist-M.gap) <= 5 then
+        local side = arena.side or 1
+        for _,sign in ipairs({side,-side}) do
+            local a = angle + math.rad(32)*sign
+            local x,z = bx+math.cos(a)*M.gap,bz+math.sin(a)*M.gap
+            local q = V(x,arena.y,z)
+            if x>=arena.x0 and x<=arena.x1 and z>=arena.z0 and z<=arena.z1
+                and safe(q) and safe(V((p.X+x)/2,arena.y,(p.Z+z)/2)) then
+                arena.side = sign
+                return q
+            end
+        end
+    end
     local best, score
     for _, turn in ipairs(turns) do
         local a = angle + math.rad(turn)

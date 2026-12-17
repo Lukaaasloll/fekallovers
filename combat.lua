@@ -8,6 +8,12 @@ local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("conf
 local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
+-- A menu reload on the same client must not cancel an active recovery break.
+local previous = getgenv and getgenv().Pollenix
+for name,deadline in pairs(previous and previous.Combat and previous.Combat.skipUntil or {}) do
+    if type(deadline) == "number" and deadline > os.clock() then C.skipUntil[name] = deadline end
+end
+previous = nil
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Flight = req("bossflight")
 local Commando = req("commando")
