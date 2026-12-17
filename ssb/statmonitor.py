@@ -216,7 +216,46 @@ def _activity_panel(cv, x, y, seconds):
         cv.d.text((x + 374, yy), f"{100 * value / total:.1f}%", font=cv.f_small, fill=TEXT, anchor="rm")
 
 
-def summary(bridge_dir, hours: float = 1.0, tag: str = "", max_points: int = 240) -> dict | None:
+def dashboard(rows, win, extra, start, end):
+    """Reduce long histories to at most 360 buckets, preserving spikes and gaps."""
+    width = max(10, (end - start + 359) // 360)
+    buckets = {}
+    previous = None
+    for r in win:
+        index = max(0, (r["t"] - start - 1) // width)
+        bucket = buckets.setdefault(index, [0, 0, {}])
+        if previous and 0 < (dt := r["t"] - previous["t"]) <= 30:
+            bucket[0] = max(bucket[0], (r["honey"] - previous["honey"]) / dt)
+        bucket[1] = max(bucket[1], 100 * r["pollen"] / r["cap"])
+        for key, value in (r["buffs"] or {}).items():
+            bucket[2][key] = max(value, bucket[2].get(key, 0))
+        previous = r
+    indices = sorted(buckets)
+    buff_samples = [r["buffs"] for r in win if r["buffs"] is not None]
+    buffs = []
+    for key, label, maximum, always, _ in BUFF_ROWS:
+        values = [b.get(key, 0) for b in buff_samples]
+        if not values or (not always and not any(values)):
+            continue
+        buffs.append({"label": label, "max": max(maximum or 1, max(values)),
+                      "uptime": 100 * sum(v > 0 for v in values) / len(values),
+                      "current": values[-1], "values": [buckets[i][2].get(key, 0) for i in indices]})
+    session = [r for r in rows if r["t"] >= int(extra.get("start") or rows[0]["t"])] or [rows[-1]]
+    seconds = _times(session, session[0]["t"])
+    series = _earnings(session)
+    stride = max(1, (len(series) + 179) // 180)
+    return {
+        "width": width, "times": [min(end, start + (i + 1) * width) for i in indices],
+        "rates": [buckets[i][0] for i in indices], "bags": [buckets[i][1] for i in indices],
+        "buffs": buffs, "nectars": win[-1]["nec"], "planters": extra.get("planters") or [],
+        "session": {"earned": series[-1][1], "seconds": session[-1]["t"] - session[0]["t"],
+                    "points": series[:-1:stride] + [series[-1]],
+                    "activity": {ACTIVITIES[k][0]: v for k, v in seconds.items()},
+                    "kills": session[-1]["kills"]},
+    }
+
+
+def summary(bridge_dir, hours: float = 1.0, tag: str = "", max_points: int = 240, *, expanded=False) -> dict | None:
     """The numbers behind render(), for the app's interactive chart (same window, same earnings and time maths).
 
     None when there is no data yet. points = [[t, cumulative honey earned], ...] (gains only - a purchase is not
@@ -243,6 +282,7 @@ def summary(bridge_dir, hours: float = 1.0, tag: str = "", max_points: int = 240
         "activity": {ACTIVITIES[k][0]: int(v) for k, v in secs.items()},
         "honey": last["honey"], "pollen": last["pollen"], "capacity": last["cap"], "state": last["state"],
         "player": extra.get("player"), "rejoins": extra.get("rejoins", 0),
+        **({"dashboard": dashboard(rows, win, extra, t0, t1)} if expanded else {}),
     }
 
 

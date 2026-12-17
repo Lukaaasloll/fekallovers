@@ -1,0 +1,186 @@
+function sampleTime(t) {
+  const d = new Date(t * 1000);
+  return d.toLocaleString("en-GB", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
+}
+function listOf(items) { return Array.isArray(items) ? items : []; }
+function profileView(d, tab) {
+  if (!d.profile) return `<section class="panel muted">${detail ? "Waiting for a hive snapshot. Run the latest Vesper script for a minute on this account." : "Loading…"}</section>`;
+  const bees = listOf(d.profile.bees), items = listOf(d.profile.amulets);
+  const title = tab === "Hive" ? `${bees.length} bees` : `${items.length} equipped`;
+  return `<div class="row snapshot"><h2>${title}</h2><span class="grow"></span>
+    <span class="muted">${d.profileTime ? "Snapshot · " + sampleTime(d.profileTime) : ""}</span></div>` +
+    (tab === "Hive" ? hiveView(bees) : items.length ? `<div class="relics">${items.map(amuletCard).join("")}</div>` :
+      `<section class="panel muted">No amulets equipped on this account.</section>`);
+}
+
+function modifier(m) {
+  const labels = {
+    ContainerSpace:"Capacity", ContainerSpaceMultiplier:"Capacity", BaseProductionRate:"Convert Rate",
+    BeeAttackMultiplier:"Bee Attack", BeeAttack:"Bee Attack", GooAmount:"Goo", GooConversion:"Goo Conversion",
+    PlayerMovespeed:"Move Speed", PollenBonus:"Pollen", PollenConversion:"Instant Conversion",
+    TreatBondMultiplier:"Bond From Treats", BattleBondMultiplier:"Bond From Battle",
+    CriticalChance:"Critical Chance", CriticalPower:"Critical Power", BeeAbilityRate:"Bee Ability Rate"
+  };
+  const key = m.kind || "Bonus", value = +m.value;
+  const label = [m.color,m.field,m.tag,labels[key] || key.replace(/([a-z])([A-Z])/g,"$1 $2")].filter(Boolean).join(" ");
+  const number = n => n.toLocaleString("en-US", {maximumFractionDigits:3});
+  const flat = ["ContainerSpace","BeeAttack","PlayerMovespeed"].includes(key);
+  const amount = m.op === "Mul" ? "×" + number(value) : flat ? (value >= 0 ? "+" : "") + number(value) :
+    labels[key] || Math.abs(value) < 1 ? number(100 * value) + "%" : number(value);
+  return `<div class="pair"><span>${esc(label)}</span><b class="mint">${amount}</b></div>`;
+}
+function amuletCard(a) {
+  const icons = {
+    "King Beetle":["#a7e690","M8 3l4 4 4-4M7 9h10M12 9v11M6 13L3 15m15-2 3 2M6 13a6 7 0 1 1 12 0 6 7 0 1 1-12 0"],
+    Moon:["#ffe292","M16 3a9 9 0 1 0 5 13A9 9 0 0 1 16 3ZM18 7v4m-2-2h4"],
+    Star:["#ffc776","M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"],
+    Shell:["#8dddf4","M11 12a2 2 0 0 0 4 0 4 4 0 0 0-8 0 6 6 0 0 0 12 0 8 8 0 0 0-16 0q0 9 9 9h9l-3-5"],
+    Ant:["#85eab9","M8 3l4 4 4-4M9 10 5 7M15 10l4-3M8 14l-4 3m12-3 4 3M9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0M8 16a4 4 0 1 0 8 0 4 4 0 1 0-8 0"],
+    "Stick Bug":["#f892a3","M9 3l3 4 3-4M12 7v14M6 6l6 5 6-5M4 13l8-2 8 2M5 21l7-7 7 7"],
+    Cog:["#f6ac80","M6 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0M12 3v3m0 12v3M3 12h3m12 0h3M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M11 12h2"]
+  };
+  const [color,path] = Object.hasOwn(icons,a.kind) ? icons[a.kind] : icons.Star;
+  const mods = listOf(a.mods);
+  return `<section class="panel relic" style="--accent:${color}"><div class="row"><i>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>
+    </i><h2>${esc(a.name)}</h2></div>
+    ${mods.filter(m=>m.ability).map(m=>`<div class="passive gold">★ ${esc(m.ability)}</div>`).join("")}
+    ${mods.filter(m=>!m.ability).map(modifier).join("")}</section>`;
+}
+
+// Small, local glyphs keep the hive legible without loading remote images.
+function beeFace(name) {
+  const type = name.split(" ")[0];
+  const eyes = {
+    Music:"M13 21v-9l7-2v9M10 21h3m4-2h3M28 20v-9l6-2v9M25 20h3m3-2h3",
+    Tadpole:"M10 17q4 5 8 0m8 0q4 5 8 0M12 13h3m14 0h3",
+    Buoyant:"M10 19q4-6 8 0m8 0q4-6 8 0M19 22h6",
+    Fuzzy:"M10 16l7 3-7 2m24-5-7 3 7 2M19 12l3 3 3-3",
+    Ninja:"M9 15h26l-3 6H12zM17 16v4m10-4v4",
+    Looker:"M9 18a5 5 0 1 0 10 0 5 5 0 1 0-10 0m16 0a5 5 0 1 0 10 0 5 5 0 1 0-10 0",
+    Vicious:"M10 14l8 5m8 0 8-5M14 18v2m16-2v2",
+    Diamond:"M12 16l3-4 3 4-3 4Zm14 0 3-4 3 4-3 4Z",
+    Tabby:"M10 17l7 2m10 0 7-2M9 23h6m14 0h6M19 12v-2m6 2v-2",
+    Bubble:"M10 18q4-6 8 0m8 0q4-6 8 0M19 24a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+    Cool:"M10 15h24m-22 0 2 5h4l2-5m4 0 2 5h4l2-5",
+    Windy:"M10 17q4 4 8 0m8 0q4 4 8 0M12 12h5m8 0h5",
+    Commander:"M11 14l7 2m8 0 7-2M15 18v2m14-2v2",
+    Exhausted:"M11 18h6m10 0h6"
+  };
+  return `<svg viewBox="0 0 44 38" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${eyes[type] || "M15 15v5m14-5v5"}"/>
+    <path d="${type==="Bubble" ? "" : ["Commander","Ninja","Exhausted"].includes(type) ? "M19 25h6" : "M18 24q4 5 8 0"}"/></svg>`;
+}
+let hiveSelection = null;
+function hiveView(bees) {
+  if (!bees.length) return `<section class="panel muted">No bees recorded yet.</section>`;
+  const active = hiveSelection?.account === acc && bees.find(b => b.x === hiveSelection.x && b.y === hiveSelection.y) || bees[0];
+  const counts = new Map();
+  for (const b of bees) counts.set(b.name, (counts.get(b.name) || 0) + 1);
+  const height = Math.max(...bees.map(b=>b.y + (b.x%2 ? 0 : .5)));
+  const avg = bees.reduce((total,b)=>total + (+b.level || 0),0)/bees.length;
+  const cells = bees.map((b,i)=>{
+    const color = /^[a-f\d]{6}$/i.test(b.color) ? b.color : "ffcf52";
+    const title = `${b.gifted ? "Gifted " : ""}${b.name} · Level ${b.level}${b.equip ? " · " + b.equip : ""}`;
+    return `<button class="hcell ${b.gifted ? "gift" : ""}" data-cell="${i}" aria-pressed="${active===b}" aria-label="${esc(title)}" title="${esc(title)}"
+      style="--plate:#${color};left:${18.75*(b.x-1)}%;bottom:${100*(b.y-1+(b.x%2 ? 0 : .5))/height}%">
+      ${beeFace(b.name)}<b>${+b.level || "?"}</b>${b.equip ? "<i>◆</i>" : ""}</button>`;
+  }).join("");
+  return `<div class="hive-layout"><section class="panel comb"><div style="aspect-ratio:4/${height*.866}">${cells}</div></section>
+    <div class="stack"><section class="panel"><div class="row"><h2>${esc(active.name)}</h2><span class="grow"></span><b class="purple">Lv. ${+active.level || "?"}</b></div>
+    <div class="pair"><span>Column ${+active.x} · Row ${+active.y}</span><b class="gold">${active.gifted ? "★ Gifted" : "Regular"}</b></div>
+    <div class="pair"><span>◆ Beequip</span><b>${esc(active.equip || "None")}</b></div>
+    <div class="muted cell-help">Select a cell to inspect a bee.</div></section>
+    <section class="panel"><div class="row"><h2>Composition</h2><span class="grow"></span><b class="gold">★ ${bees.filter(b=>b.gifted).length} gifted</b></div>
+      <div class="pair"><span>${counts.size} species</span><span>Avg. level ${avg.toFixed(1)}</span></div>
+      <div class="bee-list">${[...counts].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).map(([name,n])=>
+        `<div class="pair ${name===active.name?"purple":""}"><span>${esc(name)}</span><b>${n}</b></div>`).join("")}</div></section></div></div>`;
+}
+$("#view").addEventListener("click", e=>{
+  const button = e.target.closest("[data-cell]");
+  if (!button || tab !== "Hive") return;
+  const b = detail.profile.bees[+button.dataset.cell];
+  hiveSelection = {account:acc,x:b.x,y:b.y};
+  $("#tabBody").innerHTML = profileView(detail,tab);
+  $(`[data-cell="${button.dataset.cell}"]`).focus({preventScroll:true});
+});
+
+function durationLabel(sec) {
+  return [Math.floor(sec/3600), Math.floor(sec/60)%60, Math.floor(sec)%60].map(n=>String(n).padStart(2,"0")).join(":");
+}
+function activityRing(activity) {
+  const total = ACT.reduce((s,[key])=>s+(activity[key]||0),0);
+  if (!total) return "";
+  let angle = 0;
+  const colors = [], rows = [];
+  for (const [k,color] of ACT) {
+    if (!activity[k]) continue;
+    const percent = 100*activity[k]/total;
+    colors.push(`${color} ${angle}% ${angle+percent}%`);
+    angle += percent;
+    rows.push(`<div class="pair" title="${durationLabel(activity[k])}"><span><i class="dot" style="color:${color}"></i> ${k}</span><b>${Math.round(percent)}%</b></div>`);
+  }
+  return `<div class="row breakdown"><i style="background:conic-gradient(${colors.join(",")})"></i><div class="grow">${rows.join("")}</div></div>`;
+}
+function trace(c,values,limit,color,id) {
+  const d = c.dashboard, paths = [];
+  const x = t=>Math.max(0,1000*(t-c.t0)/(c.t1-c.t0)).toFixed(2);
+  let segment = "", last;
+  for (let i=0;i<values.length;i++) {
+    const t = d.times[i], y = (99-97*Math.min(1,values[i]/limit)).toFixed(2);
+    if (!i || t-last > d.width) {
+      if (segment) paths.push(segment);
+      segment = `M${x(t-d.width)},99`;
+    }
+    segment += ` V${y} H${x(t)}`;
+    last = t;
+  }
+  if (segment) paths.push(segment);
+  return `<svg class="trace" data-series="${id}" viewBox="0 0 1000 100" preserveAspectRatio="none">
+    <defs><linearGradient id="t${id}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}" stop-opacity=".08"/></linearGradient></defs>
+    <path d="${paths.map(s=>s+" V99Z").join("")}" fill="url(#t${id})"/>
+    <path d="${paths.join("")}" stroke="${color}" stroke-width="1.45" stroke-linejoin="round" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function timeline(c,title,id,values,color,unit) {
+  const top = Math.max(unit ? 100 : 1,...values);
+  const ticks = [0,.25,.5,.75,1].map(f=>new Date((c.t0+f*(c.t1-c.t0))*1000).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}));
+  return `<section class="panel"><div class="row"><h2>${title}</h2><span class="grow"></span><b style="color:${color}">Peak ${fmt(Math.max(...values))}${unit}</b></div>
+    <div class="scope"><div class="ticks">${[1,.5,0].map(f=>`<span>${fmt(top*f)}${unit}</span>`).join("")}</div>${trace(c,values,top,color,id)}</div>
+    <div class="axis">${ticks.map(s=>`<span>${s}</span>`).join("")}</div></section>`;
+}
+function dashboardView(c) {
+  const d=c.dashboard, s=d.session;
+  const pair=(label,value)=>`<div class="pair"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const colors=["#9cb9ff","#70e2ae","#f0b1c8","#87dbfc","#d5a2ff","#a28bff","#ffc778"];
+  const buffRows = d.buffs.map((b,i)=>`<div class="buff"><span>${esc(b.label)}</span><b>×${+b.current}</b>
+    ${trace(c,b.values,b.max,colors[i%colors.length],i)}<b>${Math.round(b.uptime)}%</b></div>`).join("");
+  const names=["Comforting","Motivating","Satisfying","Refreshing","Invigorating"];
+  const nectar = d.nectars.map((n,i)=>`<div title="${names[i]}"><div class="nectar" style="--pct:${Math.min(100,n)}%;--accent:${colors[i]}"><b>${Math.round(n)}%</b></div>${names[i].slice(0,3).toUpperCase()}</div>`).join("");
+  const planters=listOf(d.planters).map(p=>`${pair(p.type, Math.round(100*p.growth)+"%")}<span class="muted">${esc(p.field)}</span>
+    <div class="growth"><i style="width:${Math.min(100,100*p.growth)}%"></i></div>`).join("");
+  const pts=s.points.map(([t,h])=>`${200*(t-s.points[0][0])/Math.max(1,s.seconds)},${44-42*h/Math.max(1,s.earned)}`).join(" ");
+  return `<div class="monitor"><div class="stack">
+    ${timeline(c,"Honey / sec","rates",d.rates,"#ffce7e","")}
+    ${timeline(c,"Backpack","bags",d.bags,"#78e1be","%")}
+    <section class="panel"><div class="row"><h2>Buff uptime</h2><span class="grow"></span><small class="muted">Peak per ${+d.width}s</small></div>
+      ${buffRows ? `<div class="buff muted"><span>Buff</span><span>Last</span><span>Stacks</span><span>Active</span></div>${buffRows}` : '<p class="muted">No buff samples recorded.</p>'}</section>
+    </div><div class="stack">
+    <section class="panel"><h2>Last ${+c.hours} h</h2><div class="metric gold">${fmt(c.earned)} <small>earned</small></div>
+      ${pair("Hourly average",fmt(c.hourly))}${activityRing(c.activity)}</section>
+    <section class="panel"><h2>Session</h2><div class="metric purple">${fmt(s.earned)} <small>earned</small></div>
+      <svg class="trendline" viewBox="0 0 200 46" preserveAspectRatio="none"><polygon points="0,46 ${pts} 200,46" fill="#ad8dff29"/><polyline points="${pts}" stroke="#c0a6ff" stroke-width="1.5" fill="none"/></svg>
+      ${pair("Current honey",fmt(c.honey))}${pair("Elapsed",durationLabel(s.seconds))}
+      ${pair("Rejoins",c.rejoins)}${pair("Kills since load",s.kills)}${activityRing(s.activity)}</section>
+    <section class="panel"><h2>Nectars</h2><div class="nectars">${nectar}</div></section>
+    <section class="panel"><h2>Planters</h2>${planters || '<p class="muted">None recorded</p>'}</section>
+    </div></div>`;
+}
+$("#view").addEventListener("pointermove", e=>{
+  const svg=e.target.closest(".trace");
+  if (!svg || !chart?.dashboard) return;
+  const box=svg.getBoundingClientRect(), key=svg.dataset.series, d=chart.dashboard;
+  const t=chart.t0+(chart.t1-chart.t0)*(e.clientX-box.left)/box.width;
+  const i=d.times.findIndex(end=>t<=end && t>=end-d.width);
+  const text=i<0 ? "No sample" : key==="rates" ? fmt(d.rates[i])+"/s" : key==="bags" ? Math.round(d.bags[i])+"%" : "×"+d.buffs[+key].values[i];
+  svg.parentElement.title=sampleTime(i<0?t:d.times[i])+" · "+text;
+});

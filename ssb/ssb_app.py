@@ -554,11 +554,20 @@ class Api:
             out.update(state="disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
                        ageS=int(a["age"]), seen=ssb.fmt_age(a["age"]), honeyN=_num(a.get("honey")), farm=bool(a.get("farm")),
                        userId=str(a.get("user") or ""))
+            # Use only the selected account's snapshot. A renamed main account
+            # can temporarily have a new heartbeat and an old, untagged file.
+            try:
+                path = ssb.POLLENIX_BRIDGE / ("stats_extra" + a.get("tag", "") + ".json")
+                extra = json.loads(path.read_text(encoding="utf-8"))
+                if extra.get("player") == name and isinstance(extra.get("profile"), dict):
+                    out.update(profile=extra["profile"], profileTime=extra.get("updated"))
+            except (OSError, ValueError, AttributeError):
+                pass
             try:
                 sm = ssb.statmonitor.summary(ssb.POLLENIX_BRIDGE, float(hours or 1), a.get("tag", ""))
             except Exception:
                 sm = None
-            if sm:
+            if sm and (not sm.get("player") or sm["player"] == name):
                 out.update(earned=sm["earned"], hourly=sm["hourly"], pollen=sm["pollen"], capacity=sm["capacity"],
                            activity=sm["activity"])
         return out
@@ -577,7 +586,9 @@ class Api:
         if tag is None:
             return {"name": name, "hours": hours, "data": None}
         try:
-            data = ssb.statmonitor.summary(ssb.POLLENIX_BRIDGE, float(hours or 1), tag)
+            data = ssb.statmonitor.summary(ssb.POLLENIX_BRIDGE, float(hours or 1), tag, expanded=True)
+            if data and data.get("player") and data["player"] != name:
+                data = None
         except Exception:
             data = None
         return {"name": name, "hours": hours, "data": data}
@@ -743,6 +754,9 @@ def with_art(html: str) -> str:
         except Exception:
             data = ""
         html = html.replace(token, data)
+    for token, name in (("/* dashboard styles */", "dashboard.css"), ("/* dashboard scripts */", "dashboard.js")):
+        if token in html:
+            html = html.replace(token, (RES_DIR / name).read_text(encoding="utf-8"))
     return html
 
 

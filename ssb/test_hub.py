@@ -129,6 +129,48 @@ class StateTests(unittest.TestCase):
         self.assertAlmostEqual(r["data"]["earned"], 5900)
         self.assertIsNone(api.stat_data("nobody", 1)["data"])
 
+    def test_profiles_and_charts_are_scoped_to_the_selected_player(self):
+        api = ssb_app.Api()
+        for name, tag, count in (("main", "", 2), ("alt", "_alt", 1)):
+            self.hb(name, 100, 5)
+            extra = {"player": name, "updated": 100, "profile": {"bees": [{"level": 9}] * count}}
+            (self.bridge / f"stats_extra{tag}.json").write_text(json.dumps(extra))
+            log = [f"{i*10},{count*i},5,10,G,1,2,3,4,5,0,Haste=3" for i in range(1, 4)]
+            (self.bridge / f"stats_log{tag}.csv").write_text("\n".join(log))
+        for name, count in (("main", 2), ("alt", 1)):
+            d = api.account_detail(name)
+            self.assertEqual(len(d["profile"]["bees"]), count)
+            self.assertEqual(d["profileTime"], 100)
+            self.assertEqual(api.stat_data(name, 1)["data"]["dashboard"]["rates"][-1], count / 10)
+        # A previous account's untagged snapshot must not leak into the main account.
+        (self.bridge / "stats_extra.json").write_text(json.dumps(extra))
+        self.assertNotIn("profile", api.account_detail("main"))
+        self.assertNotIn("earned", api.account_detail("main"))
+        self.assertIsNone(api.stat_data("main", 1)["data"])
+
+    def test_dashboard_handles_spending_disconnects_and_buff_samples(self):
+        log = ["10,100,10,100,G,0,0,0,0,0,0,Haste=4",
+               "20,200,125,100,G,0,0,0,0,0,1,Haste=10",
+               "30,150,20,100,C,0,0,0,0,0,1,",
+               "600,950,25,100,T,1,2,3,4,5,2,"]
+        (self.bridge / "stats_log.csv").write_text("\n".join(log))
+        d = statmonitor.summary(self.bridge, expanded=True)["dashboard"]
+        self.assertEqual(d["times"], [10, 20, 30, 600])
+        self.assertEqual(d["rates"], [0, 10, 0, 0])
+        self.assertEqual(d["bags"], [10, 125, 20, 25])
+        self.assertEqual(d["nectars"], [1, 2, 3, 4, 5])
+        self.assertEqual(d["buffs"][0]["uptime"], 50)
+        self.assertEqual(d["session"]["kills"], 2)
+        day = statmonitor.summary(self.bridge, 24, expanded=True)["dashboard"]
+        self.assertEqual(max(day["rates"]), 10)
+        self.assertEqual(max(day["bags"]), 125)
+        self.assertLessEqual(len(day["times"]), 360)
+
+    def test_dashboard_assets_in_page(self):
+        html = ssb_app.with_art((ssb_app.RES_DIR / "ui.html").read_text(encoding="utf-8"))
+        self.assertIn("function dashboardView(", html)
+        self.assertIn(".hive-layout", html)
+
     def test_status_lines_to_fields(self):
         f = ssb_app._status_fields(["Now: farming Pine Tree Forest", "Honey: 1M", "Farm running, field Pine Tree Forest",
                                     "Route: Blue Hive - step 26/70"])
