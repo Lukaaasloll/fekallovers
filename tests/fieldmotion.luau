@@ -22,3 +22,16 @@ d.skip(pos,"PineappleEgg")
 assert(path=="Pollenix_bridge/field_issue_Test.txt" and body:find("PineappleEgg"))
 assert(body:find("point%-6 ") and not body:find("point%-5 ") and body:find("point%-36 "))
 print("Field motion passed: sidesteps, bounds, account isolation and 30-second trace")
+local start=v(-81.4,4,110.1)
+local endPt=v(-51.5,2,109.4)
+local mushroom={v(-89.7,2,111.7),v(128.5,2,91.5)}
+d.blocked=function(_,q) return q.Z<116.4 and "Mushroom" or nil end
+local adjusted=d.patternPoint(start,endPt,mushroom)
+assert(adjusted.Z>=116.4 and adjusted.Y==endPt.Y and d.adjusted==1)
+assert(d.patternPoint(start,adjusted,mushroom)==adjusted)
+assert(d.patternPoint(start,endPt,box)==endPt,"do not cross field edges")
+d.blocked=function() return "solid" end
+assert(d.patternPoint(start,endPt,mushroom)==endPt and d.adjusted==1)
+assert(d.arrived(4,0) and not d.arrived(5.3,0.2) and d.arrived(5.3,0.5))
+assert(not d.arrived(7,2),"still recover distant stalls")
+print("Pattern passed: Mushroom clearance, original height, bounds, blocked paths and short stops")

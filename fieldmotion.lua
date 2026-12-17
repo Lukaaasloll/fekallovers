@@ -1,19 +1,24 @@
 -- Local farm movement only. Never take control from a trip, combat or a hive visit.
 return function(req)
 local S, Move = req("state"), req("movement")
-local D = { attempts = 0, skipped = 0 }
+local D = { attempts = 0, skipped = 0, adjusted = 0 }
 local samples, lastWrite, target, phase = {}, -math.huge, nil, nil
 local function vec(p)
     return p and ("%.1f,%.1f,%.1f"):format(p.X,p.Y,p.Z) or "-"
 end
 local function cast(p, goal)
-    local folder = workspace:FindFirstChild("FieldDecos")
-    if not folder or not p or not goal then return end
+    if not p or not goal then return end
+    local folders = {}
+    for _, name in ipairs({"FieldDecos","Decorations"}) do
+        local folder = workspace:FindFirstChild(name)
+        if folder then folders[#folders+1] = folder end
+    end
+    if #folders == 0 then return end
     local delta = Vector3.new(goal.X-p.X, 0, goal.Z-p.Z)
     if delta.Magnitude < 0.1 or delta.Magnitude > 250 then return end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Include
-    params.FilterDescendantsInstances = {folder}
+    params.FilterDescendantsInstances = folders
     params.RespectCanCollide = true
     local hit = workspace:Spherecast(p, 1.6, delta, params)
     return hit and hit.Instance.Name
@@ -53,6 +58,30 @@ end
 function D.skip(goal, hit)
     D.skipped += 1
     D.incident("skipped drop", goal, hit)
+end
+-- Move only the obstructed step. A neighbouring stripe can be clear even when
+-- a mushroom covers the original destination. Never shift a drop or a boss target.
+function D.patternPoint(p, goal, box)
+    if not p or not box or not D.blocked(p,goal) then return goal end
+    local c, size = box[1], box[2]
+    local dx,dz = goal.X-p.X,goal.Z-p.Z
+    local dist = math.sqrt(dx*dx+dz*dz)
+    if dist <= 4 then return goal end
+    for _, offset in ipairs({8,-8,14,-14,20,-20}) do
+        local q = Vector3.new(goal.X-dz*offset/dist,goal.Y,goal.Z+dx*offset/dist)
+        if math.abs(q.X-c.X) <= size.X/2-6 and math.abs(q.Z-c.Z) <= size.Z/2-6
+            and not D.blocked(p,q) then
+            D.adjusted += 1
+            return q
+        end
+    end
+    return goal
+end
+
+-- A character can settle just outside the regular four-stud radius. Require
+-- a short stationary period so nearby stripes are still walked at normal speed.
+function D.arrived(distance, stationary)
+    return distance <= 4 or (distance <= 6 and stationary >= 0.4)
 end
 -- Only sidestep on the current field, testing both legs against solid decorations.
 function D.side(p, goal, box)

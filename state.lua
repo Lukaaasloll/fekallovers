@@ -75,6 +75,19 @@ local function toMinutes(s)
     return n and tonumber(n) or nil
 end
 
+-- Only trust the reverse platform links. A hive's Platform value can point at its neighbour.
+local function ownedPad(model)
+    if not model then return end
+    local hp = workspace:FindFirstChild("HivePlatforms")
+    for _, platform in ipairs(hp and hp:GetChildren() or {}) do
+        local hive = platform:FindFirstChild("Hive")
+        local owner = platform:FindFirstChild("PlayerRef")
+        if (hive and hive.Value == model) or ((not hive or not hive.Value) and owner and owner.Value == plr) then
+            return platform:FindFirstChild("Circle")
+        end
+    end
+end
+
 -- Your Hive Balloon: returns (pollen, part, blessing) read straight off the balloon.
 -- workspace.Balloons.HiveBalloons.HiveBalloonInstance.BalloonBody: the "Bar" label is the POLLEN in the
 -- balloon ("448,015,101"), "BlessingBar" is "🎈 Blessing x20" (verified in game). Only the balloon over
@@ -83,11 +96,16 @@ function S.balloon()
     local bals = workspace:FindFirstChild("Balloons")
     local hb = bals and bals:FindFirstChild("HiveBalloons")
     if not hb then return nil end
-    local home
-    pcall(function() local m = S.myHive(); home = m and m:GetPivot().Position end)
-    home = home or S.hivePosition()
-    for _, d in ipairs(hb:GetDescendants()) do
-        if d:IsA("BasePart") and d.Name == "BalloonBody" and (not home or (d.Position - home).Magnitude < 80) then
+    local pad = ownedPad(S.myHive())
+    if not pad then return nil end
+    -- Roots are aligned with the pad's X, about 15 studs in front of it. Adjacent
+    -- pads are 36.6 studs apart. Ignore height, which changes as the balloon grows.
+    for _, model in ipairs(hb:GetChildren()) do
+        local d = model:FindFirstChild("BalloonBody")
+        local root = model:FindFirstChild("BalloonRoot") or d
+        if d and d:IsA("BasePart") and root:IsA("BasePart")
+            and math.abs(root.Position.X - pad.Position.X) < 12
+            and math.abs(root.Position.Z - pad.Position.Z) < 28 then
             local pollen, blessing
             for _, g in ipairs(d:GetDescendants()) do
                 if g:IsA("TextLabel") and g.Parent then
@@ -125,16 +143,10 @@ function S.hivePosition()
     if not model then return nil end
     local pad
     pcall(function()
-        -- the platform that points back at our hive / at us (verified: Hive5's own "Platform" value pointed
-        -- at the NEXT hive's platform, so trips landed on the neighbour's pad)
-        local plat
-        local hp = workspace:FindFirstChild("HivePlatforms")
-        for _, m in ipairs(hp and hp:GetChildren() or {}) do
-            local h, pr = m:FindFirstChild("Hive"), m:FindFirstChild("PlayerRef")
-            if (h and h.Value == model) or (pr and pr.Value == plr) then plat = m; break end
-        end
+        pad = ownedPad(model)
+        if pad then return end
         local pv = model:FindFirstChild("Platform")
-        plat = plat or (pv and pv.Value)
+        local plat = pv and pv.Value
         pad = plat and (plat:FindFirstChild("Circle") or plat:FindFirstChildWhichIsA("BasePart", true))
         if plat and plat:IsA("BasePart") and not pad then pad = plat end
     end)

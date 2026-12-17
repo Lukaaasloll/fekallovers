@@ -697,6 +697,7 @@ end
 local function walkStep(pt)
     local trip = Move._gen
     if Move.travelGen or Core.converting then return end
+    if not Core.roboRound then pt = Motion.patternPoint(S.position(), pt, Core._fieldBox) end
     Motion.mark("pattern", pt)
     moveTo(pt)
     local t0 = os.clock()
@@ -716,15 +717,17 @@ local function walkStep(pt)
         if Core.paused or Combat.busy then break end
         local fb = Core._fieldBox   -- knocked / teleported out of the field: stop walking right away
         if fb and not isInField(p, fb[1], fb[2], 20) then break end
-        if (V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude <= 4 then break end
         local now = os.clock()
+        local displacement = anchor and (V(p.X,0,p.Z)-V(anchor.X,0,anchor.Z)).Magnitude
+        local stationary = displacement and displacement < 1 and not sideUntil and now - moved or 0
+        if Motion.arrived((V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude, stationary) then break end
         if now - t0 > 8 then Motion.incident("pattern timeout", pt); break end
         if not Core.roboRound then
             if sideUntil and now >= sideUntil then
                 moveTo(pt)
                 sideUntil, moved, anchor = nil, now, p
             end
-            if not anchor or (V(p.X,0,p.Z)-V(anchor.X,0,anchor.Z)).Magnitude >= 1 then
+            if not displacement or displacement >= 1 then
                 anchor, moved = p, now
             elseif not sideUntil and now - moved > 1.2 then
                 moved, stage = now, stage + 1
@@ -782,14 +785,9 @@ local function centerOnPad(hive, trip)
 end
 
 -- convert: Hive (ToggleHoneyMaking, wait until empty) or Converter fallback
-local lastBalloon, nextBalloonCheck = os.time(), 0
+local Balloon, nextBalloonCheck = req("balloon"), 0
 local function balloonDue(grace)
-    if not Cfg.flags.convballoon or Core.roboRound or Combat.snail or Combat.fieldOverride then return false end
-    local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
-    if os.time() - lastBalloon < every - math.min(grace, every * 0.1) then return false end
-    if not S.hivePosition() then return false end
-    local pol, part = S.balloon()
-    return part and (pol or 0) > 0
+    return not Core.roboRound and not Combat.snail and not Combat.fieldOverride and Balloon.due(grace)
 end
 local function convert(balloonOnly)
     if Core.converting or Core.paused or Combat.busy or Move.travelGen or not live() then return end
@@ -810,8 +808,10 @@ local function convert(balloonOnly)
     end
     local hive = S.hivePosition()
     if hive then
+        local visitBalloon = balloonOnly or balloonDue(60)
         Core.converting = true
         if not Move.tweenTo(hive) or not centerOnPad(hive, Move._gen) then
+            if balloonOnly then Balloon.finish("pad unavailable") end
             Core.converting = false
             restoreMask()
             return
@@ -821,7 +821,6 @@ local function convert(balloonOnly)
         local t0, last, lastDrop = os.clock(), nil, os.clock()
         local savedBox = Core._fieldBox
         Core._fieldBox = nil
-        local lastCheck = 0
         while live() and S.alive() do
             -- Robo round: enemies follow you to the hive - dodge, hop back on the pad, keep making honey
             if Core.roboRound then
@@ -858,16 +857,14 @@ local function convert(balloonOnly)
             if os.clock() - t0 > 900 then break end
         end
         -- Finish a due balloon on the same visit, without a second trip across the map.
-        if live() and not Core.paused and not Combat.busy and Move._gen == trip and (balloonOnly or balloonDue(60)) then
-            local untilAt = os.clock() + 180
-            while Cfg.flags.convballoon and live() and S.alive() and not Core.paused and not Combat.busy
-                and Move._gen == trip and os.clock() < untilAt do
-                local pol, part = S.balloon()
-                if not part or pol == 0 then lastBalloon = os.time(); break end
-                if not S.isMakingHoney() then pcall(A.toggleHoney) end
-                task.wait(1)
-            end
-            nextBalloonCheck = os.clock() + 30
+        if visitBalloon or balloonDue(60) then
+            Balloon.drain(function()
+                if not live() or not S.alive() or Core.paused or Combat.busy or Core.roboRound
+                    or Move._gen ~= trip or Combat.snail or Combat.fieldOverride then return false end
+                local pos = S.position()
+                return pos and (pos - hive).Magnitude <= 9
+            end)
+            if Move.rec then Move.rec("hive balloon: " .. Balloon.status) end
         end
         Core._fieldBox = savedBox
         Core.converting = false
