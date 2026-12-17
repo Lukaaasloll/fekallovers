@@ -337,7 +337,13 @@ class RobloxAvatars:
         return {i: self._cache[i][1] for i in ids if i in self._cache}
 
 
+class BeeFaces(RobloxAvatars):
+    """Public thumbnails for the exact faceplate textures in the player's hive."""
+    API = "https://thumbnails.roblox.com/v1/assets?size=150x150&format=Png&isCircular=false&assetIds="
+
+
 AVATARS = RobloxAvatars()
+BEE_FACES = BeeFaces()
 
 
 class Activity:
@@ -542,6 +548,9 @@ class Api:
     def avatars(self, ids):
         """{userId: headshot url} for the cards (cached; missing ids -> initials in the page)."""
         return AVATARS.get(ids or [])
+
+    def bee_faces(self, ids):
+        return BEE_FACES.get(ids or [])
 
     def account_detail(self, name, hours=1):
         """Everything the account page shows that doesn't need the game to answer (works offline too)."""

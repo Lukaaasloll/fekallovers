@@ -21,8 +21,11 @@ return function(stats, hive)
             if info and info.name ~= "Empty" then
                 local cell = hive.cell(x,y)
                 local plate = cell and cell:FindFirstChild("Backplate")
+                local face = cell and cell:FindFirstChild("Faceplate")
+                local decal = face and face:FindFirstChildWhichIsA("Decal")
                 local equip = bee and bee.Equips and bee.Equips[1]
                 bees[#bees+1] = {x=x, y=y, name=info.name, level=info.level, gifted=info.gifted,
+                    face=decal and decal.Texture:match("%d+"), tint=decal and decal.Color3:ToHex(),
                     color=plate and plate.Color:ToHex(), equip=equip and equip.T}
             end
         end

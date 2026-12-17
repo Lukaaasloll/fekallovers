@@ -48,31 +48,38 @@ function amuletCard(a) {
     ${mods.filter(m=>!m.ability).map(modifier).join("")}</section>`;
 }
 
-// Small, local glyphs keep the hive legible without loading remote images.
-function beeFace(name) {
-  const type = name.split(" ")[0];
-  const eyes = {
-    Music:"M13 21v-9l7-2v9M10 21h3m4-2h3M28 20v-9l6-2v9M25 20h3m3-2h3",
-    Tadpole:"M10 17q4 5 8 0m8 0q4 5 8 0M12 13h3m14 0h3",
-    Buoyant:"M10 19q4-6 8 0m8 0q4-6 8 0M19 22h6",
-    Fuzzy:"M10 16l7 3-7 2m24-5-7 3 7 2M19 12l3 3 3-3",
-    Ninja:"M9 15h26l-3 6H12zM17 16v4m10-4v4",
-    Looker:"M9 18a5 5 0 1 0 10 0 5 5 0 1 0-10 0m16 0a5 5 0 1 0 10 0 5 5 0 1 0-10 0",
-    Vicious:"M10 14l8 5m8 0 8-5M14 18v2m16-2v2",
-    Diamond:"M12 16l3-4 3 4-3 4Zm14 0 3-4 3 4-3 4Z",
-    Tabby:"M10 17l7 2m10 0 7-2M9 23h6m14 0h6M19 12v-2m6 2v-2",
-    Bubble:"M10 18q4-6 8 0m8 0q4-6 8 0M19 24a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
-    Cool:"M10 15h24m-22 0 2 5h4l2-5m4 0 2 5h4l2-5",
-    Windy:"M10 17q4 4 8 0m8 0q4 4 8 0M12 12h5m8 0h5",
-    Commander:"M11 14l7 2m8 0 7-2M15 18v2m14-2v2",
-    Exhausted:"M11 18h6m10 0h6"
-  };
-  return `<svg viewBox="0 0 44 38" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="${eyes[type] || "M15 15v5m14-5v5"}"/>
-    <path d="${type==="Bubble" ? "" : ["Commander","Ninja","Exhausted"].includes(type) ? "M19 25h6" : "M18 24q4 5 8 0"}"/></svg>`;
+const faceUrls = new Map(), pendingFaces = new Set();
+function loadFaces(bees) {
+  const ids = [...new Set(bees.map(b=>b.face))].filter(id=>/^\d+$/.test(id) && !pendingFaces.has(id) && !(faceUrls.get(id)?.expires > Date.now()));
+  if (!ids.length || !api?.bee_faces) return;
+  ids.forEach(id=>pendingFaces.add(id));
+  api.bee_faces(ids).then(urls=>{
+    for (const id of ids) {
+      faceUrls.set(id,{url:urls[id], expires:Date.now()+(urls[id]?3600000:30000)});
+    }
+    if (page === "account" && tab === "Hive") {
+      document.querySelectorAll(".hcell[data-cell]").forEach(cell=>{
+        const bee = detail?.profile?.bees?.[+cell.dataset.cell];
+        if (bee && urls[bee.face]) cell.querySelector(".portrait-slot").innerHTML = beeFace(bee);
+      });
+    }
+  }).catch(()=>{}).finally(()=>ids.forEach(id=>pendingFaces.delete(id)));
+}
+function beeFace(b) {
+  const url = faceUrls.get(b.face)?.url;
+  const abbr = `<span class="abbr">${esc(b.name.slice(0,3))}</span>`;
+  if (!url) return abbr;
+  const tint = /^[a-f\d]{6}$/i.test(b.tint) ? b.tint : "ffffff";
+  const filter = `face-${+b.x}-${+b.y}`;
+  const [r,g,blue] = tint.match(/../g).map(s=>parseInt(s,16)/255);
+  // Apply the Roblox Decal.Color3 multiplier to the original texture, preserving alpha.
+  return `<svg width="0" height="0" style="position:absolute"><filter id="${filter}" color-interpolation-filters="sRGB">
+    <feColorMatrix values="${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${blue} 0 0  0 0 0 1 0"/></filter></svg>
+    <img alt="" class="face" src="${esc(url)}" style="filter:url(#${filter})" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>${abbr}</span>`;
 }
 let hiveSelection = null;
 function hiveView(bees) {
+  loadFaces(bees);
   if (!bees.length) return `<section class="panel muted">No bees recorded yet.</section>`;
   const active = hiveSelection?.account === acc && bees.find(b => b.x === hiveSelection.x && b.y === hiveSelection.y) || bees[0];
   const counts = new Map();
@@ -84,7 +91,7 @@ function hiveView(bees) {
     const title = `${b.gifted ? "Gifted " : ""}${b.name} · Level ${b.level}${b.equip ? " · " + b.equip : ""}`;
     return `<button class="hcell ${b.gifted ? "gift" : ""}" data-cell="${i}" aria-pressed="${active===b}" aria-label="${esc(title)}" title="${esc(title)}"
       style="--plate:#${color};left:${18.75*(b.x-1)}%;bottom:${100*(b.y-1+(b.x%2 ? 0 : .5))/height}%">
-      ${beeFace(b.name)}<b>${+b.level || "?"}</b>${b.equip ? "<i>◆</i>" : ""}</button>`;
+      <span class="portrait-slot">${beeFace(b)}</span><b>${+b.level || "?"}</b>${b.equip ? "<i>◆</i>" : ""}</button>`;
   }).join("");
   return `<div class="hive-layout"><section class="panel comb"><div style="aspect-ratio:4/${height*.866}">${cells}</div></section>
     <div class="stack"><section class="panel"><div class="row"><h2>${esc(active.name)}</h2><span class="grow"></span><b class="purple">Lv. ${+active.level || "?"}</b></div>

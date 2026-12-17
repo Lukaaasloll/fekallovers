@@ -10,7 +10,7 @@ end
 function mt.__sub(a, b) return v(a.X-b.X, a.Y-b.Y, a.Z-b.Z) end
 local function part(name, x, y)
     return {Name = name, Position = v(x, y or 3, 0), Size = v(60, 2, 60), Parent = true,
-        IsA = function(_, class) return class == "BasePart" end}
+        Transparency = 0, IsA = function(_, class) return class == "BasePart" end}
 end
 local lighting = {ClockTime = 13}
 local flies, tokens = {}, {}
@@ -32,7 +32,7 @@ setfenv(build, setmetatable({
 }, {__index = getfenv()}))
 local F = build(function(k) return deps[k] end)
 local function target()
-    return F.find(function(n) return n ~= "Closed" end, function(o) return o.Name == "C" end)
+    return F.find(function(n) return n ~= "Closed" end, function(o) return o.Name == "C" and not o.noSparkles end)
 end
 local function yes() return true end
 local function walk(pos) here = pos end
@@ -53,7 +53,19 @@ assert(target().zone.Name == 'Open' and not target().part)
 tokens[1], tokens[2], tokens[3] = part("C", 104), part("C", 111), part("C", 75)
 tokens[1].kind, tokens[2].kind, tokens[3].kind = "Ticket", "Moon Charm", "Moon Charm"
 assert(target().part == tokens[2])
+local moves = 0
+F.step(target(), yes, function(p)
+    walk(p)
+    moves += 1
+    if moves == 1 then tokens[2].Position = v(112,3,0) else tokens[2].Transparency = 1 end
+end)
+assert(moves == 2 and here.X == 112)
+tokens[3].noSparkles = true
+assert(target().part == tokens[3])
 F.step(target(), yes, walk)
+assert(target().part == tokens[3]) -- still there after reaching its center
+F.step(target(), yes, walk)
+assert(F.moonRetries == 1)
 assert(target().part == tokens[1])
 table.clear(tokens)
 flies[1] = part('Firefly', 101, 42)
@@ -67,11 +79,22 @@ flies[1] = part("Firefly", 118)
 F.step(target(), yes, walk)
 assert(trips == 1 and here.X == 118)
 flies[1] = part("Firefly", 245)
+assert(not target().part) -- delayed loot window
+time += 1.1
+tokens[1] = part("C", 78)
+tokens[1].kind = "Moon Charm"
+assert(target().part == tokens[1])
+tokens[1].Parent = nil
 F.step(target(), yes, walk)
 assert(trips == 2 and here.X == 245)
 table.clear(flies)
 time += 40
 assert(target().zone.Name == "Next")
+tokens[1] = part("C", 241)
+tokens[1].kind = "Moon Charm"
+assert(target().part == tokens[1]) -- swarm disappeared during the flight
+F.step(target(), yes, function() deps.movement._gen = 2 end)
+assert(target().part == tokens[1]) -- movement interruption must not blacklist it
 lighting.ClockTime = 13
 assert(not target())
 lighting.ClockTime = 0

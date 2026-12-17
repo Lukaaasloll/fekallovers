@@ -59,6 +59,15 @@ class IdentityTests(unittest.TestCase):
 
 
 class AvatarTests(unittest.TestCase):
+    def test_faceplates_use_asset_ids_and_skip_placeholders(self):
+        def fetch(url):
+            self.assertIn("/assets?", url)
+            self.assertTrue(url.endswith("assetIds=123,456"))
+            return {"data": [{"targetId": 123, "state": "Completed", "imageUrl": "https://tr.rbxcdn.com/a"},
+                             {"targetId": 456, "state": "Pending", "imageUrl": "https://tr.rbxcdn.com/b"}]}
+        faces = ssb_app.BeeFaces(fetch)
+        self.assertEqual(faces.get(["123", "456", "bad"]), {"123": "https://tr.rbxcdn.com/a"})
+
     def test_batched_cached_and_offline_safe(self):
         calls = []
 

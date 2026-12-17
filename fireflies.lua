@@ -2,9 +2,11 @@
 return function(req)
 local S, Move, Tok = req("state"), req("movement"), req("tokens")
 local lighting = game:GetService("Lighting")
-local F = {}
+local F = {moonAttempts = 0, moonRetries = 0}
 local recent, ignore = {}, setmetatable({}, { __mode = "k" })
+local attempts = setmetatable({}, { __mode = "k" })
 local nextScan, nextTrip, lastField = 0, 0, nil
+local waitForDrop = 0
 local DROP_LIFETIME = 8
 
 function F.reset()
@@ -12,6 +14,8 @@ function F.reset()
     nextScan, nextTrip, lastField = 0, 0, nil
     table.clear(recent)
     table.clear(ignore)
+    table.clear(attempts)
+    waitForDrop = 0
 end
 
 local function inside(p, zone)
@@ -33,11 +37,11 @@ function F.find(safeField, isToken)
     local zones = workspace:FindFirstChild("FlowerZones")
     if not here or not zones then return end
     local best, score
-    local function consider(part, zone, rank)
+    local function consider(part, zone, rank, moon)
         local d = (part.Position - here).Magnitude + rank
         if zone == lastField then d = d - 35 end
         if (not score or d < score) and safeField(zone.Name) then
-            best, score = {part = part, zone = zone, drop = rank < 0}, d
+            best, score = {part = part, zone = zone, drop = rank < 0, moon = moon}, d
         end
     end
 
@@ -64,19 +68,30 @@ function F.find(safeField, isToken)
     for part, spot in pairs(recent) do
         if now > spot.untilT or not inside(here, spot.zone) then recent[part] = nil end
     end
-    local drops = next(recent) and workspace:FindFirstChild("Collectibles")
+    -- A departing firefly can move or disappear during travel. A visible
+    -- Moon Charm on the held field is enough evidence even without a spot.
+    local held = lastField and lastField.Parent and inside(here,lastField) and lastField
+    local drops = (held or next(recent)) and workspace:FindFirstChild("Collectibles")
     for _, token in ipairs(drops and drops:GetChildren() or {}) do
-        if isToken(token) and now >= (ignore[token] or 0) then
+        if token.Name == "C" and token.Parent and token:IsA("BasePart")
+            and token.Transparency < 0.95 and now >= (ignore[token] or 0) then
             local name = Tok.name(token)
-            for _, spot in pairs(recent) do
-                if inside(token.Position, spot.zone) and (token.Position - spot.pos).Magnitude <= 17 then
-                    if name == "Moon Charm" or not name or Tok.items[name] then
-                        consider(token, spot.zone, name == "Moon Charm" and -300 or -45)
+            if name == "Moon Charm" and held and inside(token.Position,held) then
+                consider(token, held, -300, true)
+            elseif isToken(token) and (not name or Tok.items[name]) then
+                for _, spot in pairs(recent) do
+                    if inside(token.Position, spot.zone) and (token.Position - spot.pos).Magnitude <= 17 then
+                        local moon = name == "Moon Charm"
+                        consider(token, spot.zone, moon and -300 or -45, moon)
+                        break
                     end
-                    break
                 end
             end
         end
+    end
+    -- Give delayed replication a short window before leaving for another field.
+    if held and now < waitForDrop and (not best or best.zone ~= held) and safeField(held.Name) then
+        return {zone = held}
     end
     -- Keep the field for the whole night, even if the swarm briefly despawns.
     -- A new landing takes priority. A hazardous or closed field is never held.
@@ -99,12 +114,37 @@ function F.step(target, canRun, moveTo)
         -- Fly directly to the landing, without changing the saved Walk method.
         if not Move.fly(Vector3.new(pos.X, zone.Position.Y, pos.Z)) then
             nextTrip = os.clock() + 3
+        elseif part and not target.drop then
+            waitForDrop = os.clock() + 1
         end
         return
     end
     if not part then task.wait(0.2); return end
     local trip = Move._gen
     local deadline = os.clock() + 2
+    if target.moon then
+        -- Reaching a point isn't a pickup. Track the token as it lands and
+        -- walk through its center until it disappears or the attempt expires.
+        F.moonAttempts += 1
+        local retry = attempts[part] or 0
+        if retry > 0 then F.moonRetries += 1 end
+        local nextMove = 0
+        while canRun() and trip == Move._gen and part.Parent and part.Transparency < 0.95 do
+            local now, p = os.clock(), S.position()
+            if not p or not inside(p,zone) or not inside(part.Position,zone) then return end
+            if now >= deadline then
+                attempts[part] = retry + 1
+                if retry >= 1 then ignore[part] = now + 4 end
+                return
+            end
+            if now >= nextMove then
+                moveTo(part.Position)
+                nextMove = now + 0.18
+            end
+            task.wait(0.06)
+        end
+        return
+    end
     moveTo(pos)
     while canRun() and trip == Move._gen and part.Parent and os.clock() < deadline do
         local p = S.position()
@@ -113,6 +153,7 @@ function F.step(target, canRun, moveTo)
         if dx*dx + dz*dz <= 4 then break end
         task.wait(0.07)
     end
+    if not target.drop then waitForDrop = os.clock() + 1 end
     ignore[part] = os.clock() + (target.drop and 1 or 1.8)
 end
 return F
