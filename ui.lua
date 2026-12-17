@@ -1165,7 +1165,7 @@ local function jump(pageName, sectionText)
         end
     end
 end
-local rTitle=cardHead(routeCard,"route","Route","View route",function() jump("Progression","Route (Macroware style)") end)
+local rTitle=cardHead(routeCard,"route","Route","View route",function() jump("Progression","Route") end)
 badge(routeCard,"hive")
 local rStep=txt(routeCard,{Size=UDim2.new(1,-96,0,20),Position=UDim2.fromOffset(77,58),Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
 local rSub=txt(routeCard,{Size=UDim2.new(1,-96,0,16),Position=UDim2.fromOffset(77,81),Text="",TextColor3=T.sub,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd})
@@ -1698,7 +1698,7 @@ task.spawn(function()
     end
 end)
 local Route=req("route")
-section(pProg,"Route (Macroware style)")
+section(pProg,"Route")
 info(pProg,"Steps: codes, farming field, purchases (only when the game says you can afford it), bee count (hatch / hive slot / Basic Egg). Your own route files: workspace/Pollenix_routes/*.json")
 dropdown(pProg,"Route",Route.list,Cfg.flags.routeName or "Pick a route",function(v) Cfg.flags.routeName=v end)
 ft(pProg,"Run Route","routeRun")
@@ -1970,7 +1970,7 @@ for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Ch
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
 Cfg.flags.crabStyle="Above"   -- the only crab style now (Circle + Dodge removed, asked for)
 fs(pCombat,"Crab Platform Height (studs over the crab)",3,25,10,"crabPadHeight")
-info(pCombat,"Above: flies to the Wind Shrine corner, then over the Coconut Field and lands in the middle on an invisible platform over the crab (Macroware style). There flying is switched off - you stand and can walk on it yourself; the script walks to the tokens your bees make up there and comes back to the middle.")
+info(pCombat,"Above mode takes you past Wind Shrine and lands on an invisible platform over Coconut Crab. You can walk freely while Vesper collects nearby tokens and returns to the center.")
 info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
 -- bosses only (Werewolf is an ordinary mob - it was in this list by mistake)
@@ -2334,15 +2334,15 @@ task.spawn(function()
         task.wait(15)
     end
 end)
-section(pCfg,"Import from Macroware")
+section(pCfg,"Import Settings")
 local MW; pcall(function() MW=req("mwimport") end)
 local mwPick=(MW and (MW.mine() or MW.list()[1])) or nil
-dropdown(pCfg,"Macroware Config",function() return (MW and #MW.list()>0) and MW.list() or {"(no Macro V4 configs found)"} end,mwPick,function(v) mwPick=v end)
-local lMw=info(pCfg,"Copies every Macro V4 setting Vesper has, then reloads the menu."..(MW and MW.mine() and ("  This account uses: "..MW.mine()) or ""))
-button(pCfg,"Import Macroware Config",function()
-    if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No Macro V4 config to import." return end
+dropdown(pCfg,"Source profile",function() return (MW and #MW.list()>0) and MW.list() or {"(no compatible profiles found)"} end,mwPick,function(v) mwPick=v end)
+local lMw=info(pCfg,"Copies compatible settings into Vesper and reloads the menu."..(MW and MW.mine() and ("  Current profile is "..MW.mine()) or ""))
+button(pCfg,"Import profile",function()
+    if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No compatible profile to import." return end
     local n,skipped=MW.apply(mwPick)
-    if not n then lMw.Text="Import failed: "..tostring(skipped) return end
+    if not n then lMw.Text="Could not read the selected profile." return end
     pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", HttpSvc:JSONEncode(snapshot())) end)
     lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Vesper: "..table.concat(skipped,", ")..".") or "")
     task.delay(4,function()

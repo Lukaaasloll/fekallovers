@@ -10,6 +10,7 @@ local Hive = req("hive")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Flight = req("bossflight")
+local Commando = req("commando")
 local function flyBoss(goal, via, name)
     return Move.flyDirect(goal, via, function()
         return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
@@ -302,7 +303,7 @@ end
 -- attack one monster: hover above it OUT of its attack radius, bees do the damage
 -- boss loot: walk over every token that dropped around where it died (tokens are picked up on
 -- touch), nearest first, until none are left within reach or ~20 s passed
-local function grabLoot(pos, radius, maxTime, box, dropsOnly)
+local function grabLoot(pos, radius, maxTime, box, dropsOnly, walkOnly)
     if not pos then return end
     radius, maxTime = radius or 70, maxTime or 60
     -- dropsOnly (mob fields): only what the mobs dropped - item tokens that were there within 3 s of the
@@ -345,7 +346,8 @@ local function grabLoot(pos, radius, maxTime, box, dropsOnly)
                 -- or high above / below us (a ledge)
                 local _, r2, hum = S.char()
                 local far = (part.Position - root.Position).Magnitude > 60 or math.abs(part.Position.Y - root.Position.Y) > 12
-                if far or not hum then
+                if walkOnly and not hum then break end
+                if not walkOnly and (far or not hum) then
                     pcall(flyTo, part.Position)
                 else
                     hum:MoveTo(part.Position)
@@ -728,6 +730,7 @@ end
 -- charges/lunges at you. No flying, no circling.
 local function kite(mon, maxTime)
     local t0 = os.clock()
+    local arena = has(mon.name, "Commando Chick") and Commando.arena()
     -- Mondo Chick: no flying - walk BEHIND it, a bit further out than its reach, and follow it around
     -- (asked for; standing in front inside its reach killed you before: 2 hits, 100 -> 0 HP)
     local front = has(mon.name, "Mondo")
@@ -743,7 +746,10 @@ local function kite(mon, maxTime)
     -- hit for 40 HP - twice in 5 s, dead): the same wide gap as Mondo
     if behind and not front then near, far = rr + 18, rr + 30 end   -- its dash covered 32 studs (20:00)
     local _, root = S.char()
-    if root and (root.Position - mon.root.Position).Magnitude > far + 30 then
+    if arena and root then
+        hold(root, false)
+        if Commando.outside(root.Position, arena) and not flyBoss(arena.entry, nil, "Commando Chick") then return end
+    elseif root and (root.Position - mon.root.Position).Magnitude > far + 30 then
         local away = (root.Position - mon.root.Position)
         away = Vector3.new(away.X, 0, away.Z)
         away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
@@ -751,7 +757,7 @@ local function kite(mon, maxTime)
     end
     local side = 1
     local dps = {}
-    local lastPos, stuckT, healing, groundY = nil, os.clock(), false, nil
+    local lastPos, stuckT, healing = nil, os.clock(), false
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     -- an open direction away from the boss (it pinned the player into a corner and killed him: verified)
@@ -812,7 +818,14 @@ local function kite(mon, maxTime)
             boxLine(r, hum, bp, (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude,
                 Vector3.new(vv.X, 0, vv.Z), (not safe(r.Position)) and "on a warning disk" or nil)
         end
-        if front and (r.Position.Y < bp.Y - 15 or (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude > far + 70) then
+        if arena then
+            -- Stay on foot at every HP level, even while regenerating.
+            local goal = Commando.step(arena, r.Position, bp, mon.root.AssemblyLinearVelocity, safe)
+            hum:MoveTo(goal)
+            pcall(A.collect)
+            if tooStrong(mon, dps) or os.clock()-t0 > (maxTime or 300) then break end
+            task.wait(0.05)
+        elseif front and (r.Position.Y < bp.Y - 15 or (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude > far + 70) then
             -- fell off the plateau / far behind: go back up, landing on our side of it
             local away = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
             away = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
@@ -828,12 +841,12 @@ local function kite(mon, maxTime)
         local v = mon.root.AssemblyLinearVelocity
         v = Vector3.new(v.X, 0, v.Z)
         local y = r.Position.Y
-        -- low health: float out of its reach above the arena and heal (1 hp/s), then land again
+        -- King Beetle and Mondo retreat to heal on foot.
         local frac = hum.Health / math.max(1, hum.MaxHealth)
         if frac < 0.45 then healing = true elseif frac > 0.9 then healing = false end
         if not healing and r:FindFirstChild("KSHold") then hold(r, false) end
         if not healing and not safe(r.Position) then
-            -- a warning disk under us: walk out of it first (King Beetle / Vicious spikes / Commando)
+            -- a warning disk under us: walk out of it first
             local t = dodge(r.Position, r.Position)
             hum:MoveTo(Vector3.new(t.X, y, t.Z))
             task.wait(0.15)
@@ -852,10 +865,6 @@ local function kite(mon, maxTime)
                 local t = groundSpot(bp, y, dir, far + 30, r)
                 hum:MoveTo(t or r.Position)
             else hum:MoveTo(r.Position) end
-        elseif healing then
-            groundY = groundY or y
-            local spot = Vector3.new(bp.X, groundY + 22, bp.Z) + dir * 10
-            steer(r, spot, 40, bp)
         elseif d < near and lastPos and (r.Position - lastPos).Magnitude < 1 and os.clock() - stuckT > 0.4 then
             -- backing off goes nowhere: we're against a wall - take the most open way out
             local t = escape(r, bp)
@@ -908,8 +917,16 @@ local function kite(mon, maxTime)
     local _, r = S.char()
     if r then hold(r, false) end
     -- grab the loot where it died
-    if C.running and S.alive() and mon.root and not alive(mon) then
-        afterKill(mon, mon.root.Position)
+    if on() and S.alive() and mon.root and not alive(mon) then
+        if arena then
+            local pos = mon.root.Position
+            local _, _, hum = S.char()
+            if hum then hum:MoveTo(Vector3.new(pos.X,arena.y,pos.Z)) end
+            task.wait(0.8)
+            grabLoot(pos, 55, 30, Vector3.new(110,24,110), true, true)
+        else
+            afterKill(mon, mon.root.Position)
+        end
     end
 end
 -- The top of the roof is outside the fight volume. Follow below the ceiling
@@ -1123,6 +1140,8 @@ local function visitSpawner(list)
                     elseif name == "Tunnel Bear" then
                         local terr = tunnelTerritory()
                         okFly = terr and flyBoss(Flight.tunnel(terr), nil, name)
+                    elseif name == "Commando Chick" then
+                        okFly = flyBoss(Commando.arena().entry, nil, name)
                     else
                         okFly = flyBoss(pos + Vector3.new(0, 7, 0), nil, name)
                     end
