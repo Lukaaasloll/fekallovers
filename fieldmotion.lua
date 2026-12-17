@@ -1,6 +1,7 @@
 -- Local farm movement only. Never take control from a trip, combat or a hive visit.
 return function(req)
 local S, Move = req("state"), req("movement")
+local Report = req("nightreport")
 local D = { attempts = 0, skipped = 0, adjusted = 0 }
 local samples, lastWrite, target, phase = {}, -math.huge, nil, nil
 local function vec(p)
@@ -55,14 +56,50 @@ function D.incident(reason, goal, obstacle)
         writefile("Pollenix_bridge/field_issue" .. tag .. ".txt", table.concat(lines, "\n"))
     end)
 end
-function D.skip(goal, hit)
+function D.event(field, metric)
+    Report.record("fields", field, metric)
+end
+function D.skip(goal, hit, field)
     D.skipped += 1
+    D.event(field, "skipped")
     D.incident("skipped drop", goal, hit)
+end
+-- Remember repeated stalls, including decorations not returned by the spherecast.
+-- Limit the history and age it out so a transient obstruction can clear.
+local stalls = {}
+function D.stall(field, p)
+    D.attempts += 1
+    D.event(field, "attempts")
+    local now = os.clock()
+    for _,s in ipairs(stalls) do
+        if s.field == field and s.untilT > now and (s.x-p.X)^2+(s.z-p.Z)^2 <= 25 then
+            s.repeated, s.untilT = true, now + 120
+            return
+        end
+    end
+    if #stalls >= 20 then table.remove(stalls, 1) end
+    stalls[#stalls+1] = {field=field,x=p.X,z=p.Z,untilT=now+120}
+end
+local function known(field, p, q)
+    local dx,dz = q.X-p.X,q.Z-p.Z
+    local length2 = dx*dx+dz*dz
+    if length2 < 1 then return false end
+    local now = os.clock()
+    for _,s in ipairs(stalls) do
+        if s.repeated and s.field == field and s.untilT > now then
+            local t = ((s.x-p.X)*dx+(s.z-p.Z)*dz)/length2
+            if t > 0 then
+                t = math.min(t,1)
+                if (p.X+t*dx-s.x)^2+(p.Z+t*dz-s.z)^2 < 25 then return true end
+            end
+        end
+    end
+    return false
 end
 -- Move only the obstructed step. A neighbouring stripe can be clear even when
 -- a mushroom covers the original destination. Never shift a drop or a boss target.
-function D.patternPoint(p, goal, box)
-    if not p or not box or not D.blocked(p,goal) then return goal end
+function D.patternPoint(p, goal, box, field)
+    if not p or not box or not (known(field,p,goal) or D.blocked(p,goal)) then return goal end
     local c, size = box[1], box[2]
     local dx,dz = goal.X-p.X,goal.Z-p.Z
     local dist = math.sqrt(dx*dx+dz*dz)
@@ -70,8 +107,9 @@ function D.patternPoint(p, goal, box)
     for _, offset in ipairs({8,-8,14,-14,20,-20}) do
         local q = Vector3.new(goal.X-dz*offset/dist,goal.Y,goal.Z+dx*offset/dist)
         if math.abs(q.X-c.X) <= size.X/2-6 and math.abs(q.Z-c.Z) <= size.Z/2-6
-            and not D.blocked(p,q) then
+            and not known(field,p,q) and not D.blocked(p,q) then
             D.adjusted += 1
+            D.event(field, "adjusted")
             return q
         end
     end
@@ -84,12 +122,16 @@ function D.arrived(distance, stationary)
     return distance <= 4 or (distance <= 6 and stationary >= 0.4)
 end
 -- Only sidestep on the current field, testing both legs against solid decorations.
-function D.side(p, goal, box)
+function D.side(p, goal, box, allowClose)
     if not box then return end
     local c, size = box[1], box[2]
     local dx,dz = goal.X-p.X,goal.Z-p.Z
     local dist = math.sqrt(dx*dx+dz*dz)
-    if dist < 1 then return end
+    if dist < 1 then
+        if not allowClose then return end
+        -- Standing directly under a landing item: step off it, then cross back.
+        dx,dz,dist = 1,0,1
+    end
     for _, offset in ipairs({7,-7,13,-13}) do
         local q = Vector3.new(p.X-dz*offset/dist, p.Y, p.Z+dx*offset/dist)
         if math.abs(q.X-c.X) <= size.X/2-4 and math.abs(q.Z-c.Z) <= size.Z/2-4

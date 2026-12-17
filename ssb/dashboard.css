@@ -1,3 +1,25 @@
+.night{font-variant-numeric:tabular-nums}
+.night-top{background:radial-gradient(ellipse at 85% 0%,#44356760,transparent 70%),var(--card)}
+.night-metrics{display:grid;grid-template-columns:repeat(4,1fr)}
+.night-metrics b{display:block;font-size:23px}
+.night-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.night .panel h2{margin-bottom:8px;font-size:15px}
+.night-top h2{margin:0!important}
+.night .pair span b{display:inline-block;width:52px;color:var(--text);text-align:right}
+.night-bar{display:flex;gap:1px;height:10px;background:#13121c;border-radius:4px;overflow:hidden;margin:12px 0}
+.night-previous{border-top:1px solid var(--border);padding-top:7px;margin-top:12px}
+.night p{margin:12px 0 0;overflow-wrap:anywhere}
+.night table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;text-align:right}
+.night td,.night th{padding:7px 3px;border-top:1px solid var(--border)}
+.night td:first-child,.night th:first-child{text-align:left}
+.night th{color:var(--muted);font-weight:500}
+@media(max-width:980px){
+  #view .tabs{gap:12px}
+  #view .tabs button{font-size:13px}
+  .night .panel{padding:13px}
+  .night-metrics b{font-size:19px}
+  .night table{font-size:11px}
+}
 #tabBody,.stack>*{min-width:0}
 #performance:empty{display:none}
 .monitor,.hive-layout,.relics{display:grid;align-items:start;gap:14px;font-variant-numeric:tabular-nums}

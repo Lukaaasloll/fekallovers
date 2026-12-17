@@ -662,7 +662,7 @@ local function clearMobs(center, size)
     local t0, jumpAt, moveAt = os.clock(), 0, 0
     if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
     Motion.mark("field combat")
-    local encounter = trackDrops(center, size)
+    local encounter = trackDrops(center, size, Core.targetField)
     local trip = Move._gen
     local function active()
         return live() and S.alive() and not Core.paused and not Core.converting
@@ -697,7 +697,8 @@ end
 local function walkStep(pt)
     local trip = Move._gen
     if Move.travelGen or Core.converting then return end
-    if not Core.roboRound then pt = Motion.patternPoint(S.position(), pt, Core._fieldBox) end
+    local field, outcome = Core.targetField, "interrupted"
+    if not Core.roboRound then pt = Motion.patternPoint(S.position(), pt, Core._fieldBox, field) end
     Motion.mark("pattern", pt)
     moveTo(pt)
     local t0 = os.clock()
@@ -720,8 +721,11 @@ local function walkStep(pt)
         local now = os.clock()
         local displacement = anchor and (V(p.X,0,p.Z)-V(anchor.X,0,anchor.Z)).Magnitude
         local stationary = displacement and displacement < 1 and not sideUntil and now - moved or 0
-        if Motion.arrived((V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude, stationary) then break end
-        if now - t0 > 8 then Motion.incident("pattern timeout", pt); break end
+        if Motion.arrived((V(pt.X, 0, pt.Z) - V(p.X, 0, p.Z)).Magnitude, stationary) then
+            outcome = "recovered"
+            break
+        end
+        if now - t0 > 8 then outcome = "abandoned"; Motion.incident("pattern timeout", pt); break end
         if not Core.roboRound then
             if sideUntil and now >= sideUntil then
                 moveTo(pt)
@@ -732,7 +736,7 @@ local function walkStep(pt)
             elseif not sideUntil and now - moved > 1.2 then
                 moved, stage = now, stage + 1
                 if stage == 1 then
-                    Motion.attempts += 1
+                    Motion.stall(field, p)
                     Motion.incident("pattern stalled", pt)
                     local side = Motion.side(p, pt, Core._fieldBox)
                     if side then moveTo(side); sideUntil = now + 0.45 else stage = 2 end
@@ -742,6 +746,7 @@ local function walkStep(pt)
                     if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true end
                     moveTo(pt)
                 elseif stage > 2 then
+                    outcome = "abandoned"
                     Motion.incident("abandoned pattern point", pt)
                     break
                 end
@@ -749,6 +754,7 @@ local function walkStep(pt)
         end
         task.wait(0.08)
     end
+    if stage > 0 then Motion.event(field, outcome) end
     Motion.mark(nil)
 end
 

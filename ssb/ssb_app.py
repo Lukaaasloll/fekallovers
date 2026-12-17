@@ -439,6 +439,24 @@ def _status_fields(lines) -> dict:
 
 
 # ---------------------------------------------------------------- what the page calls (window.pywebview.api.*)
+def _night_reports(bridge, name):
+    """Only return the selected account's public summaries, never its job or session IDs."""
+    if not name or not name.replace("_", "").isalnum():
+        return None
+    try:
+        raw = json.loads((bridge / f"overnight_{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or raw.get("account") != name:
+        return None
+    result = {}
+    for key in ("night", "prior"):
+        row = raw.get(key)
+        if isinstance(row, dict) and isinstance(row.get("day"), str) and isinstance(row.get("seconds"), (int, float)):
+            result[key] = row
+    return result if "night" in result else None
+
+
 class Api:
     # no public attributes besides the methods: pywebview walks the js_api object and a Window in it broke the
     # whole bridge (the page showed, every call failed - no accounts, "Bot stopped")
@@ -560,6 +578,7 @@ class Api:
                "ownLink": bool(c.get("link")), "server": ("Own private server" if c.get("link") else
                                                           ("Private server" if ssb.bot.cfg.get("private_link") else None))}
         if a:
+            out["nights"] = _night_reports(ssb.POLLENIX_BRIDGE, name)
             out.update(state="disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
                        ageS=int(a["age"]), seen=ssb.fmt_age(a["age"]), honeyN=_num(a.get("honey")), farm=bool(a.get("farm")),
                        userId=str(a.get("user") or ""))

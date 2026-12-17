@@ -8,7 +8,9 @@ setfenv(build,setmetatable({
     getgenv=function() return {PollenixAcctTag="_Test"} end,
     writefile=function(name,s) path,body=name,s end,
 },{__index=getfenv()}))
-local d=build(function() return {position=function() return pos end,char=function() return nil,nil,{} end} end)
+local events={}
+local d=build(function() return {position=function() return pos end,char=function() return nil,nil,{} end,
+    record=function(_,field,key) events[key]=(events[key] or 0)+1 end} end)
 local box={pos,v(60,0,60)}
 d.blocked=function(a,b) return b.Z>0 and "PineappleEgg" or nil end
 assert(d.side(pos,v(20,0,0),box).Z==-7)
@@ -35,3 +37,13 @@ assert(d.patternPoint(start,endPt,mushroom)==endPt and d.adjusted==1)
 assert(d.arrived(4,0) and not d.arrived(5.3,0.2) and d.arrived(5.3,0.5))
 assert(not d.arrived(7,2),"still recover distant stalls")
 print("Pattern passed: Mushroom clearance, original height, bounds, blocked paths and short stops")
+d.blocked=function() end
+assert(not d.side(pos,pos,box) and d.side(pos,pos,box,true).Z==7)
+local goal=v(20,0,0)
+d.stall("Test",v(12,0,0))
+assert(d.patternPoint(pos,goal,box,"Test")==goal)
+d.stall("Test",v(13,0,0))
+assert(d.patternPoint(pos,goal,box,"Test")~=goal and events.attempts==2 and events.adjusted==2)
+assert(d.patternPoint(pos,goal,box,"Other")==goal)
+clock+=121
+assert(d.patternPoint(pos,goal,box,"Test")==goal)

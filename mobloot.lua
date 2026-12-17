@@ -24,7 +24,11 @@ local function distance(a, b)
     return math.sqrt((a.X-b.X)^2 + (a.Z-b.Z)^2)
 end
 
-return function(center, size)
+local common = {Honey=true,Treat=true,Blueberry=true,Strawberry=true,Pineapple=true,["Sunflower Seed"]=true}
+local function visible(t)
+    return t.Parent and t.Transparency < 0.95
+end
+return function(center, size, field)
     local folder = workspace:FindFirstChild("Collectibles")
     local born, watching, deaths = {}, {}, {}
     local encounter = {}
@@ -66,47 +70,76 @@ return function(center, size)
 
     function encounter.collect(active, moveTo, motion)
         if #deaths == 0 then return end
-        local deadline, tries = os.clock() + 12, {}
+        local deadline, done = os.clock() + 12, {}
+        local function event(key)
+            if motion and motion.event then motion.event(field, key) end
+        end
+        local function approach(token, waypoint)
+            local limit = math.min(deadline, os.clock() + (waypoint and 0.85 or 2.5))
+            local progress, closest, aim = os.clock(), math.huge, nil
+            while active() and os.clock() < limit and visible(token) do
+                if os.clock() - deaths[#deaths].time < 2.5 then scan(os.clock()) end
+                local p = S.position()
+                if not p or not matches(token,born[token]) then return false end
+                local goal = waypoint or token.Position
+                local remaining = distance(p,goal)
+                if waypoint and remaining < 2.5 then return true end
+                if not aim or distance(goal,aim) > 0.75 or math.abs(goal.Y-aim.Y)>2 then
+                    aim = goal
+                    moveTo(goal)
+                end
+                if remaining < closest - 0.5 then
+                    progress, closest = os.clock(), remaining
+                elseif os.clock() - progress > 0.8 then
+                    return false
+                end
+                task.wait(0.06)
+            end
+            return false
+        end
         while active() and os.clock() < deadline do
             local here = S.position()
             if not here then break end
             scan(os.clock())
             local best, nearest
             for token, time in pairs(born) do
-                if (tries[token] or 0) < 2 and matches(token, time) then
+                if not done[token] and matches(token, time) then
                     local d = distance(here, token.Position)
-                    if not nearest or d < nearest then
-                        local hit = motion and motion.blocked(here, token.Position)
-                        if hit then
-                            tries[token] = 2
-                            motion.skip(token.Position, hit)
-                        else
-                            best, nearest = token, d
-                        end
-                    end
+                    if not common[Tok.name(token)] then d -= 40 end
+                    if not nearest or d < nearest then best, nearest = token, d end
                 end
             end
             if best then
-                tries[best] = (tries[best] or 0) + 1
-                if motion then motion.mark("drop " .. tostring(Tok.name(best) or "item"), best.Position) end
-                moveTo(best.Position)
-                local progress, closest = os.clock(), nearest
-                local stop = math.min(deadline, os.clock() + 2.5)
-                while best.Parent and active() and os.clock() < stop do
-                    if os.clock() - deaths[#deaths].time < 2.5 then scan(os.clock()) end
-                    local pos = S.position()
-                    if not pos then break end
-                    local remaining = distance(pos, best.Position)
-                    if remaining <= 3 then tries[best] = 2; break end
-                    if remaining < closest - 0.5 then
-                        progress, closest = os.clock(), remaining
-                    elseif os.clock() - progress > 0.8 then
-                        tries[best] = 2
-                        if motion then motion.skip(best.Position, "no progress") end
-                        moveTo(pos)
-                        break
+                done[best] = true
+                local name = Tok.name(best)
+                if motion then motion.mark("drop " .. tostring(name or "item"), best.Position) end
+                local hit = motion and motion.blocked(here, best.Position)
+                if not hit then approach(best) end
+                if not active() then return end
+                local p, retried = S.position(), false
+                if not p then return end
+                if visible(best) and not common[name] and motion and motion.side and os.clock()<deadline then
+                    local side = motion.side(p,best.Position,{center,size},true)
+                    if side then
+                        retried = true
+                        event("retries")
+                        if approach(best,side) and active() then approach(best) end
+                    elseif not hit then
+                        retried = true
+                        event("retries")
+                        approach(best)
                     end
-                    task.wait(0.06)
+                end
+                if not active() then return end
+                p = S.position()
+                if not p then return end
+                -- Disappearing nearby is observable. A despawn at a distance isn't a pickup.
+                if visible(best) then
+                    if motion then motion.skip(best.Position,hit or "no progress",field) end
+                    moveTo(p)
+                elseif distance(p,best.Position) <= 4 then
+                    event("cleared")
+                    if retried then event("retryCleared") end
                 end
                 task.wait(0.1)
             elseif os.clock() - deaths[#deaths].time < 2.5 then

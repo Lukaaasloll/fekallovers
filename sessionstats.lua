@@ -77,11 +77,11 @@ local Report = req("nightreport")
 sess.timing = sess.timing or Report.new("session")
 local account = game:GetService("Players").LocalPlayer.Name
 local nightPath = DIR .. "/overnight_" .. account
-local night, previous
+local night, previous, prior
 pcall(function()
     if isfile(nightPath .. ".json") then
         local state = HttpService:JSONDecode(readfile(nightPath .. ".json"))
-        if state.account == account then night, previous = state.night, state.previous end
+        if state.account == account then night, previous, prior = state.night, state.previous, state.prior end
     end
 end)
 function St.overnight()
@@ -158,12 +158,13 @@ St.ssbEvent = ssbEvent
 
 local function saveNight()
     ensureDir()
-    writefile(nightPath .. ".json", HttpService:JSONEncode({account=account,night=night,previous=previous}))
+    writefile(nightPath .. ".json", HttpService:JSONEncode({account=account,night=night,previous=previous,prior=prior}))
     writefile(nightPath .. ".txt",table.concat(St.overnight(),"\n"))
 end
 local function overnightTick(now,hn,states,tick)
     local day = Report.window(now)
     if night and night.day ~= day and not night.finished then
+        Report.flush(night)
         night.finished = true
         saveNight()
         if Cfg.flags.overnightDiscord and not day then
@@ -171,9 +172,12 @@ local function overnightTick(now,hn,states,tick)
         end
     end
     if not day then return end
-    if not night or night.day ~= day then night, previous = Report.new(day), nil end
+    if not night or night.day ~= day then
+        night, prior = Report.rollover(day, night, prior)
+        previous = nil
+    end
     local motion = Core.fieldMotion
-    local sample = {t=now, job=game.JobId, sid=SID, honey=hn, attempts=motion.attempts, skipped=motion.skipped,
+    local sample = {t=now, job=game.JobId, sid=SID, honey=hn, pollen=S.pollen(), attempts=motion.attempts, skipped=motion.skipped,
         kills=Core.Combat.bossKills or 0, stock=Report.snapshot((req("hive").stats(5) or {}).Eggs)}
     Report.observe(night,states,sample,previous)
     previous = sample

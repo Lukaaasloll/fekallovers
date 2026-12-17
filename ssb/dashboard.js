@@ -1,3 +1,74 @@
+function nightView(data) {
+  const n = data?.night, prev = data?.prior;
+  if (!n) return `<section class="panel muted">${detail ? "No overnight samples for this account yet. Recording runs from 22:00 to 08:00 local time." : "Loading…"}</section>`;
+  const signed = value => (value>0 ? "+" : "") + fmt(value);
+  const rate = row => row.seconds ? row.honey*3600/row.seconds : null;
+  const pair = (label,value,cls="")=>`<div class="pair"><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></div>`;
+  const tile = (title,value,cls)=>`<div><span class="muted">${title}</span><b class="${cls}">${esc(value)}</b></div>`;
+  const keys = {Gather:"G", Convert:"C", Travel:"T", Combat:"B", Other:"O"};
+  const activity = row=>ACT.map(([name,color])=>[name,color,Number(row.activity?.[keys[name]] || 0)]);
+  const share = (row,key)=>row.seconds ? 100*(row.activity?.[key]||0)/row.seconds : 0;
+  const bar = row=>`<div class="night-bar">${activity(row).map(([name,color,v])=>
+    `<i title="${name} · ${durationLabel(v)}" style="background:${color};flex:${v}"></i>`).join("")}</div>`;
+  const delta = prev && rate(prev)>0 ? 100*(rate(n)/rate(prev)-1) : null;
+  const comparison = prev ? `<div class="night-previous">
+    ${pair("Previous · "+prev.day,durationLabel(prev.seconds))}
+    ${bar(prev)}
+    ${pair("Previous honey / h",fmt(rate(prev)))}
+    ${delta===null ? "" : pair("Hourly change",(delta>0?"+":"")+delta.toFixed(1)+"%",delta>=0?"mint":"gold")}
+    ${pair("Gather change",(share(n,"G")-share(prev,"G")).toFixed(1)+" pp")}
+    </div>` : `<p class="muted">Comparison appears after a second recorded night.</p>`;
+  const bossRows = Object.entries(n.bosses||{}).sort((a,b)=>b[1].seconds-a[1].seconds);
+  const fields = Object.entries(n.fields||{}).sort((a,b)=>(b[1].attempts||0)-(a[1].attempts||0));
+  const table = (labels,rows)=>`<table><thead><tr>${labels.map(l=>`<th>${esc(l)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v??0)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const sum = k=>fields.reduce((total,[,row])=>total+(row[k]||0),0);
+  const detailPanels = n.diagnostics ? `<section class="panel">
+    <h2>Field movement</h2>
+    ${fields.length ? table(["Field","Rerouted","Stalled","Recovered","Abandoned","Interrupted","Skipped drops"],
+      fields.map(([field,m])=>[field,m.adjusted,m.attempts,m.recovered,m.abandoned,m.interrupted,m.skipped])) :
+      '<p class="muted">No movement incidents or mob drops recorded.</p>'}
+    <p class="muted">Mob drops that disappeared nearby · ${+sum("cleared")} total, ${+sum("retryCleared")} after ${+sum("retries")} retries</p>
+  </section><div class="night-columns">
+    <section class="panel"><h2>Combat</h2>
+      ${pair("Boss kills",n.kills)}${pair("Player deaths",n.player?.all?.deaths||0)}
+      ${bossRows.length ? table(["Target","Time","Kills","Deaths"],bossRows.map(([name,m])=>[name,durationLabel(Math.round(m.seconds||0)),m.kills,m.deaths])) : ""}
+    </section>
+    <section class="panel"><h2>Hive visits</h2>
+      ${pair("Unchanged honey & pollen",durationLabel(n.flatConvert||0))}
+      <p class="muted">Time in 10 s conversion samples with no balance change. Balloons can still be draining.</p>
+      ${Object.entries(n.balloons||{}).map(([reason,m])=>pair("Balloon · "+reason,m.visits)).join("")}
+    </section></div>` :
+    `<section class="panel muted">This report predates field, balloon and combat details. The next night will include them.</section>`;
+  return `<div class="stack night">
+    <section class="panel night-top">
+      <div class="row"><span class="purple">${ico("clock")}</span><h2>Night of ${esc(n.day)}</h2><span class="grow"></span>
+        <span class="muted">${n.updated ? "Last sample · "+sampleTime(n.updated) : "22:00 – 08:00"}</span></div>
+      <div class="night-metrics">${tile("Honey earned",fmt(n.honey),"gold")}${tile("Honey / h",fmt(rate(n)),"purple")}
+        ${tile("Time recorded",durationLabel(n.seconds),"")}${tile("Rejoins",n.rejoins,"mint")}</div>
+    </section>
+    <div class="night-columns">
+      <section class="panel"><h2>Time by activity</h2>${bar(n)}
+        ${activity(n).map(([label,color,seconds])=>`<div class="pair"><span><i class="dot" style="color:${color}"></i> ${label}</span>
+          <span>${durationLabel(seconds)} <b>${share(n,keys[label]).toFixed(1)}%</b></span></div>`).join("")}
+        ${comparison}
+      </section>
+      <section class="panel"><h2>Inventory changes</h2>
+        ${pair("Tickets · gained / spent",`+${fmt(n.earned)} / −${fmt(n.spent)}`,"gold")}
+        ${[["MoonCharm","Moon Charms"],["Gumdrops","Gumdrops"],["Stinger","Stingers"]].map(([k,label])=>{
+          const val=n.items?.[k];
+          return pair(label,val==null?"—":signed(val),val>0?"mint":"");
+        }).join("")}
+        <p class="muted">Sampled changes include crafting and purchases.</p>
+        <div class="night-previous"><h2>Run summary</h2>
+          ${pair("Recovery attempts",n.attempts)}${pair("Skipped drops",n.skipped)}${pair("Boss kills",n.kills)}
+          ${n.goal ? `<p class="muted">${esc(n.goal)}</p>` : ""}
+        </div>
+      </section>
+    </div>${detailPanels}
+  </div>`;
+}
+
 function sampleTime(t) {
   const d = new Date(t * 1000);
   return d.toLocaleString("en-GB", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});

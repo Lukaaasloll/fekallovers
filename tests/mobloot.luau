@@ -89,3 +89,46 @@ end,{
 assert(skips.PineappleEgg and skips["no progress"] and count==1)
 assert(picked[good] and not picked[blocked] and now-t0<3)
 print("Drop recovery passed: blocked and stalled drops skipped, reachable drop collected")
+
+objects, player = {}, pos(0)
+local retry = start(center,size,"Test")
+retry.watch(bug,bug,bug)
+local rare = token(7,"Ticket")
+retry.sample()
+local via, sideways, tries, metrics = pos(4,7), false, 0, {}
+local motion = {
+    blocked=function() end, mark=function() end,
+    skip=function() error("reachable drop skipped") end,
+    side=function() return via end,
+    event=function(field,key)
+        assert(field=="Test")
+        metrics[key]=(metrics[key] or 0)+1
+    end,
+}
+retry.collect(active,function(goal)
+    if goal==via then sideways=true end
+    if goal==rare.Position then tries+=1 end
+    if sideways then walk(goal) else player=pos(6) end
+end,motion)
+assert(tries==2 and picked[rare] and metrics.retryCleared==1 and metrics.retries==1)
+local landing=start(center,size,"Test")
+landing.watch(bug,bug,bug)
+local moving=token(8,"Ticket")
+landing.sample()
+local oldPos=moving.Position
+delayed={at=now+0.12,run=function() moving.Position=pos(11) end}
+landing.collect(active,function(goal)
+    if goal~=oldPos then walk(goal) end
+end,motion)
+assert(picked[moving] and metrics.cleared==2 and metrics.retries==1)
+local revoked=start(center,size,"Test")
+revoked.watch(bug,bug,bug)
+local remaining=token(18,"Ticket")
+revoked.sample()
+local canRun,steps=true,0
+revoked.collect(function() return canRun end,function(goal)
+    steps+=1
+    if goal==via then canRun=false end
+end,motion)
+assert(steps==2 and not picked[remaining] and not canRun,"lost movement ownership during retry")
+print("Smart loot passed: proximity alone is not pickup, side retry, landing retarget")

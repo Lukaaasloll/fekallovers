@@ -7,13 +7,13 @@ local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("conf
 -- combat always flies (see Move.fly), whatever the Movement Method
 local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
+local Report = req("nightreport")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 -- A menu reload on the same client must not cancel an active recovery break.
 local previous = getgenv and getgenv().Pollenix
 for name,deadline in pairs(previous and previous.Combat and previous.Combat.skipUntil or {}) do
     if type(deadline) == "number" and deadline > os.clock() then C.skipUntil[name] = deadline end
 end
-previous = nil
 local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Flight = req("bossflight")
 local Commando = req("commando")
@@ -25,7 +25,11 @@ end
 local lastStinger, lastAnt = 0, 0
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
 C.kills, C.deaths = {}, {}
--- deaths during a fight: dying to the same monster twice in 10 min = skip it for 30 min
+for _,death in ipairs(previous and previous.Combat and previous.Combat.deaths or {}) do
+    if os.clock() - death.t < 3600 then table.insert(C.deaths, death) end
+end
+previous = nil
+-- Keep the recent death history through a reload so repeat failures back off.
 -- (before this, Tunnel Bear killed the player 9 times in a minute and the loop kept going back)
 pcall(function()
     local plr = game:GetService("Players").LocalPlayer
@@ -62,12 +66,15 @@ pcall(function()
     local function watch(char)
         local hum = char:WaitForChild("Humanoid", 10)
         if hum then hum.Died:Connect(function()
-            if C.busy and C.fightName then
-                table.insert(C.deaths, { t = os.clock(), name = C.fightName })
+            if getgenv and getgenv().PollenixSID ~= SID then return end
+            Report.record("player","all","deaths")
+            if C.busy and C.activeTarget then
+                Report.record("bosses", C.activeTarget, "deaths")
+                table.insert(C.deaths, { t = os.clock(), name = C.activeTarget })
                 if writefile then
                     local tag = (getgenv and getgenv().PollenixAcctTag) or ""
-                    pcall(writefile, "Pollenix_bridge/death_" .. tostring(C.fightName):gsub("[^%w]", "") .. tag .. ".txt",
-                        os.date("%Y-%m-%d %H:%M:%S died fighting ") .. tostring(C.fightName) .. "\n" .. table.concat(trail, "\n"))
+                    pcall(writefile, "Pollenix_bridge/death_" .. tostring(C.activeTarget):gsub("[^%w]", "") .. tag .. ".txt",
+                        os.date("%Y-%m-%d %H:%M:%S died fighting ") .. tostring(C.activeTarget) .. "\n" .. table.concat(trail, "\n"))
                 end
             end
         end) end
@@ -83,7 +90,11 @@ local function deathGuard(name)
         local mins = n >= 2 and 180 or 30
         C.skipUntil[name] = os.clock() + mins * 60
         C.lastError = os.date("%H:%M ") .. "died to " .. name .. " - skipping it for " .. mins .. " min"
-        if n >= 2 then C.deaths = {} end
+        if n >= 2 then
+            for i = #C.deaths,1,-1 do
+                if C.deaths[i].name == name then table.remove(C.deaths,i) end
+            end
+        end
         return true
     end
 end
@@ -1311,9 +1322,12 @@ function C.run()
             -- (boss HP is saved, so nothing is lost)
             local base = target.name:gsub("%s*%(.*$", "")
             if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
+            C.activeTarget = base
+            local began = os.clock()
             if dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
             else attack(target) end
+            Report.record("bosses", base, "seconds", os.clock()-began)
             if alive(target) and os.clock() - C.fightStart > 720 and not has(target.name, "Coconut Crab") then
                 C.skipUntil[base] = os.clock() + 600
                 C.fightName = nil
@@ -1332,6 +1346,7 @@ function C.run()
             if not alive(target) and S.alive() and not confirmed then
                 C.lastError = os.date("%H:%M ") .. target.name:gsub("%s*%(.*$", "") .. " vanished without being killed (it reset)"
             elseif not alive(target) and S.alive() then
+                Report.record("bosses", base, "kills")
                 C.kills[base] = (C.kills[base] or 0) + 1
                 if target.isBoss then C.bossKills = (C.bossKills or 0) + 1 end
                 if Hook and Hook.event and Cfg.flags["whs_Send on boss kill"] then
@@ -1341,6 +1356,7 @@ function C.run()
             elseif not S.alive() then
                 deathGuard(base)
             end
+            C.activeTarget = nil
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             continue -- hand off the hover to the fight without dropping between ticks
@@ -1370,7 +1386,7 @@ function C.start()
         if not ok then
             C.lastError = os.date("%H:%M ") .. "combat: " .. tostring(err)
             warn("[Pollenix] " .. C.lastError)
-            C.running, C.busy, C.fieldOverride = false, false, nil
+            C.running, C.busy, C.fieldOverride, C.activeTarget = false, false, nil, nil
         end
     end)
 end

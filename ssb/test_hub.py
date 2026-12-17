@@ -180,6 +180,23 @@ class StateTests(unittest.TestCase):
         self.assertIn("function dashboardView(", html)
         self.assertIn(".hive-layout", html)
 
+    def test_night_reports_keep_accounts_and_private_state_separate(self):
+        api = ssb_app.Api()
+        self.hb("main", 80, 5)
+        self.hb("alt", 20, 1)
+        path = self.bridge / "overnight_main.json"
+        row = {"day": "2026-12-17", "seconds": 50, "honey": 40}
+        prior = {"day": "2026-12-16", "seconds": 80, "honey": 20}
+        path.write_text(json.dumps({"account": "main", "night": row, "prior": prior, "previous": {"job": "private"}}))
+        self.assertEqual(api.account_detail("main")["nights"], {"night": row, "prior": prior})
+        self.assertIsNone(api.account_detail("alt")["nights"])
+        path.write_text(json.dumps({"account": "alt", "night": row}))
+        self.assertIsNone(api.account_detail("main")["nights"])
+        path.write_text("{")
+        self.assertIsNone(api.account_detail("main")["nights"])
+        path.write_text(json.dumps({"account": "main", "night": row}))
+        self.assertEqual(api.account_detail("main")["nights"], {"night": row})
+
     def test_status_lines_to_fields(self):
         f = ssb_app._status_fields(["Now: farming Pine Tree Forest", "Honey: 1M", "Farm running, field Pine Tree Forest",
                                     "Route: Blue Hive - step 26/70"])

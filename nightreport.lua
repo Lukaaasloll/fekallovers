@@ -11,6 +11,37 @@ function R.new(day)
     return {day=day, seconds=0, activity={}, honey=0, earned=0, spent=0,
         kills=0, rejoins=0, attempts=0, skipped=0, items={}}
 end
+
+-- Events between ten-second samples belong to the night they happened in.
+-- Aggregate by field or boss, keeping file size independent of session length.
+local pending = {}
+function R.record(section, name, key, amount, at)
+    local day = R.window(at or os.time())
+    if not day then return end
+    local data = pending[day] or {}
+    pending[day] = data
+    local group = data[section] or {}
+    data[section] = group
+    name = name or "Unknown"
+    local metrics = group[name] or {}
+    group[name] = metrics
+    metrics[key] = (metrics[key] or 0) + (amount or 1)
+end
+function R.flush(row)
+    for section,group in pairs(pending[row.day] or {}) do
+        row[section] = row[section] or {}
+        for name,metrics in pairs(group) do
+            local dest = row[section][name] or {}
+            row[section][name] = dest
+            for key,n in pairs(metrics) do dest[key] = (dest[key] or 0) + n end
+        end
+    end
+    pending[row.day] = nil
+end
+function R.rollover(day, night, prior)
+    if night and night.day == day then return night, prior end
+    return R.new(day), night
+end
 function R.activity(row,samples)
     for i=1,#samples do
         local state=samples:sub(i,i)
@@ -19,11 +50,19 @@ function R.activity(row,samples)
     end
 end
 function R.observe(row,samples,now,prev)
+    R.flush(row)
+    row.diagnostics = true
+    row.updated = now.t
     R.activity(row,samples)
     if not prev then return end
     if prev.job ~= now.job then row.rejoins+=1 end
     if now.job == prev.job and now.t-prev.t <= 40 then
         row.honey+=math.max(0,now.honey-prev.honey)
+        -- A proxy only: the balloon can still drain while both readings stay flat.
+        if now.sid == prev.sid and now.t > prev.t and now.t-prev.t <= 12
+            and samples == "CCCCCCCCCC" and now.pollen and now.pollen == prev.pollen and now.honey == prev.honey then
+            row.flatConvert = (row.flatConvert or 0) + #samples
+        end
         if prev.stock and now.stock then
             local tickets=now.stock.Ticket-prev.stock.Ticket
             row.earned+=math.max(0,tickets)

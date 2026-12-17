@@ -495,7 +495,7 @@ function renderAccount(force) {
   if (!force && v.dataset.sig === sig && v.dataset.p === "account") return;
   // a form being edited on the Settings tab is never rebuilt by the background refresh
   if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.vacc === acc) return;
-  if (!force && ["StatMonitor","Hive","Amulets"].includes(tab) && v.dataset.p === "account" && v.dataset.vacc === acc && v.dataset.vtab === tab) { updateHeadOnly(a); return; }
+  if (!force && ["StatMonitor","Hive","Amulets","Night Report"].includes(tab) && v.dataset.p === "account" && v.dataset.vacc === acc && v.dataset.vtab === tab) { updateHeadOnly(a); return; }
   v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.vacc = acc; v.dataset.vtab = tab;
   const online = a.state === "online";
   const keep = v.scrollTop;
@@ -505,7 +505,7 @@ function renderAccount(force) {
       <button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>
       <button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>
       <button class="iconbtn" data-menu="acc" id="dMore" aria-label="More">${ico("more")}</button></section>
-    <nav class="tabs" role="tablist">${["Overview","StatMonitor","Hive","Amulets","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
+    <nav class="tabs" role="tablist">${["Overview","StatMonitor","Night Report","Hive","Amulets","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
     <div id="tabBody">${tabBody(a)}</div></div>`;
   v.scrollTop = keep;
   if (tab === "StatMonitor") drawChart();
@@ -516,6 +516,7 @@ function updateHeadOnly(a) {
 }
 function tabBody(a) {
   const d = detail || {}, f = (status && status.fields) || {};
+  if (tab === "Night Report") return nightView(d.nights);
   if (tab === "Hive" || tab === "Amulets") return profileView(d, tab);
   if (tab === "Overview") {
     const bag = d.capacity ? `${fmt(d.pollen)} / ${fmt(d.capacity)}` : "\u2014";
