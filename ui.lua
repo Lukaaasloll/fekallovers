@@ -1073,6 +1073,7 @@ end
 local function heroState()
     local f=Core.targetField or Cfg.field
     if Core.stopped then return "STOPPED",Vs.hex("FF9D9D"),"Everything stopped","Stop all is on \u{2014} Resume brings back what you had on" end
+    if Combat.antPlaying then return "ANT CHALLENGE",Vs.C.accent,Combat.antStatus,"Score: "..tostring(Combat.antScore or "--") end
     if Combat.busy then return "FIGHTING",Vs.C.accent,tostring(Combat.fightName or "Monster"),"Your bees are on it" end
     if Core.roboRound then return "ROBO BEAR",Vs.C.accent,"Robo Bear Challenge",tostring(Core.questStatus or "") end
     if Core.converting then return "CONVERTING",HONEY,"Making honey","Back to "..tostring(f or "the field").." when the bag is empty" end
@@ -1965,6 +1966,26 @@ end
 -- COMBAT
 do
 local pCombat=addTab("Combat","swords")
+do
+    section(pCombat,"Ant Challenge")
+    ft(pCombat,"Auto Ant Challenge","antchallenge")
+    dropdown(pCombat,"Run When",{"Quest Only","Whenever Available"},Cfg.flags.antMode or "Whenever Available",function(v) Cfg.flags.antMode=v end)
+    fs(pCombat,"Keep Ant Passes",0,10,0,"antKeep")
+    ft(pCombat,"Claim Free Ant Pass","buyantpass")
+    ft(pCombat,"Switch to Spark Staff","sparkstaff")
+    if Cfg.flags.antAmulet==nil then Cfg.flags.antAmulet=Cfg.flags.progHive~=false and (Cfg.flags.autoprog or Cfg.flags.routeRun) or false end
+    ft(pCombat,"Auto Equip Better Ant Amulet","antAmulet")
+    info(pCombat,"Quest Only follows tracked quests. Kill Ants in Auto Quest can also request a run. Both respect your pass reserve.")
+    local label=info(pCombat,"Ant Challenge: Idle")
+    task.spawn(function()
+        while label.Parent do
+            local h=Combat.antHistory
+            label.Text=("%s | Score: %s | Best: %s | Rounds: %d"):format(
+                Combat.antStatus,tostring(Combat.antScore or "--"),tostring(h.best or "--"),h.total)
+            task.wait(1)
+        end
+    end)
+end
 section(pCombat,"Auto Bosses")
 for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Chick","Stump Snail"}) do ft(pCombat,"Auto kill "..b,"boss_"..b) end
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
@@ -2173,9 +2194,6 @@ task.spawn(function()
     end
 end)
 ft(pMisc,"Use Honey Wreath When Converting","honeywreath")
-ft(pMisc,"Auto Ant Challenge","antchallenge")
-ft(pMisc,"Buy Ant Passes","buyantpass")
-ft(pMisc,"Switch to Spark Staff (Ant)","sparkstaff")
 section(pMisc,"Auto Memory Match")
 dropdown(pMisc,"Auto Memory Match",{"Off","Memory Match","Mega Memory Match","Night Memory Match","Extreme Memory Match","All"},Cfg.flags.mmType or "Off",function(v) Cfg.flags.mmType=v; Cfg.flags.memorymatch=(v~="Off") end)
 section(pMisc,"Shop")

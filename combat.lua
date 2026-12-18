@@ -22,7 +22,7 @@ local function flyBoss(goal, via, name)
         return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
     end)
 end
-local lastStinger, lastAnt = 0, 0
+local lastStinger = 0
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
 C.kills, C.deaths = {}, {}
 for _,death in ipairs(previous and previous.Combat and previous.Combat.deaths or {}) do
@@ -1176,33 +1176,7 @@ local function visitSpawner(list)
     return false
 end
 
--- Auto Ant Challenge: fly to the pad, start it, fight the ants until they stop coming
-function C.antChallenge()
-    local toys = workspace:FindFirstChild("Toys")
-    local pad = toys and toys:FindFirstChild("Ant Challenge")
-    local part = pad and (pad:IsA("BasePart") and pad or pad:FindFirstChildWhichIsA("BasePart", true))
-    if not part then return end
-    C.busy = true
-    flyTo(part.Position + Vector3.new(0, 4, 0)); task.wait(0.5)
-    if Cfg.flags.sparkstaff then pcall(A.equip, "Spark Staff", "Tool") end
-    pcall(A.antChallenge)
-    task.wait(18) -- "Spend 1 Ant Pass to Play" countdown, must stay on the pad
-    local t0, lastSeen = os.clock(), os.clock()
-    while on() and os.clock() - t0 < 240 do
-        local target
-        for _, m in ipairs(monsters()) do if has(m.name, "Ant") then target = m; break end end
-        if target then
-            lastSeen = os.clock()
-            attack(target, 10, true, true)
-        else
-            pcall(A.collect)
-            if os.clock() - lastSeen > 15 then break end
-            task.wait(0.5)
-        end
-    end
-    if Cfg.flags.sparkstaff and Cfg.flags.defaultTool then pcall(A.equip, Cfg.flags.defaultTool, "Tool") end
-    C.busy = false
-end
+req("challenges")(C,on,monsters,flyTo,safe,mine)
 
 -- Pine Tree mantises can stand still 43+ studs from the centre for the
 -- entire visit. After eight seconds without damage, walk partway towards
@@ -1290,10 +1264,7 @@ function C.run()
             C.fieldOverride, C.busy = nil, false
             task.wait(1)
         else
-        if Cfg.flags.antchallenge and os.clock() - lastAnt > 600 then
-            lastAnt = os.clock()
-            C.antChallenge()
-        end
+        if C.antChallenge() then continue end
         local list = monsters()
         C.loopAt = os.clock()
         local target, snail, bestScore
@@ -1393,7 +1364,7 @@ end
 function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil end
 function C.anyEnabled()
     local f = Cfg.flags
-    if f.vicious or f.windy or f.stickbug or f.antchallenge then return true end
+    if f.vicious or f.windy or f.stickbug or f.antchallenge or C.antNeeded or C.antPlaying then return true end
     for k, v in pairs(f) do if v and (k:sub(1, 4) == "mob_" or k:sub(1, 5) == "boss_") then return true end end
     return false
 end

@@ -121,6 +121,7 @@ end)
 -- the quest list only exists while the Quests menu is open: if it's closed, open it for a moment
 -- (fire the "Quests Tab" button like a click), read it, close it again; cached for 20 s
 local questCache, questCacheAt = nil, -1e9
+local AntPlan = req("challengeplan")
 local function questFrame()
     local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
     local ok, frame = pcall(function() return sg.Menus.Children.Quests.Content.Frame end)
@@ -303,6 +304,7 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local f = Cfg.flags
         local want = {}
+        local needsAnt = false
         local qField, gooField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
@@ -359,7 +361,7 @@ loop(function()
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                 end
                 -- whole word: "Defeat Mantises" contains "ant" and used to start the Ant Challenge (spends a pass)
-                if f["qtask_Kill Ants"] and d:find("%f[%a]ants?%f[%A]") and d:find("defeat", 1, true) then want.antchallenge = true end
+                if AntPlan.antTask(d) then needsAnt = true end
                 if f["qtask_Feed Bees"] and d:find("feed", 1, true) then
                     -- feed what the quest names ("Feed 5 Treats", "... Blueberries"), only the cheap treats and only
                     -- what you have; once per task (it fed the full amount again every minute before)
@@ -413,6 +415,7 @@ loop(function()
         else
             Core.questStatus = "None"
         end
+        ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false
         Core.questField = qField
         Core.gooField = (gooField and gooField == qField) and gooField or nil
         -- switch quest-driven flags on, and off again once the quest no longer needs them

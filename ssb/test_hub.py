@@ -175,9 +175,21 @@ class StateTests(unittest.TestCase):
         self.assertEqual(max(day["bags"]), 125)
         self.assertLessEqual(len(day["times"]), 360)
 
+    def test_ant_rounds_never_cross_accounts(self):
+        self.hb("main", 80, 5)
+        path = self.bridge / "stats_extra.json"
+        api = ssb_app.Api()
+        history = {"player": "main", "rounds": [{"score": 123}], "best": 123}
+        path.write_text(json.dumps({"player": "main", "ant": history}))
+        self.assertEqual(api.account_detail("main")["ant"]["best"], 123)
+        history["player"] = "alt"
+        path.write_text(json.dumps({"player": "main", "ant": history}))
+        self.assertNotIn("ant", api.account_detail("main"))
+
     def test_dashboard_assets_in_page(self):
         html = ssb_app.with_art((ssb_app.RES_DIR / "ui.html").read_text(encoding="utf-8"))
         self.assertIn("function dashboardView(", html)
+        self.assertIn("function antHistoryView(", html)
         self.assertIn(".hive-layout", html)
 
     def test_night_reports_keep_accounts_and_private_state_separate(self):

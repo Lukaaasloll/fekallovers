@@ -540,6 +540,7 @@ function tabBody(a) {
           <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(d.chrome || "Default")}</span></div>
           <div class="line"><span class="row">${ico("server")}Server</span><span>${esc(d.server || "\u2014")}</span></div></section>
       </div>
+      ${antHistoryView(d.ant)}
       <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="toActivity">All events${ico("right")}</button></div>
         ${ev.map(eventHTML).join("") || `<div class="muted">Nothing logged for ${esc(acc)} yet.</div>`}</section></div>`;
   }

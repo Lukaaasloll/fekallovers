@@ -283,9 +283,10 @@ local function score(kind, ls)
     return sc, #passives
 end
 local seenOffer
-local function bossOffers(st)
-    local o = Am.offer()
+local function bossOffers(st, offer)
+    local o = offer or Am.offer()
     if not o or o.kind == "Star" or o.kind == "Moon" then return end   -- those two are handled above / by you
+    if o.kind=="Ant" and not Cfg.flags.antAmulet then return end
     local key = tostring(o.kind) .. "|" .. tostring(o.name) .. "|" .. table.concat(o.lines or {}, ",")
     if seenOffer == key then return end
     seenOffer = key
@@ -304,6 +305,17 @@ local function bossOffers(st)
     else
         X.status = os.date("%H:%M ") .. tostring(o.name) .. " offered - same or lower tier than yours, left for you"
     end
+end
+
+function X.checkAnt()
+    if not Cfg.flags.antAmulet or Cfg.flags.amuletRun then return false end
+    local offer = Am.offer()
+    if not offer or offer.kind~="Ant" then return false end
+    if #(offer.lines or {})==0 then return false end
+    local st = Hive.stats(0)
+    if not st then return false end
+    bossOffers(st,offer)
+    return true
 end
 
 task.spawn(function()

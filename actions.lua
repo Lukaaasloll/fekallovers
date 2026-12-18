@@ -148,7 +148,10 @@ end
 A.rejectAmulet      = function(kind, name) fire("ClientRejectAmulet", kind, name) end
 A.acceptAmulet      = function(kind, name, ...) fire("ClientAcceptAmulet", kind, name, ...) end  -- (kind, name, passive1..4)
 A.antChallenge      = function() A.useToy("Ant Challenge") end
-A.antPassDispenser  = function() A.useToy("Ant Pass Dispenser") end
+A.antPassDispenser  = function()
+    local toys = workspace:FindFirstChild("Toys")
+    if toys and toys:FindFirstChild("Free Ant Pass Dispenser") then A.useToy("Free Ant Pass Dispenser") end
+end
 
 -- royal jelly dispenser (free jelly toy); applying jelly to a bee needs the hive GUI remote
 A.royalJellyDispenser = function() A.useToy("Free Royal Jelly Dispenser") end
@@ -192,7 +195,7 @@ A.robo = {
 A.TOYS = {
     "Red Cannon","Yellow Cannon","Blue Cannon","Slingshot","Sprout Summoner",
     "Coconut Dispenser","Honey Dispenser","Royal Jelly Dispenser","Blueberry Dispenser",
-    "Strawberry Dispenser","Treat Dispenser","Ant Pass Dispenser","Glue Dispenser",
+    "Strawberry Dispenser","Treat Dispenser","Free Ant Pass Dispenser","Glue Dispenser",
     "Wealth Clock","Blue Field Booster","Red Field Booster","Field Booster",
     "Sticker Stack","Beequip Storage",
 }

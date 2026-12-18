@@ -1,3 +1,17 @@
+function antHistoryView(h) {
+  if (!h || h.player!==acc) return "";
+  const rounds=listOf(h.rounds).slice(0,20);
+  return `<section class="panel night"><div class="row"><span class="purple">${ico("trend")}</span>
+    <h2>Ant Challenge</h2><span class="grow"></span><span class="muted">${fmt(h.total)} rounds</span>
+    <b class="gold">Best · ${fmt(h.best)}</b></div>
+    ${rounds.length ? `<table><thead><tr><th>Finished</th><th>Duration</th><th>Result</th><th>Score</th></tr></thead>
+      <tbody>${rounds.map(r=>`<tr><td>${sampleTime(r.time)}</td><td>${durationLabel(r.seconds)}</td>
+        <td>${esc(r.outcome)}</td><td class="gold">${fmt(r.score)}</td></tr>`).join("")}</tbody></table>
+      <p class="muted">Last 20 runs · A dash means the game score was unavailable.</p>` :
+      '<p class="muted">No rounds recorded yet.</p>'}
+  </section>`;
+}
+
 function nightView(data) {
   const n = data?.night, prev = data?.prior;
   if (!n) return `<section class="panel muted">${detail ? "No overnight samples for this account yet. Recording runs from 22:00 to 08:00 local time." : "Loading…"}</section>`;

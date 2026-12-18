@@ -324,7 +324,7 @@ local function statLog(now, hn, samples)
             if not okProfile then St.profileError = tostring(profile) else St.profileError = nil end
             writefile(DIR .. "/stats_extra" .. TAG .. ".json", HttpService:JSONEncode({
                 start = sess.start, updated = now, rejoins = sess.rejoins or 0, player = account,
-                profile = okProfile and profile or nil, planters = pls }))
+                profile = okProfile and profile or nil, planters = pls, ant = C.antHistory }))
         end)
     end
 end

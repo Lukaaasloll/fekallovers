@@ -589,6 +589,9 @@ class Api:
                 extra = json.loads(path.read_text(encoding="utf-8"))
                 if extra.get("player") == name and isinstance(extra.get("profile"), dict):
                     out.update(profile=extra["profile"], profileTime=extra.get("updated"))
+                ant = extra.get("ant")
+                if extra.get("player") == name and isinstance(ant, dict) and ant.get("player") == name:
+                    out["ant"] = ant
             except (OSError, ValueError, AttributeError):
                 pass
             try:
