@@ -1,0 +1,53 @@
+-- Positions and waypoint sequences from the two Pine Tree return routes.
+local build = require("../movement")
+local function vec(x,y,z) return {X=x,Y=y,Z=z} end
+setfenv(build,setmetatable({
+    Vector3={new=vec}, RaycastParams={new=function() return {} end},
+    game={GetService=function() return {} end},
+    Enum={RaycastFilterType={Exclude=1},PathWaypointAction={Jump="Jump",Custom="Custom"}},
+},{__index=getfenv()}))
+local move=build(function() return {} end)
+local function wp(x,y,z,action)
+    return {Position=vec(x,y,z),Action=action or "Walk"}
+end
+local rose={
+    wp(-256,17,240.5),wp(-252.5,1,240.5,"Jump"),wp(-246.8,1,243.4),
+    wp(-240.9,1,248.8),wp(-235,1,254.2),wp(-229.2,1,259.7),
+    wp(-223.3,1,265.1),wp(-217.4,1.3,270.5),wp(-211.5,1.7,275.9),
+    wp(-205.7,2,281.3),
+}
+local function replay(path,start,p,jump,expected)
+    local old,d=move.walkWaypoint(path,start,p,nil)
+    assert(old==start and d>14,"recorded arc must reproduce the original replan")
+    local best,flat=move.walkWaypoint(path,start,p,jump)
+    assert(best==expected and flat<5,"advance along the landing segment")
+end
+replay(rose,1,vec(-244.4,37.4,249.5),2,4)
+replay({
+    wp(-187.5,2.4,312.5,"Jump"),wp(-192.8,2,306.5),wp(-198.1,2,300.5),
+    wp(-203.4,2,294.6),
+},1,vec(-195.6,23,299.6),1,3)
+replay({
+    wp(-267,19.2,153.5,"Jump"),wp(-264.7,17.9,161.2),wp(-262.4,17.6,168.8),
+    wp(-260.2,17.4,176.5),
+},1,vec(-259.7,36.3,167.2),1,3)
+
+-- Follow the entire drop at 60 studs/s, including the return to ground scoring.
+local idx=1
+for step=0,22 do
+    local t=step*.05
+    local p=vec(-256+44*t,math.max(5,20+87*t-96.25*t*t),240.5+39*t)
+    local nextIdx,d=move.walkWaypoint(rose,idx,p,p.Y>5 and 2 or nil)
+    assert(nextIdx>=idx and d<14)
+    idx=nextIdx
+end
+assert(idx==#rose)
+local stacked={wp(207,28,15),wp(216,48,17)}
+assert(move.walkWaypoint(stacked,1,vec(216,31,17))==1,"stay on the lower ramp")
+for _,obstacle in ipairs({wp(6,0,0,"Custom"),wp(6,0,0,"Jump"),wp(6,14,0)}) do
+    local path={wp(0,0,0,"Jump"),obstacle,wp(12,0,0)}
+    assert(move.walkWaypoint(path,1,vec(12,19,0),1)==1,"respect the next transition")
+end
+local _,outside=move.walkWaypoint(rose,1,vec(-280,37,240),2)
+assert(outside>14,"real displacement still triggers a replan")
+print("Walk passed: three logged arcs, drop, stacked ramps, transitions and off-route recovery")

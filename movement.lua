@@ -262,8 +262,28 @@ return function(req)
     -- path says so or when we stop progressing; false (= re-plan) when we're knocked off the path or stuck
     local JUMP = Enum.PathWaypointAction.Jump
     local CUSTOM = Enum.PathWaypointAction.Custom
+    -- On stacked ramps (Pineapple), a point on another floor can be closer
+    -- in XZ. Keep the height penalty except along the current jump's landing
+    -- segment. A high jump off Rose can put the player 34 studs above it.
+    function M.walkWaypoint(wps, idx, p, jump)
+        local best, bi, bestFlat = math.huge, idx, math.huge
+        local landing = jump and wps[jump].Position.Y
+        for i = idx, math.min(#wps, idx + 10) do
+            local q = wps[i].Position
+            local dx, dz = q.X - p.X, q.Z - p.Z
+            local d = math.sqrt(dx * dx + dz * dz)
+            local dy = math.abs(q.Y + STAND - p.Y)
+            if landing and i > jump and (wps[i].Action == JUMP or wps[i].Action == CUSTOM
+                or math.abs(q.Y - landing) > 7) then break end
+            local onArc = landing and i >= jump and i <= idx + 3 and q.Y + STAND <= p.Y
+            local score = d + (i > idx and not onArc and dy > 7 and (dy - 7) * 4 or 0)
+            if score < best then best, bi, bestFlat = score, i, d end
+        end
+        return bi, bestFlat
+    end
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
+        local jump, jumpAt
         local hopped = {}
         local function stall_ok(i) return not hopped[i] end
         local t0 = os.clock()
@@ -271,21 +291,10 @@ return function(req)
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             local root, hum = hrp(); if not (root and hum) then return false end
             local p = root.Position
-            local best, bi = math.huge, idx
-            -- nearest waypoint ahead, by flat distance - but a waypoint far above/below us doesn't count:
-            -- the two blue ramps up to Pineapple Patch (x200-250 z-35..48) run back over each other, and halfway
-            -- up the lower one the upper ramp's waypoints were nearer from above, so we turned into its side wall
-            -- and got stuck (told by the user; move_issues: stuck at 211,31,15 aiming at 216,48,17)
-            local bestFlat = math.huge
-            for i = idx, math.min(#wps, idx + 10) do
-                local q = wps[i].Position
-                local d = ((q - p) * flat).Magnitude
-                local dy = math.abs(q.Y + 3 - p.Y)
-                local score = d + (i > idx and dy > 7 and (dy - 7) * 4 or 0)
-                if score < best then best, bi, bestFlat = score, i, d end
-            end
-            idx = bi
-            best = bestFlat
+            local airborne = hum.FloorMaterial == Enum.Material.Air
+            if jump and os.clock() - jumpAt > (airborne and 1.6 or 0.15) then jump = nil end
+            local best
+            idx, best = M.walkWaypoint(wps, idx, p, airborne and jump)
             local wp = wps[idx].Position
             -- a fresh plan can start a bit away from us (the pathfinder snaps the start onto its mesh: 14 studs
             -- by the steps at x47-62 z164, and both re-plans gave up at once): walk to its first points first
@@ -322,7 +331,10 @@ return function(req)
                 idx = j; lastIdx, lastIdxT = j, os.clock()
                 continue
             end
-            if nxt.Action == JUMP and nd < 7 then hum.Jump = true end
+            if nxt.Action == JUMP and nd < 7 and idx < #wps and not airborne then
+                jump, jumpAt = idx + 1, os.clock()
+                hum.Jump = true
+            end
             if wps[idx].Action == CUSTOM and idx < #wps and best < 4 then
                 -- at a jump link: run at the far end and jump (the follower picks up again on top)
                 hum:MoveTo(wps[idx + 1].Position); hum.Jump = true
