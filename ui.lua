@@ -300,7 +300,7 @@ local function short(n)
 end
 
 -- Keep room for the Overview cards while reducing the desktop footprint.
-local W, H, NAV, HEAD, PAD = 946, 610, 182, 68, 20
+local W, H, NAV, HEAD, PAD = 896, 570, 174, 64, 18
 local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
     AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
 corner(win,22); stroke(win,T.stroke)
@@ -350,14 +350,14 @@ local NAV_ITEMS = {
     {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
 }
 local panels = {
-    ["Auto Farm"]={"Planters","Field Events","Items"},
+    ["Auto Farm"]={"Gathering","Conversion","Field Events","Planters","Items"},
     Progression={"Route","Quests","Hive","Amulets"},
     ["Item Goals"]={"Blender","Spend Tickets","Dispensers","Shop & Shrine"},
     Combat={"Monsters","Ant Challenge","Robo Bear"},
-    Tools={"Teleports","Server Hop","Stickers"},
+    Tools={"Teleports","Server Hop","Stickers","Diagnostics"},
     Settings={"Movement","Webhook","Config"},
 }
-local navTree = {owners={}}
+local navTree = {owners={},anchors={}}
 local pages, navByName = {}, {}
 local current = "Overview"
 local compact, navOpen = false, false
@@ -366,7 +366,7 @@ local function newPage(name)
     local top = HEAD
     local page=make("ScrollingFrame",{Name=name,Size=UDim2.new(1,-(PAD*2-8),1,-(top+16)),Position=UDim2.fromOffset(PAD,top),BackgroundTransparency=1,BorderSizePixel=0,
         ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},content)
-    make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
+    make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},page)
     make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
     pages[name]=page
     return page
@@ -379,14 +379,28 @@ local function paintNav(rec, on)
     rec.lbl.TextColor3 = on and T.text or T.sub
 end
 local function showPage(name,toggle)
-    if not pages[name] then return end
-    current=name
+    -- Only main categories own a scroll view. Child links jump to content
+    -- already on that page, so all settings remain accessible by scrolling.
     local parent=navTree.owners[name] or name
+    local page=pages[parent]
+    if not page then return end
+    current=name
     local expand=panels[parent] and parent or nil
     if toggle and navTree.open==name then expand=nil end
     navTree.open=expand
-    header.Text=navTree.owners[name] and (parent.." / "..name) or name
-    for n,p in pairs(pages) do p.Visible=(n==name) end
+    header.Text=parent
+    for _,p in pairs(pages) do p.Visible=(p==page) end
+    local anchor=navTree.anchors[name]
+    if anchor then
+        task.spawn(function()
+            task.wait()
+            if current~=name then return end
+            local y=(anchor.AbsolutePosition.Y-page.AbsolutePosition.Y)/uiScale.Scale+page.CanvasPosition.Y
+            page.CanvasPosition=Vector2.new(0,math.max(0,y-6))
+        end)
+    else
+        page.CanvasPosition=Vector2.zero
+    end
     for n,rec in pairs(navByName) do
         paintNav(rec,n==parent)
         if rec.arrow then
@@ -426,7 +440,10 @@ local function navButton(name, icon, order)
         rec.arrow=drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-23,0,12)).frame
         for i,key in ipairs(panels[name]) do
             navTree.owners[key]=name
-            newPage(key)
+            local block=make("Frame",{Name=key,LayoutOrder=10000+i,Size=UDim2.new(1,0,0,0),
+                AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1},pages[name])
+            make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},block)
+            navTree.anchors[key]=block
             local child=make("TextButton",{Name=key,Size=UDim2.new(1,-22,0,28),Position=UDim2.fromOffset(20,42+(i-1)*30),
                 BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=key,Font=FONT,TextSize=13,TextColor3=T.sub,
                 TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0},group)
@@ -467,7 +484,7 @@ task.spawn(function()
 end)
 
 local function addTab(name)
-    return assert(pages[name], "Unknown page: "..name)
+    return assert(pages[name] or navTree.anchors[name], "Unknown section: "..name)
 end
 
 -- SIZE: fit the screen; narrow screens get a fold-away navigation (the burger) and full-width content
@@ -632,22 +649,26 @@ local function rowText(row)
 end
 local function searchIndex()
     local out={}
-    for pname,page in pairs(pages) do
-        out[#out+1]={text=pname,page=pname}
-        local group
+    local function scan(page,pname,group)
         for _,row in ipairs(page:GetChildren()) do
             if row:IsA("GuiObject") then
-                if row.Name=="Group" then group=row.Text end
-                local txt=rowText(row)
-                if txt and #txt>1 and #txt<70 then out[#out+1]={text=txt,page=pname,row=row,group=group} end
-                if row:IsA("Frame") and row.Name=="Fold" then
-                    for _,c in ipairs(row:GetChildren()) do
-                        local ct=c:IsA("GuiObject") and rowText(c)
-                        if ct and #ct>1 and #ct<70 then out[#out+1]={text=ct,page=pname,row=c,fold=row,group=row:GetAttribute("Title") or "Diagnostics"} end
+                if navTree.anchors[row.Name]==row then
+                    out[#out+1]={text=row.Name,page=pname,row=row}
+                    scan(row,pname,row.Name)
+                elseif row.Name=="Pair" then
+                    scan(row,pname,group)
+                else
+                    local txt=row.Name~="Status" and rowText(row)
+                    if txt and #txt>1 and #txt<70 then
+                        out[#out+1]={text=txt,page=pname,row=row,group=group}
                     end
                 end
             end
         end
+    end
+    for pname,page in pairs(pages) do
+        out[#out+1]={text=pname,page=pname}
+        scan(page,pname)
     end
     return out
 end
@@ -662,7 +683,6 @@ local function goTo(h)
     closeSearch()
     if mode~="open" then setMode("open") end
     showPage(h.page)
-    if h.fold then h.fold.Visible=true end
     if h.row then
         task.wait()
         local page=pages[h.page]
@@ -768,46 +788,36 @@ end
 ----------------------------------------------------------------------
 -- CONTROLS
 ----------------------------------------------------------------------
-local function section(page,text) make("TextLabel",{Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Text=text:upper(),TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page) end
-local function fold(page,title,order)
-    local head=make("TextButton",{Name=title,Size=UDim2.new(1,0,0,36),LayoutOrder=order,
-        Text=title,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=T.text,Font=FONTB,TextSize=13,
-        BorderSizePixel=0,BackgroundColor3=T.row},page)
-    corner(head,9)
-    make("UIPadding",{PaddingLeft=UDim.new(0,12)},head)
-    local arrow=drawIcon(head,"chevron",16,T.sub,UDim2.new(1,-28,0,10)).frame
-    local body=make("Frame",{Name="Fold",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-        BackgroundTransparency=1,Visible=false,LayoutOrder=order+1},page)
-    body:SetAttribute("Title",title)
-    make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},body)
-    body:GetPropertyChangedSignal("Visible"):Connect(function()
-        tw(arrow,.16,{Rotation=body.Visible and 180 or 0})
-        head.TextColor3=body.Visible and T.accent or T.text
-    end)
-    head.Activated:Connect(function() body.Visible=not body.Visible end)
-    return body
+local function section(page,text)
+    make("TextLabel",{Name="Group",Size=UDim2.new(1,0,0,23),BackgroundTransparency=1,Text=text:upper(),
+        TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page)
+end
+-- Pair short switches while keeping dropdowns, lists and sliders full width.
+local function pair(page,left,right)
+    local line=make("Frame",{Name="Pair",LayoutOrder=left.LayoutOrder,Size=UDim2.new(1,0,0,38),BackgroundTransparency=1},page)
+    for i,row in ipairs({left,right}) do
+        row.Parent=line
+        row.Size=UDim2.new(.5,-4,1,0)
+        row.Position=UDim2.new((i-1)*.5,(i-1)*4,0,0)
+        row.t.Size=UDim2.new(1,-72,1,0)
+    end
 end
 local function baseRow(page,h)
     local r=make("Frame",{Size=UDim2.new(1,0,0,h or 38),BackgroundColor3=T.row,BorderSizePixel=0},page); corner(r,9); stroke(r,T.stroke)
     local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-120,1,0),Position=UDim2.fromOffset(12,0),BackgroundTransparency=1,TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},r)
     return r,t
 end
+-- Live values use plain, wrapping text rather than separate cards.
 local function info(page,text)
-    if text=="" then  -- empty info rows were visual gaps; keep a small spacer instead
-        return make("TextLabel",{Size=UDim2.new(1,0,0,2),BackgroundTransparency=1,Text=""},page)
-    end
-    -- long help texts wrap onto more lines and the row grows with them (they were cut off at the edge)
-    local r,t=baseRow(page)
-    r.Size=UDim2.new(1,0,0,0); r.AutomaticSize=Enum.AutomaticSize.Y
-    make("UIPadding",{PaddingTop=UDim.new(0,11),PaddingBottom=UDim.new(0,11)},r)
-    t.Size=UDim2.new(1,-24,0,0); t.AutomaticSize=Enum.AutomaticSize.Y; t.TextWrapped=true
-    t.Text=text; t.TextColor3=T.sub; return t
+    return make("TextLabel",{Name="Status",Size=UDim2.new(1,-8,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page)
 end
 local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page) end
 -- get (optional): a function returning the real state; the switch follows it live, so it never shows
 -- OFF while the thing runs (Auto Farm started from elsewhere needed two clicks to stop - reported)
 local function toggle(page,text,default,cb,get)
-    local r,t=baseRow(page); t.Text=text
+    local r,t=baseRow(page); t.Text=text; r.Name="Switch"
     if get then default=get() and true or false end
     local tr=make("Frame",{Size=UDim2.fromOffset(36,20),Position=UDim2.new(1,-50,0.5,-10),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,10)
     local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=default and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,7)
@@ -1199,6 +1209,7 @@ end
 -- "Details" / "View route" jump to the matching part of Progression
 local function jump(pageName, sectionText)
     showPage(pageName)
+    if navTree.anchors[pageName] then return end
     local page=pages[pageName]
     for _,c in ipairs(page:GetChildren()) do
         if c:IsA("TextLabel") and c.Text==sectionText:upper() then
@@ -1389,7 +1400,6 @@ button(pHome,"Reset Session Stats",function() if Stats then Stats.reset(); toast
 Cfg.flags.statsDiscord=false
 do
     section(pHome,"Overnight Report")
-    info(pHome,"22:00 to 08:00 local time. Each account saves its own report in Pollenix_bridge. Inventory changes are sampled every 10 seconds.")
     ft(pHome,"Send morning report to Discord","overnightDiscord")
     local night=info(pHome,"Waiting for a sample")
     task.spawn(function()
@@ -1400,7 +1410,6 @@ do
     end)
 end
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
-info(pHome,"After a crash/kick the SSB bot rejoins your private server; the farm then starts again by itself.")
 button(pHome,"Redeem Codes",function() toast("Redeeming codes...","Every known code is tried once.",nil); A.redeemAll() end)
 local bFavor
 bFavor=button(pHome,"Check Windy Favor",function()
@@ -1449,19 +1458,8 @@ local function bossTimer(b)
     end
 end
 
--- DIAGNOSTICS: in Tools, folded away at the bottom (one click opens it)
-local diag
-do
-local pTools=pages["Tools"]
-local diagBtn=make("TextButton",{Size=UDim2.new(1,0,0,40),BackgroundColor3=T.panel2,Text="Diagnostics  \u{203A}",TextColor3=T.accent,Font=FONTB,TextSize=14,BorderSizePixel=0,AutoButtonColor=true,LayoutOrder=9000},pTools)
-corner(diagBtn,10); stroke(diagBtn,T.stroke)
-diag=make("Frame",{Name="Fold",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false,LayoutOrder=9001},pTools)
-make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},diag)
-diagBtn.MouseButton1Click:Connect(function()
-    diag.Visible=not diag.Visible
-    diagBtn.Text=diag.Visible and "Diagnostics  \u{2039}" or "Diagnostics  \u{203A}"
-end)
-end
+-- Diagnostics stay at the end of Tools.
+local diag=addTab("Diagnostics")
 section(diag,"Script")
 info(diag,"Script version: Vesper v1 ("..VERSION..")")
 local lTask=info(diag,"Current Task: Stopped")
@@ -1472,7 +1470,7 @@ local lDaily=info(diag,"Daily Honey: ?")
 local lHourly=info(diag,"Hourly Honey: ?")
 section(diag,"Debug")
 local lDbgId
-button(diag,"Upload Debug Info",function()
+button(diag,"Copy Debug Info",function()
     local out={}
     local ok,ex=pcall(function() return identifyexecutor and identifyexecutor() or "unknown" end)
     out[#out+1]="Executor: "..tostring(ok and ex or "unknown")
@@ -1488,12 +1486,7 @@ button(diag,"Upload Debug Info",function()
     if f then pcall(f,txt); lDbgId.Text="ID: Copied to clipboard"; toast("Debug info copied","Paste it wherever you need it.","good")
     else lDbgId.Text="ID: Clipboard not supported"; toast("Debug info","Your executor has no clipboard support.","warn") end
 end)
-lDbgId=info(diag,"ID: Waiting for upload..")
-info(diag,"Data Uploaded:")
-info(diag,"\u{2192} Executor Name")
-info(diag,"\u{2192} Console messages")
-info(diag,"\u{2192} Config currently in memory")
-info(diag,"\u{2192} Script State (uptime, etc)")
+lDbgId=info(diag,"")
 -- last error / kills
 local lErr=info(diag,"Last error: none")
 local lKills=info(diag,"Kills this session: none")
@@ -1602,9 +1595,7 @@ local Prog=req("progression")
 local pProg=addTab("Progression","progress")
 section(pProg,"Auto Progression")
 ft(pProg,"Auto Progression","autoprog")
-info(pProg,"Farms the best field you have unlocked for your hive colour and keeps the story quests going. Buys nothing.")
 ft(pProg,"Improve hive & amulets","progHive",true)
-info(pProg,"With Auto Progression or a route: once you have the Petal Wand Royal Jelly makes your weakest bees gifted (mixed hive before that) (never rerolls Legendary / Mythic / Event bees), spare Treats level your lowest bee (not Basic bees), the Supreme Star Amulet is generated once you qualify (40 gifted types + 10B; no honey on the lower tiers, as the guides say), the Moon Amulet at 100 Moon Charms after Petal Belt, Diamond Mask and Bubble Mask. No Tickets / Robux.")
 local lAdv=info(pProg,"Hive: \u{2014}")
 task.spawn(function()
     local Adv; pcall(function() Adv=req("advance") end)
@@ -1620,7 +1611,6 @@ local Goals=req("itemgoals")
 -- Item Goals has its own page now (it was a section of Progression - "people get lost in there", user)
 local pIG=addTab("Item Goals")
 section(pIG,"Item Goals")
-info(pIG,"Pick an item (e.g. Coconut Belt, Turpentine). Vesper reads its price / recipe from the game, works out what you're missing and goes for it: farms the right field with its tokens first, runs the dispensers and bosses that give it (Coconut Crab, sprouts...), blends the in-between items and buys / blends the goal when everything is there. Spends honey and materials; Tickets only with the switches under Spend Tickets, Robux never.")
 local _,goalBox=dropdown(pIG,"Item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,Cfg.flags.itemGoal or "Pick an item",function(v) Goals.restore(); Cfg.flags.itemGoalByRoute=false; Cfg.flags.itemGoal=v end)
 local _,qtyBox=input(pIG,"How many",Cfg.flags.itemGoalQty or 1,function(v) Cfg.flags.itemGoalQty=math.max(1,math.floor(tonumber(v) or 1)) end)
 ft(pIG,"Go For Item Goal","itemGoalOn")
@@ -1663,7 +1653,6 @@ task.spawn(function()
 end)
 do
     section(pIG,"Goal Queue")
-    info(pIG,"Finish the current goal first. Lower numbers run first, with ties in insertion order. Pausing keeps the queue.")
     local name,qty,priority=nil,1,5
     dropdown(pIG,"Next item",function() local ok,l=pcall(Goals.targets) return ok and l or {} end,"Pick an item",function(v) name=v end)
     input(pIG,"Quantity",1,function(v) qty=tonumber(v) or 1 end)
@@ -1682,7 +1671,6 @@ do
         if q[idx] then table.remove(q,idx); if Goals.checkpoint then pcall(Goals.checkpoint) end end
     end)
     section(pIG,"Material Reserves")
-    info(pIG,"Keep these amounts when buying gear or crafting in either blender queue. Other uses such as feeding bees are separate. Set zero to clear.")
     local reserves=Cfg.flags.materialReserves or {}
     Cfg.flags.materialReserves=reserves
     local selected="MoonCharm"
@@ -1721,7 +1709,6 @@ do
 end
 local pTickets=addTab("Spend Tickets")
 section(pTickets,"Spend Tickets")
-info(pTickets,"Buy only missing Item Goal materials: Magic Beans for sprouts, Stingers and Gumdrops. Pick MagicBean as a goal to stock up. Blender speed-up applies to any active order. Both options start off and share the reserve. Drag a slider or click its number and press Enter to set an exact value.")
 ft(pTickets,"Buy items with Tickets","tkItems")
 ft(pTickets,"Speed up Blender with Tickets","tkBlender")
 fs(pTickets,"Keep Tickets (minimum balance)",0,5000,500,"tkKeep")
@@ -1744,12 +1731,10 @@ end)
 local Route=req("route")
 local pRoute=addTab("Route")
 section(pRoute,"Route")
-info(pRoute,"Steps: codes, farming field, purchases (only when the game says you can afford it), bee count (hatch / hive slot / Basic Egg). Your own route files: workspace/Pollenix_routes/*.json")
 dropdown(pRoute,"Route",Route.list,Cfg.flags.routeName or "Pick a route",function(v) Cfg.flags.routeName=v end)
 ft(pRoute,"Run Route","routeRun")
 ft(pRoute,"Park purchases stuck on missing items (10 min)","routeSkipStuck",true)
 ft(pRoute,"Collect missing materials with Item Goals","routeUseGoals",true)
-info(pRoute,"When a route purchase is short of items (not honey), Item Goals takes it over: works out the materials from the game's recipes and farms / blends / fights for them, then buys it. Parks it only when a material has no known source.")
 local lRoute=info(pRoute,"Route: off")
 -- 40 discovered gifted bee types unlock the Supreme Star Amulet - the point where guides say to commit to a colour
 local lGift=info(pRoute,"Gifted bee types: \u{2014}")
@@ -1790,15 +1775,15 @@ end
 -- AUTO FARM
 do
 local pFarm=addTab("Auto Farm","tractor")
-section(pFarm,"Auto Farm")
-dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 toggle(pFarm,"Auto Farm",false,function(on) Core.toggle(on) end,function() return Core.farmOn end)
 ft(pFarm,"Auto Dig","autodig",true)
+dropdown(pFarm,"Farming Field",fieldNames,Cfg.field,function(v) Cfg.field=v end)
 -- Retire the old click-based animation settings.
 Cfg.flags.diganim=nil; Cfg.flags.digmode=nil
 toggle(pFarm,"Auto Sprinkler",Cfg.useSprinkler,function(on) Cfg.useSprinkler=on end)
 ft(pFarm,"Sprinkler In Field Center","sprcenter",true)
-local pGather=fold(pFarm,"Gathering",100)
+local pGather=addTab("Gathering")
+section(pGather,"Gathering")
 ft(pGather,"Ignore Honey Token","ignorehoney")
 ft(pGather,"Farm Bubbles","farmbubbles")
 ft(pGather,"Farm Fuzzy Bombs","fuzzybombs")
@@ -1815,7 +1800,6 @@ local pEvents=addTab("Field Events")
 section(pEvents,"Field Events")
 ft(pEvents,"Farm Sprouts","sprouts")
 ft(pEvents,"Catch Fireflies","fireflies")
-info(pEvents,"Fly to the swarm, collect Moon Charms first and stay on its field until the next landing or sunrise. Item Goals does this automatically while Moon Charms are missing, even with this switch off.")
 ft(pEvents,"Farm Boosted Fields","boostedfields")
 ft(pEvents,"Boosted: any colour (off = only your hive colour)","boostAnyColor")
 local lBoost=info(pEvents,"Boosted: none")
@@ -1837,16 +1821,16 @@ fs(pEvents,"Minimum Level",1,16,1,"puffMin")
 fs(pEvents,"Maximum Level",1,16,16,"puffMax")
 dropdown(pEvents,"Level Priority",{"Highest","Lowest"},Cfg.flags.puffLevelPrio,function(v) Cfg.flags.puffLevelPrio=v end)
 dropdown(pEvents,"Rarity Priority",{"Highest","Lowest"},Cfg.flags.puffRarityPrio,function(v) Cfg.flags.puffRarityPrio=v end)
-local pFace=fold(pFarm,"Auto Face",102)
-ft(pFace,"Face Field Center","facecenter")
-ft(pFace,"Face Golden Balloons","facegolden")
-ft(pFace,"Face Bubbles","facebubbles")
-ft(pFace,"Face Flames","faceflames")
+
 section(pFarm,"Pattern")
 dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Kettle","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
 dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 local patLbl=info(pFarm,"Farming: -")
-info(pFarm,"Kettle uses Pine Tree Forest only. Use size M and turn off center placement for the preset sprinkler spot.")
+section(pFarm,"Auto Face")
+ft(pFarm,"Face Field Center","facecenter")
+ft(pFarm,"Face Golden Balloons","facegolden")
+ft(pFarm,"Face Bubbles","facebubbles")
+ft(pFarm,"Face Flames","faceflames")
 task.spawn(function()
     while patLbl.Parent do
         if Core.patternInfo and patLbl.Visible then pcall(function() patLbl.Text="Farming: "..Core.patternInfo() end) end
@@ -1860,23 +1844,19 @@ do
 local pQ=addTab("Quests","quest")
 section(pQ,"Status")
 local lQuest=info(pQ,"Quest: None")
-info(pQ,"")
 task.spawn(function() while lQuest.Parent do lQuest.Text="Quest: "..((Cfg.flags.autoquests or Cfg.flags.repeatquests) and tostring(Core.questStatus or "None") or "None") task.wait(1) end end)
 section(pQ,"Auto Quest")
 ft(pQ,"Auto Quests","autoquests")
 ft(pQ,"Auto Repeatable Quests","repeatquests")
 ft(pQ,"Accept All Quests","acceptall")
-info(pQ,"")
 for _,q in ipairs({"Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Dapper Bear","Onett With Stickers"}) do ft(pQ,q.." Quests","quest_"..q) end
 section(pQ,"Auto Quest Priority")
 dropdown(pQ,"NPC",{"None","Black Bear","Brown Bear","Mother Bear","Panda Bear","Science Bear","Polar Bear","Spirit Bear","Bucko Bee","Riley Bee","Honey Bee","Onett"},Cfg.flags.questNPC or "None",function(v) Cfg.flags.questNPC=(v~="None") and v or nil end)
-info(pQ,"This NPC's quest tasks are done first.")
 section(pQ,"Auto Quest Tasks")
 for _,t in ipairs({"Farm Blooms","Collect Pollen","Defeat Monsters","Kill Ants","Feed Bees","Use Toys","Use Items","Do Memory Match Quests","Donate To Wind Shrine","Collect Goo"}) do ft(pQ,t,"qtask_"..t) end
 ft(pQ,"Buy Treats For Feed Quests","questBuyTreats",true)
 if Cfg.flags.gooMethod~="Gumdrops" then Cfg.flags.gooMethod="Passive" end
 dropdown(pQ,"Farm Goo Method",{"Passive","Gumdrops"},Cfg.flags.gooMethod,function(v) Cfg.flags.gooMethod=v end)
-info(pQ,"Passive: needs a Gummy Bee (its goo). Gumdrops: throws Gumdrops on the quest field.")
 section(pQ,"Best Fields")
 dropdown(pQ,"Best Blue Pollen Field",fieldNames,Cfg.flags.bestBlue,function(v) Cfg.flags.bestBlue=v end)
 dropdown(pQ,"Best Red Pollen Field",fieldNames,Cfg.flags.bestRed,function(v) Cfg.flags.bestRed=v end)
@@ -1946,20 +1926,17 @@ dropdown(pPl,"Preset",{"Custom","Red","Blue","White"},Cfg.flags.nectarPreset or 
         if e then Cfg.flags["prio_"..n]=e[1]; Cfg.flags["min_"..n]=e[2] end
     end
 end)
-info(pPl,"Lower Priority number = planted first. A nectar is planted when it's under its Min %.")
 local NECS={{"Satisfying",3,80},{"Comforting",1,70},{"Invigorating",5,40},{"Motivating",2,80},{"Refreshing",4,80}}
 for i,n in ipairs(NECS) do
-    if i>1 then info(pPl,"") end
     ft(pPl,"Farm "..n[1].." Nectar","nectar_"..n[1])
     fs(pPl,n[1].." Priority",1,10,n[2],"prio_"..n[1])
     fs(pPl,n[1].." Min %",0,100,n[3],"min_"..n[1])
 end
-section(pPl,"Other Settings")
+section(pPl,"Harvest")
 multiselect(pPl,"Allowed Planters (none = any reusable)",A.PLANTERS,"allowedPlanters")
 multiselect(pPl,"Allowed Fields (none = any)",fieldNames,"allowedFields")
 fs(pPl,"Harvest Every (hours)",0,24,4,"harvestEvery")
 fs(pPl,"Harvest At (%)",0,100,95,"harvestAt")
-info(pPl,"To use harvest at %, set harvest every to 0")
 ft(pPl,"Use Glitter After Planting","glitter")
 
 end
@@ -1975,7 +1952,6 @@ local blendMat=Cfg.flags.blendMat or "RedExtract"
 button(pBl,"Blend",function() A.blend(blendMat, Cfg.flags.blendQty or 1) end)
 dropdown(pBl,"Material",A.RECIPES,blendMat,function(v) blendMat=v; Cfg.flags.blendMat=v end)
 fi(pBl,"Material Quantity","1","blendQty")
-info(pBl,"You can increase the quantity by pressing blend more than once.")
 section(pBl,"Auto Blender Settings")
 ft(pBl,"Auto Blender","autoblender")
 dropdown(pBl,"Quantity Method",{"Fixed","Fill Bag","Max"},Cfg.flags.blendQtyMethod,function(v) Cfg.flags.blendQtyMethod=v end)
@@ -1985,8 +1961,8 @@ end
 do
 local pSt=addTab("Stickers","sticker")
 section(pSt,"Sticker Book")
-local discardInfo=info(pSt,"One pass through the book. Keeps one of each type and skips placed or restricted stickers. Discarding is permanent.")
-button(pSt,"Discard Duplicate Stickers",function()
+local discardInfo=info(pSt,"")
+button(pSt,"Discard Duplicate Stickers (Permanent)",function()
     local stickers=req("stickers")
     if stickers.discarding then return end
     discardInfo.Text="Checking the book. Confirm any Sticker Book prompts in game."
@@ -2032,7 +2008,6 @@ do
     ft(pAnt,"Switch to Spark Staff","sparkstaff")
     if Cfg.flags.antAmulet==nil then Cfg.flags.antAmulet=Cfg.flags.progHive~=false and (Cfg.flags.autoprog or Cfg.flags.routeRun) or false end
     ft(pAnt,"Auto Equip Better Ant Amulet","antAmulet")
-    info(pAnt,"Quest Only follows tracked quests. Kill Ants in Auto Quest can also request a run. Both respect your pass reserve.")
     local label=info(pAnt,"Ant Challenge: Idle")
     task.spawn(function()
         while label.Parent do
@@ -2048,8 +2023,6 @@ for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Ch
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
 Cfg.flags.crabStyle="Above"   -- the only crab style now (Circle + Dodge removed, asked for)
 fs(pCombat,"Crab Platform Height (studs over the crab)",3,25,10,"crabPadHeight")
-info(pCombat,"Pause at Wind Shrine for 1.5 seconds, then stand at the center of the Crab platform. Tunnel Bear also uses a fixed platform. Loot is collected after the kill.")
-info(pCombat,"")
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
 -- bosses only (Werewolf is an ordinary mob - it was in this list by mistake)
 if Cfg.flags.stingerBoss=="Werewolf" then Cfg.flags.stingerBoss="Tunnel Bear" end
@@ -2117,7 +2090,6 @@ button(pHive,"Start Auto Gifted Basic Bee",function() flag("giftedbasic",true) e
 button(pHive,"Stop Auto Gifted Basic Bee",function() flag("giftedbasic",false) end)
 section(pHive,"Auto Mutations")
 dropdown(pHive,"Selected Mutations",{"Any","Movespeed","Convert Rate","Gather","Attack","Ability Rate","Critical Chance","Instant Conversion","Energy"},Cfg.flags.mutType or "Any",function(v) Cfg.flags.mutType=v end)
-info(pHive,"Feeds Bitterberry until the selected bee has this mutation, then stops.")
 fi(pHive,"Bitterberry Feed Amount","1","bitterFeed")
 button(pHive,"Start Auto Mutations",function() flag("mutations",true) end)
 button(pHive,"Stop Auto Mutations",function() flag("mutations",false) end)
@@ -2153,7 +2125,6 @@ local ddBuff2=dropdown(pAm,"Second Buff (also required)",{"Any","Capacity","Poll
 section(pAm,"Good stats for your hive (X/5)")
 local ddHive=dropdown(pAm,"Roll for hive",{"Off","Blue","Red","White"},Cfg.flags.amuletHive or "Off",function(v) Cfg.flags.amuletHive=v end)
 fs(pAm,"Good stats needed (out of 5)",0,5,0,"amuletGoodMin")
-info(pAm,"Counts the amulet's 5 random stats that suit the colour - Blue: Blue Pollen, Convert Rate / Instant Conversion, Bee Ability Rate, Crit Chance, Pollen. Red: Red Pollen, Crit Chance, Pollen, Instant Conversion, Bee Ability Rate / Bee Gather. White: White Pollen, Pollen, Crit Chance, Bee Ability Rate, Bee Gather Pollen. Passives are set above.")
 slider(pAm,"Min Buff Value (%, Convert x1.15 = 15)",0,70,Cfg.flags.amuletBuffMin or 0,function(v) Cfg.flags.amuletBuffMin=v end)
 slider(pAm,"Max Rolls per Start (0 = no limit)",0,1000,Cfg.flags.amuletMaxRolls or 100,function(v) Cfg.flags.amuletMaxRolls=v end)
 ft(pAm,"Require two passives","amuletTwoPassives")
@@ -2176,10 +2147,9 @@ button(pAm,"Set up for my hive colour (SSA)",function()
     Cfg.flags.amuletHive=H
     if (tonumber(Cfg.flags.amuletGoodMin) or 0)<3 then Cfg.flags.amuletGoodMin=3 end
     setBox(ddAm,"Supreme Star Amulet"); setBox(ddPass,pass); setBox(ddBuff,buff); setBox(ddBuff2,"Any"); setBox(ddHive,H)
-    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, at least %d/5 good stats, must beat current. Press Start to roll (10B a roll)."):format(col,pass,buff,tonumber(Cfg.flags.amuletGoodMin) or 3) end
+    if lAmPreset then lAmPreset.Text=("Preset: %s hive -> Supreme Star Amulet, %s, %s, at least %d/5 good stats, 10B per roll"):format(col,pass,buff,tonumber(Cfg.flags.amuletGoodMin) or 3) end
 end)
 lAmPreset=info(pAm,"Preset: \u{2014}")
-info(pAm,"")
 local lAmStatus=info(pAm,"Status: None")
 local Amulet=req("amulet")
 task.spawn(function() while lAmStatus.Parent do lAmStatus.Text="Status: "..tostring(Amulet.status) task.wait(1) end end)
@@ -2214,7 +2184,6 @@ section(pMisc,"Dispensers")
 multiselect(pMisc,"Dispensers",A.DISPENSERS,"dispensers")
 ft(pMisc,"Auto Use Selected Dispensers","autoDispensers")
 ft(pMisc,"Auto Claim Badges","autobadges",true)
-info(pMisc,"Uses each one the moment its cooldown ends (reads the game's own toy timers).")
 local dispLbl=label(pMisc,"Timers: …"); dispLbl.Size=UDim2.new(1,0,0,0); dispLbl.AutomaticSize=Enum.AutomaticSize.Y
 task.spawn(function()
     while dispLbl.Parent do
@@ -2277,7 +2246,8 @@ section(pSet,"Hive")
 dropdown(pSet,"Hive Colour",{"Auto","Blue","Red","White"},Cfg.flags.hiveColorSet or "Auto",function(v) Cfg.flags.hiveColorSet=v end)
 local lHive=info(pSet,"Hive colour: \u{2014}")
 task.spawn(function() while lHive.Parent do local ok,c=pcall(Core.hiveColor); lHive.Text="Hive colour: "..tostring(ok and c or "?") task.wait(10) end end)
-pSet=fold(pages["Auto Farm"],"Conversion & Equipment",104)
+pSet=addTab("Conversion")
+section(pSet,"Conversion & Equipment")
 toggle(pSet,"Convert Honey",Cfg.autoConvert,function(on) Cfg.autoConvert=on end)
 slider(pSet,"Convert Honey At",50,100,math.floor(Cfg.convertAt*100),function(v) Cfg.convertAt=v/100 end)
 ft(pSet,"Convert Hive Balloon","convballoon")
@@ -2331,7 +2301,6 @@ Move.method=Cfg.flags.moveMethod or "Tween"
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)
 ft(pSet,"Walk: Use Red Cannon (to Mountain Top)","walkCannon",true)
 ft(pSet,"Walk: Glide down to lower places (e.g. back to hive)","walkGlide",true)
-info(pSet,"Walk: walks the game's paths like a player (slower), flies only where it can't walk.")
 Move.skyRoute=Cfg.flags.skyroute==true
 toggle(pSet,"Fly High On Long Trips",Move.skyRoute,function(on) Cfg.flags.skyroute=on; Move.skyRoute=on end)
 pSet=addTab("Settings")
@@ -2353,7 +2322,6 @@ fi(pWh,"Discord User ID","","wh_userid")
 fi(pWh,"Webhook Hex Color","","wh_color")
 ft(pWh,"Ping Discord ID","wh_ping")
 ft(pWh,"Update one message (no spam)","wh_edit",true)
-info(pWh,"On: one Honey Update message on Discord that every report rewrites; boss kills, blender and other events are added to it, the StatMonitor image is swapped in it. Delete it and the next report posts a new one.")
 button(pWh,"Test Webhook",function() flag("wh_test",true) end)
 local lWh=info(pWh,"Last send: \u{2014}")
 task.spawn(function()
@@ -2423,7 +2391,7 @@ section(pCfg,"Import Settings")
 local MW; pcall(function() MW=req("mwimport") end)
 local mwPick=(MW and (MW.mine() or MW.list()[1])) or nil
 dropdown(pCfg,"Source profile",function() return (MW and #MW.list()>0) and MW.list() or {"(no compatible profiles found)"} end,mwPick,function(v) mwPick=v end)
-local lMw=info(pCfg,"Copies compatible settings into Vesper and reloads the menu."..(MW and MW.mine() and ("  Current profile is "..MW.mine()) or ""))
+local lMw=info(pCfg,MW and MW.mine() and ("Profile: "..MW.mine()) or "")
 button(pCfg,"Import profile",function()
     if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No compatible profile to import." return end
     local n,skipped=MW.apply(mwPick)
@@ -2460,12 +2428,29 @@ button(pHop,"Server Hop",function() pcall(function() req("serverhop").hop() end)
 ft(pHop,"Continuous Hop","continuoushop")
 fs(pHop,"Hop Delay After Finished (If Continuous) (seconds)",0,120,15,"hopDelay")
 dropdown(pHop,"Hop For:",{"Night","Mountain Top Boost","Blue Boost","Red Boost","Any Boost","Ant Challenge","Vicious Bee","Low Player Count"},Cfg.flags.hopFor,function(v) Cfg.flags.hopFor=v end)
-info(pHop,"Ensure you have Vesper in your auto exec!")
 
 end
 ----------------------------------------------------------------------
 -- INIT
 ----------------------------------------------------------------------
+-- Lay out adjacent short switches in pairs without changing checkbox callbacks.
+do
+    local function compactRows(container)
+        local pending
+        for index,row in ipairs(container:GetChildren()) do
+            if row:IsA("GuiObject") and row.LayoutOrder==0 then
+                row.LayoutOrder=index
+                if row.Name=="Switch" and #row.t.Text<=34 then
+                    if pending then pair(container,pending,row); pending=nil else pending=row end
+                else
+                    pending=nil
+                end
+            end
+        end
+    end
+    for name,page in pairs(pages) do if name~="Overview" then compactRows(page) end end
+    for _,block in pairs(navTree.anchors) do compactRows(block) end
+end
 showPage("Overview")
 -- the menu key (the one right of L - "u with ring" on a Czech keyboard): open <-> mini bar
 bind(UIS.InputBegan,function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then setMode(mode=="open" and "mini" or "open") end end)
