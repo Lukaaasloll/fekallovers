@@ -448,6 +448,11 @@ return function(req)
     local ROSE_TOP    = Vector3.new(-268, 17.5, 226)    -- on the platform (floor y 17, wall at x ~ -257)
     local RAMP_FOOT   = Vector3.new(-325, 17.5, 72)     -- bottom of the ramp up to Pine Tree
     local function onPlateau(v) return v.Y > 50 and v.Y < 90 and v.X > -430 and v.X < -100 and v.Z > -270 and v.Z < -30 end
+    -- This shortcut only helps when climbing from the low side near the hives.
+    -- From Spider the detour back to the Rose wall adds over 300 studs.
+    function M.roseApproach(from, target)
+        return onPlateau(target) and from.Y <= 16 and from.Z >= RAMP_FOOT.Z
+    end
     local function walkPath(to, myGen)
         for _ = 1, 3 do
             local root = hrp(); if not root then return false end
@@ -460,7 +465,7 @@ return function(req)
     end
     local function viaRose(target, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
-        if not onPlateau(target) or onPlateau(root.Position) or root.Position.Y > 40 then return false end
+        if not M.roseApproach(root.Position,target) then return false end
         -- the jump needs ~13 studs (ledge y 4.5 -> platform y 17): JumpPower 55 (no boots, the alt) gives 7.9 -
         -- it jumped at the wall for 9 s, failed and walked round anyway. Height = JumpPower^2 / (2 x gravity)
         local jh = hum.UseJumpPower and (hum.JumpPower ^ 2) / (2 * workspace.Gravity) or hum.JumpHeight

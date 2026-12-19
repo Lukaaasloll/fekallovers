@@ -7,6 +7,14 @@ setfenv(build,setmetatable({
     Enum={RaycastFilterType={Exclude=1},PathWaypointAction={Jump="Jump",Custom="Custom"}},
 },{__index=getfenv()}))
 local move=build(function() return {} end)
+local pine=vec(-328.67,65.5,-187.35)
+assert(move.roseApproach(vec(-113,6,331),pine))
+assert(move.roseApproach(vec(-210,4,176),pine))
+assert(not move.roseApproach(vec(-43,20,-14),pine),"Spider to Pine must not backtrack to the Rose wall")
+assert(not move.roseApproach(vec(-325,20,129),pine),"already on Rose")
+assert(not move.roseApproach(vec(-161,22,116),pine))
+assert(not move.roseApproach(vec(-100,4,20),pine))
+assert(not move.roseApproach(vec(-113,6,331),vec(58,173,-185)))
 local function wp(x,y,z,action)
     return {Position=vec(x,y,z),Action=action or "Walk"}
 end
