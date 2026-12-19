@@ -1121,6 +1121,7 @@ local function cap(s) s=tostring(s or ""); return s:sub(1,1):upper()..s:sub(2) e
 
 -- HERO: the illustration with what it does right now, the field and why, Pause / Resume and Stop all
 local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("120E22"),BorderSizePixel=0},pHome)
+local syncWave
 corner(hero,16); make("UIStroke",{Color=Vs.hex("D3B3FF"),Transparency=0.85,Thickness=1},hero)
 do
     local art=Vs.asset("violet_wave.jpg")
@@ -1129,10 +1130,7 @@ do
         local img=make("ImageLabel",{AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),
             Size=UDim2.fromOffset(594,198),BackgroundTransparency=1,Image=art},hero)
         corner(img,16)
-        make("UIGradient",{Name="VKeep",Transparency=NumberSequence.new({
-            NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.54,0.65),
-            NumberSequenceKeypoint.new(0.64,0),NumberSequenceKeypoint.new(1,0)
-        })},img)
+        syncWave=Vs.wave(img,pHome,win,gui,Cfg)
     else
         hero.BackgroundColor3=Color3.new(1,1,1)
         make("UIGradient",{Name="VKeep",Color=ColorSequence.new(Vs.hex("211D37"),Vs.hex("4A3468")),Rotation=0},hero)
@@ -1329,6 +1327,7 @@ task.spawn(function()
     local tick=0
     while hero.Parent do
         tick=tick+1
+        if syncWave then syncWave() end
         -- hero
         local tag,col,title,sub=heroState()
         eyebrow.Text=tag; eyebrow.TextColor3=col; eyeDot.BackgroundColor3=col

@@ -48,6 +48,47 @@ V.make = make
 V.window = Vector2.new(896, 570)
 V.rail = 183
 
+-- Sweep light over the existing wave texture without a render-step loop.
+function V.wave(img, page, window, gui, cfg)
+    local shade = hex("AA9DDF")
+    local gradient = make("UIGradient", {
+        Name = "VKeep", Offset = Vector2.new(-0.12, 0),
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, shade), ColorSequenceKeypoint.new(0.60, shade),
+            ColorSequenceKeypoint.new(0.78, hex("FFFFFF")), ColorSequenceKeypoint.new(1, shade),
+        }),
+        -- Keep the left edge invisible even at the leftmost offset.
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.13, 1),
+            NumberSequenceKeypoint.new(0.53, 0.65), NumberSequenceKeypoint.new(0.68, 0),
+            NumberSequenceKeypoint.new(1, 0),
+        }),
+    }, img)
+    local sweep = game:GetService("TweenService"):Create(gradient,
+        TweenInfo.new(5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+        {Offset = Vector2.new(0.12, 0)})
+    local running = false
+    local function sync()
+        local visible = gui.Enabled and window.Visible and page.Visible and not cfg.flags.savecpu
+            and img.AbsolutePosition.Y + img.AbsoluteSize.Y > page.AbsolutePosition.Y
+        if visible == running then return end
+        running = visible
+        if visible then sweep:Play() else sweep:Pause() end
+    end
+    local connections = {
+        gui:GetPropertyChangedSignal("Enabled"):Connect(sync),
+        window:GetPropertyChangedSignal("Visible"):Connect(sync),
+        page:GetPropertyChangedSignal("Visible"):Connect(sync),
+        page:GetPropertyChangedSignal("CanvasPosition"):Connect(sync),
+    }
+    img.Destroying:Connect(function()
+        for _, connection in ipairs(connections) do connection:Disconnect() end
+        sweep:Destroy()
+    end)
+    sync()
+    return sync
+end
+
 -- A short last section may never reach the top edge of its scroll view.
 function V.activeSection(keys, anchors, page)
     if page.CanvasPosition.Y <= 0 then return nil end

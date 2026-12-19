@@ -44,3 +44,57 @@ assert(#V.search(entries, "planters", 8) == 1)
 assert(V.search(entries, "planters", 8)[1].anchor)
 assert(#V.search(entries, " ", 8) == 0 and #V.search(entries, "%[", 8) == 0)
 print("Vesper passed: scroll tracking, short last section, search ranking, context and duplicates")
+
+-- A single native tween must pause offscreen and release its listeners on reload.
+local function widget()
+    local obj = {Visible=true, Enabled=true, AbsolutePosition={Y=80}, AbsoluteSize={Y=198}}
+    function obj:GetPropertyChangedSignal(key)
+        return {Connect=function(_,fn)
+            self[key.."Changed"] = fn
+            return {Disconnect=function() self[key.."Changed"] = nil end}
+        end}
+    end
+    obj.Destroying = obj:GetPropertyChangedSignal("Destroying")
+    return obj
+end
+local img, home, window, gui = widget(), widget(), widget(), widget()
+local cfg = {flags={}}
+local starts, pauses, destroyed = 0, 0, false
+local service = {Create=function(_,gradient,info,target)
+    assert(gradient.Parent==img and gradient.Offset.X<0 and target.Offset.X>0)
+    assert(info[4]==-1 and info[5]==true)
+    return {
+        Play=function() starts+=1 end, Pause=function() pauses+=1 end,
+        Destroy=function() destroyed=true end,
+    }
+end}
+local env = getfenv(build)
+local function args(...) return {...} end
+env.game={GetService=function() return service end}
+env.Instance={new=function() return {} end}
+env.Enum={EasingStyle={Sine=1}, EasingDirection={InOut=1}}
+env.TweenInfo={new=args}
+env.ColorSequence, env.ColorSequenceKeypoint = {new=args}, {new=args}
+env.NumberSequence, env.NumberSequenceKeypoint = {new=args}, {new=args}
+local sync = V.wave(img,home,window,gui,cfg)
+sync()
+assert(starts==1 and pauses==0)
+home.Visible=false; home.VisibleChanged()
+window.Visible=false; window.VisibleChanged()
+home.Visible=true; home.VisibleChanged()
+assert(starts==1 and pauses==1)
+window.Visible=true; window.VisibleChanged()
+img.AbsolutePosition.Y=-118; home.CanvasPositionChanged()
+assert(starts==2 and pauses==2)
+img.AbsolutePosition.Y=80; home.CanvasPositionChanged()
+cfg.flags.savecpu=true; sync()
+assert(starts==3 and pauses==3)
+gui.Enabled=false; gui.EnabledChanged()
+cfg.flags.savecpu=false; sync()
+assert(starts==3)
+gui.Enabled=true; gui.EnabledChanged()
+assert(starts==4)
+img.DestroyingChanged()
+assert(destroyed and not home.VisibleChanged and not window.VisibleChanged
+    and not home.CanvasPositionChanged and not gui.EnabledChanged)
+print("Vesper wave passed: visibility, scrolling, performance mode, cleanup")
