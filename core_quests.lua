@@ -328,7 +328,7 @@ loop(function()
             end
             local me,zones = S.position(),workspace:FindFirstChild("FlowerZones")
             local taskText
-            qField,gooField,taskText=QuestPlan.choose(goals,Core.questField,Core.goalField,function(field)
+            qField,gooField,taskText=QuestPlan.choose(goals,Core.questField,f.itemGoalOn and Core.goalField,function(field)
                 local z=zones and zones:FindFirstChild(field)
                 if not z or not z:IsA("BasePart") or not Core.fieldOpen(field) or Core.fieldMotion.threat(field) then return end
                 local colours={}
@@ -341,6 +341,13 @@ loop(function()
             -- Buying Treats can take tens of seconds. The field is already
             -- known and the farm should not wait for any of the actions below.
             QuestPlan.publishField(Core,qField,gooField,true)
+            local gathering
+            if Core.running and not Core.paused and not Core.converting and not ctx.Combat.busy
+                and not ctx.Move.travelGen and me and (Core.targetReason==" (quest)" or Core.targetReason==" (route)") then
+                local center,size=ctx.fieldInfo(Core.targetField)
+                if center and ctx.isInField(me,center,size,6) then gathering=Core.targetField end
+            end
+            QuestPlan.balance(Core,f,gathering,os.clock())
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
                 if f["qtask_Defeat Monsters"] then

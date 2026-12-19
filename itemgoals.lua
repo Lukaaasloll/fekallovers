@@ -352,7 +352,8 @@ local function fieldTarget(missing, core)
         local src = SOURCES[m.k]
         if m.n > 0 and src and src.field and core.fieldOpen(src.field) then
             local incidental = m.k == "Stinger" or m.k == "MoonCharm" or m.k == "Gumdrops"
-            local value = (incidental and 0 or 4) + (core.targetField == src.field and 2 or 0)
+            local value = (incidental and 0 or 8) + (core.questField == src.field and 4 or 0)
+                + (core.targetField == src.field and 2 or 0)
                 + (core.goalField == src.field and 1 or 0)
             if not best or value > score then best, score = m, value end
         end

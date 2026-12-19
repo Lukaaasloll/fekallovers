@@ -20,15 +20,18 @@ end
 
 function Q.publishField(core, field, goo, ready)
     core.questField, core.gooField, core.questFieldReady = field, goo, ready
+    if not field or not ready then core.fieldTurn=nil end
 end
 
 -- Only score reachable, named candidates. A colour task can share a field
 -- with a location task when that field actually grows the requested colour.
 function Q.choose(goals, current, itemField, inspect)
     local best, seen = nil, {}
-    for _,candidate in ipairs(goals) do
-        local field = candidate.field
-        if seen[field] then continue end
+    -- The ingredient field may satisfy a colour task even when no task
+    -- names it. Never count the ingredient alone as a quest.
+    for i=1,#goals+1 do
+        local field = i<=#goals and goals[i].field or itemField
+        if not field or seen[field] then continue end
         seen[field] = true
         local distance, colours = inspect(field)
         if not distance then continue end
@@ -41,20 +44,46 @@ function Q.choose(goals, current, itemField, inspect)
                 if goal.preferred then row.preferred=true end
             end
         end
-        -- Finish an active field before travelling again, unless the user
-        -- picked an NPC whose tasks cannot progress here.
+        if row.count==0 then continue end
+        -- Respect the selected NPC. Prefer a shared destination over a
+        -- separate trip when at least as many quests progress there.
         local function better()
             if not best then return true end
             if row.preferred~=best.preferred then return row.preferred end
+            if itemField and row.count~=best.count then return row.count>best.count end
+            if field==itemField or best.field==itemField then return field==itemField end
             if field==current or best.field==current then return field==current end
             if row.count~=best.count then return row.count>best.count end
-            if field==itemField or best.field==itemField then return field==itemField end
             if distance~=best.distance then return distance<best.distance end
             return field<best.field
         end
         if better() then best=row end
     end
     if best then return best.field,best.goo,best.task end
+end
+
+-- A route can spend hours collecting a single ingredient. Give a conflicting
+-- quest ten minutes of gathering, then the route five. Sample only time
+-- actually spent farming the selected field, excluding trips and combat.
+function Q.balance(core, flags, gathering, now)
+    local q, g = core.questField, core.goalField
+    if not flags.itemGoalByRoute or not flags.itemGoalOn or not q or not g or q==g then
+        core.fieldTurn=nil
+        return
+    end
+    local t=core.fieldTurn
+    if not t or t.goal~=flags.itemGoal then
+        t={goal=flags.itemGoal, seconds=0, route=false}
+        core.fieldTurn=t
+    end
+    local target=t.route and g or q
+    if gathering==target and t.lastField==target then
+        t.seconds+=math.clamp(now-t.last,0,6)
+    end
+    t.last,t.lastField=now,gathering
+    if t.seconds >= (t.route and 300 or 600) then
+        t.route,t.seconds,t.lastField=not t.route,0,nil
+    end
 end
 
 -- On resume, let the existing reader choose a field before walking to the
@@ -64,7 +93,6 @@ function Q.awaitField(core, flags, live)
     while live() and not core.questFieldReady and not core.questField and not core.roboRound
         and (flags.autoquests or flags.repeatquests or flags.autoprog)
         and (flags.autoprog or flags["qtask_Collect Pollen"] or flags["qtask_Collect Goo"] or flags["qtask_Farm Blooms"])
-        and not (flags.itemGoalByRoute and core.goalField)
         and os.clock() < deadline do
         task.wait(0.1)
     end

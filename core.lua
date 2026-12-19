@@ -84,9 +84,13 @@ end
 function Core.farmField()
     if Core.roboRound and Core.questField then return Core.questField, " (Robo round)" end
     if safeField(Combat.fieldOverride) then return Combat.fieldOverride, " (monsters)" end
-    if Cfg.flags.itemGoalByRoute and safeField(Core.goalField) then return Core.goalField, " (route)" end
+    local f,turn=Cfg.flags,Core.fieldTurn
+    local goal=f.itemGoalOn and Core.goalField
+    if f.itemGoalByRoute and turn and turn.route and turn.goal==f.itemGoal and safeField(goal) then
+        return goal, " (route)"
+    end
     if safeField(Core.questField) then return Core.questField, " (quest)" end
-    if safeField(Core.goalField) then return Core.goalField, " (item goal)" end
+    if safeField(goal) then return goal, f.itemGoalByRoute and " (route)" or " (item goal)" end
     if safeField(Core._boostField) then return Core._boostField, " (boosted)" end
     if safeField(Cfg.field) then return Cfg.field, "" end
     local ranked = req("progression").rank(Core.hiveColor(), bees())

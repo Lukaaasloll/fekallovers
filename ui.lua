@@ -1180,6 +1180,9 @@ local function reasonText(r, f)
     if r=="quest" then
         local q=Core.questStatus
         out=(q and q~="None") and ("For your quest: "..tostring(q)) or "For your quest"
+        if f and f==Core.goalField and Cfg.flags.itemGoalOn then
+            out="Quest + "..tostring(Cfg.flags.itemGoal).." \u{00B7} "..tostring(q)
+        end
     elseif r=="item goal" or r=="route" then
         local g=Cfg.flags.itemGoal
         out=(type(g)=="string" and g~="") and ("Collecting for "..g) or "Collecting for your route"

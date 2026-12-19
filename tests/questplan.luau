@@ -38,8 +38,12 @@ tick=nil
 Q.awaitField({questFieldReady=true},flags,live)
 Q.awaitField({roboRound=true},flags,live)
 Q.awaitField({}, {},live)
-Q.awaitField({goalField="Pine Tree Forest"},{autoprog=true,itemGoalByRoute=true},live)
-assert(clock==began,"manual farming, empty scans, Robo and priority goals start immediately")
+assert(clock==began,"manual farming, empty scans and Robo start immediately")
+local resume={goalField="Pine Tree Forest"}
+tick=function() if clock-began>=1 then Q.publishField(resume,"Pumpkin Patch",nil,true) end end
+Q.awaitField(resume,{autoprog=true,itemGoalByRoute=true},live)
+assert(resume.questField=="Pumpkin Patch","a parked item must not skip the first quest scan")
+began=clock
 tick=function() running=false end
 Q.awaitField({},{autoprog=true},live)
 assert(clock-began<0.2,"cancel while waiting for the first quest")
@@ -81,3 +85,33 @@ assert(Q.choose(goals,nil,"Bamboo",inspect)=="Bamboo")
 assert(Q.choose(goals,nil,nil,inspect)=="Rose")
 assert(not Q.choose({},nil,nil,inspect))
 print("Quest overlap passed: colour, goo, locked fields, NPC, sticky field, Item Goal and distance")
+local colour={{field="Pine",desc="Collect blue goo",colour="Blue",goo=true}}
+selected,goo,desc=Q.choose(colour,"Pine","Bamboo",inspect)
+assert(selected=="Bamboo" and goo==selected and desc==colour[1].desc)
+assert(Q.choose(colour,nil,"Rose",inspect)=="Pine")
+assert(Q.choose(colour,nil,"Locked",inspect)=="Pine")
+assert(not Q.choose({},nil,"Bamboo",inspect))
+table.insert(colour,{field="Rose",preferred=true,desc="Rose pollen"})
+assert(Q.choose(colour,"Pine","Bamboo",inspect)=="Rose")
+
+local route={itemGoalOn=true,itemGoalByRoute=true,itemGoal="Bubble Mask"}
+local farm={questField="Pumpkin",goalField="Blue Flower"}
+for t=0,595,5 do Q.balance(farm,route,"Pumpkin",t) end
+assert(not farm.fieldTurn.route)
+Q.balance(farm,route,nil,600)
+Q.balance(farm,route,"Pumpkin",900)
+assert(not farm.fieldTurn.route,"travel and other work are not farming")
+Q.balance(farm,route,"Pumpkin",905)
+assert(farm.fieldTurn.route)
+for t=910,1205,5 do Q.balance(farm,route,"Blue Flower",t) end
+assert(farm.fieldTurn.route)
+Q.balance(farm,route,"Blue Flower",1210)
+assert(not farm.fieldTurn.route)
+farm.goalField=farm.questField
+Q.balance(farm,route,"Pumpkin",1215)
+assert(not farm.fieldTurn)
+farm.goalField="Blue Flower"
+route.itemGoalByRoute=false
+Q.balance(farm,route,"Pumpkin",1220)
+assert(not farm.fieldTurn,"manual goals retain their priority")
+print("Shared colour tasks and alternating route gathering passed")
