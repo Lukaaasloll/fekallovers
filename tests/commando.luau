@@ -84,3 +84,21 @@ end
 c.drive({walk=true},arena,hum,v(arena.x1-1,arena.z1-1),v(100,100),0)
 assert(last.X==arena.x1 and last.Z==arena.z1)
 print("Commando walking passed: ignored input, bounded targets, reversal, Hide and stall timeout")
+
+-- Level 7, just after Hide: 18.9 studs apart and six from the wall.
+-- The old 0.92-stud correction was already inside MoveTo's arrival radius.
+local rest = v(532.2,129)
+local chick = v(548.3,139)
+local postHide = {walk=true}
+for i=0,80 do
+    local request=c.step(arena,rest,chick,v(0,0),safe,"None")
+    assert(c.drive(postHide,arena,hum,rest,request,i/20)=="still")
+    assert(not last)
+end
+for i=81,150 do
+    assert(c.drive(postHide,arena,hum,rest,v(6.55,0),i/20)=="walk")
+end
+assert(c.drive(postHide,arena,hum,rest,moving,7.6)=="walk")
+assert(c.drive(postHide,arena,hum,rest,moving,9.7)=="stalled")
+assert(distance(step(rest,chick,v(0,0),function(q) return distance(q,rest)>4 end),v(0,0))>0)
+print("Commando post-Hide pause passed: stationary gap, small corrections and real obstruction")

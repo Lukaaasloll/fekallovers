@@ -38,8 +38,11 @@ function M.step(arena, p, boss, velocity, safe, emote)
     -- Ignore small replication errors. Match both heading and speed unless
     -- we need to recover spacing, turn at a wall or avoid a warning disk.
     local tx,tz = p.X+vx*lead,p.Z+vz*lead
+    -- A stationary chick needs no turning room. After Hide the player
+    -- can already be at the right distance but inside the wall margin.
+    local margin = speed < 1 and 0 or 7
     if math.abs(dist-M.gap) <= 1.5
-        and math.min(tx-arena.x0,arena.x1-tx,tz-arena.z0,arena.z1-tz) >= 7
+        and math.min(tx-arena.x0,arena.x1-tx,tz-arena.z0,arena.z1-tz) >= margin
         and safe(V(tx,arena.y,tz)) and safe(V((p.X+tx)/2,arena.y,(p.Z+tz)/2)) then
         return V(vx,0,vz)
     end
@@ -94,16 +97,20 @@ function M.drive(state, arena, hum, p, velocity, now)
         hum:Move(input, false)
         return "direction"
     end
-    if now-state.moved >= 2 then
+    local stride = 0.14
+    local x = math.clamp(p.X+vx*stride, arena.x0, arena.x1)
+    local z = math.clamp(p.Z+vz*stride, arena.z0, arena.z1)
+    -- MoveTo may report arrival without taking a step for a nearby goal.
+    -- Only count time spent asking for a meaningful displacement.
+    if (x-p.X)^2+(z-p.Z)^2 < 1.5^2 then
+        state.moved = now
+    elseif now-state.moved >= 2 then
         hum:Move(V(0,0,0), false)
         return "stalled"
     end
     -- Bound each stride by the requested velocity and arena footprint.
     -- Re-aim immediately on a reversal, even before the next regular step.
     if not state.nextStep or now >= state.nextStep or vx*state.vx+vz*state.vz <= 0 then
-        local stride = 0.14
-        local x = math.clamp(p.X+vx*stride, arena.x0, arena.x1)
-        local z = math.clamp(p.Z+vz*stride, arena.z0, arena.z1)
         hum:MoveTo(V(x,arena.y,z))
         state.nextStep, state.vx, state.vz = now+stride, vx, vz
     end
