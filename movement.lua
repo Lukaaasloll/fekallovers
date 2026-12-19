@@ -291,6 +291,22 @@ return function(req)
         end
         return bi, bestFlat
     end
+    -- Waypoints are on the floor. The travel helper already adds STAND once.
+    -- Stop the previous MoveTo so it cannot pull us off a narrow stair on arrival.
+    local function walkHop(point, myGen)
+        local root, hum = hrp()
+        if not (root and hum) or Portal.crosses(root.Position, point) then return false end
+        hum:Move(Vector3.zero, false)
+        hum.Jump = false
+        local ok, arrived = pcall(tween, point, myGen)
+        if not ok or not arrived or M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then
+            return false
+        end
+        local current = hrp()
+        if not current or current ~= root then return false end
+        local p = current.Position
+        return ((p - point) * flat).Magnitude < 3 and math.abs(p.Y - point.Y - STAND) < 3
+    end
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local jump, jumpAt
@@ -337,7 +353,8 @@ return function(req)
                 local j = idx + 1
                 -- a ladder: go on up to the last point of the climb
                 while j < #wps and ((wps[j + 1].Position - wps[j].Position) * flat).Magnitude < 3 and wps[j + 1].Position.Y > wps[j].Position.Y + 1 do j = j + 1 end
-                pcall(tween, wps[j].Position + Vector3.new(0, 3, 0), myGen)
+                if not walkHop(wps[j].Position, myGen) then return false end
+                jump = nil
                 idx = j; lastIdx, lastIdxT = j, os.clock()
                 continue
             end
@@ -350,27 +367,37 @@ return function(req)
                 hum:MoveTo(wps[idx + 1].Position); hum.Jump = true
                 local tj = os.clock()
                 while os.clock() - tj < 1.6 and ((wps[idx + 1].Position - root.Position) * flat).Magnitude > 3 do
-                    task.wait(0.05); if hum.FloorMaterial ~= Enum.Material.Air and os.clock() - tj > 0.4 then hum.Jump = true end
+                    task.wait(0.05)
+                    if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() or hrp() ~= root then return false end
+                    if hum.FloorMaterial ~= Enum.Material.Air and os.clock() - tj > 0.4 then hum.Jump = true end
                 end
+                if ((wps[idx + 1].Position - root.Position) * flat).Magnitude > 3 then return false end
                 idx = idx + 1
+                lastIdx, lastIdxT = idx, os.clock()
+                continue
             else
                 hum:MoveTo(wps[tgt].Position)
             end
             if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
             local stall = os.clock() - lastIdxT
-            if stall > 0.8 and toEnd > 8 then hum.Jump = true end
             -- stuck 1.5 s where the path climbs (the post stairs up to Cricket Hill x60 z211 and to Clover Field
             -- x101 z184: pillars 1.4 wide the character can't walk up - stuck there 9x in one night): hop the
             -- few studs to a waypoint up ahead and walk on from there, instead of 3 s + two re-plans + flying
             if stall > 1.5 and not hopped[idx] and toEnd > 8 then
                 local j = math.min(#wps, idx + 4)
+                for i = idx + 1, j do
+                    if wps[i].Action == CUSTOM or wps[i].Action == JUMP then j = i; break end
+                end
                 if wps[j].Position.Y + 3 - p.Y > 2 then
                     hopped[idx] = true
                     dbg("hop up the steps at %s -> wp %d", tostring(p), j)
-                    pcall(tween, wps[j].Position + Vector3.new(0, 3, 0), myGen)
-                    lastIdx, lastIdxT = j, os.clock()
+                    if not walkHop(wps[j].Position, myGen) then return false end
+                    jump = nil
+                    idx = j; lastIdx, lastIdxT = j, os.clock()
+                    continue
                 end
             end
+            if stall > 0.8 and toEnd > 8 and not airborne then hum.Jump = true end
             if stall > 3 or os.clock() - t0 > 120 then dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps); return false end
             task.wait(0.05)
         end
@@ -643,7 +670,7 @@ return function(req)
                     if i==#path then return true end
                 end
             end
-            if M.stopped or M._gen ~= gen or blocked() then return false end
+            if M.method ~= "Walk" or M.stopped or M._gen ~= gen or blocked() then return false end
         end
         return tween(goal, gen)
     end
