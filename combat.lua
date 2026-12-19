@@ -20,7 +20,7 @@ local Commando = req("commando")
 local function flyBoss(goal, via, name)
     return Move.flyDirect(goal, via, function()
         return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
-    end)
+    end, name == "Crab" and via and 1.5 or 0)
 end
 local lastStinger = 0
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
@@ -439,7 +439,7 @@ local function tooStrong(mon, st)
     return true
 end
 
-local function approachCrab(crab)
+local function approachCrab()
     local zones = workspace:FindFirstChild("FlowerZones")
     local field = zones and zones:FindFirstChild("Coconut Field")
     local from = S.position()
@@ -448,7 +448,7 @@ local function approachCrab(crab)
     local territory = territories and territories:FindFirstChild("CoconutTerritory")
     local npcs = workspace:FindFirstChild("NPCs")
     local shrine = npcs and npcs:FindFirstChild("Wind Shrine")
-    local goal, via = Flight.crab(field, territory, shrine, from, crab)
+    local goal, via = Flight.crab(field, territory, shrine, from)
     if not via and (goal-from).Magnitude < 4 then return true end
     return flyBoss(goal, via, "Crab")
 end
@@ -456,7 +456,7 @@ end
 local crabPad   -- the invisible platform over the Coconut Field (Coconut Crab "Above" style)
 -- landing on the pad = every kind of flying off: no hold/gyro, no leftover move velocity, tween cancelled,
 -- normal humanoid state - you just stand (and can walk) on the platform
-local function releaseFlight(root, hum, padY)
+local function releaseFlight(root, hum)
     hold(root, false)
     for _, n in ipairs({ "KSMove", "KSHold", "KSGyro" }) do local o = root:FindFirstChild(n); if o then o:Destroy() end end
     -- cancels a running tween and switches the flight noclip off (halt on + off = reset, nothing stays blocked)
@@ -465,45 +465,10 @@ local function releaseFlight(root, hum, padY)
     root.Anchored = false
     if hum then
         hum.PlatformStand = false
+        hum:Move(Vector3.zero,false)
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
     end
     root.AssemblyLinearVelocity = Vector3.zero
-end
--- are YOU walking (keys / stick)? then the script keeps its hands off the character for a moment
-local walkKeys = { "W", "A", "S", "D", "Up", "Down", "Left", "Right", "Space" }
-local userWalkAt = -1e9
-local function userWalking()
-    local UIS = game:GetService("UserInputService")
-    for _, k in ipairs(walkKeys) do
-        if UIS:IsKeyDown(Enum.KeyCode[k]) then userWalkAt = os.clock(); break end
-    end
-    pcall(function()
-        for _, i in ipairs(UIS:GetGamepadState(Enum.UserInputType.Gamepad1)) do
-            if i.KeyCode == Enum.KeyCode.Thumbstick1 and i.Position.Magnitude > 0.3 then userWalkAt = os.clock() end
-        end
-    end)
-    return os.clock() - userWalkAt < 3
-end
--- tokens the bees make while you stand on the pad: the ones up on the pad (not down on the field), inside
--- it (not near the edge) and not near the crab (its jump reaches the pad right over it) - best first
-local function padTokens(root, padY, box, crabPos)
-    local col = workspace:FindFirstChild("Collectibles"); if not col then return {} end
-    local Tok = req("tokens")
-    local out = {}
-    for _, o in ipairs(col:GetChildren()) do
-        if o:IsA("BasePart") and o.Name == "C" and o.Orientation.Z == 0 and o:FindFirstChild("Sparkles") then
-            local p = o.Position
-            local inside = math.abs(p.X - box[1].X) < box[2].X - 3 and math.abs(p.Z - box[1].Z) < box[2].Z - 3
-            if inside and p.Y > padY - 4 and p.Y < padY + 12 and flat(p, crabPos) > 20 and flat(p, root.Position) < 60 then
-                local n = Tok.name(o)
-                local w = (n and Tok.worth[n]) or 10
-                if n and Tok.boost and Tok.boost[n] then w = math.max(w, Tok.boost[n]) end
-                out[#out + 1] = { o = o, w = w, d = flat(p, root.Position) }
-            end
-        end
-    end
-    table.sort(out, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.d < b.d end)
-    return out
 end
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
@@ -525,7 +490,7 @@ local function attack(mon, maxTime, noLoot, force)
             up = Vector3.new(0, math.max(3, hit.Position.Y - mon.root.Position.Y - 5), 0)
         end
     end)
-    C.crabSpotOnPad, C.crabPadY, C.crabLanded, C.crabReleased, C.crabWalking = nil, nil, false, false, false
+    C.crabPadY, C.crabLanded, C.crabReleased = nil, false, false
     C.crabBox, C.crabBoxSaved, C.crabNoclipOff, C.crabKilled = {}, false, false, false
     local crabSpot, box
     if has(mon.name, "Coconut Crab") then
@@ -535,16 +500,13 @@ local function attack(mon, maxTime, noLoot, force)
             local here = S.position()
             if not here then return end
             if math.abs(here.X-cf.Position.X) > cf.Size.X/2 or math.abs(here.Z-cf.Position.Z) > cf.Size.Z/2 then
-                if not approachCrab(mon.root.Position) then return end
+                if not approachCrab() then return end
             end
             crabSpot = cf.Position + up
             -- stay over the field: leaving it (even straight up 45 studs) heals the crab and despawns it
             box = { cf.Position, Vector3.new(cf.Size.X / 2 - 6, 0, cf.Size.Z / 2 - 6) }
         end
     end
-    -- the crab drops coconuts on where you are (r=22 warning disk, ~2 s to land, 180 attack vs 100 health):
-    -- circle over the field and step out of every warning disk (dodge)
-    local CIRCLE_R, CIRCLE_SPEED = 20, 22          -- studs, studs per second
     while on() and S.alive() do
         -- the game sometimes swaps the crab's model mid-fight (new model, same crab): follow the new one
         -- instead of calling it dead (that ended the fight right after landing and ran the loot trip next
@@ -570,13 +532,8 @@ local function attack(mon, maxTime, noLoot, force)
         if not root then break end
         local goal = mon.root.Position + up
         local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
-        local hurt = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.5
         local onPad = false
-        if crabSpot then   -- always the platform ("Above"); Circle + Dodge was removed
-            -- Macroware style: an invisible platform (only on your screen) over the Coconut Field, above
-            -- the crab's head: high enough that its coconuts don't reach you, low enough to stay in the
-            -- fight. You stand on it (you could even walk on it) while the bees kill the crab.
-            -- Falls back to circling + dodging below 50 % health.
+        if crabSpot then
             local cf, size = mon.model:GetBoundingBox()
             -- the height is fixed for the whole fight: following its top moved the platform up when the crab
             -- jumped and threw you off (verified, 100 -> 3 HP)
@@ -611,13 +568,8 @@ local function attack(mon, maxTime, noLoot, force)
             -- solid only when your feet are above it: coming up from below with it solid got the torso stuck
             -- INSIDE it (Freefall, couldn't walk or lift out, verified 17:47); standing on it (HRP = standY) it's solid
             crabPad.CanCollide = root.Position.Y > standY - 1.2
-            -- Approach above the crab, leaving room for the character at the edge of the pad.
-            local bp = mon.root.Position
-            local spot = Vector3.new(
-                math.clamp(bp.X, box[1].X-box[2].X+3, box[1].X+box[2].X-3), 0,
-                math.clamp(bp.Z, box[1].Z-box[2].Z+3, box[1].Z+box[2].Z-3))
-            goal = Vector3.new(spot.X, standY + 0.5, spot.Z)
-            onPad = flat(root.Position, goal) < 8 and root.Position.Y > standY - 1 and root.Position.Y < standY + 2.5
+            goal = Vector3.new(box[1].X, standY + 0.5, box[1].Z)
+            onPad = flat(root.Position, goal) < 1 and root.Position.Y > standY - 1 and root.Position.Y < standY + 2.5
             -- once you've landed, the script lets go: you STAND on the platform (no flying, no hold) and can
             -- walk around on it yourself; it only takes over again if you fall off below it
             if onPad then C.crabLanded = true end
@@ -636,14 +588,6 @@ local function attack(mon, maxTime, noLoot, force)
             elseif not onPad and flat(root.Position, goal) > 6 then
                 goal = Vector3.new(goal.X, math.max(root.Position.Y, standY + 1), goal.Z)
             end
-        elseif crabSpot then
-            if crabPad then crabPad:Destroy(); crabPad = nil end     -- hurt: off the platform, dodge
-            local a = (os.clock() - t0) * CIRCLE_SPEED / CIRCLE_R
-            goal = crabSpot + Vector3.new(math.cos(a) * CIRCLE_R, 0, math.sin(a) * CIRCLE_R)
-            if not safe(root.Position) or not safe(goal) then
-                goal = dodge(safe(root.Position) and goal or root.Position, root.Position, box)
-                C.lastDodge = os.clock()
-            end
         else
             -- ordinary mobs / bosses: fly straight above it (out of its reach) and wait there; only
             -- move again when it has walked away (no more hopping up and down while dodging)
@@ -655,8 +599,7 @@ local function attack(mon, maxTime, noLoot, force)
         if onPad and not crabSpot then
             hold(root, true)                   -- hovering still above the mob
         elseif onPad then
-            -- standing on the platform: flying is OFF (once, on landing); from here on it only WALKS:
-            -- to the tokens the bees make up here, then back to the middle. Your own walking wins.
+            -- Stop once at the centre. Leave token collection until the kill.
             local padY = C.crabPadY
             local standY = padY + (hum and hum.HipHeight or 2) + root.Size.Y / 2
             if root.Position.Y < standY - 1 then
@@ -666,24 +609,7 @@ local function attack(mon, maxTime, noLoot, force)
                 steer(root, Vector3.new(root.Position.X, standY + 2, root.Position.Z), 20)
                 C.crabReleased = false
             elseif not C.crabReleased then
-                releaseFlight(root, hum, padY); C.crabReleased = true
-            end
-            -- no dodging up here: the coconuts don't hurt you on the platform over the crab (told by the user,
-            -- matches the trace: 100 HP for the whole fight) - walking out of the warnings only dragged you around
-            if hum and not userWalking() and os.clock() - (C.crabTickAt or 0) > 0.25 then
-                C.crabTickAt = os.clock()
-                local home = Vector3.new(box[1].X, padY + 3, box[1].Z)
-                local t = padTokens(root, padY, box, mon.root.Position)[1]
-                if t and t.o.Parent then
-                    hum:MoveTo(Vector3.new(t.o.Position.X, padY, t.o.Position.Z))
-                    C.crabWalking = true
-                elseif flat(root.Position, home) > 3 then
-                    hum:MoveTo(Vector3.new(home.X, padY, home.Z))
-                    C.crabWalking = true
-                elseif C.crabWalking then
-                    hum:MoveTo(root.Position)      -- back in the middle: stand still
-                    C.crabWalking = false
-                end
+                releaseFlight(root, hum); C.crabReleased = true
             end
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)
@@ -698,10 +624,10 @@ local function attack(mon, maxTime, noLoot, force)
             if os.clock() - (C.crabBoxAt or 0) > 0.25 then
                 C.crabBoxAt = os.clock()
                 local _, csz = mon.model:GetBoundingBox()
-                cb[#cb + 1] = string.format("%.2f me=%.1f,%.1f,%.1f hp=%s crab=%.1f,%.1f,%.1f (h%.0f) d=%.1f pad=%s land=%s walk=%s safe=%s hz=%d",
+                cb[#cb + 1] = string.format("%.2f me=%.1f,%.1f,%.1f hp=%s crab=%.1f,%.1f,%.1f (h%.0f) d=%.1f pad=%s land=%s safe=%s hz=%d",
                     os.clock(), root.Position.X, root.Position.Y, root.Position.Z, hum and math.floor(hum.Health) or "?",
                     mon.root.Position.X, mon.root.Position.Y, mon.root.Position.Z, csz.Y, flat(root.Position, mon.root.Position),
-                    tostring(C.crabPadY and math.floor(C.crabPadY)), tostring(C.crabLanded), tostring(C.crabWalking),
+                    tostring(C.crabPadY and math.floor(C.crabPadY)), tostring(C.crabLanded),
                     tostring(safe(root.Position, 0)), #(C.hazards or {}))
                 if #cb > 100 then table.remove(cb, 1) end
             end
@@ -963,6 +889,37 @@ local function tunnelTerritory()
     local territories = workspace:FindFirstChild("Territories")
     return territories and territories:FindFirstChild("TunnelBearTunnel")
 end
+local function exitTunnel(terr)
+    local toys = workspace:FindFirstChild("Toys")
+    local portal = toys and toys:FindFirstChild("Tunnel Portal")
+    local pad = portal and portal:FindFirstChild("Platform")
+    local destination = portal and portal:FindFirstChild("Destination")
+    local exit = destination and destination.Value
+    local function inside()
+        local p = S.position()
+        if not p then return false end
+        local d = terr.CFrame:PointToObjectSpace(p)
+        local half = terr.Size/2
+        return math.abs(d.X)<half.X+5 and math.abs(d.Y)<half.Y+5 and math.abs(d.Z)<half.Z+5
+    end
+    if not inside() or not (on() and S.alive()) then return end
+    if pad and exit and exit.Name=="Tunnel Exit" and not portal:FindFirstChild("CostType") then
+        if not flyBoss(pad.Position+Vector3.new(0,3,0),nil,"Tunnel Bear") then return end
+        task.wait(0.25)
+        if not inside() or not (on() and S.alive()) then return end
+        if (S.position()-pad.Position).Magnitude<=8 then
+            A.useToy("Tunnel Portal")
+            for _=1,30 do
+                task.wait(0.1)
+                if not inside() or not (on() and S.alive()) then return end
+            end
+        end
+    end
+    -- Never start an ordinary walking route against the sealed tunnel wall.
+    if exit and exit.Name=="Tunnel Exit" and exit:IsA("BasePart") and inside() then
+        flyBoss(exit.Position+Vector3.new(0,3,0),nil,"Tunnel Bear")
+    end
+end
 local function tunnelFight(mon)
     local terr = tunnelTerritory()
     if not terr then return end
@@ -973,27 +930,20 @@ local function tunnelFight(mon)
     pad.CanCollide, pad.CanTouch, pad.CanQuery = false, false, false
     pad.Parent = workspace
     local ok,err = pcall(function()
+        -- Fix the landing point once. The bear can walk under the platform
+        -- without pulling either the pad or the player along with it.
+        local goal = Flight.tunnel(terr, mon.root.Position, reach(mon,15))
+        local _,root,hum = S.char()
+        if not (root and hum) then return end
+        hold(root,false)
+        if not flyBoss(goal,nil,"Tunnel Bear") then return end
+        if not on() or not S.alive() or not alive(mon) then return end
+        pad.Position = goal - Vector3.new(0,3.5,0)
+        pad.CanCollide = true
+        releaseFlight(root,hum)
         while on() and alive(mon) and S.alive() and wanted(mon) and os.clock()-t0 < 300 do
-            local _, root, hum = S.char()
-            if not root or not hum then break end
-            local bp = mon.root.Position
-            local goal = Flight.tunnel(terr, bp, reach(mon, 15))
-            if bp.Y < goal.Y then last = bp end
-            local delta = goal-root.Position
-            -- Approach from below with collision off. Once landed, the
-            -- surface carries the player along the tunnel without hovering.
-            if math.abs(delta.Y)>2 or math.abs(delta.X)>11 or math.abs(delta.Z)>5 then
-                pad.CanCollide = false
-                hold(root, false)
-                if not flyBoss(goal, nil, "Tunnel Bear") then break end
-            else
-                hold(root, false)
-                hum:Move(Vector3.zero,false)
-                pad.Position = goal - Vector3.new(0,3.5,0)
-                pad.AssemblyLinearVelocity = Vector3.new(math.clamp(delta.X*6,-55,55),0,math.clamp(delta.Z*6,-25,25))
-                pad.CanCollide = true
-            end
-            task.wait(0.05)
+            last = mon.root.Position
+            task.wait(0.1)
         end
     end)
     pad:Destroy()
@@ -1004,6 +954,7 @@ local function tunnelFight(mon)
         local killed = st and st.MonsterTimes and tonumber(st.MonsterTimes.TunnelBear)
         if killed and os.time() - killed < 120 then
             grabLoot(last, 90, 45)
+            exitTunnel(terr)
         end
     end
 end

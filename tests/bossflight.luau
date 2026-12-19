@@ -22,8 +22,8 @@ for _, from in ipairs({v(345,24,-47), v(-328,68,-187), v(-200,7,320)}) do
     assert(goal.X == field.Position.X and goal.Z == field.Position.Z)
     assert(goal.Y > 109 and goal.Y < 111)
 end
-local goal, via = F.crab(field, territory, nil, v(0,0,0), v(-259,74,495))
-assert(via and goal.X == -259 and goal.Z == 495)
+local goal, via = F.crab(field, territory, nil, v(0,0,0))
+assert(via and goal.X == field.Position.X and goal.Z == field.Position.Z)
 local _, again = F.crab(field, territory, shrine, goal)
 assert(not again)
 local _, climb = F.crab(field, territory, shrine, field.Position)

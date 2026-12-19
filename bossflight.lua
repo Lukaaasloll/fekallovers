@@ -19,12 +19,10 @@ function F.corner(shrine, target)
         math.sign(offset.X) * (half.X - 3), half.Y + 3, math.sign(offset.Z) * (half.Z - 3)))
 end
 
-function F.crab(field, territory, shrine, from, crab)
+function F.crab(field, territory, shrine, from)
     local c, half = field.Position, field.Size / 2
     local height = territory and territory.Position.Y + territory.Size.Y / 2 - 7 or c.Y + 41
-    local p = crab or c
-    local goal = Vector3.new(math.clamp(p.X, c.X-half.X+9, c.X+half.X-9), height,
-        math.clamp(p.Z, c.Z-half.Z+9, c.Z+half.Z-9))
+    local goal = Vector3.new(c.X, height, c.Z)
     if math.abs(from.X-c.X) <= half.X and math.abs(from.Z-c.Z) <= half.Z then
         -- Already fighting: climb in place first if knocked down.
         if from.Y < height - 5 then return goal, Vector3.new(from.X, height, from.Z) end

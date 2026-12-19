@@ -261,7 +261,8 @@ end
 -- same tier: compare the stats the guides want for each kind (blue hive guide; the colour's pollen for red / white)
 local WANT = {
     ["King Beetle"] = { ["Convert Rate"] = 3, ["%C Flower Field Pollen"] = 1, ["Bamboo Field Pollen"] = 1, ["Pine Tree Forest Pollen"] = 1 },
-    Ant = { ["Critical Chance"] = 3, ["Critical Power"] = 2, ["%C Pollen"] = 1, Pollen = 1 },
+    Ant = { ["Critical Chance"] = 3, ["Critical Power"] = 2, ["%C Pollen"] = 1, Pollen = 1,
+        ["Convert Rate"] = 0.25, ["Bee Attack"] = 5 },
     Shell = { Pollen = 3 },
     ["Stick Bug"] = { ["%C Pollen"] = 2, Pollen = 1 },
     Cog = { ["%C Pollen"] = 2, ["Bubble Pollen"] = 1, Pollen = 1 },
@@ -283,10 +284,41 @@ local function score(kind, ls)
     return sc, #passives
 end
 local seenOffer
+local antPending
+local function confirmAnt(o,st)
+    if not Cfg.flags.antAmulet or Cfg.flags.amuletRun or type(st.Amulets)~="table" then return false end
+    local cur=wearing(st,"Ant")
+    if not o then
+        if antPending and st.IncomingAmulets and not st.IncomingAmulets.Ant then
+            if cur==antPending.name then X.status="Equipped "..cur end
+            antPending=nil
+        end
+        return false
+    end
+    if o.kind~="Ant" or #o.lines==0 or not o.name:find("Ant Amulet",1,true) then return false end
+    if not st.IncomingAmulets or not st.IncomingAmulets.Ant or st.IncomingAmulets.Ant.Type~=o.name then return false end
+    if (cur and #o.old==0) or (not cur and #o.old>0) then return false end
+    local ns,np=score("Ant",o.lines)
+    local old,op=score("Ant",o.old)
+    if not ns or ns<=0 or (cur and (not old or old<=0)) then return false end
+    local better=not cur or tierOf(o.name)>tierOf(cur) or (tierOf(o.name)==tierOf(cur) and ns>old)
+    if not better or np<op then X.status="Ant Amulet left for review"; return true end
+    local key=o.name.."|"..table.concat(o.lines,"|").."|"..table.concat(o.old,"|")
+    if not antPending or antPending.key~=key then
+        antPending={key=key,name=o.name,attempts=0,nextTry=0}
+    end
+    if os.clock()<antPending.nextTry then return false end
+    if antPending.attempts>=3 then X.status="Ant Amulet unconfirmed - check the offer"; return true end
+    antPending.attempts+=1
+    antPending.nextTry=os.clock()+1.5
+    X.status="Waiting for Ant Amulet confirmation"
+    Am.accept(o)
+    return false
+end
 local function bossOffers(st, offer)
     local o = offer or Am.offer()
+    if not o or o.kind=="Ant" then return confirmAnt(o,st) end
     if not o or o.kind == "Star" or o.kind == "Moon" then return end   -- those two are handled above / by you
-    if o.kind=="Ant" and not Cfg.flags.antAmulet then return end
     local key = tostring(o.kind) .. "|" .. tostring(o.name) .. "|" .. table.concat(o.lines or {}, ",")
     if seenOffer == key then return end
     seenOffer = key
@@ -310,12 +342,10 @@ end
 function X.checkAnt()
     if not Cfg.flags.antAmulet or Cfg.flags.amuletRun then return false end
     local offer = Am.offer()
-    if not offer or offer.kind~="Ant" then return false end
-    if #(offer.lines or {})==0 then return false end
+    if offer and offer.kind~="Ant" then return false end
     local st = Hive.stats(0)
     if not st then return false end
-    bossOffers(st,offer)
-    return true
+    return confirmAnt(offer,st)
 end
 
 task.spawn(function()

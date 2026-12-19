@@ -146,7 +146,14 @@ return function(req)
             local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
             if direct then
                 -- One continuous trip, even when the crab requires a shrine waypoint.
-                if direct.via and (root.Position - direct.via).Magnitude > 1 then leg(direct.via) end
+                if direct.via then
+                    if (root.Position-direct.via).Magnitude>1 then leg(direct.via) end
+                    local untilTime=os.clock()+(direct.pause or 0)
+                    while os.clock()<untilTime do
+                        if interrupted() then cancelled=true; return end
+                        task.wait(0.05)
+                    end
+                end
                 leg(target)
             elseif M.skyRoute and flat > M.skyMin then
                 local y = math.max(root.Position.Y, target.Y) + M.skyHeight
@@ -613,10 +620,10 @@ return function(req)
     end
 
     -- Boss travel only. Both points are exact HRP positions, without the field standing offset.
-    function M.flyDirect(goal, via, active)
+    function M.flyDirect(goal, via, active, pause)
         if M.stopped then return false end
         M._gen = M._gen + 1
-        return runTrip(goal, M._gen, false, {via = via, active = active})
+        return runTrip(goal, M._gen, false, {via = via, active = active, pause = pause})
     end
 
     return M

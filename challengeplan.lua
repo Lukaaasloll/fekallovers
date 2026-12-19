@@ -24,6 +24,15 @@ end
 local function dist(a,b)
     return math.sqrt((a.X-b.X)^2+(a.Z-b.Z)^2)
 end
+local capacities={["Basic Sprinkler"]=1,["Silver Soakers"]=2,["Golden Gushers"]=3,
+    ["Diamond Drenchers"]=4,["Supreme Saturator"]=1,["The Supreme Saturator"]=1}
+function P.canPlace(zone,here,equipment,placed)
+    if #placed >= (capacities[equipment] or 0) or not P.inside(zone,here,6) then return false end
+    for _,p in ipairs(placed) do
+        if dist(here,p)<24 then return false end
+    end
+    return true
+end
 -- Score short walks, checking the path as well as the destination against
 -- predicted positions. A token must never outweigh a collision.
 function P.step(zone,here,enemies,hazards,drops,safe,previous)
@@ -53,10 +62,17 @@ function P.step(zone,here,enemies,hazards,drops,safe,previous)
                 local x,z=here.X-m.p.X,here.Z-m.p.Z
                 local vx=dx-(m.v and m.v.X or 0)*seconds
                 local vz=dz-(m.v and m.v.Z or 0)*seconds
-                local t=math.clamp(-(x*vx+z*vz)/math.max(1,vx*vx+vz*vz),0.15,1)
+                local t=math.clamp(-(x*vx+z*vz)/math.max(1,vx*vx+vz*vz),0,1)
                 local near=math.sqrt((x+vx*t)^2+(z+vz*t)^2)
                 local finish=math.sqrt((x+vx)^2+(z+vz)^2)
                 local r=m.radius or 9
+                -- Never trade a fire crossing for a token or a better angle.
+                -- When fire appears underfoot, allow only outward movement.
+                if m.fire then
+                    local start=math.sqrt(x*x+z*z)
+                    if start>=r and near<r then return end
+                    if start<r and (near<start-0.01 or finish<=start) then return end
+                end
                 cost+=math.max(0,r-near)*80+math.max(0,r+2-finish)*140
                 -- Leave time to react at the destination before the next scan.
                 if list==hazards and m.v then
@@ -78,7 +94,7 @@ function P.step(zone,here,enemies,hazards,drops,safe,previous)
             consider(Vector3.new(here.X+math.cos(a)*radius,here.Y,here.Z+math.sin(a)*radius))
         end
     end
-    return best or center
+    return best or here
 end
 return P
 end

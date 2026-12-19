@@ -19,7 +19,7 @@ end
 
 local function lines(text)
     local out = {}
-    for part in tostring(text or ""):gmatch("[^|]+") do
+    for part in tostring(text or ""):gmatch("[^|\r\n]+") do
         local s = part:gsub("^%s+", ""):gsub("%s+$", "")
         if s ~= "" then out[#out + 1] = s end
     end
@@ -48,7 +48,7 @@ local function buffName(line) return (line:gsub("^[%+x%d%.%%]+%s*", "")) end
 local function buffValue(line)
     local x = line:match("^x([%d%.]+)")
     if x then return (tonumber(x) - 1) * 100 end
-    return tonumber(line:match("^%+([%d%.]+)%%")) or 0
+    return tonumber(line:match("^%+([%d%.]+)%%")) or tonumber(line:match("^%+([%d%.]+)%s")) or 0
 end
 
 local function parse(ls)

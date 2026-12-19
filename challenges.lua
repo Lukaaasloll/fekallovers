@@ -54,13 +54,30 @@ local function scan(zone,toy)
             drops[#drops+1]=v.Position
         end
     end
-    local function inspect(root)
-        if not root then return end
-        for _,v in ipairs(root:GetDescendants()) do
+    local seen={}
+    local function inspect(parts)
+        for _,v in ipairs(parts) do
             if v:IsA("BasePart") and P.inside(zone,v.Position,-12) then
+                if seen[v] then continue end
+                seen[v]=true
                 local n=(v.Name.." "..v.Parent.Name):lower()
                 local mower=n:find("mower")
                 local fire=n:find("flame") or n:find("fire") or v:FindFirstChildOfClass("Fire")
+                if not fire then
+                    for _,effect in ipairs(v:GetChildren()) do
+                        if effect:IsA("ParticleEmitter") or effect:IsA("Attachment") then
+                            local name=effect.Name:lower()
+                            if name:find("flame") or name:find("fire") or effect:FindFirstChildOfClass("Fire") then
+                                fire=true; break
+                            end
+                        end
+                    end
+                end
+                if fire and workspace:FindFirstChild("Monsters") and v:IsDescendantOf(workspace.Monsters) then
+                    continue -- A Fire Ant is a moving enemy, not a stationary trail.
+                end
+                local obstacles=toy:FindFirstChild("Obstacles")
+                if not mower and not fire and obstacles and v:IsDescendantOf(obstacles) then fire=true end
                 if mower or fire then
                     local t,old=os.clock(),previousPositions[v]
                     local velocity=v.AssemblyLinearVelocity
@@ -69,15 +86,22 @@ local function scan(zone,toy)
                         velocity=(v.Position-old.p)/(t-old.t)
                     end
                     previousPositions[v]={p=v.Position,t=t}
-                    hazards[#hazards+1]={p=v.Position,v=velocity,
-                        radius=math.clamp(math.max(v.Size.X,v.Size.Z)/2+4,6,14)}
+                    hazards[#hazards+1]={p=v.Position,v=velocity,fire=fire and not mower,
+                        radius=math.clamp(math.max(v.Size.X,v.Size.Z)/2+5,fire and 9 or 6,16)}
                 end
             end
         end
     end
-    inspect(toy)
-    inspect(workspace:FindFirstChild("Particles"))
-    inspect(workspace:FindFirstChild("Projectiles"))
+    -- Also catch loose parts outside the toy, even when their parent is
+    -- not Particles or Projectiles. Non-queryable effects need a second pass.
+    if workspace.GetPartBoundsInBox then
+        inspect(workspace:GetPartBoundsInBox(zone.CFrame,zone.Size+Vector3.new(24,36,24)))
+    end
+    inspect(toy:GetDescendants())
+    for _,name in ipairs({"Particles","Projectiles","Flames"}) do
+        local folder=workspace:FindFirstChild(name)
+        if folder then inspect(folder:GetDescendants()) end
+    end
     return hazards,drops
 end
 
@@ -152,6 +176,12 @@ return function(C,on,monsters,fly,safe,mine)
         if not P.inside(zone,here,0) then return "Entry not confirmed" end
         C.antPlaying=true
         local started,goal,nextScore=os.clock(),nil,0
+        local planted,nextSprinkler={},0
+        local equipped
+        if Cfg.useSprinkler then
+            local ok,stats=pcall(A.getStats)
+            if ok and stats then equipped=stats.EquippedSprinkler end
+        end
         C.antScore=nil
         local outcome="Time up"
         while os.clock()-started<305 do
@@ -166,12 +196,23 @@ return function(C,on,monsters,fly,safe,mine)
             local group=enemies(zone)
             C.antStatus=("In arena · %d s · %d ants"):format(math.floor(os.clock()-started),#group)
             goal=walk(zone,toy,group,goal)
+            -- Place while already moving through the arena. Never steer
+            -- toward a sprinkler spot or keep replacing the same builder.
+            if equipped and Cfg.useSprinkler and os.clock()>=nextSprinkler then
+                local here=S.position()
+                local _,_,hum=S.char()
+                if P.canPlace(zone,here,equipped,planted) and hum and hum.FloorMaterial~=Enum.Material.Air then
+                    nextSprinkler=os.clock()+4
+                    if pcall(A.placeSprinkler) then table.insert(planted,here) end
+                end
+            end
             task.wait(.18)
         end
         finish(C.antScore,os.clock()-started,outcome)
         if f.antAmulet and outcome~="Interrupted" then
             local mod=req("advance")
-            for _=1,8 do
+            -- Respawn can delay the offer. Keep checking for a short window.
+            for _=1,24 do
                 if not on() or not f.antAmulet or mod.checkAnt() then break end
                 task.wait(.5)
             end
