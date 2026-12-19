@@ -407,10 +407,17 @@ local function step(dry)
     end
     local missing = missingMaterials(plan)
     local st = Hive.stats(5) or {}
+    local routeFloor, routeItem = 0, nil
+    if f.itemGoalByRoute and f.routeRun then
+        routeFloor, routeItem = req("route").honeyReserve(st,goal)
+        if routeFloor > 0 then
+            lines[#lines+1] = ("Saving %s honey for %s first"):format(fmtH(routeFloor),routeItem)
+        end
+    end
+    local reserve = math.max(routeFloor, (tonumber(f.itemGoalKeepHoney) or 0) * 1e9)
     -- materials the shops sell for HONEY (Royal Jelly at the Jelly Dispenser 1M each, Treats 10K): buy what's
     -- missing with spare honey ("Buy materials with honey", keeps "Keep honey" in reserve). Never Tickets.
     if f.itemGoalBuyMats ~= false and not dry then
-        local reserve = math.max(0, tonumber(f.itemGoalKeepHoney) or 0) * 1e9
         for _, m in ipairs(missing) do
             local unit = BUY_HONEY[m.k] and honeyPrice(m.k, 1)
             if unit and unit > 0 then
@@ -420,7 +427,7 @@ local function step(dry)
                     local total = honeyPrice(m.k, n)
                     if total and total <= have then
                         if not valid() then return end
-                        local ok,result = pcall(A.buy, m.k, n, "Eggs")
+                        local ok,result = pcall(A.buy, m.k, n, "Eggs", reserve)
                         if not ok or result == false then continue end
                         lines[#lines + 1] = ("bought %dx %s for %s honey"):format(n, m.k, fmtH(total))
                         task.wait(1); st = Hive.stats(0) or st
@@ -468,7 +475,7 @@ local function step(dry)
         end
     end
     -- the goal itself
-    local honeyOk = (plan.honeyNow or 0) >= (plan.honey or 0)
+    local honeyOk = (plan.honey or 0) == 0 or (plan.honeyNow or 0) >= (plan.honey or 0) + routeFloor
     if dry then
         -- nothing to do in a check
     elseif #missing == 0 and #plan.blend == 0 then
@@ -485,7 +492,7 @@ local function step(dry)
         elseif honeyOk then
             local cat = plan.cat or categoryOf(goal)
             if not valid() then return end
-            local ok, res = pcall(A.buy, goal, plan.qty, cat)
+            local ok, res = pcall(A.buy, goal, plan.qty, cat, routeFloor)
             if ok and res ~= false then
                 G.status = "bought " .. goal .. " (" .. tostring(cat) .. ")"
                 hook("Item Goal: bought " .. goal)
@@ -533,7 +540,7 @@ local function step(dry)
             lines[#lines + 1] = ("need %s x%d%s%s"):format(m.k, m.n, src and (src.field and ((target == m and " - target " or " - source ") .. src.field) or "")
                 .. (src.hint and (" - " .. src.hint) or "")
                 .. ((src.disp and (" + " .. table.concat(src.disp, ", "))) or "") .. (src.boss and (" + " .. src.boss) or "") or (BUY_HONEY[m.k] and "" or " - no known source, farm it yourself"),
-                BUY_HONEY[m.k] and " (buying it with honey as it comes in)" or "")
+                BUY_HONEY[m.k] and f.itemGoalBuyMats ~= false and (reserve>0 and " (surplus honey only)" or " (buying with honey)") or "")
         end
     end
     for _, b in ipairs(plan.blend) do lines[#lines + 1] = ("blend %s x%d"):format(b.recipe, b.count) end

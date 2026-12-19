@@ -130,27 +130,31 @@ end
 function R.cost(pack, st)
     for _, part in ipairs(costParts(pack, st) or {}) do if part.Category == "Honey" then return tonumber(part.Amount) end end
 end
--- can we pay right now? returns ok, "what's missing"
+-- Return readiness, what's missing, and the honey to protect once all materials are ready.
 local function afford(pack, st)
     st = st or stats()
     local okReq, req = pcall(function() return require(RS.ItemPackages).CanPurchase(pack, st) end)
     if okReq and req == false then return false, "requirements not met" end
     local parts = costParts(pack, st)
     if not parts or #parts == 0 then return false, "unknown price" end
-    local missing = {}
+    local missing, honey, needsItems = {}, 0, false
     for _, part in ipairs(parts) do
         if not A.allowedCost(part) then return false, "restricted cost" end
         local need = tonumber(part.Amount) or 0
         if part.Category == "Honey" then
-            local have = tonumber(st.Honey) or 0
-            if have < need then missing[#missing + 1] = "honey " .. (need - have) end
+            honey += need
         elseif part.Category == "Eggs" and part.Type then
             local have = A.materials.free(st.Eggs, part.Type)
-            if have < need then missing[#missing + 1] = (need - have) .. " " .. part.Type end
+            if have < need then
+                needsItems = true
+                missing[#missing + 1] = (need - have) .. " " .. part.Type
+            end
         end
     end
-    if #missing > 0 then return false, table.concat(missing, ", ") end
-    return true
+    local balance = tonumber(st.Honey) or 0
+    if honey > balance then table.insert(missing, 1, "honey " .. (honey - balance)) end
+    if #missing > 0 then return false, table.concat(missing, ", "), needsItems and 0 or honey end
+    return true, nil, honey
 end
 local function canBuy(pack, st) return (afford(pack, st)) end
 R.afford = afford
@@ -190,6 +194,37 @@ end
 local EGGS = { "Basic", "Silver", "Gold", "Mythic" }
 local function ownedEgg(st)
     for _, e in ipairs(EGGS) do if (tonumber(st.Eggs and st.Eggs[e]) or 0) > 0 then return e end end
+end
+
+-- A parked recipe can buy jelly every time the balance reaches 1M.
+-- Protect the full price of the next ready purchase, including the short
+-- interval between earning enough honey and the route's next tick.
+local function stepReserve(step, st, goal)
+    if not step then return 0 end
+    local pack, label
+    if step.Type == "Purchase" then
+        label = step.Item
+        pack = R.resolve(label)
+        if not pack or pack.Type == goal or R.owned(label,st) then return 0 end
+    elseif step.Type == "Bees" and R.bees(st) < (tonumber(step.Total) or 0) then
+        if not emptyCell(st) then
+            pack, label = {Category="HiveSlot",Type="Hive Slot"}, "Hive Slot"
+        elseif not ownedEgg(st) then
+            pack, label = {Category="Eggs",Type="Basic"}, "Basic Egg"
+        end
+    end
+    if not pack then return 0 end
+    local _,_,cost = afford({Category=pack.Category,Type=pack.Type,Amount=1},st)
+    return cost or 0, label
+end
+function R.honeyReserve(st, goal)
+    local f = Cfg.flags
+    if not f.routeRun or not f.routeName or f.routeName == "" then return 0 end
+    local name = realName(f.routeName)
+    local steps = R.load(name)
+    if not steps then return 0 end
+    -- R.step may still be zero during a reload or refer to a different route.
+    return stepReserve(steps[tonumber(loadProgress()[name]) or 1], st, goal)
 end
 
 local function fmt(n)
@@ -233,7 +268,10 @@ local function doStep(s, st)
             st = stats()
             if R.owned(item, st) then
                 if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
-                if Cfg.flags.itemGoalByRoute then Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false; pcall(function() req("itemgoals").restore() end) end
+                if Cfg.flags.itemGoalByRoute and Cfg.flags.itemGoal == pack.Type then
+                    Cfg.flags.itemGoalOn, Cfg.flags.itemGoalByRoute = false, false
+                    pcall(function() req("itemgoals").restore() end)
+                end
                 hook("Route: bought " .. item)
                 return true, "bought " .. item
             end
@@ -353,8 +391,12 @@ function R.tick()
                 end
             end
             if R.owned(item, st) then done()
-            elseif pack and afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st) then
-                pcall(A.buy, pack.Type, 1, pack.Category); task.wait(1.5)
+            elseif pack then
+                local ready, _, price = afford({ Category = pack.Category, Type = pack.Type, Amount = 1 }, st)
+                if not ready then continue end
+                local reserve = stepReserve(steps[i], st, pack.Type)
+                if price > 0 and (tonumber(st.Honey) or 0) < reserve + price then continue end
+                pcall(A.buy, pack.Type, 1, pack.Category, reserve); task.wait(1.5)
                 if R.owned(item) then
                     if pack.Category == "Accessory" or pack.Category == "Collector" then pcall(A.equip, pack.Type, pack.Category) end
                     hook("Route: bought " .. item)

@@ -368,7 +368,9 @@ loop(function()
                         if item == "Treat" and have < n and f.questBuyTreats ~= false then
                             questUse(function()
                                 local IP = require(game:GetService("ReplicatedStorage").ItemPackages)
-                                local h0 = tonumber((Hive.stats(0) or {}).Honey) or 0
+                                local initial = Hive.stats(0) or {}
+                                local h0 = tonumber(initial.Honey) or 0
+                                local reserve = f.routeRun and req("route").honeyReserve(initial) or 0
                                 local spent = 0
                                 for _ = 1, math.min(n - have, 100) do
                                     if (getgenv and getgenv().PollenixSID ~= SID) or Core.stopped
@@ -381,7 +383,8 @@ loop(function()
                                         or (tonumber(st2.Honey) or 0) < price * 3 then break end
                                     spent = spent + price
                                     if getgenv and getgenv().PollenixSID ~= SID then break end
-                                    A.buy("Treat", 1, "Eggs"); task.wait(0.3)
+                                    if A.buy("Treat", 1, "Eggs", reserve) == false then break end
+                                    task.wait(0.3)
                                 end
                                 st = Hive.stats(0)
                                 have = tonumber(st and st.Eggs and st.Eggs[Hive.key(item)]) or have

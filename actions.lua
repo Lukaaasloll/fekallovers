@@ -36,14 +36,20 @@ function A.allowedCost(part)
     if part.Category == "Honey" then return true end
     return part.Category == "Eggs" and A.allowedMaterial(part.Type)
 end
-function A.buy(t, amount, cat)
+function A.buy(t, amount, cat, honeyFloor)
     local pack = { Type = t, Amount = amount or 1, Category = cat or "Bundle" }
-    local cost = require(RS.ItemPackages).GetCost(pack, require(RS.ClientStatCache):Get())
+    local st = require(RS.ClientStatCache):Get()
+    local cost = require(RS.ItemPackages).GetCost(pack, st)
     if type(cost) ~= "table" then return false end
     local parts = cost.Category and { cost } or cost
     if #parts == 0 then return false end
-    for _, part in pairs(parts) do if not A.allowedCost(part) then return false end end
-    if not A.materials.permits(parts, 1, require(RS.ClientStatCache):Get().Eggs) then return false end
+    local honey = 0
+    for _, part in pairs(parts) do
+        if not A.allowedCost(part) then return false end
+        if part.Category == "Honey" then honey += tonumber(part.Amount) end
+    end
+    if honeyFloor and honey > 0 and (tonumber(st.Honey) or 0) < honey + honeyFloor then return false end
+    if not A.materials.permits(parts, 1, st.Eggs) then return false end
     return inv("ItemPackageEvent", "Purchase", pack)
 end
 
