@@ -106,6 +106,14 @@ return function(req)
         "Micro-Converter", "Coconut", "Jelly Beans", "Red Balloon", "Honeysuckle", "Soft Wax", "Whirligig",
         "Sunflower Seed", "Pineapple", "Strawberry", "Blueberry", "Snowflake", "Honey"}) do T.items[n] = true end
 
+    -- A picked-up collectible tips over and rises before it fades. It can
+    -- stay fully opaque for another second. Small tilts during landing and
+    -- missing Sparkles (Honey, Moon Charm) must not rule out a live drop.
+    function T.available(part)
+        return part.Parent ~= nil and part.Transparency < 0.95
+            and (part.Name ~= "C" or math.abs(part.Orientation.Z) < 30)
+    end
+
     function T.id(o)
         local d = o and o:FindFirstChild("FrontDecal")
         local tex = d and d.Texture

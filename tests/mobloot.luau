@@ -1,9 +1,11 @@
 -- Run with luau tests/mobloot.luau.
 local build = require("../mobloot")
+local tokens = require("../tokens")()
+tokens.name = function(o) return o.kind end
 local function pos(x, z, y) return {X = x, Y = y or 3, Z = z or 0} end
 local objects, now, player = {}, 0, pos(0)
 local function token(x, kind, z, y)
-    local obj = {Name = "C", Position = pos(x,z,y), Parent = true, Transparency = 0,
+    local obj = {Name = "C", Position = pos(x,z,y), Parent = true, Transparency = 0, Orientation = {Z=0},
         IsA = function(_, k) return k == "BasePart" end, kind = kind}
     table.insert(objects, obj)
     return obj
@@ -22,7 +24,7 @@ setfenv(build, setmetatable({
 }, {__index = getfenv()}))
 local mods = {
     state = {position = function() return player end},
-    tokens = {items = {Blueberry = true, Ticket = true}, name = function(o) return o.kind end},
+    tokens = tokens,
 }
 local start = build(function(k) return mods[k] end)
 local center, size = pos(0), pos(140, 80)
@@ -132,3 +134,35 @@ revoked.collect(function() return canRun end,function(goal)
 end,motion)
 assert(steps==2 and not picked[remaining] and not canRun,"lost movement ownership during retry")
 print("Smart loot passed: proximity alone is not pickup, side retry, landing retarget")
+
+-- Recorded pickup: Honey remained opaque after rotating from 0 to 55 degrees.
+-- By that time the character had already passed the four-stud radius.
+objects, player = {}, pos(0)
+local sweep = start(center,size,"Test")
+sweep.watch(bug,bug,bug)
+local honey, oldAnimation, nextDrop = token(2,"Honey"), token(4,"Ticket"), token(14,"Blueberry")
+oldAnimation.Orientation.Z = 90
+sweep.sample()
+local arrived, cleared = nil, metrics.cleared
+delayed = {at=now+0.16,run=function()
+    player=pos(6.4)
+    honey.Orientation.Z=55
+    honey.Position=pos(2,0,7)
+end}
+local began = now
+sweep.collect(active,function(goal)
+    assert(goal~=oldAnimation.Position,"must not retry a token already rising")
+    if goal==honey.Position then player=pos(0.1)
+    else arrived=now; walk(goal) end
+end,motion)
+assert(honey.Parent and honey.Transparency==0 and picked[nextDrop])
+assert(arrived-began<0.5 and metrics.cleared==cleared+2)
+objects,player={},pos(0)
+local distant=start(center,size,"Test")
+distant.watch(bug,bug,bug)
+local away=token(18,"Ticket")
+distant.sample()
+cleared=metrics.cleared
+distant.collect(active,function() away.Orientation.Z=-90 end,motion)
+assert(metrics.cleared==cleared,"remote pickup must not be credited locally")
+print("Pickup animation passed: opaque Honey, immediate next target, no credit at distance")

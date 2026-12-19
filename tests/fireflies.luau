@@ -1,5 +1,7 @@
 -- Run with luau tests/fireflies.luau. Use a fake workspace and clock.
 local build = require("../fireflies")
+local tokensModule = require("../tokens")()
+tokensModule.name = function(o) return o.kind end
 local function group(children)
     return {GetChildren = function() return children end}
 end
@@ -10,7 +12,7 @@ end
 function mt.__sub(a, b) return v(a.X-b.X, a.Y-b.Y, a.Z-b.Z) end
 local function part(name, x, y)
     return {Name = name, Position = v(x, y or 3, 0), Size = v(60, 2, 60), Parent = true,
-        Transparency = 0, IsA = function(_, class) return class == "BasePart" end}
+        Transparency = 0, Orientation = {Z=0}, IsA = function(_, class) return class == "BasePart" end}
 end
 local lighting = {ClockTime = 13}
 local flies, tokens = {}, {}
@@ -23,7 +25,7 @@ local time, here, trips = 1, v(0, 3, 0), 0
 local deps = {
     state = {position = function() return here end},
     movement = {fly = function(pos) trips += 1; here = pos; return true end},
-    tokens = {name = function(o) return o.kind end, items = {Ticket = true}},
+    tokens = tokensModule,
 }
 setfenv(build, setmetatable({
     game = {GetService = function() return lighting end}, workspace = world,
@@ -95,6 +97,16 @@ tokens[1].kind = "Moon Charm"
 assert(target().part == tokens[1]) -- swarm disappeared during the flight
 F.step(target(), yes, function() deps.movement._gen = 2 end)
 assert(target().part == tokens[1]) -- movement interruption must not blacklist it
+tokens[1].Orientation.Z = 2
+local charm = target()
+assert(charm.part == tokens[1])
+local started = time
+F.step(charm,yes,function() tokens[1].Orientation.Z = 89 end)
+assert(time-started<0.18 and not target().part, "stop tracking the collected Moon Charm")
+F.step(charm,yes,function() error("stale pickup target") end)
+tokens[2] = part("C",245)
+tokens[2].kind = "Moon Charm"
+assert(target().part==tokens[2],"a new charm must remain eligible")
 lighting.ClockTime = 13
 assert(not target())
 lighting.ClockTime = 0

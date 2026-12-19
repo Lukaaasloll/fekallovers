@@ -326,7 +326,7 @@ local function grabLoot(pos, radius, maxTime, box, dropsOnly, walkOnly)
     -- dropsOnly (mob fields): only what the mobs dropped - item tokens that were there within 3 s of the
     -- start. Bee ability tokens keep popping up on a field forever, and chasing them kept us there for
     -- the whole maxTime instead of going back to farming (told by the user)
-    local Tok = dropsOnly and req("tokens")
+    local Tok = req("tokens")
     local born, startAt = {}, os.clock()
     local function isDrop(c)
         if not dropsOnly then return true end
@@ -346,7 +346,7 @@ local function grabLoot(pos, radius, maxTime, box, dropsOnly, walkOnly)
         local best, bd
         for _, c in ipairs(col:GetChildren()) do
             local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
-            if part and (tries[c] or 0) < 3 and part.Transparency < 0.95 and isDrop(c)
+            if part and (tries[c] or 0) < 3 and Tok.available(part) and isDrop(c)
                 and (Vector3.new(part.Position.X - pos.X, 0, part.Position.Z - pos.Z)).Magnitude < radius
                 and (not box or (math.abs(part.Position.X - pos.X) <= box.X / 2 + 3 and math.abs(part.Position.Z - pos.Z) <= box.Z / 2 + 3
                     and math.abs(part.Position.Y - pos.Y) < 12)) then
@@ -369,7 +369,7 @@ local function grabLoot(pos, radius, maxTime, box, dropsOnly, walkOnly)
                 else
                     hum:MoveTo(part.Position)
                     local tw = os.clock()
-                    while best.Parent and os.clock() - tw < 2 do
+                    while best.Parent and Tok.available(part) and os.clock() - tw < 2 do
                         if (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(r2.Position.X, 0, r2.Position.Z)).Magnitude < 3 then break end
                         task.wait(0.03)
                     end

@@ -25,9 +25,6 @@ local function distance(a, b)
 end
 
 local common = {Honey=true,Treat=true,Blueberry=true,Strawberry=true,Pineapple=true,["Sunflower Seed"]=true}
-local function visible(t)
-    return t.Parent and t.Transparency < 0.95
-end
 return function(center, size, field)
     local folder = workspace:FindFirstChild("Collectibles")
     local born, watching, deaths = {}, {}, {}
@@ -57,7 +54,7 @@ return function(center, size, field)
     end
 
     local function matches(token, time)
-        if time == -math.huge or not token.Parent or token.Transparency >= 0.95 then return false end
+        if time == -math.huge or not Tok.available(token) then return false end
         local p = token.Position
         if math.abs(p.Y-center.Y) > 12 or math.abs(p.X-center.X) > size.X/2 + 3
             or math.abs(p.Z-center.Z) > size.Z/2 + 3 then return false end
@@ -74,15 +71,17 @@ return function(center, size, field)
         local function event(key)
             if motion and motion.event then motion.event(field, key) end
         end
+        local lastContact
         local function approach(token, waypoint)
             local limit = math.min(deadline, os.clock() + (waypoint and 0.85 or 2.5))
             local progress, closest, aim = os.clock(), math.huge, nil
-            while active() and os.clock() < limit and visible(token) do
+            while active() and os.clock() < limit do
                 if os.clock() - deaths[#deaths].time < 2.5 then scan(os.clock()) end
                 local p = S.position()
                 if not p or not matches(token,born[token]) then return false end
                 local goal = waypoint or token.Position
                 local remaining = distance(p,goal)
+                if not waypoint and remaining <= 4 then lastContact = os.clock() end
                 if waypoint and remaining < 2.5 then return true end
                 if not aim or distance(goal,aim) > 0.75 or math.abs(goal.Y-aim.Y)>2 then
                     aim = goal
@@ -111,6 +110,7 @@ return function(center, size, field)
             end
             if best then
                 done[best] = true
+                lastContact = nil
                 local name = Tok.name(best)
                 if motion then motion.mark("drop " .. tostring(name or "item"), best.Position) end
                 local hit = motion and motion.blocked(here, best.Position)
@@ -118,7 +118,7 @@ return function(center, size, field)
                 if not active() then return end
                 local p, retried = S.position(), false
                 if not p then return end
-                if visible(best) and not common[name] and motion and motion.side and os.clock()<deadline then
+                if Tok.available(best) and not common[name] and motion and motion.side and os.clock()<deadline then
                     local side = motion.side(p,best.Position,{center,size},true)
                     if side then
                         retried = true
@@ -133,11 +133,12 @@ return function(center, size, field)
                 if not active() then return end
                 p = S.position()
                 if not p then return end
-                -- Disappearing nearby is observable. A despawn at a distance isn't a pickup.
-                if visible(best) then
+                -- At 60 studs/s we may be past the token when its pickup
+                -- animation starts. Still require recent contact or proximity.
+                if Tok.available(best) then
                     if motion then motion.skip(best.Position,hit or "no progress",field) end
                     moveTo(p)
-                elseif distance(p,best.Position) <= 4 then
+                elseif distance(p,best.Position) <= 4 or (lastContact and os.clock()-lastContact <= 0.3) then
                     event("cleared")
                     if retried then event("retryCleared") end
                 end

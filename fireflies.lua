@@ -73,8 +73,8 @@ function F.find(safeField, isToken)
     local held = lastField and lastField.Parent and inside(here,lastField) and lastField
     local drops = (held or next(recent)) and workspace:FindFirstChild("Collectibles")
     for _, token in ipairs(drops and drops:GetChildren() or {}) do
-        if token.Name == "C" and token.Parent and token:IsA("BasePart")
-            and token.Transparency < 0.95 and now >= (ignore[token] or 0) then
+        if token.Name == "C" and token:IsA("BasePart")
+            and Tok.available(token) and now >= (ignore[token] or 0) then
             local name = Tok.name(token)
             if name == "Moon Charm" and held and inside(token.Position,held) then
                 consider(token, held, -300, true)
@@ -106,6 +106,7 @@ function F.step(target, canRun, moveTo)
     local zone, part = target.zone, target.part
     local here = S.position()
     if not here or (part and not part.Parent) or not canRun() then return end
+    if target.drop and not Tok.available(part) then return end
     local pos = part and part.Position or zone.Position
     lastField = zone
     if not inside(here, zone) then
@@ -129,7 +130,7 @@ function F.step(target, canRun, moveTo)
         local retry = attempts[part] or 0
         if retry > 0 then F.moonRetries += 1 end
         local nextMove = 0
-        while canRun() and trip == Move._gen and part.Parent and part.Transparency < 0.95 do
+        while canRun() and trip == Move._gen and Tok.available(part) do
             local now, p = os.clock(), S.position()
             if not p or not inside(p,zone) or not inside(part.Position,zone) then return end
             if now >= deadline then
@@ -147,6 +148,7 @@ function F.step(target, canRun, moveTo)
     end
     moveTo(pos)
     while canRun() and trip == Move._gen and part.Parent and os.clock() < deadline do
+        if target.drop and not Tok.available(part) then break end
         local p = S.position()
         if not p or not inside(p, zone) or (part.Position - pos).Magnitude > 5 then break end
         local dx, dz = p.X - pos.X, p.Z - pos.Z
