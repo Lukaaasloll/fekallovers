@@ -11,6 +11,74 @@ local Combat = req("combat")
 local St = { picked = 0, last = "", skip = {} }
 local function live() return not getgenv or getgenv().PollenixSID == SID end
 
+-- A button press owns one snapshot. Never enqueue newly acquired stickers
+-- or count placed, restricted, inbox or special items as spare copies.
+local function book()
+    local stats=req("actions").getStats()
+    local data=stats and stats.Stickers and stats.Stickers.Book
+    if type(data)~="table" then return nil end
+    local files=require(game.ReplicatedStorage.Stickers.StickerFile)
+    local entries,ids={},{}
+    for _,raw in pairs(data) do
+        local file=files.FromData(table.clone(raw))
+        if file:GetCosmeticType()=="Sticker" and not file:IsSystemSticker()
+            and file:IsPlaced()==false and file:IsOnHive()==false
+            and file:IsInInbox()==false and file:IsTradeRestricted()==false then
+            local id,name=file:GetIDString(),file:GetTypeName()
+            if not id or not name or name=="" or ids[id] then return nil end
+            ids[id]=true
+            table.insert(entries,{id=id,name=name,file=file})
+        end
+    end
+    return entries
+end
+local function discard()
+    local menu=require(game.ReplicatedStorage.Gui.StickerMenus.StickerBookMenu)
+    local entries=assert(book())
+    local keep,removed={},0
+    for _,item in ipairs(entries) do
+        local first=keep[item.name]
+        if not first then
+            keep[item.name]=item.id
+        else
+            if not live() then break end
+            local fresh,retained
+            for _,other in ipairs(assert(book())) do
+                if other.name==item.name then
+                    if other.id==first then retained=true end
+                    if other.id==item.id then fresh=other.file end
+                end
+            end
+            if not retained or not fresh then return "Book changed. Stopped." end
+            -- Let the native book handle any required confirmation. A timeout
+            -- or a declined prompt must never trigger the next discard.
+            menu.PromptDiscard(fresh)
+            local confirmed=false
+            for _=1,60 do
+                task.wait(0.25)
+                if not live() then return "Stopped." end
+                local remaining=assert(book())
+                local found,saved=false,false
+                for _,other in ipairs(remaining) do
+                    if other.id==item.id then found=true end
+                    if other.id==first then saved=true end
+                end
+                if not found and saved and #remaining==#entries-removed-1 then confirmed=true; break end
+            end
+            if not confirmed then return "Discard not confirmed. Stopped." end
+            removed+=1
+        end
+    end
+    return removed==0 and "No spare stickers found." or ("Discarded %d duplicate stickers."):format(removed)
+end
+function St.discardDuplicates()
+    if St.discarding then return "Already checking stickers." end
+    St.discarding=true
+    local ok,result=pcall(discard)
+    St.discarding=false
+    return ok and result or "Sticker Book unavailable. Stopped."
+end
+
 local function clickable(p)
     local cd = p:FindFirstChildOfClass("ClickDetector")
     return cd and cd.MaxActivationDistance > 0 and cd or nil

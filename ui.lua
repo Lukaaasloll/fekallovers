@@ -314,10 +314,10 @@ divider(nav, UDim2.new(0,1,1,0), UDim2.new(1,0,0,0))
 local brand = make("Frame",{Size=UDim2.new(1,0,0,78),BackgroundTransparency=1,Active=true},nav)
 Vs.mark(brand,35,{Position=UDim2.fromOffset(22,21)})
 make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(66,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=23,TextXAlignment=Enum.TextXAlignment.Left},brand)
-local navList = make("ScrollingFrame",{Size=UDim2.new(1,-26,1,-(78+148)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
+local navList = make("ScrollingFrame",{Name="Sections",Size=UDim2.new(1,-26,1,-(78+98)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
     ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
 make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navList)
-local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,148),Position=UDim2.new(0,13,1,-148),BackgroundTransparency=1},nav)
+local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,96),Position=UDim2.new(0,13,1,-96),BackgroundTransparency=1},nav)
 
 -- CONTENT: page title, search + minimise + close on the right, one scrolling page per section
 local content = make("Frame",{Name="Content",Size=UDim2.new(1,-NAV,1,0),Position=UDim2.fromOffset(NAV,0),BackgroundTransparency=1},win)
@@ -344,29 +344,28 @@ for _,b in ipairs({minBtn,closeBtn,burger}) do
     b.MouseLeave:Connect(function() b.BackgroundTransparency=1 end)
 end
 
--- One scrolling surface per page or dialog. A control is never cloned.
+-- Only one sidebar group is expanded. Every page keeps its own scroll position.
 local NAV_ITEMS = {
-    {"Overview","grid"}, {label="Automation"}, {"Auto Farm","leaf"}, {"Progression","chart"},
-    {"Item Goals","target"}, {"Combat","shield"}, {"Tools","tools"},
+    {"Overview","grid"},{"Auto Farm","leaf"},{"Progression","chart"},{"Item Goals","target"},
+    {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
 }
 local panels = {
-    ["Auto Farm"]={{"Gathering","drop"},{"Planters","planter"},{"Field Events","leaf"},
-        {"Conversion","backpack"},{"Items","toolbox"},{"Auto Face","target"}},
-    Progression={{"Route","route"},{"Quests","quest"},{"Hive","hive"},{"Amulets","amulet"}},
-    ["Item Goals"]={{"Blender","blender"},{"Spend Tickets","box"},{"Dispensers","drop"},{"Shop & Shrine","toolbox"}},
-    Combat={{"Monsters","swords"},{"Special Mobs","shield"},{"Ant Challenge","target"},{"Robo Bear","gear"}},
-    Tools={{"Teleports","pin"},{"Server Hop","cloud"},{"Stickers","sticker"},{"Memory Match","grid"}},
-    Settings={{"Movement","progress"},{"Webhook","webhook"},{"Config","wrench"}},
+    ["Auto Farm"]={"Gathering","Planters","Field Events","Conversion","Items","Auto Face"},
+    Progression={"Route","Quests","Hive","Amulets"},
+    ["Item Goals"]={"Blender","Spend Tickets","Dispensers","Shop & Shrine"},
+    Combat={"Monsters","Special Mobs","Ant Challenge","Robo Bear"},
+    Tools={"Teleports","Server Hop","Stickers","Memory Match"},
+    Settings={"Movement","Webhook","Config"},
 }
-local popup = {owners={}}
+local navTree = {owners={}}
 local pages, navByName = {}, {}
 local current = "Overview"
 local compact, navOpen = false, false
 local scrim
-local function newPage(name, dialog)
-    local top = dialog and 54 or HEAD
+local function newPage(name)
+    local top = HEAD
     local page=make("ScrollingFrame",{Name=name,Size=UDim2.new(1,-(PAD*2-8),1,-(top+16)),Position=UDim2.fromOffset(PAD,top),BackgroundTransparency=1,BorderSizePixel=0,
-        ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},dialog or content)
+        ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},content)
     make("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},page)
     make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
     pages[name]=page
@@ -379,51 +378,76 @@ local function paintNav(rec, on)
     rec.icon.setColor(on and T.accent or T.sub)
     rec.lbl.TextColor3 = on and T.text or T.sub
 end
-local function showPage(name)
+local function showPage(name,toggle)
     if not pages[name] then return end
-    local parent = popup.owners[name]
-    current = parent or name
-    for n,p in pairs(pages) do p.Visible=(n==current or n==name) end
-    header.Text=current
-    popup.cover.Visible=parent~=nil
-    popup.title.Text=parent and name or ""
-    for n,rec in pairs(navByName) do paintNav(rec, n==current) end
-    if compact and navOpen then navOpen=false; nav.Visible=false; if scrim then scrim.Visible=false end end
-end
-local function navButton(parent, name, icon, order)
-    local btn=make("TextButton",{Size=UDim2.new(1,0,0,39),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0,LayoutOrder=order},parent)
-    corner(btn,9)
-    local ring=make("UIStroke",{Color=T.accent,Transparency=0.82,Thickness=1,Enabled=false,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},btn)
-    local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(14,10.5))
-    local lbl=make("TextLabel",{Size=UDim2.new(1,-50,1,0),Position=UDim2.fromOffset(45,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},btn)
-    local rec={btn=btn,ring=ring,icon=ic,lbl=lbl,name=name}
-    navByName[name]=rec
-    btn.MouseEnter:Connect(function() if current~=name then btn.BackgroundTransparency=0.965 end end)
-    btn.MouseLeave:Connect(function() if current~=name then btn.BackgroundTransparency=1 end end)
-    btn.MouseButton1Click:Connect(function() showPage(name) end)
-    return rec
-end
-for i,it in ipairs(NAV_ITEMS) do
-    if it.label then
-        local l=make("TextLabel",{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1,Text=it.label:upper(),TextColor3=Vs.hex("89869F"),Font=FONTB,TextSize=10,
-            TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom,LayoutOrder=i},navList)
-        make("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingBottom=UDim.new(0,5)},l)
-    else
-        navButton(navList,it[1],it[2],i)
-        newPage(it[1])
+    current=name
+    local parent=navTree.owners[name] or name
+    local expand=panels[parent] and parent or nil
+    if toggle and navTree.open==name then expand=nil end
+    navTree.open=expand
+    header.Text=navTree.owners[name] and (parent.." / "..name) or name
+    for n,p in pairs(pages) do p.Visible=(n==name) end
+    for n,rec in pairs(navByName) do
+        paintNav(rec,n==parent)
+        if rec.arrow then
+            local open=n==expand
+            tw(rec.arrow,.16,{Rotation=open and 180 or 0})
+            tw(rec.group,.18,{Size=UDim2.new(1,0,0,39+(open and #panels[n]*30+4 or 0))})
+            for key,child in pairs(rec.children) do
+                child.TextColor3=key==name and T.accent or T.sub
+                child.BackgroundTransparency=key==name and 0.3 or 1
+            end
+        end
+    end
+    -- Bring expanded rows into view, including when opening Settings at the bottom.
+    task.delay(.2,function()
+        if current~=name or not gui.Parent then return end
+        local group=navByName[parent].group
+        local top=(group.AbsolutePosition.Y-navList.AbsolutePosition.Y)/uiScale.Scale
+        local bottom=top+(group.AbsoluteSize.Y-navList.AbsoluteSize.Y)/uiScale.Scale
+        local delta=math.min(0,top)+math.max(0,bottom)
+        if math.abs(delta)>1 then navList.CanvasPosition=Vector2.new(0,math.max(0,navList.CanvasPosition.Y+delta)) end
+    end)
+    if compact and navOpen and not (toggle and expand) then
+        navOpen=false; nav.Visible=false; if scrim then scrim.Visible=false end
     end
 end
-navButton(navBottom,"Settings","gear",1).btn.Position=UDim2.fromOffset(0,0)
-newPage("Settings")
-divider(navBottom,UDim2.new(1,-8,0,1),UDim2.fromOffset(4,52))
+local function navButton(name, icon, order)
+    local group=make("Frame",{Name=name,Size=UDim2.new(1,0,0,39),BackgroundTransparency=1,ClipsDescendants=true,LayoutOrder=order},navList)
+    local btn=make("TextButton",{Name="Header",Size=UDim2.new(1,0,0,39),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0},group)
+    corner(btn,9)
+    local ring=make("UIStroke",{Color=T.accent,Transparency=0.82,Thickness=1,Enabled=false,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},btn)
+    local ic=drawIcon(btn,icon,17,T.sub,UDim2.fromOffset(10,11))
+    local lbl=make("TextLabel",{Size=UDim2.new(1,-60,1,0),Position=UDim2.fromOffset(35,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},btn)
+    local rec={btn=btn,ring=ring,icon=ic,lbl=lbl,group=group,children={}}
+    navByName[name]=rec
+    newPage(name)
+    if panels[name] then
+        rec.arrow=drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-23,0,12)).frame
+        for i,key in ipairs(panels[name]) do
+            navTree.owners[key]=name
+            newPage(key)
+            local child=make("TextButton",{Name=key,Size=UDim2.new(1,-22,0,28),Position=UDim2.fromOffset(20,42+(i-1)*30),
+                BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=key,Font=FONT,TextSize=13,TextColor3=T.sub,
+                TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0},group)
+            corner(child,7)
+            make("UIPadding",{PaddingLeft=UDim.new(0,14)},child)
+            rec.children[key]=child
+            child.Activated:Connect(function() showPage(key) end)
+        end
+    end
+    btn.Activated:Connect(function() showPage(name,true) end)
+end
+for i,it in ipairs(NAV_ITEMS) do navButton(it[1],it[2],i) end
+divider(navBottom,UDim2.new(1,-8,0,1),UDim2.fromOffset(4,12))
 -- profile: initial in a circle, name (or the anonymous name), hive colour; the dot shows whether it farms
-local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,74),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
+local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,32),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
 corner(avatar,17)
 local avLetter = make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",TextColor3=Vs.hex("DFCFFF"),Font=FONTB,TextSize=14},avatar)
 local liveDot = make("Frame",{Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-9,1,-9),BackgroundColor3=Vs.C.live,BorderSizePixel=0},avatar)
 corner(liveDot,5); make("UIStroke",{Color=T.nav,Thickness=2},liveDot)
-local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,74),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
-local profSub = make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(51,93),BackgroundTransparency=1,Text="",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,32),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local profSub = make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(51,51),BackgroundTransparency=1,Text="",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
 local function shownName()
     if Cfg.flags.anonmode then
         local n=Cfg.flags.anonname
@@ -442,45 +466,6 @@ task.spawn(function()
     end
 end)
 
--- The overlay sits below search and above the current page. Closing a
--- dialog preserves both scroll positions and the parent navigation state.
-do
-    local cover=make("TextButton",{Name="PanelOverlay",Size=UDim2.new(1,0,1,-HEAD),Position=UDim2.fromOffset(0,HEAD),
-        BackgroundColor3=Vs.hex("070610"),BackgroundTransparency=0.28,Text="",BorderSizePixel=0,
-        AutoButtonColor=false,Visible=false,ZIndex=7},content)
-    popup.cover=cover
-    corner(cover,18)
-    local dialog=make("Frame",{Name="Dialog",Active=true,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
-        Size=UDim2.new(1,-94,1,-46),BackgroundColor3=T.panel,BorderSizePixel=0,ZIndex=2},cover)
-    corner(dialog,16); stroke(dialog,T.stroke)
-    popup.title=make("TextLabel",{Name="Title",Size=UDim2.new(1,-88,0,52),Position=UDim2.fromOffset(PAD,0),
-        BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=18,TextXAlignment=Enum.TextXAlignment.Left},dialog)
-    local close=make("TextButton",{Name="Dismiss",Size=UDim2.fromOffset(28,28),Position=UDim2.new(1,-44,0,12),
-        BackgroundColor3=T.panel2,Text="",BorderSizePixel=0},dialog)
-    corner(close,8); drawIcon(close,"close",16,T.sub,UDim2.fromOffset(6,6))
-    local function dismiss() showPage(current) end
-    close.Activated:Connect(dismiss)
-    cover.Activated:Connect(dismiss)
-    for parent,list in pairs(panels) do
-        local columns = #list%3==0 and 3 or 2
-        local grid=make("Frame",{Name="Panels",BackgroundTransparency=1,LayoutOrder=-10,
-            Size=UDim2.new(1,0,0,math.ceil(#list/columns)*48-8)},pages[parent])
-        make("UIGridLayout",{CellPadding=UDim2.fromOffset(8,8),CellSize=UDim2.new(1/columns,-8,0,40),
-            SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=columns},grid)
-        for i,item in ipairs(list) do
-            local name=item[1]
-            popup.owners[name]=parent
-            newPage(name,dialog)
-            local tile=make("TextButton",{Name=name,LayoutOrder=i,BackgroundColor3=T.panel2,Text="",BorderSizePixel=0},grid)
-            corner(tile,9); stroke(tile,T.stroke)
-            drawIcon(tile,item[2],17,T.accent,UDim2.fromOffset(12,11))
-            make("TextLabel",{Size=UDim2.new(1,-64,1,0),Position=UDim2.fromOffset(38,0),BackgroundTransparency=1,
-                Text=name,TextColor3=T.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},tile)
-            drawIcon(tile,"expand",13,T.sub,UDim2.new(1,-26,0,13))
-            tile.Activated:Connect(function() showPage(name) end)
-        end
-    end
-end
 local function addTab(name)
     return assert(pages[name], "Unknown page: "..name)
 end
@@ -699,7 +684,7 @@ local function drawResults()
         local b=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=Vs.hex("302843"),BackgroundTransparency=(i==sel) and 0 or 1,Text="",AutoButtonColor=false,LayoutOrder=i,ZIndex=11},results)
         corner(b,8)
         make("TextLabel",{Size=UDim2.new(1,-20,0,16),Position=UDim2.fromOffset(10,3),BackgroundTransparency=1,Text=nice(h.text),TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=12},b)
-        make("TextLabel",{Size=UDim2.new(1,-20,0,14),Position=UDim2.fromOffset(10,19),BackgroundTransparency=1,Text=(popup.owners[h.page] and popup.owners[h.page].." / " or "")..h.page..(h.group and (" \u{203A} "..h.group) or ""),TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=12},b)
+        make("TextLabel",{Size=UDim2.new(1,-20,0,14),Position=UDim2.fromOffset(10,19),BackgroundTransparency=1,Text=(navTree.owners[h.page] and navTree.owners[h.page].." / " or "")..h.page..(h.group and (" \u{203A} "..h.group) or ""),TextColor3=T.sub,Font=FONT,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=12},b)
         b.MouseEnter:Connect(function() sel=i; for _,o in ipairs(results:GetChildren()) do if o:IsA("TextButton") then o.BackgroundTransparency=(o.LayoutOrder==sel) and 0 or 1 end end end)
         b.MouseButton1Down:Connect(function() goTo(h) end)
     end
@@ -732,11 +717,9 @@ bind(UIS.InputBegan,function(i,gp)
         elseif i.KeyCode==Enum.KeyCode.Escape then closeSearch() end
         return
     end
-    if popup.cover.Visible and i.KeyCode==Enum.KeyCode.Escape and not UIS:GetFocusedTextBox() then showPage(current); return end
     if gp then return end   -- typing in another box / Roblox chat: hands off
     if i.KeyCode==Enum.KeyCode.K and (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then
         if mode~="open" then setMode("open") end
-        if popup.cover.Visible then showPage(current) end
         searchBox:CaptureFocus()
     end
 end)
@@ -1986,6 +1969,14 @@ end
 -- STICKERS
 do
 local pSt=addTab("Stickers","sticker")
+section(pSt,"Sticker Book")
+local discardInfo=info(pSt,"One pass through the book. Keeps one of each type and skips placed or restricted stickers. Discarding is permanent.")
+button(pSt,"Discard Duplicate Stickers",function()
+    local stickers=req("stickers")
+    if stickers.discarding then return end
+    discardInfo.Text="Checking the book. Confirm any Sticker Book prompts in game."
+    discardInfo.Text=stickers.discardDuplicates()
+end)
 section(pSt,"Sticker Stack")
 local lStack=info(pSt,"Stack: \u{2014}")
 task.spawn(function()
