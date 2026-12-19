@@ -123,3 +123,27 @@ assert(B.due(0),"use elapsed blessing time on cold start")
 amount=0
 assert(not B.due(0))
 print("Balloon passed: adjacent hives, missing ownership, cooldown, stall, progress, timeout and interruption")
+session={}
+amount=250
+flags.balloonAt=120
+local expires=now+190
+local reads=0
+mods.state.blessingAge=function() reads+=1; return 3600-(expires-now) end
+B=reload()
+assert(not B.due(0) and B.remaining()==190)
+now+=3
+assert(B.remaining()==187 and reads==1)
+now+=7
+assert(B.due(0) and B.remaining()==180,"leave three minutes for the return trip")
+B.finish("empty")
+now+=10
+assert(not reload().due(0),"do not revisit the same expiring blessing")
+expires=now+3600
+now+=10
+assert(not B.due(0) and B.remaining()==3590,"track a refreshed blessing")
+now+=3420
+assert(B.due(0),"the new blessing has its own deadline")
+mods.state.blessingAge=function() return nil end
+now+=10
+assert(B.remaining()==nil and not B.due(0),"missing tile uses the configured interval")
+print("Balloon deadline passed: refresh, cache, emergency visit, missing tile")

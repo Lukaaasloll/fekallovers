@@ -100,10 +100,10 @@ local function randPoint(center, size)
     return Vector3.new(center.X - size.X / 2 + math.random() * size.X, center.Y, center.Z - size.Z / 2 + math.random() * size.Z)
 end
 
--- beecon IsToken: Orientation.Z==0, Sparkles, Name "C", BasePart
+-- Item drops can lack Sparkles. Reject the pickup animation instead.
 local function isToken(o)
-    return o ~= nil and o.Parent ~= nil and o:IsA("BasePart") and o.Name == "C"
-        and o.Orientation.Z == 0 and o:FindFirstChild("Sparkles") ~= nil
+    return o ~= nil and o.Name == "C" and o:IsA("BasePart") and Tok.available(o)
+        and (o:FindFirstChild("Sparkles") ~= nil or Tok.items[Tok.name(o)] == true)
 end
 
 local MAXDIST = 100   -- beecon collect range
@@ -114,16 +114,17 @@ local function moveTo(pt)
 end
 
 -- beecon farm(): walk to a collectible until collected (within ~4 studs or it's gone)
-local function farm(o, loose)
+local function farm(o, loose, timeout)
+    local gen = Move._gen
     moveTo(o.Position)
     local t0 = os.clock()
-    while live() do
+    while live() and not Core.paused and not Core.converting and not Combat.busy and not Move.travelGen and Move._gen==gen do
         if not (o and o.Parent and (loose or isToken(o))) then break end
         local p = S.position(); if not p then break end
         pcall(A.collect)
         if (o.Position - p).Magnitude <= 4 then break end
-        if os.clock() - t0 > 6 then break end
-        task.wait()
+        if os.clock() - t0 > (timeout or 6) then break end
+        task.wait(0.06)
     end
 end
 
@@ -131,6 +132,8 @@ end
 -- so mid-pattern we only detour for valuable tokens close by (Tok.worth); when the bag is full
 -- (Farm In Field When Full) everything nearby is fair game
 local DETOUR = 30
+local cooldown = setmetatable({}, {__mode="k"})
+local nextDetour = 0
 
 local function sortedTokens(list, p, all)
     local out = {}
@@ -138,12 +141,11 @@ local function sortedTokens(list, p, all)
         local n = Tok.name(o)
         local d = (o.Position - p).Magnitude
         if not (n == "Honey" and Cfg.flags.ignorehoney) then
-            local w = n and Tok.worth[n] or 0
-            if n and Tok.boost and Tok.boost[n] then w = math.max(w, Tok.boost[n]) end  -- Item Goal needs it
+            local w = Tok.priority(n)
             if o.Name ~= "C" then w = math.max(w, 50) end  -- duped token (already filtered)
             if all and d <= MAXDIST then
                 out[#out + 1] = { o = o, w = w, d = d }
-            elseif w > 0 and d <= DETOUR then
+            elseif not all and w > 100 and d <= DETOUR and os.clock() >= (cooldown[o] or 0) then
                 out[#out + 1] = { o = o, w = w, d = d }
             end
         end
@@ -170,6 +172,10 @@ end
 
 -- collect all nearby tokens in the field (beecon collectToken)
 local function collectNearby(all)
+    if not all then
+        if os.clock()<nextDetour or not Core._fieldBox then return end
+        nextDetour = os.clock() + (Cfg.flags.savecpu and 1.5 or 0.8)
+    end
     local col = workspace:FindFirstChild("Collectibles"); if not col then return end
     local p = S.position(); if not p then return end
     local list = {}
@@ -182,12 +188,18 @@ local function collectNearby(all)
         return math.abs(o.Position.X - c.X) <= sz.X / 2 + 2 and math.abs(o.Position.Z - c.Z) <= sz.Z / 2 + 2
             and math.abs(o.Position.Y - c.Y) < 12
     end
-    for _, o in ipairs(col:GetChildren()) do if isToken(o) and inBox(o) then list[#list + 1] = o end end
-    for _, o in ipairs(dupedTokens()) do list[#list + 1] = o end
+    for _, o in ipairs(col:GetChildren()) do
+        if o:IsA("BasePart") and inBox(o) and (all or (o.Position-p).Magnitude<=DETOUR) and isToken(o) then
+            list[#list + 1] = o
+        end
+    end
+    if all then for _, o in ipairs(dupedTokens()) do if inBox(o) then list[#list + 1] = o end end end
+    local gen = Move._gen
     for _, t in ipairs(sortedTokens(list, p, all)) do
-        if not live() then return end
-        if t.o.Parent then
-            farm(t.o, t.o.Name ~= "C")
+        if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or gen~=Move._gen then return end
+        if t.o.Parent and (t.o.Name ~= "C" or Tok.available(t.o)) then
+            farm(t.o, t.o.Name ~= "C", not all and 1.6 or nil)
+            if not all then cooldown[t.o] = os.clock()+3; return end
             if S.bagFull(Cfg.convertAt) then return "full" end
         end
     end
@@ -672,6 +684,7 @@ local function walkStep(pt)
     local t0 = os.clock()
     local lastThreat = 0
     local anchor, moved, stage, sideUntil = nil, t0, 0, nil
+    local stalledAt
     while live() and Move._gen == trip and not Core.converting and not Move.travelGen do
         local p = S.position(); if not p then break end
         if Core.roboRound and projDodge and os.clock() < projDodge.untilT then
@@ -704,6 +717,7 @@ local function walkStep(pt)
             elseif not sideUntil and now - moved > 1.2 then
                 moved, stage = now, stage + 1
                 if stage == 1 then
+                    stalledAt = now-stationary
                     Motion.stall(field, p)
                     Motion.incident("pattern stalled", pt)
                     local side = Motion.side(p, pt, Core._fieldBox)
@@ -722,7 +736,10 @@ local function walkStep(pt)
         end
         task.wait(0.08)
     end
-    if stage > 0 then Motion.event(field, outcome) end
+    if stalledAt then
+        Motion.event(field, outcome)
+        Motion.event(field, "recoverySeconds", os.clock()-stalledAt)
+    end
     Motion.mark(nil)
 end
 
@@ -1022,7 +1039,10 @@ function Core.run()
                     walkStep(pt)
                     if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen ~= trip then break end
                     if not Core.roboRound and Motion.threat(fld) then break end
-                    -- no token chasing mid-pattern: the pattern itself picks tokens up
+                    if not Core.roboRound and not Combat.antPlaying and not S.bagFull(Cfg.convertAt) then
+                        collectNearby(false)
+                        if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen~=trip then break end
+                    end
                     collectBubbles(center, size) -- bubbles inside this field only
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
                     if S.bagFull(Cfg.convertAt) then break end
@@ -1055,7 +1075,11 @@ function Core.run()
                     continue
                 end
                 if Move.rec then pcall(Move.rec, ("farm -> field %s"):format(tostring(fld))) end
-                Move.tweenTo(center + off)
+                if not Move.tweenTo(center + off) then
+                    -- Let other tasks take over instead of restarting a failed trip every frame.
+                    task.wait(2)
+                    continue
+                end
             end
             -- extra actives from config (the sprinkler is handled above): at most once a minute each.
             -- Before: every 0.2 s farm tick fired "Sprinkler Builder" again = the sprinkler spam.

@@ -22,6 +22,41 @@ function Q.publishField(core, field, goo, ready)
     core.questField, core.gooField, core.questFieldReady = field, goo, ready
 end
 
+-- Only score reachable, named candidates. A colour task can share a field
+-- with a location task when that field actually grows the requested colour.
+function Q.choose(goals, current, itemField, inspect)
+    local best, seen = nil, {}
+    for _,candidate in ipairs(goals) do
+        local field = candidate.field
+        if seen[field] then continue end
+        seen[field] = true
+        local distance, colours = inspect(field)
+        if not distance then continue end
+        local row = {field=field, distance=distance, count=0, preferred=false}
+        for _,goal in ipairs(goals) do
+            if goal.field==field or (goal.colour and colours[goal.colour]) then
+                row.count+=1
+                if goal.goo then row.goo=field end
+                if not row.task or (goal.preferred and not row.preferred) then row.task=goal.desc end
+                if goal.preferred then row.preferred=true end
+            end
+        end
+        -- Finish an active field before travelling again, unless the user
+        -- picked an NPC whose tasks cannot progress here.
+        local function better()
+            if not best then return true end
+            if row.preferred~=best.preferred then return row.preferred end
+            if field==current or best.field==current then return field==current end
+            if row.count~=best.count then return row.count>best.count end
+            if field==itemField or best.field==itemField then return field==itemField end
+            if distance~=best.distance then return distance<best.distance end
+            return field<best.field
+        end
+        if better() then best=row end
+    end
+    if best then return best.field,best.goo,best.task end
+end
+
 -- On resume, let the existing reader choose a field before walking to the
 -- default one. A completed scan with no field is a valid result too.
 function Q.awaitField(core, flags, live)

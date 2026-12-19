@@ -304,7 +304,7 @@ local W, H, NAV, HEAD, PAD = Vs.window.X, Vs.window.Y, Vs.rail, 68, 23
 local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
     AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
 corner(win,19); stroke(win,hex("414259"))
-Vs.veil(win,gui,.31)
+Vs.veil(win,gui,.31,Cfg)
 local uiScale = make("UIScale", {}, win)
 
 -- NAVIGATION COLUMN: the VM mark + Vesper on top, the pages in two groups, Settings and your profile at the bottom
@@ -360,6 +360,16 @@ local panels = {
 local navTree = {owners={},anchors={}}
 local pages, navByName = {}, {}
 local current = "Overview"
+navTree.watch,navTree.refresh=Vs.refreshers()
+do
+    local function refresh()
+        if gui.Enabled and win.Visible then navTree.refresh(pages[navTree.owners[current] or current]) end
+    end
+    win:GetPropertyChangedSignal("Visible"):Connect(refresh)
+    task.spawn(function()
+        while gui.Parent do refresh(); task.wait(0.5) end
+    end)
+end
 local compact, navOpen = false, false
 local scrim
 local function selectSection(name,key)
@@ -409,6 +419,7 @@ local function showPage(name,toggle)
     navTree.open=expand
     header.Text=parent
     for _,p in pairs(pages) do p.Visible=(p==page) end
+    navTree.refresh(page)
     local anchor=navTree.anchors[name]
     if anchor then
         task.spawn(function()
@@ -648,12 +659,17 @@ end)
 -- the dot breathes while it farms, grey when the farm is off
 do
     local t0 = os.clock()
-    bind(game:GetService("RunService").RenderStepped, function()
-        if not mini.Visible then return end
-        local on = Core.farmOn or Core.running
-        local p = on and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
-        miniDot.BackgroundColor3 = Core.stopped and Vs.hex("D65C5C") or (on and Vs.C.live or Vs.hex("6E6C80"))
-        miniDot.Size = UDim2.fromOffset(8 + p * 2, 8 + p * 2)
+    task.spawn(function()
+        while mini.Parent do
+            local animate = mini.Visible and gui.Enabled and not Cfg.flags.savecpu
+            if mini.Visible and gui.Enabled then
+                local on = Core.farmOn or Core.running
+                local p = on and animate and (0.5 + 0.5 * math.sin((os.clock() - t0) * 3.2)) or 0
+                miniDot.BackgroundColor3 = Core.stopped and Vs.hex("D65C5C") or (on and Vs.C.live or Vs.hex("6E6C80"))
+                miniDot.Size = UDim2.fromOffset(8 + p * 2, 8 + p * 2)
+            end
+            task.wait(animate and 1/15 or 0.5)
+        end
     end)
 end
 
@@ -867,16 +883,23 @@ local function toggle(page,text,default,cb,get)
         if cb then task.spawn(cb,st) end
     end)
     if get then
-        task.spawn(function()
-            while r.Parent do
-                local real=get() and true or false
-                if real~=st then st=real; show(st) end
-                task.wait(0.5)
-            end
+        navTree.watch(r,function()
+            local real=get() and true or false
+            if real~=st then st=real; show(st) end
         end)
     end
     return r
 end
+bind(UIS.InputChanged,function(i)
+    if navTree.drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i==navTree.touch) then
+        navTree.drag(i.Position.X)
+    end
+end)
+bind(UIS.InputEnded,function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 or i==navTree.touch then
+        navTree.drag,navTree.touch=nil,nil
+    end
+end)
 local function slider(page,text,min,max,default,cb,get)
     local r,t=baseRow(page,56); t.Text=text; t.Size=UDim2.new(1,-120,0,36)
     local val=make("TextBox",{Size=UDim2.fromOffset(70,24),Position=UDim2.new(1,-86,0,6),BackgroundColor3=T.panel2,BackgroundTransparency=.28,Text=tostring(default),
@@ -888,7 +911,6 @@ local function slider(page,text,min,max,default,cb,get)
     corner(fill,2); grad(fill,T.accent2,T.accent,0)
     local thumb=make("Frame",{Size=UDim2.fromOffset(12,12),Position=UDim2.new(1,-6,.5,-6),BackgroundColor3=T.text,BorderSizePixel=0},fill)
     corner(thumb,6); stroke(thumb,T.accent2,2)
-    local drag=false
     local last=tonumber(default) or min
     local function set(px) local rel=math.clamp((px-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1); local v=math.floor(min+(max-min)*rel+0.5); last=v; fill.Size=UDim2.new((v-min)/(max-min),0,1,0); val.Text=tostring(v); if cb then task.spawn(cb,v) end end
     val.FocusLost:Connect(function()
@@ -900,17 +922,17 @@ local function slider(page,text,min,max,default,cb,get)
         if cb then task.spawn(cb,v) end
     end)
     local b=make("TextButton",{Size=UDim2.new(1,0,0,20),Position=UDim2.new(0,0,1,-20),BackgroundTransparency=1,Text=""},r)
-    b.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=true; set(i.Position.X) end end)
-    b.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=false end end)
-    UIS.InputChanged:Connect(function(i) if drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then set(i.Position.X) end end)
+    b.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            navTree.drag,navTree.touch=set,i.UserInputType==Enum.UserInputType.Touch and i or nil
+            set(i.Position.X)
+        end
+    end)
     if get then  -- follow the stored value (presets change it from code)
-        task.spawn(function()
-            while r.Parent do
-                local v=tonumber(get())
-                if v and not drag and not val:IsFocused() and val.Text~=tostring(v) then
-                    v=math.clamp(v,min,max); last=v; val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
-                end
-                task.wait(0.5)
+        navTree.watch(r,function()
+            local v=tonumber(get())
+            if v and navTree.drag~=set and not val:IsFocused() and val.Text~=tostring(v) then
+                v=math.clamp(v,min,max); last=v; val.Text=tostring(v); fill.Size=UDim2.new((v-min)/(max-min),0,1,0)
             end
         end)
     end
@@ -1305,7 +1327,7 @@ local function inlineSwitch(xScale,xOff,text,get,set)
     end
     show(get() and true or false)
     holder.MouseButton1Click:Connect(function() local v=not st; show(v); task.spawn(set,v) end)
-    task.spawn(function() while holder.Parent do local r=get() and true or false; if r~=st then show(r) end task.wait(0.5) end end)
+    navTree.watch(holder,function() local r=get() and true or false; if r~=st then show(r) end end)
 end
 inlineSwitch(0.52,0,"Auto Farm",function() return Core.farmOn end,function(v) if Core.stopped and v then return end Core.toggle(v) end)
 inlineSwitch(0.76,0,"Auto Quest",function() return Cfg.flags.autoquests end,function(v) Cfg.flags.autoquests=v end)
@@ -1328,6 +1350,9 @@ task.spawn(function()
     while hero.Parent do
         tick=tick+1
         if syncWave then syncWave() end
+        -- Keep the ten-second honey history intact while the dashboard is hidden.
+        local visible = win.Visible and gui.Enabled and pHome.Visible
+        if not visible and os.clock()-lastSample<10 then task.wait(1); continue end
         -- hero
         local tag,col,title,sub=heroState()
         eyebrow.Text=tag; eyebrow.TextColor3=col; eyeDot.BackgroundColor3=col
@@ -1365,7 +1390,7 @@ task.spawn(function()
         end
         mRate.Text=rates[#rates] and short(rates[#rates]) or "\u{2014}"
         -- route / progression + item goal
-        if tick%2==0 then
+        if visible and tick%2==0 then
             pcall(function()
                 local bees,slots=0,0
                 if Prog then pcall(function() bees=Prog.beeCount() end) end
@@ -1441,7 +1466,7 @@ local statLbl=label(pHome,"\u{2014}"); statLbl.Size=UDim2.new(1,0,0,0); statLbl.
 task.spawn(function()
     while statLbl.Parent do
         lSession.Text="Session: "..hms(os.clock()-t0)
-        if Stats and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
+        if Stats and win.Visible and pHome.Visible and statLbl.Visible then pcall(function() statLbl.Text=table.concat(Stats.lines(),"\n") end) end
         task.wait(5)
     end
 end)
@@ -2302,7 +2327,16 @@ toggle(pSet,"Convert Honey",Cfg.autoConvert,function(on) Cfg.autoConvert=on end)
 slider(pSet,"Convert Honey At",50,100,math.floor(Cfg.convertAt*100),function(v) Cfg.convertAt=v/100 end)
 ft(pSet,"Convert Hive Balloon","convballoon")
 ft(pSet,"Use Honey Wreath When Converting","honeywreath")
-fs(pSet,"Convert Balloon Every (minutes)",1,120,30,"balloonAt")
+do
+    local title="Convert Balloon Every (minutes)"
+    local row=fs(pSet,title,1,120,30,"balloonAt")
+    local caption=row:FindFirstChildOfClass("TextLabel")
+    local balloon=req("balloon")
+    navTree.watch(caption,function()
+        local left=Cfg.flags.convballoon and balloon.remaining()
+        caption.Text=left and ("%s     •     Blessing %d:%02d"):format(title,math.floor(left/60),left%60) or title
+    end)
+end
 fs(pSet,"Farm In Field When Full (seconds)",0,60,15,"farmWhenFull")
 dropdown(pSet,"Default Mask",{"None","Diamond Mask","Gummy Mask","Demon Mask","Bubble Mask","Fire Mask","Honey Mask","Marshmallow Mask","Cool Mask","Rad Mask"},Cfg.flags.defaultMask,function(v) Cfg.flags.defaultMask=v end)
 dropdown(pSet,"Default Tool",{"Scooper","Rake","Scythe","Spinner","Petal Wand","Dark Scythe","Tide Popper","Gummybearjitsu","Porcelain Petal Wand","Bubble Wand","Golden Rake"},Cfg.flags.defaultTool,function(v) Cfg.flags.defaultTool=v end)

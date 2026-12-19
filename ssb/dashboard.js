@@ -37,8 +37,14 @@ function nightView(data) {
   const table = (labels,rows)=>`<table><thead><tr>${labels.map(l=>`<th>${esc(l)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v??0)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const sum = k=>fields.reduce((total,[,row])=>total+(row[k]||0),0);
+  const routes = n.walk?.routes || {};
+  const recovery = Math.round(sum("recoverySeconds") + (routes.seconds||0));
   const detailPanels = n.diagnostics ? `<section class="panel">
     <h2>Field movement</h2>
+    ${pair("Gather + convert",(share(n,"G")+share(n,"C")).toFixed(1)+"%","mint")}
+    ${pair("Movement recovery",durationLabel(recovery))}
+    ${pair("Walk routes · recovered / failed",`${routes.recovered||0} / ${routes.failed||0}`)}
+    <p class="muted">Recovery time is already included in activity totals.</p>
     ${fields.length ? table(["Field","Rerouted","Stalled","Recovered","Abandoned","Interrupted","Skipped drops"],
       fields.map(([field,m])=>[field,m.adjusted,m.attempts,m.recovered,m.abandoned,m.interrupted,m.skipped])) :
       '<p class="muted">No movement incidents or mob drops recorded.</p>'}

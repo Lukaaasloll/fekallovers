@@ -199,6 +199,7 @@ local function questTasksData()
         end
     end
     -- Auto Quest Priority: the chosen NPC's tasks come first (the farm picks the first task it can do)
+    prioOut.preferred = #prioOut
     for i, d in ipairs(out) do prioOut[#prioOut + 1] = d end
     return prioOut
 end
@@ -269,13 +270,11 @@ local function fieldForTask(desc)
         end
     end
     local d = desc:lower()
-    if d:find("goo") or d:find("blue") or d:find("blueberr") or d:find("bomb") then
-        return bestFor("blue")
-    elseif d:find("%f[%a]red%f[%A]") or d:find("rage") or d:find("strawberr") then
-        return bestFor("red")
-    elseif d:find("white") then
-        return bestFor("white")
-    end
+    if d:find("%f[%a]blue%f[%A]") then return bestFor("blue"),nil,"Blue" end
+    if d:find("%f[%a]red%f[%A]") then return bestFor("red"),nil,"Red" end
+    if d:find("white") then return bestFor("white"),nil,"White" end
+    if d:find("goo") or d:find("blueberr") or d:find("bomb") then return bestFor("blue") end
+    if d:find("rage") or d:find("strawberr") then return bestFor("red") end
     return nil
 end
 
@@ -314,35 +313,31 @@ loop(function()
                     or d:find("wind shrine") or d:find("memory match") or d:find("use ") then shown = desc break end
             end
             Core.questStatus = shown or tasks[1] or "None"
-            -- the quest field: every field a pollen / goo task names; stay on the one you're working on until its
-            -- task is done, else take the nearest (was: the first task listed - it walked Cactus -> Bamboo ->
-            -- Spider -> Mushroom across the map as the quest list reordered)
-            local cands, goo = {}, {}
-            for _, desc in ipairs(tasks) do
+            local goals = {}
+            for i, desc in ipairs(tasks) do
                 local d = desc:lower()
-                if (f["qtask_Collect Pollen"] or f["qtask_Collect Goo"] or f["qtask_Farm Blooms"])
-                    and not d:find("planter", 1, true)
-                    and (d:find("pollen") or d:find("goo") or d:find("bloom") or d:find("tokens")) then
-                    local fld = fieldForTask(desc)
+                local goo = d:find("goo",1,true)
+                if not d:find("planter",1,true) and ((goo and f["qtask_Collect Goo"])
+                    or (d:find("bloom") and f["qtask_Farm Blooms"])
+                    or ((d:find("pollen") or d:find("tokens")) and f["qtask_Collect Pollen"])) then
+                    local fld,_,colour = fieldForTask(desc)
                     if fld then
-                        if not cands[fld] then cands[#cands + 1] = fld; cands[fld] = true end
-                        if d:find("goo", 1, true) then goo[fld] = true end
+                        goals[#goals+1]={field=fld,desc=desc,colour=colour,goo=goo,preferred=i<=(tasks.preferred or 0)}
                     end
                 end
             end
-            if Core.questField and cands[Core.questField] then
-                qField = Core.questField
-            elseif #cands > 0 then
-                local me = S.position and S.position()
-                local zones = workspace:FindFirstChild("FlowerZones")
-                local bestD
-                for _, fld in ipairs(cands) do
-                    local z = zones and zones:FindFirstChild(fld)
-                    local dist = (me and z and z:IsA("BasePart")) and (z.Position - me).Magnitude or math.huge
-                    if not qField or dist < bestD then qField, bestD = fld, dist end
+            local me,zones = S.position(),workspace:FindFirstChild("FlowerZones")
+            local taskText
+            qField,gooField,taskText=QuestPlan.choose(goals,Core.questField,Core.goalField,function(field)
+                local z=zones and zones:FindFirstChild(field)
+                if not z or not z:IsA("BasePart") or not Core.fieldOpen(field) or Core.fieldMotion.threat(field) then return end
+                local colours={}
+                for _,colour in ipairs({"Red","Blue","White"}) do
+                    colours[colour]=(tonumber(Prog.fval(z,colour)) or 0)>0
                 end
-            end
-            if qField and goo[qField] then gooField = qField end
+                return me and (z.Position-me).Magnitude or math.huge,colours
+            end)
+            if taskText then Core.questStatus=taskText end
             -- Buying Treats can take tens of seconds. The field is already
             -- known and the farm should not wait for any of the actions below.
             QuestPlan.publishField(Core,qField,gooField,true)

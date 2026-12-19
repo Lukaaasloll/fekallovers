@@ -114,7 +114,10 @@ return function(center, size, field)
             for token, time in pairs(born) do
                 if not done[token] and matches(token, time) then
                     local d = distance(here, token.Position)
-                    if not common[Tok.name(token)] then d -= 40 end
+                    local name = Tok.name(token)
+                    local priority = Tok.priority(name)
+                    if priority>100 then d -= priority*100
+                    elseif not common[name] then d -= 40 end
                     if not nearest or d < nearest then best, nearest = token, d end
                 end
             end

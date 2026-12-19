@@ -11,11 +11,17 @@ local zero = vec(0,0,0)
 local root = {CFrame=setmetatable({Position=zero},{__sub=function() return vec(1,1,1) end})}
 local hum = {Health=100,FloorMaterial="Ground"}
 local character = {FindFirstChild=function() return root end, FindFirstChildOfClass=function() return hum end}
-local now, path, plans, hops, stops, moves, scenario, move
+local now, path, plans, hops, stops, moves, scenario, move, metrics, sidesteps
 function hum:Move(direction) assert(direction==zero); stops+=1 end
 function hum:MoveTo(target)
     moves+=1
-    if scenario=="stairs" or scenario=="miss" then root.Position=target+vec(0,3,0) end
+    if target.Z~=212.5 then
+        sidesteps+=1
+        if scenario=="cancelSide" then move._gen+=1 end
+        root.Position=target
+    elseif scenario=="stairs" or scenario=="miss" or (scenario=="stall" and sidesteps>0) then
+        root.Position=target+vec(0,3,0)
+    end
 end
 local services = {
     Players={LocalPlayer={Character=character}},
@@ -38,7 +44,10 @@ setfenv(build,setmetatable({
     CFrame={new=function(v) return v end}, TweenInfo={new=function() return {} end},
     Instance={new=function() return {Destroy=function() end} end},
     game={GetService=function(_,k) return services[k] or {} end},
-    workspace={GetDescendants=function() return {} end,DescendantAdded={Connect=function() end},Raycast=function() end},
+    workspace={GetDescendants=function() return {} end,DescendantAdded={Connect=function() end},
+        Raycast=function(_,p,delta)
+            if delta.Y==-6 and scenario~="cliff" then return {Position=p-vec(0,3,0)} end
+        end},
     Enum={Material={Air="Air"},RaycastFilterType={Exclude=1},PathWaypointAction={Jump="Jump",Custom="Custom"},
         PathStatus={Success="Success"},PlaybackState={Playing="Playing",Completed="Completed"},EasingStyle={Linear=1}},
     os={clock=function() return now end,date=function() return "" end},
@@ -51,9 +60,11 @@ setfenv(build,setmetatable({
 local function wp(x,y,action) return {Position=vec(x,y,212.5),Action=action or "Walk"} end
 local function run(name,points)
     now,path,plans,hops,stops,moves,scenario=0,points,0,{},0,0,name
+    metrics,sidesteps={},0
     root.Position=points[1].Position+vec(0,3,0)
     move=build(function(k)
         if k=="hubportal" then return portal end
+        if k=="nightreport" then return {record=function(_,_,key,n) metrics[key]=(metrics[key] or 0)+(n or 1) end} end
         if k=="commando" then return {walkExit=function() end} end
         if k=="config" then return {flags={walkCannon=false,walkGlide=false}} end
     end)
@@ -67,8 +78,16 @@ local stairs={wp(56,1),wp(60,7,"Jump"),wp(61,14),wp(73,14)}
 assert(run("stairs",stairs) and plans==1 and stops==1 and #hops==1)
 assert(hops[1].Y==17 and hops[1].X==61,"stand three studs above the final stair")
 assert(run("miss",stairs) and plans==2 and #hops==2,"replan after a missed landing")
-assert(run("stall",{wp(56,1),wp(61,2),wp(66,4),wp(71,6),wp(76,8)}))
-assert(stops==1 and #hops==1 and hops[1].Y==11 and plans==1 and now<2 and not hum.Jump)
+local blocked={wp(56,1),wp(61,2),wp(66,4),wp(71,6),wp(76,8)}
+assert(run("stall",blocked))
+assert(sidesteps==1 and #hops==0 and plans==2 and now<3 and metrics.recovered==1)
+assert(metrics.seconds>=1.8 and metrics.seconds<2.1,"exclude the successful walk after replanning")
+assert(not run("cliff",blocked))
+assert(sidesteps==0 and #hops==0 and plans==3 and now<6 and metrics.failed==1)
+assert(not run("blocked",blocked))
+assert(sidesteps==2 and #hops==0 and metrics.failed==1 and metrics.seconds>0)
+assert(not run("cancelSide",blocked))
+assert(sidesteps==1 and plans==1 and not metrics.failed and #hops==0)
 assert(not run("interrupt",{wp(56,1,"Custom"),wp(66,4),wp(76,8)}))
 assert(now==0.05 and moves==1 and #hops==0,"a newer trip cancels the link immediately")
 assert(not run("switch",{wp(56,1,"Custom"),wp(66,4),wp(76,8)}))

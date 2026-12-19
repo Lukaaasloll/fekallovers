@@ -85,6 +85,18 @@ function R.split(row)
     return ("Gather %.1f%% / Convert %.1f%% / Travel %.1f%% / Combat %.1f%% / Other %.1f%%"):format(
         share("G"),share("C"),share("T"),share("B"),share("O"))
 end
+function R.efficiency(row)
+    local walk = row.walk and row.walk.routes or {}
+    local seconds, stalls, recovered = walk.seconds or 0,0,0
+    for _,field in pairs(row.fields or {}) do
+        seconds += field.recoverySeconds or 0
+        stalls += field.attempts or 0
+        recovered += field.recovered or 0
+    end
+    local active=(row.activity.G or 0)+(row.activity.C or 0)
+    return {share=100*active/math.max(1,row.seconds), seconds=math.floor(seconds+0.5),
+        stalls=stalls, recovered=recovered, routes=walk.recovered or 0, failed=walk.failed or 0}
+end
 function R.lines(row,name,short)
     local lines={
         ("Vesper Overnight | %s | %s"):format(name,row.day),
@@ -97,6 +109,13 @@ function R.lines(row,name,short)
         ("Boss kills %d / Rejoins %d / Recovery attempts %d / Skipped drops %d"):format(
             row.kills,row.rejoins,row.attempts,row.skipped),
     }
+    if row.diagnostics then
+        local e=R.efficiency(row)
+        table.insert(lines,("Gather + convert %.1f%% | Movement recovery %dm %02ds | Travel %dm %02ds"):format(
+            e.share,math.floor(e.seconds/60),e.seconds%60,math.floor((row.activity.T or 0)/60),(row.activity.T or 0)%60))
+        table.insert(lines,("Field stalls %d / recovered %d | Walk routes recovered %d / failed %d"):format(
+            e.stalls,e.recovered,e.routes,e.failed))
+    end
     if row.goal then table.insert(lines,"Item Goal | "..row.goal) end
     return lines
 end

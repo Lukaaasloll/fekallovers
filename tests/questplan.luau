@@ -64,3 +64,20 @@ assert(not Q.reserve(migrated,"buytreat:Feed 2500 Treats"))
 clock+=30
 assert(Q.reserve(migrated,"buytreat:Feed 2500 Treats"))
 print("Quest cooldowns passed: fresh session, migration, hot reload and changed quest text")
+local goals={{field="Rose",desc="Rose pollen"},{field="Bamboo",desc="Bamboo pollen"},
+    {field="Pine",desc="Blue goo",goo=true,colour="Blue"},{field="Locked",preferred=true}}
+local function inspect(field)
+    if field=="Locked" then return end
+    return ({Rose=20,Pine=40,Bamboo=100})[field],{Blue=field~="Rose"}
+end
+local selected,goo,desc=Q.choose(goals,nil,nil,inspect)
+assert(selected=="Bamboo" and goo=="Bamboo" and desc=="Bamboo pollen")
+assert(Q.choose(goals,"Rose",nil,inspect)=="Rose")
+goals[3].preferred=true
+selected,goo,desc=Q.choose(goals,"Rose",nil,inspect)
+assert(selected=="Bamboo" and desc=="Blue goo")
+table.remove(goals,3)
+assert(Q.choose(goals,nil,"Bamboo",inspect)=="Bamboo")
+assert(Q.choose(goals,nil,nil,inspect)=="Rose")
+assert(not Q.choose({},nil,nil,inspect))
+print("Quest overlap passed: colour, goo, locked fields, NPC, sticky field, Item Goal and distance")

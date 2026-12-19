@@ -90,6 +90,19 @@ return function(req)
         ["Whirligig"] = 50, ["Gumdrops"] = 45, ["Treat"] = 40, ["Jelly Beans"] = 40,
     }
 
+    T.rare = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jelly"]=1, ["Glitter"]=1, ["Glue"]=1,
+        ["Loaded Dice"]=1, ["Smooth Dice"]=1, ["Ticket"]=1, ["Enzymes"]=1, ["Broken Drive"]=1, ["Cloud Vial"]=1,
+        ["Micro-Converter"]=1, ["Soft Wax"]=1, ["Whirligig"]=1, ["Honeysuckle"]=1, ["Ant Pass"]=1, ["Robo Pass"]=1 }
+    -- Reserve scores above 100 for short in-field detours. Item Goals win ties
+    -- with ordinary rares, while eggs and Star Jelly stay ahead of common fruit.
+    function T.priority(name)
+        if name=="Diamond Egg" or name=="Star Jelly" or name=="Gold Egg" then return 130 end
+        local score = T.boost and T.boost[name] or 0
+        if name=="Moon Charm" then return math.max(score,115) end
+        if T.rare[name] then return math.max(score,105) end
+        return math.max(score,T.worth[name] or 0)
+    end
+
     -- names (sorted)
     T.names = {}
     do

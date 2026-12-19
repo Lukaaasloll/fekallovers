@@ -206,13 +206,11 @@ loop(function()
 end)
 
 -- TP To Rares: jump to a rare token anywhere on the map, grab it, come back (farm pauses)
-local RARE = { ["Star Jelly"]=1, ["Diamond Egg"]=1, ["Gold Egg"]=1, ["Royal Jelly"]=1, ["Glitter"]=1, ["Glue"]=1,
-    ["Loaded Dice"]=1, ["Smooth Dice"]=1, ["Ticket"]=1, ["Enzymes"]=1, ["Broken Drive"]=1, ["Cloud Vial"]=1,
-    ["Micro-Converter"]=1, ["Soft Wax"]=1, ["Whirligig"]=1, ["Honeysuckle"]=1, ["Ant Pass"]=1, ["Robo Pass"]=1 }
+local RARE = Tok.rare
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         task.wait(1)
-        if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting and not Core.paused then
+        if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting and not Core.paused and not Move.travelGen then
             local want = Cfg.flags.shopRares or "Any"
             local col = workspace:FindFirstChild("Collectibles")
             for _, o in ipairs(col and col:GetChildren() or {}) do
@@ -221,7 +219,7 @@ loop(function()
                     local back = S.position()
                     Core.paused, Core.pauseWhat = true, "Fetching " .. n   -- pauses the farm loop while we fetch it
                     pcall(function()
-                        Move.tweenTo(o.Position)
+                        if not Move.tweenTo(o.Position) then return end
                         local t0 = os.clock()
                         while o.Parent and isToken(o) and os.clock() - t0 < 3 do moveTo(o.Position); task.wait(0.1) end
                         if back then Move.tweenTo(back) end

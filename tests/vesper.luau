@@ -98,3 +98,22 @@ img.DestroyingChanged()
 assert(destroyed and not home.VisibleChanged and not window.VisibleChanged
     and not home.CanvasPositionChanged and not gui.EnabledChanged)
 print("Vesper wave passed: visibility, scrolling, performance mode, cleanup")
+local watch,refresh=V.refreshers()
+local function row(page)
+    return {Parent=true,FindFirstAncestorWhichIsA=function(_,kind)
+        assert(kind=="ScrollingFrame")
+        return page
+    end}
+end
+local pages={{Visible=true},{Visible=false}}
+local updates=0
+local r=row(pages[1])
+watch(r,function() updates+=1 end)
+watch(row(pages[2]),function() updates+=10 end)
+refresh(pages[1]); refresh(pages[2])
+assert(updates==1)
+r.Parent=nil
+pages[2].Visible=true
+refresh(pages[1]); refresh(pages[2])
+assert(updates==11)
+print("Vesper refresh passed: hidden pages and removed rows skipped")

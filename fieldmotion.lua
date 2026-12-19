@@ -91,8 +91,8 @@ function D.incident(reason, goal, obstacle)
         writefile("Pollenix_bridge/field_issue" .. tag .. ".txt", table.concat(lines, "\n"))
     end)
 end
-function D.event(field, metric)
-    Report.record("fields", field, metric)
+function D.event(field, metric, amount)
+    Report.record("fields", field, metric, amount)
 end
 function D.skip(goal, hit, field)
     D.skipped += 1

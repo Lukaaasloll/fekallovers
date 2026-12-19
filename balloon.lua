@@ -14,21 +14,42 @@ if not timer or timer.user ~= user then
     env.PollenixBalloonTimer = timer
 end
 
+-- The bar also changes after manual conversions. Cache the expiry, not a
+-- frozen duration, so the UI can count down without scanning every frame.
+function B.remaining()
+    local now = os.clock()
+    if not timer.readAt or now-timer.readAt>=5 then
+        timer.readAt = now
+        local ok, age = pcall(S.blessingAge)
+        if ok and type(age)=="number" and age>=0 and age<3600 then
+            local expiry = now + 3600 - age
+            if not timer.synced or (timer.expires and expiry>timer.expires+60 and age<60) then
+                timer.at, timer.synced = now-age,true
+            end
+            timer.expires = expiry
+            if expiry-now>180 then timer.expiryHandled=nil end
+        else
+            timer.expires = nil
+        end
+    end
+    return timer.expires and math.max(0,math.ceil(timer.expires-now))
+end
+
 function B.due(grace)
     if not Cfg.flags.convballoon then return false end
     local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
     local now = os.clock()
-    if not timer.synced and S.blessingAge then
-        local ok, age = pcall(S.blessingAge)
-        if ok and age then timer.at, timer.synced = now - age, true end
-    end
-    if now - timer.at < every - math.min(grace, every * 0.1) then return false end
+    local left = B.remaining()
+    local expiring = left and left<=180 and not timer.expiryHandled and not timer.failed
+    if not expiring and now - timer.at < every - math.min(grace or 0, every * 0.1) then return false end
     local amount, part = S.balloon()
     return part ~= nil and (amount or 0) > 0
 end
 
 function B.finish(reason)
     timer.at, timer.synced, B.status = os.clock(), true, reason
+    timer.failed = reason~="empty"
+    timer.expiryHandled = true
     Report.record("balloons",reason,"visits")
 end
 

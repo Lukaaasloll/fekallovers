@@ -71,6 +71,23 @@ token(-30, "Blueberry")
 stopped.sample()
 stopped.collect(function() return false end, function() error("paused farm moved") end)
 print("Mob loot passed: two kills, early and delayed drops, old items, ability tokens, height, range, pause")
+assert(tokens.priority("Moon Charm")>tokens.priority("Ticket") and tokens.priority("Ticket")>100)
+assert(tokens.priority(nil)==0 and tokens.priority("Haste")<100)
+tokens.boost={Blueberry=120}
+assert(tokens.priority("Blueberry")>tokens.priority("Moon Charm"))
+assert(tokens.priority("Diamond Egg")>tokens.priority("Blueberry"))
+tokens.boost=nil
+do
+    objects,player={},pos(0)
+    local drops,enemy=start(center,size),mob(0)
+    drops.watch(enemy,enemy,enemy)
+    enemy.Parent=nil
+    drops.sample()
+    local honey,moon=token(1,"Honey"),token(18,"Moon Charm")
+    local first
+    drops.collect(active,function(goal) first=first or goal; walk(goal) end)
+    assert(first==moon.Position and picked[honey],"collect the distant Moon Charm before Honey")
+end
 
 objects, player = {}, pos(0)
 local encounter = start(center,size)

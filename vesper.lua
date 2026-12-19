@@ -48,6 +48,24 @@ V.make = make
 V.window = Vector2.new(896, 570)
 V.rail = 183
 
+-- Group control refreshes by the enclosing page, even for nested sections.
+function V.refreshers()
+    local groups = {}
+    local function add(row, update)
+        local page = row:FindFirstAncestorWhichIsA("ScrollingFrame")
+        if not page then return end
+        groups[page] = groups[page] or {}
+        groups[page][row] = update
+    end
+    local function run(page)
+        if not page or not page.Visible or not groups[page] then return end
+        for row, update in pairs(groups[page]) do
+            if row.Parent then pcall(update) else groups[page][row]=nil end
+        end
+    end
+    return add,run
+end
+
 -- Sweep light over the existing wave texture without a render-step loop.
 function V.wave(img, page, window, gui, cfg)
     local shade = hex("AA9DDF")
@@ -145,7 +163,7 @@ end
 
 -- A single 8 x 12 atlas shared by the splash and the menu. Inset each tile
 -- by one texel so filtering cannot pull in pixels from the next frame.
-function V.veil(window, gui, transparency)
+function V.veil(window, gui, transparency, cfg)
     local veil = make("ImageLabel", {
         Name = "Veil", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
         ImageTransparency = transparency, ImageRectSize = Vector2.new(126, 79), ZIndex = 0,
@@ -179,6 +197,7 @@ function V.veil(window, gui, transparency)
             if thread then return end
             thread = task.spawn(function()
                 while veil.Parent do
+                    if cfg and cfg.flags.savecpu then task.wait(1); continue end
                     local i = math.floor(os.clock() * 12) % 96
                     veil.ImageRectOffset = Vector2.new(1 + i % 8 * dx, 1 + math.floor(i / 8) * dy)
                     task.wait(1 / 12)

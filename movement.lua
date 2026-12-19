@@ -5,6 +5,7 @@ return function(req)
     local M = {}
     local Portal = req("hubportal")
     local Commando = req("commando")
+    local Report = req("nightreport")
     -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
     local function blocked() local b = M.blocker; return b and b() end
@@ -254,7 +255,8 @@ return function(req)
             if d < best - 0.5 then best = d; lastGain = os.clock() end
             if os.clock() - lastGain > 0.6 then hum.Jump = true end
             if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then
-                dbg("stuck at %s -> %s (%.1f left)", tostring(root.Position), tostring(pos), d); return false
+                dbg("stuck at %s -> %s (%.1f left)", tostring(root.Position), tostring(pos), d)
+                return false, os.clock()-lastGain
             end
             if os.clock() >= refresh then hum:MoveTo(pos); refresh = os.clock() + 6 end
         end
@@ -310,8 +312,6 @@ return function(req)
     local function follow(wps, myGen)
         local idx, lastIdx, lastIdxT = 1, 1, os.clock()
         local jump, jumpAt
-        local hopped = {}
-        local function stall_ok(i) return not hopped[i] end
         local t0 = os.clock()
         while true do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
@@ -343,12 +343,11 @@ return function(req)
             end
             local nd = ((nxt.Position - p) * flat).Magnitude
             local up = nxt.Position.Y + 3 - p.Y
-            if stall_ok(idx) and idx < #wps and ((nxt.Action == JUMP and up > 2.5 and nd < 5) or (up > 4 and nd < 3)) then
+            if idx < #wps and ((nxt.Action == JUMP and up > 2.5 and nd < 5) or (up > 4 and nd < 3)) then
                 -- a jump up a step (the gap between the two blue Pineapple ramps: the physics jump took off 7
                 -- studs early at walk speed 60, fell short and we walked back down along the wall) or a
                 -- climb (a ladder: the next point is straight above, MoveTo there doesn't push into the
                 -- ladder, so the character just stood under it - told by the user): hop onto it
-                hopped[idx] = true
                 dbg("hop %s at %s -> wp %d (%.1f up)", nxt.Action == JUMP and "the step" or "the climb", tostring(p), idx + 1, up)
                 local j = idx + 1
                 -- a ladder: go on up to the last point of the climb
@@ -380,25 +379,11 @@ return function(req)
             end
             if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
             local stall = os.clock() - lastIdxT
-            -- stuck 1.5 s where the path climbs (the post stairs up to Cricket Hill x60 z211 and to Clover Field
-            -- x101 z184: pillars 1.4 wide the character can't walk up - stuck there 9x in one night): hop the
-            -- few studs to a waypoint up ahead and walk on from there, instead of 3 s + two re-plans + flying
-            if stall > 1.5 and not hopped[idx] and toEnd > 8 then
-                local j = math.min(#wps, idx + 4)
-                for i = idx + 1, j do
-                    if wps[i].Action == CUSTOM or wps[i].Action == JUMP then j = i; break end
-                end
-                if wps[j].Position.Y + 3 - p.Y > 2 then
-                    hopped[idx] = true
-                    dbg("hop up the steps at %s -> wp %d", tostring(p), j)
-                    if not walkHop(wps[j].Position, myGen) then return false end
-                    jump = nil
-                    idx = j; lastIdx, lastIdxT = j, os.clock()
-                    continue
-                end
+            if stall > 0.8 and stall < 1 and toEnd > 8 and not airborne then hum.Jump = true end
+            if (stall > 1.8 and not airborne) or stall > 3 or os.clock() - t0 > 120 then
+                dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps)
+                return false, stall
             end
-            if stall > 0.8 and toEnd > 8 and not airborne then hum.Jump = true end
-            if stall > 3 or os.clock() - t0 > 120 then dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps); return false end
             task.wait(0.05)
         end
     end
@@ -597,6 +582,37 @@ return function(req)
         return launched
     end
 
+    local function ownsWalk(gen)
+        return M.method == "Walk" and not M.stopped and M._gen == gen and not blocked()
+    end
+    -- Back away from a wall at an angle. Check both the passage and the
+    -- floor before moving, then let the pathfinder plan from the new spot.
+    local function sidestep(target, gen, side)
+        local root, hum = hrp()
+        if not (root and hum) or hum.FloorMaterial == Enum.Material.Air or not ownsWalk(gen) then return end
+        local p = root.Position
+        local dx, dz = target.X-p.X, target.Z-p.Z
+        local length = math.sqrt(dx*dx+dz*dz)
+        if length < 1 then return end
+        rayP.FilterDescendantsInstances = {Players.LocalPlayer.Character}
+        hum:Move(Vector3.zero, false)
+        for _,sign in ipairs({side,-side}) do
+            local delta = Vector3.new((-dx*2-dz*5*sign)/length,0,(-dz*2+dx*5*sign)/length)
+            local q = p+delta
+            if Portal.crosses(p,q) or workspace:Raycast(p,delta,rayP) then continue end
+            local floor = workspace:Raycast(q,Vector3.new(0,-6,0),rayP)
+            if not floor or math.abs(floor.Position.Y+STAND-p.Y)>2 then continue end
+            hum:MoveTo(q)
+            local untilTime = os.clock()+0.55
+            repeat
+                task.wait(0.05)
+                if not ownsWalk(gen) or hrp() ~= root then return end
+            until ((root.Position-p)*flat).Magnitude >= 3 or os.clock() >= untilTime
+            hum:Move(Vector3.zero,false)
+            return
+        end
+    end
+
     local function walkTo(goal, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
@@ -614,32 +630,49 @@ return function(req)
         end
         local t0 = os.clock()
         local lastD, noGain = nil, 0
-        for _ = 1, 6 do                                    -- re-plan from where we are when knocked off / stuck
+        local recoverySeconds
+        local function finish(reached)
+            if recoverySeconds and ownsWalk(myGen) and Report and Report.record then
+                Report.record("walk","routes",reached and "recovered" or "failed")
+                Report.record("walk","routes","seconds",recoverySeconds)
+            end
+            return reached
+        end
+        for attempt = 1, 6 do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then
                 dbg("walk cancelled (method=%s stopped=%s gen=%s/%s blocked=%s)", tostring(M.method), tostring(M.stopped), tostring(M._gen), tostring(myGen), tostring(blocked()))
                 return false
             end
             root = hrp(); if not root then return false end
-            -- two re-plans in a row without getting 8 studs closer: stuck (a 50 s stall on the way to Pine Tree
-            -- was seen) - give up walking, the caller flies the rest
+            -- Bound retries even when the pathfinder returns the same blocked route.
             local d = (root.Position - target).Magnitude
             if lastD and d > lastD - 8 then noGain = noGain + 1 else noGain = 0 end
             lastD = d
-            if noGain >= 2 then dbg("walk stuck at %s, flying the rest", tostring(root.Position)); break end
+            if noGain >= 3 then dbg("walk stuck at %s, stopping", tostring(root.Position)); break end
             local wps, rest = plan(root.Position, target)
             local nl = 0
             for _, wp in ipairs(wps or {}) do if wp.Action == Enum.PathWaypointAction.Custom then nl = nl + 1 end end
             dbg("plan from %s to %s: %s wps (%d jump links), rest=%s", tostring(root.Position), tostring(target), wps and #wps or "no", nl, tostring(rest ~= nil))
-            local ok = true
-            if wps and #wps > 1 then ok = follow(wps, myGen) end
-            if ok and (not wps or rest) then ok = stepTo(target, myGen) end   -- the last bit straight into the field
-            if ok then
-                root = hrp()
-                return root ~= nil and math.abs(root.Position.Y - target.Y) < 10 and ((root.Position - target) * flat).Magnitude < 8
+            local ok, stalled = true, nil
+            if wps and #wps > 1 then ok, stalled = follow(wps, myGen) end
+            if ok and (not wps or rest) then ok, stalled = stepTo(target, myGen) end
+            if not ownsWalk(myGen) then return false end
+            root = hrp()
+            if not root then return false end
+            if ok and math.abs(root.Position.Y - target.Y) < 10 and ((root.Position - target) * flat).Magnitude < 8 then
+                return finish(true)
             end
-            if os.clock() - t0 > M.maxSeconds * 2 then break end
+            -- Only charge stalled time and corrective movement, not the
+            -- remaining walk to a distant destination after a good replan.
+            recoverySeconds = (recoverySeconds or 0) + (stalled or 0)
+            if attempt == 6 or os.clock() - t0 > M.maxSeconds * 2 then break end
+            if noGain < 2 and (root.Position-target).Magnitude >= d-3 then
+                local began=os.clock()
+                sidestep(target,myGen,attempt%2==1 and 1 or -1)
+                recoverySeconds+=os.clock()-began
+            end
         end
-        return false
+        return finish(false)
     end
     M._gen = 0
     -- A cancelled trip can finish after its replacement has started. Only
@@ -662,15 +695,17 @@ return function(req)
             if path and not Portal.inside(root.Position) then
                 for i,p in ipairs(path) do
                     if M.stopped or M._gen~=gen or blocked() then return false end
-                    local ok,done,reason=pcall(walkTo,p,gen)
-                    -- An interrupted landing must not trigger the generic flight fallback.
-                    if reason == "landing" then return false end
+                    local ok,done=pcall(walkTo,p,gen)
                     if not ok then dbg("walk error: %s",tostring(done)) end
                     if not ok or not done then break end
                     if i==#path then return true end
                 end
             end
-            if M.method ~= "Walk" or M.stopped or M._gen ~= gen or blocked() then return false end
+            if ownsWalk(gen) then
+                local _,hum=hrp()
+                if hum then hum:Move(Vector3.zero,false) end
+            end
+            return false
         end
         return tween(goal, gen)
     end
