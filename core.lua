@@ -327,9 +327,17 @@ local function fieldCfg(name)
     return Pat.forField(name, Cfg.pattern, Cfg.patternSize)
 end
 
+-- Preview the selected field while idle, and follow active quest and goal overrides.
+function Core.patternField()
+    if Core.running and Core.targetReason and Core.targetReason ~= "" then
+        return Core.targetField or Cfg.field
+    end
+    return Cfg.field
+end
+
 -- what the farm walks right now (for the menu): field, pattern, size and its real footprint in studs
 function Core.patternInfo()
-    local fld = Core.targetField or Cfg.field
+    local fld = Core.patternField()
     local cfg = fieldCfg(fld)
     local ok, pts = pcall(Pat.build, cfg)
     local w, d = 0, 0
@@ -338,9 +346,9 @@ function Core.patternInfo()
         for _, o in ipairs(pts) do x0, x1 = math.min(x0, o.X), math.max(x1, o.X); z0, z1 = math.min(z0, o.Z), math.max(z1, o.Z) end
         w, d = x1 - x0, z1 - z0
     end
-    local preset = cfg.pattern ~= Cfg.pattern
-    return ("%s: %s %s%s, %d x %d studs"):format(tostring(fld), tostring(cfg.pattern), tostring(cfg.size),
-        preset and " (field preset)" or "", math.floor(w + 0.5), math.floor(d + 0.5))
+    local name = cfg == Pat.presets[fld] and Pat.label(fld, cfg.pattern) or cfg.pattern
+    return ("%s: %s %s, %d x %d studs"):format(tostring(fld), name, cfg.size,
+        math.floor(w + 0.5), math.floor(d + 0.5))
 end
 
 -- nectar -> fields that produce it (for planter routing)
@@ -950,6 +958,7 @@ function Core.run()
         if not center then
             warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
         else
+            local pattern, patternSize = Cfg.pattern, Cfg.patternSize
             local cfg = fieldCfg(fld)
             local p = S.position()
             if p and isInField(p, center, size, 10) then
@@ -1001,9 +1010,8 @@ function Core.run()
                 end
                 -- in field: walk the Natro pattern (compact footprint), auto-digging as we go
                 Core._fieldBox = { center, size }
-                -- pattern exactly like the macro: original size and shape, started from the
-                -- sprinkler spot (SprinklerLoc/SprinklerDist). If the run would leave the field it's
-                -- only shifted back inside (never stretched), so it doesn't bounce along the edge.
+                -- Center the whole sweep around a central sprinkler. Wall-aligned and
+                -- manually offset paths keep their original starting point.
                 local pts = Pat.build(cfg)
                 local start = sprinklerSpot(cfg)
                 local minX, maxX, minZ, maxZ = 0, 0, 0, 0
@@ -1013,7 +1021,9 @@ function Core.run()
                 end
                 local function fitAxis(s0, lo, hi, half)
                     local m = half - 6
-                    if hi - lo > 2 * m then return -(lo + hi) / 2 end   -- bigger than the field: center it
+                    if (cfg.centered and Cfg.flags.sprcenter ~= false) or hi - lo > 2 * m then
+                        return -(lo + hi) / 2
+                    end
                     local a, b = s0 + lo, s0 + hi
                     if a < -m then return s0 + (-m - a) end
                     if b > m then return s0 - (b - m) end
@@ -1025,6 +1035,7 @@ function Core.run()
                 table.insert(pts, 1, V(sx, 0, sz))  -- begin at the start spot, like the macro
                 for _, off in ipairs(pts) do
                     if not live() then break end
+                    if Cfg.pattern ~= pattern or Cfg.patternSize ~= patternSize then break end
                     -- the target field changed (next quest task / Robo round): go there now,
                     -- don't finish the whole pattern in the old field first
                     if Core.farmField() ~= fld or fireflyTarget() then break end

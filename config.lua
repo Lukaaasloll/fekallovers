@@ -9,7 +9,7 @@ return function(req)
         rows         = 10,                 -- farm pattern density
         loopWait     = 0.12,
         useSprinkler = true,
-        pattern      = "Auto",             -- "Auto" = per-field Natro preset; else a named Natro pattern
+        pattern      = "Auto",             -- per-field recommendation or a pinned pattern name
         patternSize  = "M",                -- pattern size when overriding (XS/S/M/L/XL)
 
         moveSpeed    = 70,                  -- studs/s (measured Macroware avg)

@@ -1003,7 +1003,9 @@ local function dropdown(page,text,values,default,cb)
         if not open then filter.Text=""; open=true; build(); setOpen(true); if searchable then filter:CaptureFocus() end
         else setOpen(false) end
     end)
-    return r,box
+    return r,box,function()
+        if open then build(); setOpen(true) end
+    end
 end
 -- multi-select: tick any number of values; the set lives in Cfg.flags[key] as { [value] = true }
 local function multiselect(page,text,values,key,cb)
@@ -1901,20 +1903,42 @@ dropdown(pEvents,"Level Priority",{"Highest","Lowest"},Cfg.flags.puffLevelPrio,f
 dropdown(pEvents,"Rarity Priority",{"Highest","Lowest"},Cfg.flags.puffRarityPrio,function(v) Cfg.flags.puffRarityPrio=v end)
 
 section(pFarm,"Pattern")
-dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Kettle","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
-dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
-local patLbl=info(pFarm,"Farming: -")
+do
+    local Pat = req("patterns")
+    local listedField
+    local function choices()
+        listedField = Core.patternField()
+        return Pat.choices(listedField)
+    end
+    local _,box,refresh = dropdown(pFarm,"Farm Pattern",choices,Cfg.pattern,function(v)
+        Cfg.pattern,Cfg.patternSize = Pat.selection(listedField,v,Cfg.patternSize)
+    end)
+    local sizeRow,sizeBox = dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v)
+        Cfg.patternSize=v
+    end)
+    local patLbl = info(pFarm,"Farming: -")
+    task.spawn(function()
+        local lastField,lastPattern,lastSize
+        while patLbl.Parent do
+            local field = Core.patternField()
+            if field~=lastField or Cfg.pattern~=lastPattern or Cfg.patternSize~=lastSize then
+                local cfg = Pat.forField(field,Cfg.pattern,Cfg.patternSize)
+                box.Text = cfg == Pat.presets[field] and Pat.label(field,Cfg.pattern) or Cfg.pattern
+                sizeRow.Visible = Cfg.pattern == cfg.pattern
+                sizeBox.Text = Cfg.patternSize or "M"
+                if field~=listedField then refresh() end
+                patLbl.Text = "Farming: "..Core.patternInfo()
+                lastField,lastPattern,lastSize = field,Cfg.pattern,Cfg.patternSize
+            end
+            task.wait(0.5)
+        end
+    end)
+end
 section(pFarm,"Auto Face")
 ft(pFarm,"Face Field Center","facecenter")
 ft(pFarm,"Face Golden Balloons","facegolden")
 ft(pFarm,"Face Bubbles","facebubbles")
 ft(pFarm,"Face Flames","faceflames")
-task.spawn(function()
-    while patLbl.Parent do
-        if Core.patternInfo and patLbl.Visible then pcall(function() patLbl.Text="Farming: "..Core.patternInfo() end) end
-        task.wait(2)
-    end
-end)
 
 end
 -- AUTO QUEST

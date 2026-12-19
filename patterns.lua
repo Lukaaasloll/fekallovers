@@ -258,7 +258,11 @@ end
 function P.build(cfg)
     local fn = P[cfg.pattern] or P.Snake
     local s = SIZE[cfg.size] or 1
-    return fn(cfg.reps or 3, s, cfg.iLR, cfg.iFB)
+    local pts = fn(cfg.reps or 3, s, cfg.iLR, cfg.iFB)
+    if cfg.rotate then
+        for i,p in ipairs(pts) do pts[i] = V(-p.Z, 0, p.X) end
+    end
+    return pts
 end
 
 -- sprinkler offset (field-local) from SprinklerLoc + SprinklerDist (tiles -> studs)
@@ -272,33 +276,90 @@ function P.sprinklerOffset(cfg)
     return V(l[1] * d, 0, l[2] * d)
 end
 
--- per-field presets (from your Natro configs), keyed by our map field names
-P.presets = {
-    ["Sunflower Field"]   = { pattern="Squares",      size="M",  reps=4, iLR=true,  sprLoc="Left",        sprDist=8 },
-    ["Clover Field"]      = { pattern="Lines",        size="S",  reps=5, iLR=false, sprLoc="Upper Left",  sprDist=10 },
-    ["Dandelion Field"]   = { pattern="XSnake",       size="M",  reps=6, iLR=true,  sprLoc="Center",      sprDist=10 },
-    ["Mushroom Field"]    = { pattern="CornerXSnake", size="M",  reps=3, iLR=true,  sprLoc="Upper",       sprDist=6 },
-    ["Blue Flower Field"] = { pattern="e_lol",        size="S",  reps=3, iLR=false, sprLoc="Right",       sprDist=3 },
-    ["Spider Field"]      = { pattern="CornerXSnake", size="M",  reps=4, iLR=true,  sprLoc="Lower",       sprDist=4 },
-    ["Bamboo Field"]      = { pattern="Squares",      size="M",  reps=3, iLR=true,  sprLoc="Center",      sprDist=4 },
-    ["Strawberry Field"]  = { pattern="CornerXSnake", size="M",  reps=3, iLR=true,  sprLoc="Upper Right", sprDist=4 },
-    ["Pineapple Patch"]   = { pattern="XSnake",       size="M",  reps=1, iLR=true,  sprLoc="Center",      sprDist=8 },
-    ["Stump Field"]       = { pattern="Squares",      size="XS", reps=3, iLR=false, sprLoc="Center",      sprDist=1 },
-    ["Cactus Field"]      = { pattern="Fork",         size="S",  reps=2, iLR=false, sprLoc="Right",       sprDist=2 },
-    ["Pumpkin Patch"]     = { pattern="CornerXSnake", size="M",  reps=5, iLR=true,  sprLoc="Upper Left",  sprDist=8 },
-    ["Pine Tree Forest"]  = { pattern="Pineshift Redux", size="M", reps=1, iLR=false, sprLoc="Upper",     sprDist=6 },
-    ["Rose Field"]        = { pattern="CornerXSnake", size="M",  reps=1, iLR=true,  sprLoc="Center",      sprDist=10 },
-    ["Mountain Top Field"]= { pattern="Squares",      size="S",  reps=6, iLR=false, sprLoc="Lower Left",  sprDist=5 },
-    ["Coconut Field"]     = { pattern="Lines",        size="M",  reps=3, iLR=true,  sprLoc="Right",       sprDist=6 },
-    ["Pepper Patch"]      = { pattern="SuperCat",     size="S",  reps=4, iLR=false, sprLoc="Center",      sprDist=7 },
+-- Keep the original Natro settings for manual overrides and sprinkler placement.
+local manual = {
+    ["Sunflower Field"]   = { size="M",  reps=4, iLR=true,  sprLoc="Left",        sprDist=8 },
+    ["Clover Field"]      = { size="S",  reps=5, iLR=false, sprLoc="Upper Left",  sprDist=10 },
+    ["Dandelion Field"]   = { size="M",  reps=6, iLR=true,  sprLoc="Center",      sprDist=10 },
+    ["Mushroom Field"]    = { size="M",  reps=3, iLR=true,  sprLoc="Upper",       sprDist=6 },
+    ["Blue Flower Field"] = { size="S",  reps=3, iLR=false, sprLoc="Right",       sprDist=3 },
+    ["Spider Field"]      = { size="M",  reps=4, iLR=true,  sprLoc="Lower",       sprDist=4 },
+    ["Bamboo Field"]      = { size="M",  reps=3, iLR=true,  sprLoc="Center",      sprDist=4 },
+    ["Strawberry Field"]  = { size="M",  reps=3, iLR=true,  sprLoc="Upper Right", sprDist=4 },
+    ["Pineapple Patch"]   = { size="M",  reps=1, iLR=true,  sprLoc="Center",      sprDist=8 },
+    ["Stump Field"]       = { size="XS", reps=3, iLR=false, sprLoc="Center",      sprDist=1 },
+    ["Cactus Field"]      = { size="S",  reps=2, iLR=false, sprLoc="Right",       sprDist=2 },
+    ["Pumpkin Patch"]     = { size="M",  reps=5, iLR=true,  sprLoc="Upper Left",  sprDist=8 },
+    ["Pine Tree Forest"]  = { size="M", reps=1, iLR=false, sprLoc="Upper",     sprDist=6 },
+    ["Rose Field"]        = { size="M",  reps=1, iLR=true,  sprLoc="Center",      sprDist=10 },
+    ["Mountain Top Field"]= { size="S",  reps=6, iLR=false, sprLoc="Lower Left",  sprDist=5 },
+    ["Coconut Field"]     = { size="M",  reps=3, iLR=true,  sprLoc="Right",       sprDist=6 },
+    ["Pepper Patch"]      = { size="S",  reps=4, iLR=false, sprLoc="Center",      sprDist=7 },
 }
 
+-- Active sweeps ranked offline by flower and token coverage (tests/patterncoverage.luau).
+-- Pine uses the dedicated Kettle circuit with its own start and wall returns.
+P.presets = {
+    ["Sunflower Field"]   = { pattern="Fork",    size="M", reps=4, rotate=true },
+    ["Clover Field"]      = { pattern="Squares", size="M", reps=4 },
+    ["Dandelion Field"]   = { pattern="Fork",    size="M", reps=4 },
+    ["Mushroom Field"]    = { pattern="Fork",    size="L", reps=3 },
+    ["Blue Flower Field"] = { pattern="Fork",    size="S", reps=5 },
+    ["Spider Field"]      = { pattern="Squares", size="M", reps=4, rotate=true },
+    ["Bamboo Field"]      = { pattern="Fork",    size="M", reps=5 },
+    ["Strawberry Field"]  = { pattern="XSnake",  size="M", reps=1 },
+    ["Pineapple Patch"]   = { pattern="Fork",    size="L", reps=3 },
+    ["Stump Field"]       = { pattern="Squares", size="M", reps=4 },
+    ["Cactus Field"]      = { pattern="Fork",    size="M", reps=4 },
+    ["Pumpkin Patch"]     = { pattern="Fork",    size="M", reps=4 },
+    ["Pine Tree Forest"]  = { pattern="Kettle",  size="M", reps=1, sprLoc="Upper Left", sprDist=7 },
+    ["Rose Field"]        = { pattern="Fork",    size="M", reps=3 },
+    ["Mountain Top Field"]= { pattern="XSnake",  size="M", reps=1 },
+    ["Coconut Field"]     = { pattern="Fork",    size="L", reps=3 },
+    ["Pepper Patch"]      = { pattern="Fork",    size="M", reps=3, rotate=true },
+}
+for field,cfg in pairs(P.presets) do
+    if cfg.pattern ~= "Kettle" then
+        local base = manual[field]
+        cfg.sprLoc, cfg.sprDist = base.sprLoc, base.sprDist
+        cfg.iLR, cfg.centered = base.iLR, true
+    end
+end
+
+local names = {"Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Kettle","Stationary"}
+function P.label(field, pattern)
+    local best = P.presets[field]
+    return best and best.pattern == pattern and (pattern.." (Best)") or pattern
+end
+
+function P.choices(field)
+    local best = P.presets[field]
+    local items = {"Auto"}
+    if best then table.insert(items, P.label(field, best.pattern)) end
+    for _,name in ipairs(names) do
+        if not best or name ~= best.pattern then table.insert(items, name) end
+    end
+    return items
+end
+
+-- Only the menu carries the suffix. Pinning the suggestion also applies its size.
+function P.selection(field, label, size)
+    local name = label:gsub(" %(Best%)$", "")
+    local best = P.presets[field]
+    if best and label == P.label(field, best.pattern) then size = best.size end
+    return name, size
+end
+
 function P.forField(name, pattern, size)
-    local base = P.presets[name]
-    if pattern == "Kettle" and name == "Pine Tree Forest" then
-        return { pattern=pattern, size=size or "M", reps=1, sprLoc="Upper Left", sprDist=7 }
+    local best = P.presets[name]
+    if best and pattern == best.pattern then
+        if not size or size == best.size then return best end
+        local cfg = table.clone(best)
+        cfg.size = size
+        return cfg
     end
     if pattern and pattern ~= "Auto" and pattern ~= "Kettle" then
+        local base = manual[name]
         return {
             pattern = pattern,
             size = size or (base and base.size) or "M",
@@ -308,7 +369,7 @@ function P.forField(name, pattern, size)
             sprDist = (base and base.sprDist) or 0,
         }
     end
-    return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
+    return best or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
 end
 
 return P
