@@ -2039,6 +2039,8 @@ end
 do
 local pSt=addTab("Stickers","sticker")
 section(pSt,"Sticker Stack")
+ft(pSt,"Auto Sticker Stack","autoStickerStack",false)
+local stackStatus=info(pSt,"Donates one common sticker only with 2+ free copies. Never spends Tickets.")
 local discardInfo=info(pSt,"Auto-confirm removes all free copies of common stacked types, including the last copy.")
 button(pSt,"Discard Duplicate Stickers (Permanent)",function()
     local stickers=req("stickers")
@@ -2054,6 +2056,8 @@ task.spawn(function()
             local st=Hive.stats(10)
             local d=SS.GetStackData(st)
             local stickers=req("stickers")
+            stackStatus.Text=Cfg.flags.autoStickerStack and (stickers.stackStatus or "Checking Sticker Stack...")
+                or "Donates one common sticker only with 2+ free copies. Never spends Tickets."
             if not stickers.discarding and discardInfo.Text:find("^Auto%-confirm") then
                 discardInfo.Text=("Auto-confirm: %d free copies of common stacked types, including the last copy."):format(stickers.duplicateCount(st))
             end
