@@ -53,7 +53,7 @@ V.rail = 183
 function V.veil(window, gui, transparency)
     local veil = make("ImageLabel", {
         Name = "Veil", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-        ImageTransparency = transparency, ImageRectSize = Vector2.new(238, 150), ZIndex = 0,
+        ImageTransparency = transparency, ImageRectSize = Vector2.new(126, 79), ZIndex = 0,
     }, window)
     make("UICorner", { CornerRadius = UDim.new(0, 19) }, veil)
     task.spawn(function()
@@ -61,9 +61,23 @@ function V.veil(window, gui, transparency)
         if not veil.Parent then return end
         if not id then veil:Destroy(); return end
         veil.Image = id
+        -- The client can rescale the entire sheet to 1024 px wide. Derive
+        -- both strides from the loaded size, keeping fractional tile edges.
+        local dx, dy = 128, 1024 * 152 / 1920
+        local function measure()
+            if not veil.IsLoaded then return end
+            local ok, size = pcall(function() return veil.ContentImageSize end)
+            if ok and size.X > 0 and size.Y > 0 then
+                dx, dy = size.X / 8, size.Y / 12
+                veil.ImageRectSize = Vector2.new(dx - 2, dy - 2)
+            end
+        end
+        veil:GetPropertyChangedSignal("IsLoaded"):Connect(measure)
+        measure()
         local thread
         local function stop()
-            if thread then task.cancel(thread); thread = nil end
+            if thread and coroutine.status(thread) == "suspended" then task.cancel(thread) end
+            thread = nil
         end
         local function sync()
             if not (window.Visible and gui.Enabled and veil.Parent) then stop(); return end
@@ -71,7 +85,7 @@ function V.veil(window, gui, transparency)
             thread = task.spawn(function()
                 while veil.Parent do
                     local i = math.floor(os.clock() * 12) % 96
-                    veil.ImageRectOffset = Vector2.new(1 + i % 8 * 240, 1 + math.floor(i / 8) * 152)
+                    veil.ImageRectOffset = Vector2.new(1 + i % 8 * dx, 1 + math.floor(i / 8) * dy)
                     task.wait(1 / 12)
                 end
             end)

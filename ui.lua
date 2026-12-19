@@ -304,7 +304,7 @@ local W, H, NAV, HEAD, PAD = Vs.window.X, Vs.window.Y, Vs.rail, 68, 23
 local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
     AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
 corner(win,19); stroke(win,hex("414259"))
-Vs.veil(win,gui,.39)
+Vs.veil(win,gui,.31)
 local uiScale = make("UIScale", {}, win)
 
 -- NAVIGATION COLUMN: the VM mark + Vesper on top, the pages in two groups, Settings and your profile at the bottom
@@ -314,10 +314,10 @@ divider(nav, UDim2.new(0,1,1,0), UDim2.new(1,0,0,0))
 local brand = make("Frame",{Size=UDim2.new(1,0,0,78),BackgroundTransparency=1,Active=true},nav)
 Vs.mark(brand,34,{Position=UDim2.fromOffset(20,22)})
 make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(62,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=25,TextXAlignment=Enum.TextXAlignment.Left},brand)
-local navList = make("ScrollingFrame",{Name="Sections",Size=UDim2.new(1,-26,1,-(78+98)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
+local navList = make("ScrollingFrame",{Name="Sections",Size=UDim2.new(1,-26,1,-(78+82)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
     ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
 make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navList)
-local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,96),Position=UDim2.new(0,13,1,-96),BackgroundTransparency=1},nav)
+local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,82),Position=UDim2.new(0,13,1,-82),BackgroundTransparency=1},nav)
 
 -- CONTENT: page title, search + minimise + close on the right, one scrolling page per section
 local content = make("Frame",{Name="Content",Size=UDim2.new(1,-NAV,1,0),Position=UDim2.fromOffset(NAV,0),BackgroundTransparency=1},win)
@@ -407,7 +407,7 @@ local function showPage(name,toggle)
         if rec.arrow then
             local open=n==expand
             tw(rec.arrow,.16,{Rotation=open and 180 or 0})
-            tw(rec.group,.18,{Size=UDim2.new(1,0,0,39+(open and #panels[n]*30+4 or 0))})
+            tw(rec.group,.18,{Size=UDim2.new(1,0,0,36+(open and #panels[n]*27+4 or 0))})
             for key,child in pairs(rec.children) do
                 child.TextColor3=key==name and T.accent or T.sub
                 child.BackgroundTransparency=key==name and 0.3 or 1
@@ -428,26 +428,26 @@ local function showPage(name,toggle)
     end
 end
 local function navButton(name, icon, order)
-    local group=make("Frame",{Name=name,Size=UDim2.new(1,0,0,39),BackgroundTransparency=1,ClipsDescendants=true,LayoutOrder=order},navList)
-    local btn=make("TextButton",{Name="Header",Size=UDim2.new(1,0,0,39),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0},group)
+    local group=make("Frame",{Name=name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,ClipsDescendants=true,LayoutOrder=order},navList)
+    local btn=make("TextButton",{Name="Header",Size=UDim2.new(1,0,0,36),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0},group)
     corner(btn,9)
     grad(btn,hex("403566"),hex("2A2846"),8)
-    local bar=make("Frame",{Position=UDim2.fromOffset(0,10),Size=UDim2.fromOffset(3,19),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
+    local bar=make("Frame",{Position=UDim2.fromOffset(0,9),Size=UDim2.fromOffset(3,18),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
     corner(bar,2)
-    local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(12,10.5))
+    local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(12,9))
     local lbl=make("TextLabel",{Size=UDim2.new(1,-60,1,0),Position=UDim2.fromOffset(39,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},btn)
     local rec={btn=btn,bar=bar,icon=ic,lbl=lbl,group=group,children={}}
     navByName[name]=rec
     newPage(name)
     if panels[name] then
-        rec.arrow=drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-23,0,12)).frame
+        rec.arrow=drawIcon(btn,"chevron",14,T.sub,UDim2.new(1,-23,0,11)).frame
         for i,key in ipairs(panels[name]) do
             navTree.owners[key]=name
             local block=make("Frame",{Name=key,LayoutOrder=10000+i,Size=UDim2.new(1,0,0,0),
                 AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1},pages[name])
             make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},block)
             navTree.anchors[key]=block
-            local child=make("TextButton",{Name=key,Size=UDim2.new(1,-22,0,28),Position=UDim2.fromOffset(20,42+(i-1)*30),
+            local child=make("TextButton",{Name=key,Size=UDim2.new(1,-22,0,26),Position=UDim2.fromOffset(20,39+(i-1)*27),
                 BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=key,Font=FONT,TextSize=14,TextColor3=T.sub,
                 TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0},group)
             corner(child,7)
@@ -465,13 +465,13 @@ end
 for i,it in ipairs(NAV_ITEMS) do navButton(it[1],it[2],i) end
 
 -- profile: initial in a circle, name (or the anonymous name), hive colour; the dot shows whether it farms
-local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,32),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
+local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,24),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
 corner(avatar,17)
 local avLetter = make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",TextColor3=Vs.hex("DFCFFF"),Font=FONTB,TextSize=14},avatar)
 local liveDot = make("Frame",{Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-9,1,-9),BackgroundColor3=Vs.C.live,BorderSizePixel=0},avatar)
 corner(liveDot,5); make("UIStroke",{Color=T.nav,Thickness=2},liveDot)
-local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,32),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
-local profSub = make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(51,51),BackgroundTransparency=1,Text="",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,24),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
+local profSub = make("TextLabel",{Size=UDim2.new(1,-56,0,16),Position=UDim2.fromOffset(51,43),BackgroundTransparency=1,Text="",TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
 local function shownName()
     if Cfg.flags.anonmode then
         local n=Cfg.flags.anonname
