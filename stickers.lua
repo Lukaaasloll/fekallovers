@@ -65,23 +65,18 @@ function St.duplicateCount(stats)
     return #book(stats)
 end
 
-local function matches(text,item,openedImmediately)
+-- Match the whole question: a common sticker can be part of a rarer name.
+local function matches(text,item)
     local function normal(s)
-        return s:lower():gsub("<[^>]+>",""):gsub("[^%w]+"," "):match("^%s*(.-)%s*$")
+        return s:lower():gsub("<[^>]+>",""):gsub("%s+"," "):match("^%s*(.-)%s*$")
     end
     local question=normal(text)
-    if not question:find("%f[%a]discard%f[%A]") then return false end
-    -- A generic question is safe only when our own PromptDiscard opened
-    -- it synchronously, with no scheduler turn for another dialog.
-    if openedImmediately and (question=="discard this sticker"
-        or question=="are you sure you want to discard this sticker"
-        or question=="are you sure you want to permanently discard this sticker") then return true end
-    local name=normal(item.name)
-    return name~="" and (" "..question.." "):find(" "..name.." ",1,true)~=nil
+    local sticker=normal(item.name).." sticker?"
+    return question=="permanently discard "..sticker or question=="discard "..sticker
 end
 
--- PromptDiscard may yield until the question closes. Only confirm a new,
--- matching QuestionBox once, without simulating any mouse or keyboard input.
+-- The native QuestionBox ignores clicks during its opening animation even
+-- though Yes is already visible and active. Never send input to a stale box.
 local function confirm(menu,item)
     local prompt=game.Players.LocalPlayer.PlayerGui.ScreenGui.QuestionBox
     local box=prompt.Box
@@ -92,18 +87,25 @@ local function confirm(menu,item)
         local ok=pcall(menu.PromptDiscard,item.file)
         failed=not ok
     end)
-    for attempt=1,40 do
+    local openedAt
+    for _=1,60 do
         if not live() or failed then return false end
         if prompt.Visible then
-            if not matches(box.TextBox.Text,item,attempt==1) or not button.Visible or not button.Active then return false end
-            if firesignal then
-                firesignal(button.MouseButton1Click)
-            else
-                local handlers=getconnections(button.MouseButton1Click)
-                if #handlers~=1 then return false end
-                handlers[1]:Fire()
+            if not matches(box.TextBox.Text,item) then return false end
+            openedAt=openedAt or os.clock()
+            if os.clock()-openedAt>=0.4 and box.Visible and button.Visible and button.Active
+                and button.Text:lower()=="yes" then
+                if firesignal then
+                    firesignal(button.MouseButton1Click)
+                else
+                    local handlers=getconnections(button.MouseButton1Click)
+                    if #handlers~=1 then return false end
+                    handlers[1]:Fire()
+                end
+                return true
             end
-            return true
+        elseif openedAt then
+            return false
         end
         task.wait(0.05)
     end
