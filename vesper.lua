@@ -48,6 +48,60 @@ V.make = make
 V.window = Vector2.new(896, 570)
 V.rail = 183
 
+-- A short last section may never reach the top edge of its scroll view.
+function V.activeSection(keys, anchors, page)
+    if page.CanvasPosition.Y <= 0 then return nil end
+    if page.CanvasPosition.Y + page.AbsoluteWindowSize.Y >= page.AbsoluteCanvasSize.Y - 1 then
+        return keys[#keys]
+    end
+    local edge = page.AbsolutePosition.Y + page.AbsoluteWindowSize.Y * 0.14
+    for i = #keys, 1, -1 do
+        local anchor = anchors[keys[i]]
+        if anchor.AbsolutePosition.Y <= edge then return keys[i] end
+    end
+end
+
+-- Keep exact names above prefixes and substrings, even for "autofarm".
+-- A context match also accepts "planters harvest" or "harvest planters".
+function V.search(entries, query, limit)
+    local function compact(s) return (s:lower():gsub("[%s_%-]", "")) end
+    local q = compact(query)
+    if q == "" then return {} end
+    local words = {}
+    for word in query:lower():gmatch("[^%s_%-]+") do words[#words + 1] = word end
+    local buckets = {{}, {}, {}, {}}
+    for _, h in ipairs(entries) do
+        local name = compact(h.text)
+        local pos = name:find(q, 1, true)
+        local rank
+        if name == q then rank = 1
+        elseif pos == 1 then rank = 2
+        elseif pos then rank = 3
+        elseif #words > 1 then
+            local path = compact(h.page .. " / " .. (h.group or ""))
+            local matches, inName = true, false
+            for _, word in ipairs(words) do
+                if name:find(word, 1, true) then inName = true
+                elseif not path:find(word, 1, true) then matches = false; break end
+            end
+            if matches and inName then rank = 4 end
+        end
+        if rank then table.insert(buckets[rank], h) end
+    end
+    local results, seen = {}, {}
+    for _, bucket in ipairs(buckets) do
+        for _, h in ipairs(bucket) do
+            local key = h.page .. "|" .. (h.group or "") .. "|" .. compact(h.text)
+            if not seen[key] then
+                seen[key] = true
+                results[#results + 1] = h
+                if #results >= limit then return results end
+            end
+        end
+    end
+    return results
+end
+
 -- A single 8 x 12 atlas shared by the splash and the menu. Inset each tile
 -- by one texel so filtering cannot pull in pixels from the next frame.
 function V.veil(window, gui, transparency)

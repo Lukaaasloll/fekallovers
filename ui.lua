@@ -344,7 +344,7 @@ for _,b in ipairs({minBtn,closeBtn,burger}) do
     b.MouseLeave:Connect(function() b.BackgroundTransparency=1 end)
 end
 
--- Only one sidebar group is expanded. Every page keeps its own scroll position.
+-- Only one sidebar group is expanded. Its links follow the visible content.
 local NAV_ITEMS = {
     {"Overview","grid"},{"Auto Farm","leaf"},{"Progression","chart"},{"Item Goals","target"},
     {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
@@ -362,6 +362,15 @@ local pages, navByName = {}, {}
 local current = "Overview"
 local compact, navOpen = false, false
 local scrim
+local function selectSection(name,key)
+    local rec=navByName[name]
+    if rec.selected==key then return end
+    rec.selected=key
+    for k,child in pairs(rec.children) do
+        child.TextColor3=k==key and T.accent or T.sub
+        child.BackgroundTransparency=k==key and .3 or 1
+    end
+end
 local function newPage(name)
     local top = HEAD
     local page=make("ScrollingFrame",{Name=name,Size=UDim2.new(1,-(PAD*2-8),1,-(top+16)),Position=UDim2.fromOffset(PAD,top),BackgroundTransparency=1,BorderSizePixel=0,
@@ -369,6 +378,15 @@ local function newPage(name)
     make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},page)
     make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
     pages[name]=page
+    if panels[name] then
+        local function syncSection()
+            if page.Visible and navTree.open==name then
+                selectSection(name,Vs.activeSection(panels[name],navTree.anchors,page))
+            end
+        end
+        page:GetPropertyChangedSignal("CanvasPosition"):Connect(syncSection)
+        page:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(syncSection)
+    end
     return page
 end
 local function paintNav(rec, on)
@@ -408,10 +426,7 @@ local function showPage(name,toggle)
             local open=n==expand
             tw(rec.arrow,.16,{Rotation=open and 180 or 0})
             tw(rec.group,.18,{Size=UDim2.new(1,0,0,36+(open and #panels[n]*27+4 or 0))})
-            for key,child in pairs(rec.children) do
-                child.TextColor3=key==name and T.accent or T.sub
-                child.BackgroundTransparency=key==name and 0.3 or 1
-            end
+            selectSection(n,open and anchor and name or nil)
         end
     end
     -- Bring expanded rows into view, including when opening Settings at the bottom.
@@ -662,7 +677,7 @@ local function searchIndex()
         for _,row in ipairs(page:GetChildren()) do
             if row:IsA("GuiObject") then
                 if navTree.anchors[row.Name]==row then
-                    out[#out+1]={text=row.Name,page=pname,row=row}
+                    out[#out+1]={text=row.Name,page=pname,group=row.Name,anchor=true}
                     scan(row,pname,row.Name)
                 elseif row.Name=="Pair" or row.Name=="ControlGroup" then
                     scan(row,pname,group)
@@ -675,9 +690,10 @@ local function searchIndex()
             end
         end
     end
-    for pname,page in pairs(pages) do
+    for _,item in ipairs(NAV_ITEMS) do
+        local pname=item[1]
         out[#out+1]={text=pname,page=pname}
-        scan(page,pname)
+        scan(pages[pname],pname)
     end
     return out
 end
@@ -691,10 +707,13 @@ local function goTo(h)
     if not h then return end
     closeSearch()
     if mode~="open" then setMode("open") end
-    showPage(h.page)
+    -- Anchors have an automatic list layout. Adding a flash frame to one
+    -- would temporarily enlarge the section and displace the following rows.
+    showPage(h.anchor and h.group or h.page)
     if h.row then
         task.wait()
         local page=pages[h.page]
+        if current~=h.page or not h.row:IsDescendantOf(page) then return end
         local y=(h.row.AbsolutePosition.Y-page.AbsolutePosition.Y)/uiScale.Scale+page.CanvasPosition.Y
         page.CanvasPosition=Vector2.new(0,math.max(0,y-24))
         local flash=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=T.accent,BackgroundTransparency=0.7,BorderSizePixel=0,ZIndex=5},h.row)
@@ -721,18 +740,7 @@ end
 local function runSearch()
     local q=searchBox.Text:lower():gsub("^%s+",""):gsub("%s+$","")
     if q=="" then results.Visible=false; hits={}; return end
-    local all, a, b = searchIndex(), {}, {}
-    for _,h in ipairs(all) do
-        local t=h.text:lower()
-        local at=t:find(q,1,true)
-        if at==1 then a[#a+1]=h elseif at then b[#b+1]=h end
-    end
-    hits={}
-    local seen={}
-    for _,list in ipairs({a,b}) do for _,h in ipairs(list) do
-        local k=h.page.."|"..h.text:lower()
-        if not seen[k] and #hits<8 then seen[k]=true; hits[#hits+1]=h end
-    end end
+    hits=Vs.search(searchIndex(),q,8)
     sel=1; results.Visible=true; drawResults()
 end
 searchBox:GetPropertyChangedSignal("Text"):Connect(runSearch)
