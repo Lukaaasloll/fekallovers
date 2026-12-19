@@ -70,5 +70,44 @@ function M.input(v, walkSpeed)
     local scale = math.max(walkSpeed,math.sqrt(v.X*v.X+v.Z*v.Z))
     return V(v.X/scale,0,v.Z/scale)
 end
+
+-- Some clients overwrite directional input before physics advances. Measure
+-- actual displacement, then use short walking targets for this fight only.
+function M.drive(state, arena, hum, p, velocity, now)
+    local speed = hum.WalkSpeed
+    local input = M.input(velocity, speed)
+    local vx,vz = input.X*speed, input.Z*speed
+    if vx*vx+vz*vz < 1 then
+        -- Includes Hide. Cancel a pending MoveTo immediately and never
+        -- count intentional stillness toward the stall timer.
+        state.origin, state.nextStep = nil, nil
+        hum:Move(V(0,0,0), false)
+        return "still"
+    end
+    local origin = state.origin
+    if not origin or (p.X-origin.X)^2+(p.Z-origin.Z)^2 >= 0.75^2 then
+        state.origin, state.moved = p, now
+    elseif now-state.moved >= 0.35 then
+        state.walk = true
+    end
+    if not state.walk then
+        hum:Move(input, false)
+        return "direction"
+    end
+    if now-state.moved >= 2 then
+        hum:Move(V(0,0,0), false)
+        return "stalled"
+    end
+    -- Bound each stride by the requested velocity and arena footprint.
+    -- Re-aim immediately on a reversal, even before the next regular step.
+    if not state.nextStep or now >= state.nextStep or vx*state.vx+vz*state.vz <= 0 then
+        local stride = 0.14
+        local x = math.clamp(p.X+vx*stride, arena.x0, arena.x1)
+        local z = math.clamp(p.Z+vz*stride, arena.z0, arena.z1)
+        hum:MoveTo(V(x,arena.y,z))
+        state.nextStep, state.vx, state.vz = now+stride, vx, vz
+    end
+    return "walk"
+end
 return M
 end

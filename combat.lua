@@ -675,6 +675,7 @@ local function kite(mon, maxTime)
     local t0 = os.clock()
     local arena = has(mon.name, "Commando Chick") and Commando.arena()
     local simulation = arena and game:GetService("RunService").PreSimulation
+    local drive = arena and {}
     local nextCollect = 0
     -- Mondo Chick: no flying - walk BEHIND it, a bit further out than its reach, and follow it around
     -- (asked for; standing in front inside its reach killed you before: 2 hits, 100 -> 0 HP)
@@ -743,6 +744,10 @@ local function kite(mon, maxTime)
     local function boxLine(r, hum, bp, d, v, note)
         if os.clock() - boxT < 0.3 and not note then return end
         boxT = os.clock()
+        if drive then
+            note = ("%s input=%s emote=%s ws=%.1f"):format(note or "", drive.mode or "entry",
+                tostring(drive.emote or "-"), hum.WalkSpeed)
+        end
         box[#box + 1] = ("%6.1f hp %3d/%d d %5.1f boss v %4.1f me (%.0f,%.0f,%.0f) boss (%.0f,%.0f,%.0f)%s%s"):format(os.clock() - t0,
             hum.Health, hum.MaxHealth, d, v.Magnitude, r.Position.X, r.Position.Y, r.Position.Z, bp.X, bp.Y, bp.Z,
             healing and " healing" or "", note and (" " .. note) or "")
@@ -767,8 +772,15 @@ local function kite(mon, maxTime)
             -- Reapply analog input each physics frame after player controls.
             -- Zero input also cancels the last walk when the shell closes.
             local emote = mon.model:FindFirstChild("Emote")
-            local v = Commando.step(arena, r.Position, bp, mon.root.AssemblyLinearVelocity, safe, emote and emote.Value)
-            hum:Move(Commando.input(v, hum.WalkSpeed), false)
+            drive.emote = emote and emote.Value
+            local v = Commando.step(arena, r.Position, bp, mon.root.AssemblyLinearVelocity, safe, drive.emote)
+            drive.mode = Commando.drive(drive, arena, hum, r.Position, v, os.clock())
+            if drive.mode == "stalled" then
+                C.skipUntil["Commando Chick"] = os.clock() + 1800
+                C.lastError = os.date("%H:%M ") .. "Commando Chick: no movement, retrying in 30 min"
+                boxLine(r, hum, bp, (r.Position-bp).Magnitude, mon.root.AssemblyLinearVelocity, "leaving")
+                break
+            end
             if os.clock() >= nextCollect then
                 nextCollect = os.clock()+0.05
                 pcall(A.collect)

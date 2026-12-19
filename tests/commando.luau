@@ -48,3 +48,39 @@ end
 print(("Commando: 60s chase, min %.1f max %.1f studs"):format(minGap,maxGap))
 assert(minGap>=10 and maxGap<=30)
 print("Commando passed: grounded entry, mirroring, spacing, hazards and wall turns")
+
+-- Replay the stalled entry from the level 7 fight. Directional input is
+-- ignored by the fake character until the controller issues a walk target.
+local calls, last, direction = 0, nil, nil
+local hum={WalkSpeed=60}
+function hum:Move(analog) direction=analog; last=nil end
+function hum:MoveTo(point) last=point; calls+=1 end
+local entry = arena.entry
+local moving = v(33,0)
+local drive={}
+for i=0,6 do
+    assert(c.drive(drive,arena,hum,entry,moving,i/20)=="direction")
+    assert(direction.X==33/60 and calls==0)
+end
+assert(c.drive(drive,arena,hum,entry,moving,0.36)=="walk")
+assert(math.abs(last.X-entry.X-33*.14)<.001 and last.Y==arena.y)
+c.drive(drive,arena,hum,entry,moving,0.4)
+assert(calls==1,"avoid restarting each frame")
+c.drive(drive,arena,hum,entry,v(-33,0),0.42)
+assert(calls==2 and last.X<entry.X,"turn without waiting for the stride")
+for i=1,100 do
+    local stopped=c.step(arena,entry,boss,moving,safe,"Hide")
+    assert(c.drive(drive,arena,hum,entry,stopped,.42+i/20)=="still")
+    assert(not last and direction.X==0 and direction.Z==0)
+end
+assert(c.drive(drive,arena,hum,entry,moving,6)=="walk" and last)
+assert(c.drive(drive,arena,hum,entry,moving,8.1)=="stalled" and not last)
+
+local run={}
+for i=0,100 do
+    local me=v(entry.X+i*.4,entry.Z)
+    assert(c.drive(run,arena,hum,me,moving,i/20)=="direction","moving normally")
+end
+c.drive({walk=true},arena,hum,v(arena.x1-1,arena.z1-1),v(100,100),0)
+assert(last.X==arena.x1 and last.Z==arena.z1)
+print("Commando walking passed: ignored input, bounded targets, reversal, Hide and stall timeout")
