@@ -11,72 +11,146 @@ local Combat = req("combat")
 local St = { picked = 0, last = "", skip = {} }
 local function live() return not getgenv or getgenv().PollenixSID == SID end
 
--- A button press owns one snapshot. Never enqueue newly acquired stickers
--- or count placed, restricted, inbox or special items as spare copies.
-local function book()
-    local stats=req("actions").getStats()
+-- Explicitly reviewed common types. Require both the ID and name so new,
+-- renamed, valuable and seasonal stickers stay protected by default.
+local common = {
+    [13]="Traffic Light", [31]="Pyramid", [44]="Launching Rocket",
+    [47]="Green Plus Sign", [48]="Green Check Mark", [60]="Colorful Buttons",
+    [64]="Blowing Leaf", [66]="Baseball Swing", [70]="Yellow Hi", [76]="Red X",
+    [81]="Green SELL", [86]="Atom Symbol", [89]="Alert Icon", [97]="Yellow Coffee Mug",
+    [113]="Sprout", [117]="Tough Potato", [129]="Simple Skyscraper", [135]="Giraffe",
+    [143]="Simple Sun", [153]="Rubber Duck", [158]="Rhubarb", [171]="Green Circle",
+    [178]="Blue Square", [183]="Yellow Umbrella", [184]="Simple Cloud", [188]="Built Ship",
+    [189]="Spatulate Leaf", [190]="Rhomboid Leaf", [191]="Reniform Leaf", [192]="Oblique Leaf",
+    [193]="Lyrate Leaf", [194]="Lanceolate Leaf", [195]="Hastate Leaf", [196]="Elliptic Leaf",
+    [197]="Cordate Leaf", [198]="Cunate Leaf",
+}
+
+-- Only the account's Stack determines eligible types. The Book supplies
+-- individual copies and their placement, trade and inbox restrictions.
+local function book(stats)
+    stats=stats or req("actions").getStats()
     local data=stats and stats.Stickers and stats.Stickers.Book
-    if type(data)~="table" then return nil end
-    local files=require(game.ReplicatedStorage.Stickers.StickerFile)
+    assert(type(data)=="table")
+    local rs=game.ReplicatedStorage
+    local stack=require(rs.StickerStack)
+    local stackData=stack.GetStackData(stats)
+    local names=stack.GetStickerStackMap(stats)
+    assert(type(stackData.IDs)=="table" and type(names)=="table")
+    local types={}
+    for _,id in ipairs(stackData.IDs) do types[id]=true end
+    local files=require(rs.Stickers.StickerFile)
     local entries,ids={},{}
     for _,raw in pairs(data) do
         local file=files.FromData(table.clone(raw))
+        local id=file:GetIDString()
+        assert(type(id)=="string" and id~="" and not ids[id])
+        ids[id]=true
         if file:GetCosmeticType()=="Sticker" and not file:IsSystemSticker()
             and file:IsPlaced()==false and file:IsOnHive()==false
             and file:IsInInbox()==false and file:IsTradeRestricted()==false then
-            local id,name=file:GetIDString(),file:GetTypeName()
-            if not id or not name or name=="" or ids[id] then return nil end
-            ids[id]=true
-            table.insert(entries,{id=id,name=name,file=file})
+            local name=file:GetTypeName()
+            assert(type(name)=="string" and name~="")
+            local def=file:GetTypeDef()
+            if def and common[def.ID]==name and names[name] and types[def.ID]
+                and not (def.Limited or def.EventOnly or def.IsLimited or def.Seasonal) then
+                table.insert(entries,{id=id,name=name,file=file})
+            end
         end
     end
-    return entries
+    return entries,ids
 end
+
+function St.duplicateCount(stats)
+    return #book(stats)
+end
+
+local function matches(text,item,openedImmediately)
+    local function normal(s)
+        return s:lower():gsub("<[^>]+>",""):gsub("[^%w]+"," "):match("^%s*(.-)%s*$")
+    end
+    local question=normal(text)
+    if not question:find("%f[%a]discard%f[%A]") then return false end
+    -- A generic question is safe only when our own PromptDiscard opened
+    -- it synchronously, with no scheduler turn for another dialog.
+    if openedImmediately and (question=="discard this sticker"
+        or question=="are you sure you want to discard this sticker"
+        or question=="are you sure you want to permanently discard this sticker") then return true end
+    local name=normal(item.name)
+    return name~="" and (" "..question.." "):find(" "..name.." ",1,true)~=nil
+end
+
+-- PromptDiscard may yield until the question closes. Only confirm a new,
+-- matching QuestionBox once, without simulating any mouse or keyboard input.
+local function confirm(menu,item)
+    local prompt=game.Players.LocalPlayer.PlayerGui.ScreenGui.QuestionBox
+    local box=prompt.Box
+    local button=box.YesButton
+    if prompt.Visible or not live() or not (firesignal or getconnections) then return false end
+    local failed=false
+    task.spawn(function()
+        local ok=pcall(menu.PromptDiscard,item.file)
+        failed=not ok
+    end)
+    for attempt=1,40 do
+        if not live() or failed then return false end
+        if prompt.Visible then
+            if not matches(box.TextBox.Text,item,attempt==1) or not button.Visible or not button.Active then return false end
+            if firesignal then
+                firesignal(button.MouseButton1Click)
+            else
+                local handlers=getconnections(button.MouseButton1Click)
+                if #handlers~=1 then return false end
+                handlers[1]:Fire()
+            end
+            return true
+        end
+        task.wait(0.05)
+    end
+    return false
+end
+
 local function discard()
     local menu=require(game.ReplicatedStorage.Gui.StickerMenus.StickerBookMenu)
-    local entries=assert(book())
-    local keep,removed={},0
-    for _,item in ipairs(entries) do
-        local first=keep[item.name]
-        if not first then
-            keep[item.name]=item.id
-        else
-            if not live() then break end
-            local fresh,retained
-            for _,other in ipairs(assert(book())) do
-                if other.name==item.name then
-                    if other.id==first then retained=true end
-                    if other.id==item.id then fresh=other.file end
-                end
-            end
-            if not retained or not fresh then return "Book changed. Stopped." end
-            -- Let the native book handle any required confirmation. A timeout
-            -- or a declined prompt must never trigger the next discard.
-            menu.PromptDiscard(fresh)
-            local confirmed=false
-            for _=1,60 do
-                task.wait(0.25)
-                if not live() then return "Stopped." end
-                local remaining=assert(book())
-                local found,saved=false,false
-                for _,other in ipairs(remaining) do
-                    if other.id==item.id then found=true end
-                    if other.id==first then saved=true end
-                end
-                if not found and saved and #remaining==#entries-removed-1 then confirmed=true; break end
-            end
-            if not confirmed then return "Discard not confirmed. Stopped." end
-            removed+=1
+    local queue=book()
+    local entries=queue
+    local removed=0
+    for _,target in ipairs(queue) do
+        local fresh
+        for _,item in ipairs(entries) do
+            if item.id==target.id and item.name==target.name then fresh=item break end
         end
+        if not fresh then return "Book or Stack changed. Stopped." end
+        if not confirm(menu,fresh) then return "Discard prompt not confirmed. Stopped." end
+        local confirmed=false
+        for _=1,12 do
+            task.wait(0.5)
+            if not live() then return "Stopped." end
+            local remaining,ids=book()
+            local found=false
+            for _,item in ipairs(remaining) do
+                if item.id==target.id then found=true end
+            end
+            if not found then
+                -- Placing, trading restrictions or a Stack change can also
+                -- remove a file from the eligible list without discarding it.
+                if ids[target.id] or #remaining~=#entries-1 then return "Book or Stack changed. Stopped." end
+                entries=remaining
+                confirmed=true
+                break
+            end
+        end
+        if not confirmed then return "Discard not confirmed. Stopped." end
+        removed+=1
     end
-    return removed==0 and "No spare stickers found." or ("Discarded %d duplicate stickers."):format(removed)
+    return removed==0 and "No spare stacked stickers found." or ("Discarded %d duplicate stickers."):format(removed)
 end
 function St.discardDuplicates()
     if St.discarding then return "Already checking stickers." end
     St.discarding=true
     local ok,result=pcall(discard)
     St.discarding=false
-    return ok and result or "Sticker Book unavailable. Stopped."
+    return ok and result or "Sticker Book or Stack unavailable. Stopped."
 end
 
 local function clickable(p)

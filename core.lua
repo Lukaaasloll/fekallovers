@@ -139,18 +139,19 @@ local DETOUR = 30
 local cooldown = setmetatable({}, {__mode="k"})
 local nextDetour = 0
 
-local function sortedTokens(list, p, all)
+local function sortedTokens(list, p, all, folder)
     local out = {}
     for _, o in ipairs(list) do
         local n = Tok.name(o)
-        local d = (o.Position - p).Magnitude
+        local duplicate = folder and o.Parent==folder
+        local delta = o.Position-p
+        local d = duplicate and math.sqrt(delta.X^2+delta.Z^2) or delta.Magnitude
         if not (n == "Honey" and Cfg.flags.ignorehoney) then
             local w = Tok.priority(n)
-            if o.Name ~= "C" then w = math.max(w, 50) end  -- duped token (already filtered)
-            if all and d <= MAXDIST then
-                out[#out + 1] = { o = o, w = w, d = d }
-            elseif not all and w > 100 and d <= DETOUR and os.clock() >= (cooldown[o] or 0) then
-                out[#out + 1] = { o = o, w = w, d = d }
+            if duplicate then w=math.max(w,(n=="Token Link" or n=="Smile") and 110 or 101) end
+            if (all and d<=MAXDIST or not all and w>100 and d<=DETOUR)
+                and (all and not duplicate or os.clock()>=(cooldown[o] or 0)) then
+                out[#out + 1] = { o = o, w = w, d = d, duplicate=duplicate }
             end
         end
     end
@@ -159,19 +160,10 @@ local function sortedTokens(list, p, all)
 end
 
 -- Camera.DupedTokens: copies of Token Link / Smile tokens; "Allow All" takes every duped token
-local function dupedTokens()
-    if not Cfg.flags.duped then return {} end
-    local cam = workspace.CurrentCamera
-    local f = cam and cam:FindFirstChild("DupedTokens")
-    if not f then return {} end
-    local out = {}
-    for _, o in ipairs(f:GetChildren()) do
-        if o:IsA("BasePart") then
-            local n = Tok.name(o)
-            if Cfg.flags.allduped or n == "Token Link" or n == "Smile" then out[#out + 1] = o end
-        end
-    end
-    return out
+local function wantedDupe(o)
+    if not Cfg.flags.duped then return false end
+    local n=Tok.name(o)
+    return Cfg.flags.allduped or n=="Token Link" or n=="Smile"
 end
 
 -- collect all nearby tokens in the field (beecon collectToken)
@@ -180,7 +172,7 @@ local function collectNearby(all)
         if os.clock()<nextDetour or not Core._fieldBox then return end
         nextDetour = os.clock() + (Cfg.flags.savecpu and 1.5 or 0.8)
     end
-    local col = workspace:FindFirstChild("Collectibles"); if not col then return end
+    local col = workspace:FindFirstChild("Collectibles")
     local p = S.position(); if not p then return end
     local list = {}
     -- only tokens in this field (and not up on a ledge above it): "Farm In Field When Full" walked to tokens
@@ -192,17 +184,42 @@ local function collectNearby(all)
         return math.abs(o.Position.X - c.X) <= sz.X / 2 + 2 and math.abs(o.Position.Z - c.Z) <= sz.Z / 2 + 2
             and math.abs(o.Position.Y - c.Y) < 12
     end
-    for _, o in ipairs(col:GetChildren()) do
+    for _, o in ipairs(col and col:GetChildren() or {}) do
         if o:IsA("BasePart") and inBox(o) and (all or (o.Position-p).Magnitude<=DETOUR) and isToken(o) then
             list[#list + 1] = o
         end
     end
-    if all then for _, o in ipairs(dupedTokens()) do if inBox(o) then list[#list + 1] = o end end end
+    local cam=Cfg.flags.duped and workspace.CurrentCamera
+    local folder=cam and cam:FindFirstChild("DupedTokens")
+    if folder and box then
+        for _,o in ipairs(folder:GetChildren()) do
+            if o:IsA("BasePart") and isInField(o.Position,box[1],box[2],0)
+                and math.abs(o.Position.Y-box[1].Y)<24 and wantedDupe(o) then
+                list[#list+1]=o
+            end
+        end
+    end
     local gen = Move._gen
-    for _, t in ipairs(sortedTokens(list, p, all)) do
+    for _, t in ipairs(sortedTokens(list, p, all, folder)) do
         if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or gen~=Move._gen then return end
-        if t.o.Parent and (t.o.Name ~= "C" or Tok.available(t.o)) then
-            farm(t.o, t.o.Name ~= "C", not all and 1.6 or nil)
+        if t.duplicate and t.o.Parent==folder then
+            local field,nextCheck=Core.targetField,0
+            local function active()
+                if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen
+                    or Move._gen~=gen or workspace.CurrentCamera~=cam or folder.Parent~=cam
+                    or not Cfg.flags.duped then return false end
+                if os.clock()>=nextCheck and t.o.Parent==folder then
+                    nextCheck=os.clock()+0.25
+                    if not wantedDupe(t.o) or Core.farmField()~=field then return false end
+                end
+                return true
+            end
+            local result,seconds=Tok.holdDuplicate(t.o,folder,S,active,A.collect)
+            Core.lastDuplicate={result=result,seconds=seconds,at=os.clock()}
+            cooldown[t.o]=os.clock()+3
+            return
+        elseif not t.duplicate and t.o.Parent and Tok.available(t.o) then
+            farm(t.o, false, not all and 1.6 or nil)
             if not all then cooldown[t.o] = os.clock()+3; return end
             if S.bagFull(Cfg.convertAt) then return "full" end
         end

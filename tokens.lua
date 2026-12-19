@@ -138,6 +138,38 @@ return function(req)
         return id and T.ids[id] or nil, id
     end
 
+    -- Duplicates hover above the flowers. Walk to their XZ projection,
+    -- then stop the pattern until the token disappears or the hold expires.
+    function T.holdDuplicate(part, folder, state, active, dig)
+        local started, nextMove, held = os.clock(), 0, nil
+        while active() do
+            local now = os.clock()
+            if part.Parent ~= folder then return held and "gone" or "expired", held and now-held or 0 end
+            local _, root, hum = state.char()
+            if not root or not hum or hum.Health <= 0 then return "interrupted",0 end
+            local p, target = root.Position, part.Position
+            local dx, dz = p.X-target.X, p.Z-target.Z
+            if dx*dx+dz*dz <= 2.25*2.25 then
+                if not held then
+                    hum:Move(Vector3.zero,false)
+                    held = now
+                end
+                if now-held >= 1.8 then return "timeout",now-held end
+            else
+                if now-started >= 3.5 then return "unreachable",0 end
+                if held or now>=nextMove then
+                    hum:MoveTo(Vector3.new(target.X,p.Y,target.Z))
+                    nextMove=now+0.25
+                end
+                held=nil
+            end
+            if now-started>=5.5 then return "timeout",held and now-held or 0 end
+            pcall(dig)
+            task.wait(0.04)
+        end
+        return "interrupted",0
+    end
+
     -- list of selected names: flag may be a single name, a table, or "a, b, c"
     local function set(v)
         local s = {}

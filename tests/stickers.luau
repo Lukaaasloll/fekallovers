@@ -1,47 +1,104 @@
 local build=require("../stickers")
-local stats={Stickers={Book={}}}
-local book=stats.Stickers.Book
-local function add(id,name,kind,placed)
-    table.insert(book,{id=id,name=name,kind=kind or "Sticker",placed=placed or false})
+local book,stack,names={},{IDs={143,64,69,76}},{["Simple Sun"]=true,["Blowing Leaf"]=true,["Diamond Cluster"]=true,["Red X"]=true}
+local stats={Stickers={Book=book}}
+local function add(id,name,kind,flags)
+    local f=flags or {}
+    f.id,f.name,f.kind=tostring(id),name,kind
+    table.insert(book,f)
 end
 local File={}
 File.__index=File
 function File.FromData(raw) return setmetatable(raw,File) end
 function File:GetIDString() return self.id end
 function File:GetTypeName() return self.name end
-function File:GetCosmeticType() return self.kind end
-function File:IsSystemSticker() return false end
-function File:IsPlaced() return self.placed end
-function File:IsTradeRestricted() return false end
-function File:IsInInbox() return false end
-function File:IsOnHive() return false end
-local menu,requests,accept={},0,true
+function File:GetTypeDef() return {ID=self.kind,Limited=self.limited} end
+function File:GetCosmeticType() return self.voucher and "Voucher" or "Sticker" end
+function File:IsSystemSticker() return self.system end
+function File:IsPlaced() return self.placed or false end
+function File:IsTradeRestricted() return self.restricted or false end
+function File:IsInInbox() return self.inbox or false end
+function File:IsOnHive() return self.hive or false end
+local button={Visible=true,Active=true,MouseButton1Click={}}
+local prompt={Visible=false,Box={YesButton=button,TextBox={}}}
+local menu,requests,clicks={},0,0
+local active,mode
 function menu.PromptDiscard(file)
     requests+=1
-    if not accept then return end
+    active=file
+    if mode=="timeout" then return end
+    prompt.Visible=true
+    prompt.Box.TextBox.Text=mode=="other" and "Transform Lion Bee?"
+        or mode=="wrong" and "Discard Simple Sun Sticker?"
+        or mode=="generic" and "Discard this Sticker?"
+        or ("Permanently discard <b>"..file.name.." Sticker</b>?")
+end
+local function click(signal)
+    assert(signal==button.MouseButton1Click and prompt.Visible)
+    clicks+=1
+    prompt.Visible=false
+    if mode=="rejected" then return end
     for i,entry in ipairs(book) do
-        if entry.id==file.id then table.remove(book,i); return end
+        if entry.id==active.id then
+            if mode=="placed" then entry.placed=true; return end
+            table.remove(book,i)
+            if mode=="changed" then add(90,"Simple Sun",143) end
+            return
+        end
     end
     error("Unknown sticker")
 end
-local storage={Stickers={StickerFile=File},Gui={StickerMenus={StickerBookMenu=menu}}}
-setfenv(build,setmetatable({game={ReplicatedStorage=storage},require=function(m) return m end,
-    task={spawn=function() end,wait=function() end}},{__index=getfenv()}))
+local storage={Stickers={StickerFile=File},Gui={StickerMenus={StickerBookMenu=menu}},
+    StickerStack={GetStackData=function(s) assert(s==stats); return stack end,
+        GetStickerStackMap=function(s) assert(s==stats); return names end}}
+local game={ReplicatedStorage=storage,Players={LocalPlayer={PlayerGui={ScreenGui={QuestionBox=prompt}}}}}
+setfenv(build,setmetatable({game=game,require=function(m) return m end,firesignal=click,
+    task={spawn=function(fn) if fn==nil then return end; coroutine.resume(coroutine.create(fn)) end,
+        wait=function() coroutine.yield() end}},{__index=getfenv()}))
 local st=build(function() return {getStats=function() return stats end} end)
-add(1,"Leaf")
-add(2,"Leaf")
-add(3,"Rare")
-add(4,"Leaf")
-add(5,"Leaf","Sticker",true)
-add(6,"Leaf","Voucher")
-assert(st.discardDuplicates()=="Discarded 2 duplicate stickers.")
-assert(#book==4 and book[1].id==1 and book[2].id==3 and book[3].id==5 and book[4].id==6)
-st.discardDuplicates()
-assert(requests==2)
-add(7,"Leaf")
-add(8,"Leaf")
-accept=false
-assert(st.discardDuplicates():find("not confirmed") and requests==3)
-add(8,"Leaf")
-assert(st.discardDuplicates():find("unavailable") and requests==3)
-print("Stickers passed: one pass, retain one, special and placed exclusions, cancelled prompt and ambiguous IDs")
+local function run()
+    local co=coroutine.create(st.discardDuplicates)
+    for _=1,100 do
+        local ok,result=coroutine.resume(co)
+        assert(ok,tostring(result))
+        if coroutine.status(co)=="dead" then return result end
+    end
+    error("Discard loop did not finish")
+end
+
+add(1,"Simple Sun",143)
+add(2,"Blowing Leaf",64)
+add(3,"Blowing Leaf",64)
+add(4,"Diamond Cluster",69)
+add(5,"Red X",76,{limited=true})
+add(6,"Simple Cloud",184)
+add(7,"Simple Cloud",184)
+add(8,"Simple Sun",999)
+for i,key in ipairs({"placed","hive","inbox","restricted","voucher","system"}) do
+    add(8+i,"Simple Sun",143,{[key]=true})
+end
+assert(st.duplicateCount()==3 and requests==0)
+assert(run()=="Discarded 3 duplicate stickers.")
+assert(#book==11 and book[1].id=="4" and st.duplicateCount()==0 and clicks==3)
+add(30,"Blowing Leaf",64)
+prompt.Visible=true
+assert(run():find("not confirmed") and requests==3)
+for _,what in ipairs({"other","wrong","timeout","rejected"}) do
+    mode=what
+    prompt.Visible=false
+    assert(run():find("not confirmed"),what)
+end
+assert(clicks==4 and st.duplicateCount()==1)
+mode="generic"
+assert(run()=="Discarded 1 duplicate stickers.")
+add(36,"Simple Sun",143)
+mode="placed"
+assert(run():find("changed") and st.duplicateCount()==0)
+add(31,"Blowing Leaf",64)
+add(32,"Simple Sun",143)
+mode="changed"
+assert(run():find("changed") and st.duplicateCount()==2)
+add(32,"Simple Sun",143)
+assert(run():find("unavailable") and clicks==7)
+stack=nil
+assert(run():find("unavailable") and clicks==7)
+print("Stack cleanup passed: last copy, protected types, mismatched dialogs, changed inventory and timeout")

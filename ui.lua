@@ -828,7 +828,7 @@ local sectionIcons = {
     ["Auto Progression"]="chart", Route="route", ["Item Goals"]="target", Hive="hive",
     Teleports="pin", Travel="route", ["Server Hop"]="cloud", Webhook="webhook",
     ["Auto Bosses"]="swords", ["Auto Monsters"]="shield", ["Ant Challenge"]="swords",
-    ["Sticker Book"]="sticker", ["Blender Queue"]="blender", ["Auto Quest"]="quest",
+    ["Sticker Stack"]="sticker", ["Blender Queue"]="blender", ["Auto Quest"]="quest",
 }
 local function section(page,text)
     local title=make("TextLabel",{Name="Group",Size=UDim2.new(1,0,0,32),BackgroundTransparency=1,Text=text,
@@ -2038,15 +2038,14 @@ end
 -- STICKERS
 do
 local pSt=addTab("Stickers","sticker")
-section(pSt,"Sticker Book")
-local discardInfo=info(pSt,"")
+section(pSt,"Sticker Stack")
+local discardInfo=info(pSt,"Auto-confirm removes all free copies of common stacked types, including the last copy.")
 button(pSt,"Discard Duplicate Stickers (Permanent)",function()
     local stickers=req("stickers")
     if stickers.discarding then return end
-    discardInfo.Text="Checking the book. Confirm any Sticker Book prompts in game."
+    discardInfo.Text="Checking the Stack and removing extra copies..."
     discardInfo.Text=stickers.discardDuplicates()
 end)
-section(pSt,"Sticker Stack")
 local lStack=info(pSt,"Stack: \u{2014}")
 task.spawn(function()
     while lStack.Parent do
@@ -2054,6 +2053,10 @@ task.spawn(function()
             local SS=require(game:GetService("ReplicatedStorage").StickerStack)
             local st=Hive.stats(10)
             local d=SS.GetStackData(st)
+            local stickers=req("stickers")
+            if not stickers.discarding and discardInfo.Text:find("^Auto%-confirm") then
+                discardInfo.Text=("Auto-confirm: %d free copies of common stacked types, including the last copy."):format(stickers.duplicateCount(st))
+            end
             local dur=math.min(SS.BOOST_DUR_MAX,SS.BOOST_DUR_BASE+SS.BOOST_DUR_PER_STICKER*#d.IDs)
             local left=(tonumber(d.LastActivateTime) or 0)+dur-os.time()
             lStack.Text=("Stack: %d stickers, boost %d min | %s"):format(#d.IDs,math.floor(dur/60),
