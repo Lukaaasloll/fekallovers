@@ -2,6 +2,26 @@
 -- game's deadlines instead of guessing this season's dates from quest names.
 return function()
 local Q = {}
+-- Carry the per-client timers forward on a hot reload. Older versions kept
+-- them private, so allow one full purchase interval during that migration.
+function Q.cooldowns(previous)
+    if not previous then return {} end
+    return previous.questUsed or {buytreat=os.clock()}
+end
+
+function Q.reserve(used,name)
+    local key = name:find("^buytreat:") and "buytreat" or name
+    local interval = key=="buytreat" and 900 or key:find("^feed:") and 300 or 60
+    local now = os.clock()
+    if used[key] and now-used[key] < interval then return false end
+    used[key] = now
+    return true
+end
+
+function Q.publishField(core, field, goo, ready)
+    core.questField, core.gooField, core.questFieldReady = field, goo, ready
+end
+
 -- On resume, let the existing reader choose a field before walking to the
 -- default one. A completed scan with no field is a valid result too.
 function Q.awaitField(core, flags, live)

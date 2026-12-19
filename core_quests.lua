@@ -282,17 +282,16 @@ end
 local QUEST_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
 local questOn = {}   -- flags we switched on for a quest (switched back off when not needed)
 Core.questOn = questOn  -- (auto-save leaves these out)
-local questUsed = {} -- throttle for quest toy/item use
+Core.questUsed = QuestPlan.cooldowns(getgenv and getgenv().Pollenix)
 local function questUse(fn, name)
-    local wait = tostring(name):find("^feed:") and 300 or tostring(name):find("^buytreat:") and 900 or 60
-    if os.clock() - (questUsed[name] or -1e9) > wait then questUsed[name] = os.clock(); pcall(fn, name) end
+    if getgenv and getgenv().PollenixSID ~= SID then return end
+    if QuestPlan.reserve(Core.questUsed,name) then pcall(fn, name) end
 end
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local f = Cfg.flags
         local want = {}
         local needsAnt = false
-        local readQuests = false
         local qField, gooField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
@@ -304,9 +303,9 @@ loop(function()
                 if not qField and (d:find("pollen") or d:find("goo")) then qField = fieldForTask(desc) end
                 for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
             end
+            QuestPlan.publishField(Core,qField,nil,false)
         elseif f.autoquests or f.repeatquests then
             local tasks = questTasks()
-            readQuests = true
             -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
             local shown
             for _, desc in ipairs(tasks) do
@@ -344,6 +343,9 @@ loop(function()
                 end
             end
             if qField and goo[qField] then gooField = qField end
+            -- Buying Treats can take tens of seconds. The field is already
+            -- known and the farm should not wait for any of the actions below.
+            QuestPlan.publishField(Core,qField,gooField,true)
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
                 if f["qtask_Defeat Monsters"] then
@@ -374,6 +376,8 @@ loop(function()
                                 local h0 = tonumber((Hive.stats(0) or {}).Honey) or 0
                                 local spent = 0
                                 for _ = 1, math.min(n - have, 100) do
+                                    if (getgenv and getgenv().PollenixSID ~= SID) or Core.stopped
+                                        or f.questBuyTreats == false or not f["qtask_Feed Bees"] then break end
                                     local st2 = Hive.stats(0)
                                     local c = IP.GetCost({ Type = "Treat", Category = "Eggs", Amount = 1 }, st2)
                                     if c and not c.Category then c = c[1] end
@@ -381,6 +385,7 @@ loop(function()
                                     if not price or price > math.max(1000, h0 * 0.01) or spent + price > math.max(5500, h0 * 0.05)
                                         or (tonumber(st2.Honey) or 0) < price * 3 then break end
                                     spent = spent + price
+                                    if getgenv and getgenv().PollenixSID ~= SID then break end
                                     A.buy("Treat", 1, "Eggs"); task.wait(0.3)
                                 end
                                 st = Hive.stats(0)
@@ -403,11 +408,9 @@ loop(function()
             end
         else
             Core.questStatus = "None"
+            QuestPlan.publishField(Core,nil,nil,false)
         end
         ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false
-        Core.questField = qField
-        Core.questFieldReady = readQuests
-        Core.gooField = (gooField and gooField == qField) and gooField or nil
         -- switch quest-driven flags on, and off again once the quest no longer needs them
         for k in pairs(want) do
             if not f[k] then f[k] = true; questOn[k] = true end

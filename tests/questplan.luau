@@ -30,7 +30,7 @@ local running=true
 local function live() return running end
 local flags={autoquests=true,["qtask_Collect Pollen"]=true}
 local core={}
-tick=function() if clock>=2 then core.questField="Pineapple Patch" end end
+tick=function() if clock>=2 then Q.publishField(core,"Pineapple Patch",nil,true) end end
 Q.awaitField(core,flags,live)
 assert(core.questField=="Pineapple Patch" and clock<2.2)
 local began=clock
@@ -47,3 +47,20 @@ running,tick,began=true,nil,clock
 Q.awaitField({},flags,live)
 assert(clock-began>=6 and clock-began<6.2,"reader failure must not block farming indefinitely")
 print("Farm resume passed: first quest, immediate defaults, stop and bounded timeout")
+
+local used=Q.cooldowns(nil)
+assert(Q.reserve(used,"buytreat:Feed 2500 Treats"))
+assert(Q.reserve(used,"feed:Feed 2500 Treats"))
+local previous={questUsed=used}
+clock+=30
+local reloaded=Q.cooldowns(previous)
+assert(not Q.reserve(reloaded,"buytreat:Feed 2000 Treats"),"shared purchase budget despite a new description")
+assert(not Q.reserve(reloaded,"feed:Feed 2500 Treats"))
+local migrated=Q.cooldowns({})
+assert(not Q.reserve(migrated,"buytreat:Feed 2500 Treats"))
+clock+=871
+assert(Q.reserve(reloaded,"buytreat:Feed 2000 Treats"))
+assert(not Q.reserve(migrated,"buytreat:Feed 2500 Treats"))
+clock+=30
+assert(Q.reserve(migrated,"buytreat:Feed 2500 Treats"))
+print("Quest cooldowns passed: fresh session, migration, hot reload and changed quest text")
