@@ -1,4 +1,10 @@
-local Q=require("../questplan")()
+local build=require("../questplan")
+local clock,tick=0,nil
+setfenv(build,setmetatable({
+    os={clock=function() return clock end},
+    task={wait=function(dt) clock+=dt; if tick then tick() end end},
+},{__index=getfenv()}))
+local Q=build()
 local now=1797674153
 assert(not Q.available(nil,now))
 assert(not Q.available({Expiration=0},now))
@@ -19,3 +25,25 @@ assert(Q.description({},{Description=function(stats) return "Collect "..stats.am
 assert(Q.description({GetTaskDescription=function() return "Collect %amount Pollen" end},{Description="",Amount=50},st)=="Collect 50 Pollen")
 assert(Q.description({},{Description=function() error("unavailable") end},st)==nil)
 print("Quest planning passed: event deadlines, active tasks, dynamic descriptions and missing definitions")
+
+local running=true
+local function live() return running end
+local flags={autoquests=true,["qtask_Collect Pollen"]=true}
+local core={}
+tick=function() if clock>=2 then core.questField="Pineapple Patch" end end
+Q.awaitField(core,flags,live)
+assert(core.questField=="Pineapple Patch" and clock<2.2)
+local began=clock
+tick=nil
+Q.awaitField({questFieldReady=true},flags,live)
+Q.awaitField({roboRound=true},flags,live)
+Q.awaitField({}, {},live)
+Q.awaitField({goalField="Pine Tree Forest"},{autoprog=true,itemGoalByRoute=true},live)
+assert(clock==began,"manual farming, empty scans, Robo and priority goals start immediately")
+tick=function() running=false end
+Q.awaitField({},{autoprog=true},live)
+assert(clock-began<0.2,"cancel while waiting for the first quest")
+running,tick,began=true,nil,clock
+Q.awaitField({},flags,live)
+assert(clock-began>=6 and clock-began<6.2,"reader failure must not block farming indefinitely")
+print("Farm resume passed: first quest, immediate defaults, stop and bounded timeout")

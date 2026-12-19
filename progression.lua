@@ -171,9 +171,6 @@ task.spawn(function()
                 -- quests of every stage reached so far (no item use; feeding only the cheap treats the quest names)
                 local function on(k) if not Cfg.flags[k] then Cfg.flags[k] = true; turnedOn[k] = true end end
                 on("autoquests")
-                -- the farm has to run for any of this to happen (reported: switched on, nothing moved)
-                local core = getgenv and getgenv().Pollenix
-                if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
                 local cur
                 for _, st in ipairs(STAGES) do
                     if bees >= st.bees then
@@ -186,6 +183,9 @@ task.spawn(function()
                         end
                     end
                 end
+                -- Publish all quest flags before starting the first farm trip.
+                local core = getgenv and getgenv().Pollenix
+                if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
                 -- nectar planters once you own a reusable one (Plastic, Blue Clay, ...): the hive colour's nectars,
                 -- best first (same as the Planters preset). Paper / Ticket / Sticker / Festive are never planted
                 -- by the cycle. Left alone if you ticked nectars yourself.

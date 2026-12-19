@@ -2,6 +2,19 @@
 -- game's deadlines instead of guessing this season's dates from quest names.
 return function()
 local Q = {}
+-- On resume, let the existing reader choose a field before walking to the
+-- default one. A completed scan with no field is a valid result too.
+function Q.awaitField(core, flags, live)
+    local deadline = os.clock() + 6
+    while live() and not core.questFieldReady and not core.questField and not core.roboRound
+        and (flags.autoquests or flags.repeatquests or flags.autoprog)
+        and (flags.autoprog or flags["qtask_Collect Pollen"] or flags["qtask_Collect Goo"] or flags["qtask_Farm Blooms"])
+        and not (flags.itemGoalByRoute and core.goalField)
+        and os.clock() < deadline do
+        task.wait(0.1)
+    end
+end
+
 function Q.available(def, now)
     if type(def) ~= "table" then return false end
     local expires = tonumber(def.Expiration)

@@ -142,6 +142,7 @@ local questTasksRaw
 -- Description/Zone/Color/MonsterType), :Progress(name, stats) = {{fraction, have, need}, ...}
 local QuestMod
 local QuestPlan = req("questplan")
+Core.awaitQuestField = QuestPlan.awaitField
 local function questWantedName(title)
     local f = Cfg.flags
     if f.acceptall then return true end
@@ -291,6 +292,7 @@ loop(function()
         local f = Cfg.flags
         local want = {}
         local needsAnt = false
+        local readQuests = false
         local qField, gooField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
@@ -304,6 +306,7 @@ loop(function()
             end
         elseif f.autoquests or f.repeatquests then
             local tasks = questTasks()
+            readQuests = true
             -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
             local shown
             for _, desc in ipairs(tasks) do
@@ -403,6 +406,7 @@ loop(function()
         end
         ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false
         Core.questField = qField
+        Core.questFieldReady = readQuests
         Core.gooField = (gooField and gooField == qField) and gooField or nil
         -- switch quest-driven flags on, and off again once the quest no longer needs them
         for k in pairs(want) do

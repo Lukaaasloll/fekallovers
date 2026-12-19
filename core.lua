@@ -876,6 +876,7 @@ function Core.run()
             Core.goalField = field
         end
     end
+    if Core.awaitQuestField then Core.awaitQuestField(Core, Cfg.flags, live) end
     local wasDead = false
     while live() do
       if Combat.busy or Core.paused then
