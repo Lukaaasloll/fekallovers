@@ -3,6 +3,7 @@ return function(req)
     local RunService = game:GetService("RunService")
     local TweenService = game:GetService("TweenService")
     local M = {}
+    local Portal = req("hubportal")
     -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
     local function blocked() local b = M.blocker; return b and b() end
@@ -112,7 +113,7 @@ return function(req)
             bv.Name = "KSMove"
             bv.Parent = root
             local keepRot = root.CFrame - root.CFrame.Position
-            local function leg(to, maxSec)
+            local function segment(to, maxSec)
                 if interrupted() then cancelled = true; return end
                 local dur = math.clamp((to - root.Position).Magnitude / M.speed, 0.05, maxSec or M.maxSeconds)
                 local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(to) * keepRot })
@@ -127,8 +128,18 @@ return function(req)
                     end)
                 end
                 local state = tw.Completed:Wait()
-                if direct and state ~= Enum.PlaybackState.Completed then cancelled = true end
+                if state ~= Enum.PlaybackState.Completed then cancelled = true end
                 if M._tw == tw then M._tw = nil end
+            end
+            local function leg(to, maxSec)
+                if cancelled or interrupted() then cancelled=true; return end
+                local path=Portal.route(root.Position,to,false)
+                if not path then cancelled=true; return end
+                if #path>1 then M.rec("Detour around Sticker Hub") end
+                for _,p in ipairs(path) do
+                    segment(p,maxSec)
+                    if cancelled then return end
+                end
             end
             -- long trips go up into the sky, across, and down (like Macroware) instead of straight
             -- through hills and buildings
@@ -221,6 +232,7 @@ return function(req)
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
     local function stepTo(pos, myGen)
         local root, hum = hrp(); if not (root and hum) then return false end
+        if Portal.crosses(root.Position,pos) then hum:Move(Vector3.zero,false); return false end
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
         while ((root.Position - pos) * flat).Magnitude > 3.5 do
@@ -228,6 +240,7 @@ return function(req)
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
             local d = ((root.Position - pos) * flat).Magnitude
+            if Portal.crosses(root.Position,pos) then hum:Move(Vector3.zero,false); return false end
             if d < best - 0.5 then best = d; lastGain = os.clock() end
             if os.clock() - lastGain > 0.6 then hum.Jump = true end
             if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then
@@ -281,6 +294,11 @@ return function(req)
             local tgt = math.min(#wps, idx + 2)
             for i = idx + 1, tgt do if wps[i].Action == JUMP or wps[i].Action == CUSTOM then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
+            if Portal.crosses(p,wps[tgt].Position) then tgt=math.min(#wps,idx+1) end
+            if Portal.crosses(p,nxt.Position) or Portal.crosses(p,wps[tgt].Position) then
+                hum:Move(Vector3.zero,false)
+                return false
+            end
             local nd = ((nxt.Position - p) * flat).Magnitude
             local up = nxt.Position.Y + 3 - p.Y
             if stall_ok(idx) and idx < #wps and ((nxt.Action == JUMP and up > 2.5 and nd < 5) or (up > 4 and nd < 3)) then
@@ -459,6 +477,7 @@ return function(req)
             local p = root.Position
             local d = (target - p) * flat
             if d.Magnitude < 10 then break end
+            if Portal.crosses(p,target) or Portal.crosses(p,p+d.Unit*50) then break end
             local st = hum:GetState()
             if not opened then
                 hum:MoveTo(p + d.Unit * 50)                           -- run at it (off the edge)
@@ -542,9 +561,19 @@ return function(req)
     -- the current trip may clear the travel marker used by StatMonitor.
     local function travel(goal, gen, walk)
         if walk then
-            local ok, done = pcall(walkTo, goal, gen)
-            if ok and done then return true end
-            if not ok then dbg("walk error: %s", tostring(done)) end
+            local root=hrp()
+            local dest=typeof(goal)=="Vector3" and goal or goal.Position
+            if not root or Portal.inside(dest) then return false end
+            local path=Portal.route(root.Position,dest,true)
+            if path and not Portal.inside(root.Position) then
+                for i,p in ipairs(path) do
+                    if M.stopped or M._gen~=gen or blocked() then return false end
+                    local ok,done=pcall(walkTo,p,gen)
+                    if not ok then dbg("walk error: %s",tostring(done)) end
+                    if not ok or not done then break end
+                    if i==#path then return true end
+                end
+            end
             if M.stopped or M._gen ~= gen or blocked() then return false end
         end
         return tween(goal, gen)

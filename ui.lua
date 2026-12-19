@@ -1795,10 +1795,10 @@ ft(pFarm,"Face Golden Balloons","facegolden")
 ft(pFarm,"Face Bubbles","facebubbles")
 ft(pFarm,"Face Flames","faceflames")
 section(pFarm,"Pattern")
-dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
+dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Kettle","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
 dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 local patLbl=info(pFarm,"Farming: -")
-info(pFarm,"A change applies from the next lap of the pattern. Size works with a chosen Farm Pattern (Auto = each field's own preset).")
+info(pFarm,"Changes apply next lap. Auto uses field presets. Kettle applies only to Pine Tree Forest (M recommended). Other fields keep their presets.")
 task.spawn(function()
     while patLbl.Parent do
         if Core.patternInfo and patLbl.Visible then pcall(function() patLbl.Text="Farming: "..Core.patternInfo() end) end

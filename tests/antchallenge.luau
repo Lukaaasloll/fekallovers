@@ -39,7 +39,7 @@ local function node(t)
     return t
 end
 local pad=v(100,3,0)
-local toy=node({Platform={Position=pad,IsA=yes}})
+local toy=node({Platform={Position=pad,IsA=yes},Busy={Value=false},CostType={Value="AntPass"},CostAmount={Value=1}})
 local label={IsA=yes,Text="Score: 37",Name="Score"}
 toy.GetDescendants=function() return {label} end
 local world=node({Toys=node({["Ant Challenge"]=toy}),FlowerZones=node({["Ant Field"]=zone})})
@@ -81,6 +81,12 @@ local function run()
     assert(not c.busy and not c.antPlaying and tool=="Petal Wand")
     return c
 end
+toy.Busy.Value=true
+assert(run().antStatus=="Arena occupied" and uses==0)
+toy.Busy.Value=false
+toy.CostType.Value="Ticket"
+assert(run().antStatus=="Check entry cost" and uses==0)
+toy.CostType.Value="AntPass"
 passes=2
 run()
 assert(uses==0,"reserve changed during travel")
@@ -95,4 +101,18 @@ assert(c.antStatus=="Entry not confirmed" and c.antHistory.total==0)
 mode="cancel"
 c=run()
 assert(uses==3 and tool=="Petal Wand" and c.antStatus=="Cancelled")
+running,mode,steps=true,"normal",0
+f.antchallenge,f.antMode=false,nil
+c=run()
+c.antNeeded=false
+clock+=30
+assert(c.requestAntOnce(3) and not c.requestAntOnce(0))
+c.antChallenge()
+assert(uses==3 and c.antStatus=="Keeping pass reserve")
+clock+=30
+assert(c.requestAntOnce(1))
+c.antChallenge()
+clock+=601
+c.antChallenge()
+assert(uses==4 and not f.antchallenge and f.antKeep==2)
 print("Ant lifecycle passed: pass recheck, confirmed entry, history, cooldown, timeout, cancellation and tool restoration")

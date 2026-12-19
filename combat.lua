@@ -748,6 +748,8 @@ end
 local function kite(mon, maxTime)
     local t0 = os.clock()
     local arena = has(mon.name, "Commando Chick") and Commando.arena()
+    local simulation = arena and game:GetService("RunService").PreSimulation
+    local nextCollect = 0
     -- Mondo Chick: no flying - walk BEHIND it, a bit further out than its reach, and follow it around
     -- (asked for; standing in front inside its reach killed you before: 2 hits, 100 -> 0 HP)
     local front = has(mon.name, "Mondo")
@@ -836,12 +838,17 @@ local function kite(mon, maxTime)
                 Vector3.new(vv.X, 0, vv.Z), (not safe(r.Position)) and "on a warning disk" or nil)
         end
         if arena then
-            -- Stay on foot at every HP level, even while regenerating.
-            local goal = Commando.step(arena, r.Position, bp, mon.root.AssemblyLinearVelocity, safe)
-            hum:MoveTo(goal)
-            pcall(A.collect)
+            -- Reapply analog input each physics frame after player controls.
+            -- Zero input also cancels the last walk when the shell closes.
+            local emote = mon.model:FindFirstChild("Emote")
+            local v = Commando.step(arena, r.Position, bp, mon.root.AssemblyLinearVelocity, safe, emote and emote.Value)
+            hum:Move(Commando.input(v, hum.WalkSpeed), false)
+            if os.clock() >= nextCollect then
+                nextCollect = os.clock()+0.05
+                pcall(A.collect)
+            end
             if tooStrong(mon, dps) or os.clock()-t0 > (maxTime or 300) then break end
-            task.wait(0.05)
+            simulation:Wait()
         elseif front and (r.Position.Y < bp.Y - 15 or (Vector3.new(r.Position.X, 0, r.Position.Z) - Vector3.new(bp.X, 0, bp.Z)).Magnitude > far + 70) then
             -- fell off the plateau / far behind: go back up, landing on our side of it
             local away = Vector3.new(r.Position.X - bp.X, 0, r.Position.Z - bp.Z)
@@ -929,6 +936,10 @@ local function kite(mon, maxTime)
         task.wait(0.15)
         end -- not fallen off
     end
+    if arena then
+        local _, _, hum = S.char()
+        if hum then hum:Move(Vector3.zero, false) end
+    end
     boxWrite((not alive(mon) and "it died") or (not S.alive() and "you died") or (not on() and "stopped")
         or (os.clock() - t0 > (maxTime or 300) and "time limit") or "left (too strong / not wanted)")
     local _, r = S.char()
@@ -956,22 +967,37 @@ local function tunnelFight(mon)
     local terr = tunnelTerritory()
     if not terr then return end
     local t0, last = os.clock(), nil
-    while on() and alive(mon) and S.alive() and wanted(mon) and os.clock() - t0 < 300 do
-        local _, root = S.char()
-        if not root then break end
-        local bp = mon.root.Position
-        local goal = Flight.tunnel(terr, bp, reach(mon, 15))
-        if bp.Y < goal.Y then last = bp end
-        if (goal - root.Position).Magnitude > 60 then
-            hold(root, false)
-            if not flyBoss(goal, nil, "Tunnel Bear") then break end
-        else
-            steer(root, goal, 55, bp)
+    local pad = Instance.new("Part")
+    pad.Name, pad.Size = "VesperTunnelPad", Vector3.new(28,1,14)
+    pad.Anchored, pad.Transparency = true, 1
+    pad.CanCollide, pad.CanTouch, pad.CanQuery = false, false, false
+    pad.Parent = workspace
+    local ok,err = pcall(function()
+        while on() and alive(mon) and S.alive() and wanted(mon) and os.clock()-t0 < 300 do
+            local _, root, hum = S.char()
+            if not root or not hum then break end
+            local bp = mon.root.Position
+            local goal = Flight.tunnel(terr, bp, reach(mon, 15))
+            if bp.Y < goal.Y then last = bp end
+            local delta = goal-root.Position
+            -- Approach from below with collision off. Once landed, the
+            -- surface carries the player along the tunnel without hovering.
+            if math.abs(delta.Y)>2 or math.abs(delta.X)>11 or math.abs(delta.Z)>5 then
+                pad.CanCollide = false
+                hold(root, false)
+                if not flyBoss(goal, nil, "Tunnel Bear") then break end
+            else
+                hold(root, false)
+                hum:Move(Vector3.zero,false)
+                pad.Position = goal - Vector3.new(0,3.5,0)
+                pad.AssemblyLinearVelocity = Vector3.new(math.clamp(delta.X*6,-55,55),0,math.clamp(delta.Z*6,-25,25))
+                pad.CanCollide = true
+            end
+            task.wait(0.05)
         end
-        task.wait(0.08)
-    end
-    local _, root = S.char()
-    if root then hold(root, false) end
+    end)
+    pad:Destroy()
+    if not ok then error(err,0) end
     if on() and S.alive() and not alive(mon) and last then
         task.wait(1)
         local st = Hive.stats(0)

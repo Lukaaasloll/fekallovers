@@ -24,6 +24,12 @@ end
 local function padOf(toy)
     return toy and (part(toy,"Platform") or (toy:IsA("BasePart") and toy))
 end
+local function available(toy)
+    local cost,amount,busy=toy:FindFirstChild("CostType"),toy:FindFirstChild("CostAmount"),toy:FindFirstChild("Busy")
+    if not cost or cost.Value~="AntPass" or not amount or amount.Value~=1 then return false,"Check entry cost" end
+    if not busy or busy.Value then return false,"Arena occupied" end
+    return true
+end
 local function passes()
     local ok,st=pcall(A.getStats)
     if ok and st and st.Eggs then return tonumber(st.Eggs.AntPass) or 0 end
@@ -105,7 +111,13 @@ return function(C,on,monsters,fly,safe,mine)
         pcall(A.collect)
         return goal
     end
-    local function antRun(toy,pad,zone,restore)
+    local function permit(f,count,reserve)
+        if reserve then
+            return P.permit({antchallenge=true,antMode=f.antMode,antKeep=math.max(reserve,tonumber(f.antKeep) or 0)},C.antNeeded,count)
+        end
+        return P.permit(f,C.antNeeded,count)
+    end
+    local function antRun(toy,pad,zone,restore,reserve)
         local f=Cfg.flags
         C.antStatus="Going to Ant Challenge"
         if not fly(pad.Position) or not active() then return "Entry unavailable" end
@@ -120,11 +132,13 @@ return function(C,on,monsters,fly,safe,mine)
             end
         end
         local count=passes()
-        local allowed,why=P.permit(f,C.antNeeded,count)
+        local allowed,why=permit(f,count,reserve)
         if not allowed or not active() then return why or "Cancelled" end
+        local ready,reason=available(toy)
+        if not ready then return reason end
         if #enemies(zone,true)>0 then return "Arena occupied" end
         local function cancelled()
-            return not active() or not (f.antchallenge or f["qtask_Kill Ants"])
+            return not active() or not (reserve or f.antchallenge or f["qtask_Kill Ants"])
         end
         A.antChallenge()
         nextAnt=os.clock()+600
@@ -164,21 +178,32 @@ return function(C,on,monsters,fly,safe,mine)
         end
         return outcome
     end
+    -- One queued run, consumed by the combat loop, never saved as auto-play.
+    local once
+    function C.requestAntOnce(reserve)
+        if once or C.busy or not active() or os.clock()<nextAnt then return false end
+        once={reserve=math.max(0,math.ceil(reserve or 0)),expires=os.clock()+5}
+        return true
+    end
     function C.antChallenge()
         local f=Cfg.flags
-        if not (f.antchallenge or C.antNeeded) or os.clock()<nextAnt or not active() then return end
+        local reserve=once and os.clock()<once.expires and once.reserve
+        once=nil
+        if not (reserve or f.antchallenge or C.antNeeded) or os.clock()<nextAnt or not active() then return end
         nextAnt=os.clock()+20
-        local allowed,why=P.permit(f,C.antNeeded,Hive.count("AntPass") or 0)
+        local allowed,why=permit(f,Hive.count("AntPass") or 0,reserve)
         if not allowed then C.antStatus=why; return end
         local toy=workspace:FindFirstChild("Toys") and workspace.Toys:FindFirstChild("Ant Challenge")
         local pad=padOf(toy)
         local zone=part(workspace:FindFirstChild("FlowerZones"),"Ant Field")
         if not pad or not zone then C.antStatus="Arena unavailable"; return end
+        local ready,reason=available(toy)
+        if not ready then C.antStatus=reason; return end
         if req("progression").beeCount()<20 then C.antStatus="Requires 20 bees"; return end
         if P.inside(zone,S.position(),0) or #enemies(zone,true)>0 then C.antStatus="Arena occupied"; return end
         C.busy=true
         local restore={}
-        local ok,status=pcall(antRun,toy,pad,zone,restore)
+        local ok,status=pcall(antRun,toy,pad,zone,restore,reserve)
         if restore.tool then pcall(A.equip,restore.tool,"Tool") end
         C.antPlaying,C.busy=false,false
         C.antStatus=ok and status or "Challenge interrupted"

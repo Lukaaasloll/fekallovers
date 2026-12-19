@@ -221,6 +221,39 @@ P["Pineshift Redux"] = function(reps, s, iLR, iFB)
     return w.pts
 end
 
+-- Kettle, based on Dully176's public Pine Tree route, version 0.1.0.
+-- https://www.answeroverflow.com/m/1417695908929339544
+-- Four orthogonal sweeps followed by four diagonal sweeps. Absolute waypoints
+-- close each circuit without the timed macro's extra wall and corner drift.
+P.Kettle = function(reps, scale, iLR, iFB)
+    local walker = camWalker(scale, iLR, iFB)
+    local function move(direction, distance)
+        walker.move(direction:sub(1,1), distance, #direction==2 and direction:sub(2) or nil)
+    end
+    local length = 6.25
+    local function sweep(axis, cross, returning, wallAt)
+        move(axis, returning and length or length/2)
+        if wallAt == 1 then move(axis, 1.5); move(axis, -1.5) end
+        move(cross, length/4)
+        move(axis, -length)
+        move(cross, length/4)
+        if wallAt == 2 then move(cross, 1.5); move(cross, -1.5) end
+        move(axis, returning and length/2 or length)
+    end
+    walker.rot("Right", 4)
+    for _ = 1, reps*2 do
+        sweep("a","w",false)
+        sweep("s","d",true,1)
+        sweep("s","d",false,2)
+        sweep("a","w",true)
+        sweep("aw","wd",false)
+        sweep("as","sd",true)
+        sweep("as","sd",false)
+        sweep("aw","wd",true)
+    end
+    return walker.pts
+end
+
 -- build world-local offsets for a pattern config
 function P.build(cfg)
     local fn = P[cfg.pattern] or P.Snake
@@ -259,6 +292,24 @@ P.presets = {
     ["Coconut Field"]     = { pattern="Lines",        size="M",  reps=3, iLR=true,  sprLoc="Right",       sprDist=6 },
     ["Pepper Patch"]      = { pattern="SuperCat",     size="S",  reps=4, iLR=false, sprLoc="Center",      sprDist=7 },
 }
+
+function P.forField(name, pattern, size)
+    local base = P.presets[name]
+    if pattern == "Kettle" and name == "Pine Tree Forest" then
+        return { pattern=pattern, size=size or "M", reps=1, sprLoc="Upper Left", sprDist=7 }
+    end
+    if pattern and pattern ~= "Auto" and pattern ~= "Kettle" then
+        return {
+            pattern = pattern,
+            size = size or (base and base.size) or "M",
+            reps = (pattern == "Pineshift Redux") and 1 or (base and base.reps) or 4,
+            iLR = base and base.iLR, iFB = base and base.iFB,
+            sprLoc = (base and base.sprLoc) or "Center",
+            sprDist = (base and base.sprDist) or 0,
+        }
+    end
+    return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
+end
 
 return P
 end

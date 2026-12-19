@@ -313,18 +313,7 @@ local V = Vector3.new
 
 -- resolve the pattern config for a field: manual pattern (Auto Farm tab) overrides the preset
 local function fieldCfg(name)
-    local base = Pat.presets[name]
-    if Cfg.pattern and Cfg.pattern ~= "Auto" then
-        return {
-            pattern = Cfg.pattern,
-            size    = Cfg.patternSize or (base and base.size) or "M",
-            reps    = (Cfg.pattern == "Pineshift Redux") and 1 or (base and base.reps) or 4,   -- one loop is the whole field
-            iLR     = base and base.iLR, iFB = base and base.iFB,
-            sprLoc  = (base and base.sprLoc) or "Center",
-            sprDist = (base and base.sprDist) or 0,
-        }
-    end
-    return base or { pattern = "Snake", size = "M", reps = 4, sprLoc = "Center", sprDist = 0 }
+    return Pat.forField(name, Cfg.pattern, Cfg.patternSize)
 end
 
 -- what the farm walks right now (for the menu): field, pattern, size and its real footprint in studs
@@ -338,7 +327,7 @@ function Core.patternInfo()
         for _, o in ipairs(pts) do x0, x1 = math.min(x0, o.X), math.max(x1, o.X); z0, z1 = math.min(z0, o.Z), math.max(z1, o.Z) end
         w, d = x1 - x0, z1 - z0
     end
-    local preset = not (Cfg.pattern and Cfg.pattern ~= "Auto")
+    local preset = cfg.pattern ~= Cfg.pattern
     return ("%s: %s %s%s, %d x %d studs"):format(tostring(fld), tostring(cfg.pattern), tostring(cfg.size),
         preset and " (field preset)" or "", math.floor(w + 0.5), math.floor(d + 0.5))
 end

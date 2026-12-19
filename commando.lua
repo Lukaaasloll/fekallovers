@@ -24,7 +24,9 @@ end
 -- Score straight walk segments, including the closest approach to the chick.
 -- Turn early at walls instead of backing up until the boss pins us.
 local turns = {0, 25,-25, 50,-50, 75,-75, 100,-100, 125,-125, 150,-150, 180}
-function M.step(arena, p, boss, velocity, safe)
+-- Return horizontal velocity in studs/s, not a destination to sprint toward.
+function M.step(arena, p, boss, velocity, safe, emote)
+    if emote == "Hide" then return V(0,0,0) end
     local dx,dz = p.X-boss.X,p.Z-boss.Z
     local dist = math.sqrt(dx*dx+dz*dz)
     local vx,vz = velocity.X,velocity.Z
@@ -33,20 +35,13 @@ function M.step(arena, p, boss, velocity, safe)
     local lead = math.min(0.16,6/math.max(1,speed))
     local bx,bz = boss.X+vx*lead,boss.Z+vz*lead
     local angle = math.atan2(dz,dx)
-    -- A stationary chick still attacks. Sidestep at the same radius while it
-    -- is stopped, then immediately mirror its heading when it starts moving.
-    if speed < 1 and math.abs(dist-M.gap) <= 5 then
-        local side = arena.side or 1
-        for _,sign in ipairs({side,-side}) do
-            local a = angle + math.rad(32)*sign
-            local x,z = bx+math.cos(a)*M.gap,bz+math.sin(a)*M.gap
-            local q = V(x,arena.y,z)
-            if x>=arena.x0 and x<=arena.x1 and z>=arena.z0 and z<=arena.z1
-                and safe(q) and safe(V((p.X+x)/2,arena.y,(p.Z+z)/2)) then
-                arena.side = sign
-                return q
-            end
-        end
+    -- Ignore small replication errors. Match both heading and speed unless
+    -- we need to recover spacing, turn at a wall or avoid a warning disk.
+    local tx,tz = p.X+vx*lead,p.Z+vz*lead
+    if math.abs(dist-M.gap) <= 1.5
+        and math.min(tx-arena.x0,arena.x1-tx,tz-arena.z0,arena.z1-tz) >= 7
+        and safe(V(tx,arena.y,tz)) and safe(V((p.X+tx)/2,arena.y,(p.Z+tz)/2)) then
+        return V(vx,0,vz)
     end
     local best, score
     for _, turn in ipairs(turns) do
@@ -66,7 +61,14 @@ function M.step(arena, p, boss, velocity, safe)
             if penalty == 0 then break end
         end
     end
-    return best or arena.entry
+    local goal = best or arena.entry
+    return V((goal.X-p.X)/lead,0,(goal.Z-p.Z)/lead)
+end
+
+function M.input(v, walkSpeed)
+    if walkSpeed <= 0 then return V(0,0,0) end
+    local scale = math.max(walkSpeed,math.sqrt(v.X*v.X+v.Z*v.Z))
+    return V(v.X/scale,0,v.Z/scale)
 end
 return M
 end
