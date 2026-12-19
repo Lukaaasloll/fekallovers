@@ -350,11 +350,11 @@ local NAV_ITEMS = {
     {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
 }
 local panels = {
-    ["Auto Farm"]={"Gathering","Planters","Field Events","Conversion","Items","Auto Face"},
+    ["Auto Farm"]={"Planters","Field Events","Items"},
     Progression={"Route","Quests","Hive","Amulets"},
     ["Item Goals"]={"Blender","Spend Tickets","Dispensers","Shop & Shrine"},
-    Combat={"Monsters","Special Mobs","Ant Challenge","Robo Bear"},
-    Tools={"Teleports","Server Hop","Stickers","Memory Match"},
+    Combat={"Monsters","Ant Challenge","Robo Bear"},
+    Tools={"Teleports","Server Hop","Stickers"},
     Settings={"Movement","Webhook","Config"},
 }
 local navTree = {owners={}}
@@ -643,7 +643,7 @@ local function searchIndex()
                 if row:IsA("Frame") and row.Name=="Fold" then
                     for _,c in ipairs(row:GetChildren()) do
                         local ct=c:IsA("GuiObject") and rowText(c)
-                        if ct and #ct>1 and #ct<70 then out[#out+1]={text=ct,page=pname,row=c,fold=row,group="Diagnostics"} end
+                        if ct and #ct>1 and #ct<70 then out[#out+1]={text=ct,page=pname,row=c,fold=row,group=row:GetAttribute("Title") or "Diagnostics"} end
                     end
                 end
             end
@@ -769,6 +769,24 @@ end
 -- CONTROLS
 ----------------------------------------------------------------------
 local function section(page,text) make("TextLabel",{Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Text=text:upper(),TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page) end
+local function fold(page,title,order)
+    local head=make("TextButton",{Name=title,Size=UDim2.new(1,0,0,36),LayoutOrder=order,
+        Text=title,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=T.text,Font=FONTB,TextSize=13,
+        BorderSizePixel=0,BackgroundColor3=T.row},page)
+    corner(head,9)
+    make("UIPadding",{PaddingLeft=UDim.new(0,12)},head)
+    local arrow=drawIcon(head,"chevron",16,T.sub,UDim2.new(1,-28,0,10)).frame
+    local body=make("Frame",{Name="Fold",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1,Visible=false,LayoutOrder=order+1},page)
+    body:SetAttribute("Title",title)
+    make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},body)
+    body:GetPropertyChangedSignal("Visible"):Connect(function()
+        tw(arrow,.16,{Rotation=body.Visible and 180 or 0})
+        head.TextColor3=body.Visible and T.accent or T.text
+    end)
+    head.Activated:Connect(function() body.Visible=not body.Visible end)
+    return body
+end
 local function baseRow(page,h)
     local r=make("Frame",{Size=UDim2.new(1,0,0,h or 38),BackgroundColor3=T.row,BorderSizePixel=0},page); corner(r,9); stroke(r,T.stroke)
     local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-120,1,0),Position=UDim2.fromOffset(12,0),BackgroundTransparency=1,TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},r)
@@ -1780,9 +1798,7 @@ ft(pFarm,"Auto Dig","autodig",true)
 Cfg.flags.diganim=nil; Cfg.flags.digmode=nil
 toggle(pFarm,"Auto Sprinkler",Cfg.useSprinkler,function(on) Cfg.useSprinkler=on end)
 ft(pFarm,"Sprinkler In Field Center","sprcenter",true)
-info(pFarm,"Turn off center placement to use the pattern’s sprinkler position.")
-local pGather=addTab("Gathering")
-section(pGather,"Gathering")
+local pGather=fold(pFarm,"Gathering",100)
 ft(pGather,"Ignore Honey Token","ignorehoney")
 ft(pGather,"Farm Bubbles","farmbubbles")
 ft(pGather,"Farm Fuzzy Bombs","fuzzybombs")
@@ -1821,8 +1837,7 @@ fs(pEvents,"Minimum Level",1,16,1,"puffMin")
 fs(pEvents,"Maximum Level",1,16,16,"puffMax")
 dropdown(pEvents,"Level Priority",{"Highest","Lowest"},Cfg.flags.puffLevelPrio,function(v) Cfg.flags.puffLevelPrio=v end)
 dropdown(pEvents,"Rarity Priority",{"Highest","Lowest"},Cfg.flags.puffRarityPrio,function(v) Cfg.flags.puffRarityPrio=v end)
-local pFace=addTab("Auto Face")
-section(pFace,"Auto Face")
+local pFace=fold(pFarm,"Auto Face",102)
 ft(pFace,"Face Field Center","facecenter")
 ft(pFace,"Face Golden Balloons","facegolden")
 ft(pFace,"Face Bubbles","facebubbles")
@@ -1831,7 +1846,7 @@ section(pFarm,"Pattern")
 dropdown(pFarm,"Farm Pattern",{"Auto","Lines","Snake","Squares","XSnake","CornerXSnake","e_lol","Fork","SuperCat","Diamond","Pineshift Redux","Kettle","Stationary"},Cfg.pattern,function(v) Cfg.pattern=v end)
 dropdown(pFarm,"Pattern Size",{"XS","S","M","L","XL"},Cfg.patternSize or "M",function(v) Cfg.patternSize=v end)
 local patLbl=info(pFarm,"Farming: -")
-info(pFarm,"Changes apply next lap. Auto uses field presets. Kettle applies only to Pine Tree Forest (M recommended). Other fields keep their presets.")
+info(pFarm,"Kettle uses Pine Tree Forest only. Use size M and turn off center placement for the preset sprinkler spot.")
 task.spawn(function()
     while patLbl.Parent do
         if Core.patternInfo and patLbl.Visible then pcall(function() patLbl.Text="Farming: "..Core.patternInfo() end) end
@@ -2043,7 +2058,6 @@ pCombat=addTab("Monsters")
 section(pCombat,"Auto Monsters")
 for _,m in ipairs({"Ladybug","Rhino Beetle","Spider","Mantis","Scorpion","Werewolf"}) do ft(pCombat,"Auto kill "..m,"mob_"..m) end
 ft(pCombat,"Only Kill When All Available","killallavail")
-pCombat=addTab("Special Mobs")
 section(pCombat,"Auto Vicious")
 ft(pCombat,"Auto Vicious","vicious")
 fs(pCombat,"Minimum Level",1,12,1,"viciousMin")
@@ -2244,9 +2258,6 @@ task.spawn(function()
         task.wait(5)
     end
 end)
-pMisc=addTab("Conversion")
-ft(pMisc,"Use Honey Wreath When Converting","honeywreath")
-pMisc=addTab("Memory Match")
 section(pMisc,"Auto Memory Match")
 dropdown(pMisc,"Auto Memory Match",{"Off","Memory Match","Mega Memory Match","Night Memory Match","Extreme Memory Match","All"},Cfg.flags.mmType or "Off",function(v) Cfg.flags.mmType=v; Cfg.flags.memorymatch=(v~="Off") end)
 pMisc=addTab("Shop & Shrine")
@@ -2266,11 +2277,11 @@ section(pSet,"Hive")
 dropdown(pSet,"Hive Colour",{"Auto","Blue","Red","White"},Cfg.flags.hiveColorSet or "Auto",function(v) Cfg.flags.hiveColorSet=v end)
 local lHive=info(pSet,"Hive colour: \u{2014}")
 task.spawn(function() while lHive.Parent do local ok,c=pcall(Core.hiveColor); lHive.Text="Hive colour: "..tostring(ok and c or "?") task.wait(10) end end)
-pSet=addTab("Conversion")
-section(pSet,"Conversion & Equipment")
+pSet=fold(pages["Auto Farm"],"Conversion & Equipment",104)
 toggle(pSet,"Convert Honey",Cfg.autoConvert,function(on) Cfg.autoConvert=on end)
 slider(pSet,"Convert Honey At",50,100,math.floor(Cfg.convertAt*100),function(v) Cfg.convertAt=v/100 end)
 ft(pSet,"Convert Hive Balloon","convballoon")
+ft(pSet,"Use Honey Wreath When Converting","honeywreath")
 fs(pSet,"Convert Balloon Every (minutes)",1,120,30,"balloonAt")
 fs(pSet,"Farm In Field When Full (seconds)",0,60,15,"farmWhenFull")
 dropdown(pSet,"Default Mask",{"None","Diamond Mask","Gummy Mask","Demon Mask","Bubble Mask","Fire Mask","Honey Mask","Marshmallow Mask","Cool Mask","Rad Mask"},Cfg.flags.defaultMask,function(v) Cfg.flags.defaultMask=v end)
