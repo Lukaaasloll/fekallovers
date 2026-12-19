@@ -181,7 +181,10 @@ return function(req)
     -- group passes through them, but the pathfinder saw closed boxes. Those parts get a PathfindingModifier
     -- with PassThrough (client side, changes nothing else). Some field interiors are still off the navmesh:
     -- then we walk the path to the last reachable point on the way and the rest straight in.
-    M.method = "Tween"
+    -- Combat starts before the menu. Use the account's method from the first
+    -- trip so a Walk account never approaches Commando through closed vines.
+    local Cfg = req("config")
+    M.method = (Cfg.flags and Cfg.flags.moveMethod) or "Tween"
     local tween = M.tweenTo
     local PFS = game:GetService("PathfindingService")
     local PS = game:GetService("PhysicsService")
@@ -391,8 +394,6 @@ return function(req)
     -- (verified: lands at ~76,176,-188 every time). Used when walking to the cannon + the walk from the
     -- landing spot is clearly faster than walking the whole way. Fired with E like a player does.
     local CANNON_LAND = Vector3.new(76, 176, -188)
-    local Cfg = nil
-    pcall(function() Cfg = req("config") end)
     local function pathLen(wps)
         local L = 0
         for i = 2, #wps do L = L + (wps[i].Position - wps[i - 1].Position).Magnitude end

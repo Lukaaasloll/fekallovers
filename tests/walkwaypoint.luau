@@ -13,6 +13,7 @@ setfenv(build,setmetatable({
     task={wait=function(dt) now+=dt; if tick then tick() end end},
 },{__index=getfenv()}))
 local move=build(function() return {} end)
+assert(move.method=="Tween","Default movement when no method is saved")
 move.method="Walk"
 tick=function() if now>=0.85 then hum.FloorMaterial="Ground" end end
 assert(move.waitForLanding(0) and now>=0.85 and now<1)

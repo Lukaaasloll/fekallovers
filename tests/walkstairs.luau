@@ -66,10 +66,10 @@ local function run(name,points)
         if k=="hubportal" then return portal end
         if k=="nightreport" then return {record=function(_,_,key,n) metrics[key]=(metrics[key] or 0)+(n or 1) end} end
         if k=="commando" then return {walkExit=function() end} end
-        if k=="config" then return {flags={walkCannon=false,walkGlide=false}} end
+        if k=="config" then return {flags={moveMethod="Walk",walkCannon=false,walkGlide=false}} end
     end)
     move.noclip=false
-    move.method="Walk"
+    assert(move.method=="Walk","Walk must be active before combat and UI start")
     local done=move.tweenTo(points[#points].Position)
     assert(not move.travelGen)
     return done

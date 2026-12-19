@@ -2381,7 +2381,6 @@ task.spawn(function()
     end
 end)
 section(pSet,"Travel")
-Move.method=Cfg.flags.moveMethod or "Tween"
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)
 ft(pSet,"Walk: Use Red Cannon (to Mountain Top)","walkCannon",true)
 ft(pSet,"Walk: Glide down to lower places (e.g. back to hive)","walkGlide",true)
