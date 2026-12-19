@@ -1123,7 +1123,7 @@ local function cap(s) s=tostring(s or ""); return s:sub(1,1):upper()..s:sub(2) e
 local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("120E22"),BorderSizePixel=0},pHome)
 corner(hero,16); make("UIStroke",{Color=Vs.hex("D3B3FF"),Transparency=0.85,Thickness=1},hero)
 do
-    local art=Vs.asset("crystal_honey.jpg")
+    local art=Vs.asset("violet_wave.jpg")
     if art then
         -- Keep the full 3:1 artwork on the right and fade it under long quest text.
         local img=make("ImageLabel",{AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),
