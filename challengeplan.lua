@@ -26,8 +26,11 @@ local function dist(a,b)
 end
 local capacities={["Basic Sprinkler"]=1,["Silver Soakers"]=2,["Golden Gushers"]=3,
     ["Diamond Drenchers"]=4,["Supreme Saturator"]=1,["The Supreme Saturator"]=1}
+function P.sprinklerCapacity(equipment)
+    return capacities[equipment] or 0
+end
 function P.canPlace(zone,here,equipment,placed)
-    if #placed >= (capacities[equipment] or 0) or not P.inside(zone,here,6) then return false end
+    if #placed >= P.sprinklerCapacity(equipment) or not P.inside(zone,here,6) then return false end
     for _,p in ipairs(placed) do
         if dist(here,p)<24 then return false end
     end

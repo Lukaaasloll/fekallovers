@@ -6,6 +6,7 @@ local Core = { running = false, lastDispenser = 0, questStatus = "None", _active
 local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
 local Combat = req("combat")
 local Motion = req("fieldmotion")
+local Sprinklers = req("sprinklers")
 Core.fieldMotion = Motion
 -- fields the bee count has unlocked (zones at 5 / 10 / 15 / 25 / 35 bees); bee count re-read every 30 s
 local beesAt, beesN = -1e9, 0
@@ -784,6 +785,11 @@ local Balloon, nextBalloonCheck = req("balloon"), 0
 local function balloonDue(grace)
     return not Core.roboRound and not Combat.snail and not Combat.fieldOverride and Balloon.due(grace)
 end
+local function checkBalloon()
+    if os.clock() < nextBalloonCheck or Move.travelGen then return false end
+    nextBalloonCheck = os.clock() + 10
+    return balloonDue(0)
+end
 local function convert(balloonOnly)
     if Core.converting or Core.paused or Combat.busy or Move.travelGen or not live() then return end
     local hrp = S.position(); if not hrp then return end
@@ -904,6 +910,7 @@ function Core.run()
             wasDead = false
             task.wait(Cfg.respawnWait or 6)  -- let the player + bees respawn, then fly back to the field
         end
+        if checkBalloon() then convert(true); continue end
         local chase = fireflyTarget()
         Core.waitingForFireflies = chase ~= nil and chase.part == nil
         if chase then
@@ -918,10 +925,6 @@ function Core.run()
             Core.targetReason = nil
             convert()
             continue
-        end
-        if os.clock() >= nextBalloonCheck and not Move.travelGen and not Core.waitingForFireflies then
-            nextBalloonCheck = os.clock() + 10
-            if balloonDue(0) then convert(true); continue end
         end
         Core.targetField, Core.targetReason = Core.farmField()
         local fld = Core.targetField
@@ -1012,6 +1015,7 @@ function Core.run()
                     -- pickup): stop walking right away (before, the pattern kept walking and even flew
                     -- off to convert in the middle of a Memory Match - verified)
                     if Core.paused or Combat.busy or Core.converting or Move.travelGen then break end
+                    if checkBalloon() then convert(true); break end
                     -- knocked / teleported out of the field: fly back instead of walking the pattern
                     -- from wherever we are (it walked into the cliff under Pine Tree for 12 s - verified)
                     local pp = S.position()
@@ -1027,6 +1031,15 @@ function Core.run()
                             or (Cfg.autoConvert and S.bagFull(Cfg.convertAt)) then break end
                     end
                     local trip = Move._gen
+                    if Cfg.useSprinkler and not Combat.antPlaying then
+                        local function ready()
+                            return live() and not Core.paused and not Combat.busy and not Combat.antPlaying
+                                and not Core.converting and not Move.travelGen and Move._gen == trip
+                                and Core.farmField() == fld and not fireflyTarget() and S.alive()
+                                and not (Cfg.autoConvert and S.bagFull(Cfg.convertAt))
+                        end
+                        if Sprinklers.step(fld, center, size, start, walkStep, ready) and not ready() then break end
+                    end
                     walkStep(pt)
                     if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen ~= trip then break end
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
@@ -1046,8 +1059,8 @@ function Core.run()
                     convert()
                 end
             else
-                -- not in field: like Macroware - fly to the middle of the field, put the sprinkler down
-                -- there, then farm (the pattern starts from the same spot). Once per arrival.
+                -- Enter at the first sprinkler spot. Placement runs inside the field loop
+                -- so it also works on resume and after an equipment change.
                 local off = sprinklerSpot(cfg)
                 if not live() then break end   -- farm turned off meanwhile: don't fly anywhere any more
                 -- something took the character since the top of this loop (planting, Memory Match, a fight):
@@ -1063,14 +1076,6 @@ function Core.run()
                 end
                 if Move.rec then pcall(Move.rec, ("farm -> field %s"):format(tostring(fld))) end
                 Move.tweenTo(center + off)
-                local here = S.position()
-                -- only when we really got there (a cancelled flight used to fire it mid-air:
-                -- "You must be standing in a field to build a Sprinkler" over and over)
-                if Cfg.useSprinkler and here and isInField(here, center, size, 4) and Core.farmField() == fld then
-                    task.wait(0.3)
-                    pcall(A.placeSprinkler)
-                    Core._sprField, Core._sprAt = fld, os.clock()
-                end
             end
             -- extra actives from config (the sprinkler is handled above): at most once a minute each.
             -- Before: every 0.2 s farm tick fired "Sprinkler Builder" again = the sprinkler spam.

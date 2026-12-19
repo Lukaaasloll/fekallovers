@@ -41,11 +41,18 @@ assert(S.balloon()==nil,"no guessing from a stale Platform reference")
 world.HivePlatforms.children={p5,p6}
 mine.Owner.Value=nil
 assert(S.balloon()==nil,"unclaimed hive")
+local tile=node({Icon={Image="rbxassetid://8083443467"},Bar={Size={Y={Scale=0.25}}}})
+me.PlayerGui=node({ScreenGui=node({children={node({Name="TileGrid",children={tile}})}})})
+assert(S.blessingAge()==2700)
+tile.Icon.Image="rbxassetid://80834434670"
+assert(S.blessingAge()==nil)
 
 local build=require("../balloon")
 local now,requests,amount=0,0,100
 local tick
+local session = {}
 setfenv(build,setmetatable({
+    getgenv=function() return session end,
     os={clock=function() return now end},
     task={wait=function(dt) now+=dt; if tick then tick() end end},
 },{__index=getfenv()}))
@@ -92,5 +99,27 @@ assert(B.status=="interrupted" and now-started==2)
 assert(outcomes.empty and outcomes["time limit"] and outcomes["no progress"] and outcomes.interrupted)
 flags.convballoon=false
 now+=3600
+assert(not B.due(0))
+flags.convballoon=true
+local function reload() return build(function(k) return mods[k] end) end
+session={}
+mods.state.blessingAge=function() return 3600-141 end
+B=reload()
+assert(B.due(0),"near-expiry blessing must not wait 30 more minutes after load")
+B.finish("pad unavailable")
+now+=120
+B=reload()
+assert(not B.due(0),"reload must preserve a failed visit cooldown")
+now+=1680
+assert(B.due(0))
+session={}
+mods.state.blessingAge=function() return 600 end
+B=reload()
+assert(not B.due(0))
+now+=1199
+assert(not B.due(0))
+now+=1
+assert(B.due(0),"use elapsed blessing time on cold start")
+amount=0
 assert(not B.due(0))
 print("Balloon passed: adjacent hives, missing ownership, cooldown, stall, progress, timeout and interruption")

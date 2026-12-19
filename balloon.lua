@@ -4,18 +4,31 @@ return function(req)
 local S, Cfg, A = req("state"), req("config"), req("actions")
 local Report = req("nightreport")
 local B = {status = "waiting"}
-local lastVisit = os.clock()
+-- A hot reload must not buy another full interval. Preserve failed-visit
+-- cooldowns too, and use the live buff to recover the clock on a cold start.
+local env = getgenv and getgenv() or {}
+local user = game and game:GetService("Players").LocalPlayer.UserId
+local timer = env.PollenixBalloonTimer
+if not timer or timer.user ~= user then
+    timer = {user=user, at=os.clock()}
+    env.PollenixBalloonTimer = timer
+end
 
 function B.due(grace)
     if not Cfg.flags.convballoon then return false end
     local every = math.max(1, tonumber(Cfg.flags.balloonAt) or 30) * 60
-    if os.clock() - lastVisit < every - math.min(grace, every * 0.1) then return false end
+    local now = os.clock()
+    if not timer.synced and S.blessingAge then
+        local ok, age = pcall(S.blessingAge)
+        if ok and age then timer.at, timer.synced = now - age, true end
+    end
+    if now - timer.at < every - math.min(grace, every * 0.1) then return false end
     local amount, part = S.balloon()
     return part ~= nil and (amount or 0) > 0
 end
 
 function B.finish(reason)
-    lastVisit, B.status = os.clock(), reason
+    timer.at, timer.synced, B.status = os.clock(), true, reason
     Report.record("balloons",reason,"visits")
 end
 

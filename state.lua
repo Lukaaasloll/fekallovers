@@ -88,6 +88,24 @@ local function ownedPad(model)
     end
 end
 
+-- The live Balloon Blessing lasts one hour. Its bar shows the remaining
+-- fraction, independent of how often the script was reloaded.
+function S.blessingAge()
+    local screen = plr.PlayerGui:FindFirstChild("ScreenGui")
+    for _,grid in ipairs(screen and screen:GetChildren() or {}) do
+        if grid.Name == "TileGrid" then
+            for _,tile in ipairs(grid:GetChildren()) do
+                local icon = tile:FindFirstChild("Icon",true)
+                if icon and tostring(icon.Image):match("%d+$") == "8083443467" then
+                    local bar = tile:FindFirstChild("Bar",true)
+                    local left = bar and bar.Size.Y.Scale
+                    if left and left > 0 and left <= 1 then return (1-left)*3600 end
+                end
+            end
+        end
+    end
+end
+
 -- Your Hive Balloon: returns (pollen, part, blessing) read straight off the balloon.
 -- workspace.Balloons.HiveBalloons.HiveBalloonInstance.BalloonBody: the "Bar" label is the POLLEN in the
 -- balloon ("448,015,101"), "BlessingBar" is "🎈 Blessing x20" (verified in game). Only the balloon over
