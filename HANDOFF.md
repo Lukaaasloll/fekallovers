@@ -46,11 +46,12 @@ Key modules:
 
 2. ACCOUNTS
 -----------
-Main: AbsoluteLucky (UserId 271936084). Alt used for testing Auto Progression: gprim3 (UserId 1065609).
+Main: AbsoluteLucky (UserId 271936084). Current test alt: JustLukas_cz12.
+Earlier Auto Progression observations below refer to the former alt gprim3.
 Settings per account: workspace\KittySense_acct_<name>.json. getgenv().PollenixAcctTag = "" for main,
 "_<name>" for others; stats/heartbeat files are tagged the same way (heartbeat.json = main,
-heartbeat_gprim3.json = alt). Every heartbeat has "name".
-The alt is in the "Bee Swarm Simulator Club" Roblox group (needed for Treat/Honey/Berry/Coconut dispensers).
+heartbeat_JustLukas_cz12.json = alt). Every heartbeat has "name".
+Club membership was confirmed for gprim3 only (needed for Treat/Honey/Berry/Coconut dispensers).
 
 
 3. HOW TO WORK ON THE PC (bridge)
@@ -59,7 +60,8 @@ Folder: C:\Users\imluk\AppData\Local\Synapse Z\workspace\Pollenix_bridge
 - Any .lua dropped there runs inside the game (bridge.lua polls it every 1 s, deletes it, logs start/finish
   or ERROR to log.txt). Jobs write their results to files there (writefile("Pollenix_bridge/x.txt", ...)).
 - bridge_alive.txt = "<time>  <player>" every 10 s. last_words_<name>.txt = last disconnect message.
-- If two clients run the bridge, a job runs on a random one: check LocalPlayer.Name in the job.
+- Target the account subfolder (AbsoluteLucky or JustLukas_cz12) and check LocalPlayer.Name in the job.
+  Jobs in the shared folder run on whichever client picks them up first.
 - Useful in jobs: getgenv().Pollenix (core), getgenv().PollenixMods.<module> (hive, route, progression,
   advance, movement, combat, config, state, actions...), require(game.ReplicatedStorage.ClientStatCache):Get()
 - Reload a pushed commit (exact version, raw main is cached ~5 min):

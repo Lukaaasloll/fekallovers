@@ -81,10 +81,21 @@ A.giveStory      = function(name) fire("GiveQuest", name) end
 A.completeStory  = function(name) fire("CompleteQuest", name) end
 
 -- lists
-A.PROMO = { "Wax","Roof","Nectar","Crawlers","Connoisseur","Bopmaster","38217","ClubBean","BeesBuzz123","15MMembers" }
+A.PROMO = {
+    "FOURtunate", "Wax", "Roof", "Nectar", "Crawlers", "Connoisseur",
+    "BopMaster", "38217", "ClubBean", "BeesBuzz123", "15MMembers",
+}
+-- Sources disagree about these older codes. Only try them on a manual request.
+A.PROMO_EXTRA = { "ThreeBeeVee", "GumdropsForScience" }
 A.DISPENSERS = { "Blueberry Dispenser","Strawberry Dispenser","Treat Dispenser","Coconut Dispenser","Honey Dispenser","Blue Field Booster","Red Field Booster","Field Booster","Free Royal Jelly Dispenser","Glue Dispenser","Wealth Clock" }
 
-function A.redeemAll() for _, c in ipairs(A.PROMO) do A.redeem(c); task.wait(0.4) end end
+function A.redeemAll(manual)
+    local function send(codes)
+        for _,code in ipairs(codes) do A.redeem(code); task.wait(0.4) end
+    end
+    send(A.PROMO)
+    if manual then send(A.PROMO_EXTRA) end
+end
 function A.solveMemoryMatch(gt)
     A.memoryMatch("Start", { GameType = gt or "Basic" }); task.wait(0.4)
     A.memoryMatch("RevealAll"); task.wait(0.4)

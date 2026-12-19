@@ -1485,7 +1485,7 @@ do
     end)
 end
 ft(pHome,"Resume Farm After Rejoin","resumefarm",true)
-button(pHome,"Redeem Codes",function() toast("Redeeming codes...","Every known code is tried once.",nil); A.redeemAll() end)
+button(pHome,"Redeem Codes",function() toast("Redeeming codes...","Every known code is tried once.",nil); A.redeemAll(true) end)
 local bFavor
 bFavor=button(pHome,"Check Windy Favor",function()
     local st=Hive.stats(0)
@@ -2279,7 +2279,7 @@ end)
 pMisc=addTab("Tools")
 section(pMisc,"Quick Actions")
 local OTHER={
-    ["Redeem All Codes"]=function() A.redeemAll() end,
+    ["Redeem All Codes"]=function() A.redeemAll(true) end,
     ["Collect All Planters"]=function() for i=1,8 do A.collectPlanter(i); task.wait(0.2) end end,
     ["Use All Dispensers"]=function() for _,d in ipairs(A.DISPENSERS) do A.useToy(d); task.wait(1) end end,
     ["Claim Free Royal Jelly"]=function() A.royalJellyDispenser() end,
