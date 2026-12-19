@@ -1120,14 +1120,21 @@ local function spaced(k) return (tostring(k):gsub("(%l)(%u)","%1 %2")) end
 local function cap(s) s=tostring(s or ""); return s:sub(1,1):upper()..s:sub(2) end
 
 -- HERO: the illustration with what it does right now, the field and why, Pause / Resume and Stop all
-local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("211D37"),BorderSizePixel=0},pHome)
+local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("120E22"),BorderSizePixel=0},pHome)
 corner(hero,16); make("UIStroke",{Color=Vs.hex("D3B3FF"),Transparency=0.85,Thickness=1},hero)
 do
-    local land=Vs.asset("landscape.jpg")
-    if land then
-        local img=make("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=land,ScaleType=Enum.ScaleType.Crop},hero)
+    local art=Vs.asset("crystal_honey.jpg")
+    if art then
+        -- Keep the full 3:1 artwork on the right and fade it under long quest text.
+        local img=make("ImageLabel",{AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),
+            Size=UDim2.fromOffset(594,198),BackgroundTransparency=1,Image=art},hero)
         corner(img,16)
+        make("UIGradient",{Name="VKeep",Transparency=NumberSequence.new({
+            NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.54,0.65),
+            NumberSequenceKeypoint.new(0.64,0),NumberSequenceKeypoint.new(1,0)
+        })},img)
     else
+        hero.BackgroundColor3=Color3.new(1,1,1)
         make("UIGradient",{Name="VKeep",Color=ColorSequence.new(Vs.hex("211D37"),Vs.hex("4A3468")),Rotation=0},hero)
     end
 end
