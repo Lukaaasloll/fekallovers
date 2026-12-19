@@ -26,19 +26,19 @@ local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
 -- one look: Vesper (the old theme picker is gone - asked for)
 local THEMES = {
-    ["Vesper"]        = {"12121C","181823","2A2540","1B1B28","30303E","F5F4FF","A19FB6","B49AFF","8F6FEA","444456"},
+    ["Vesper"]        = {"0D0B17","171428","302943","1B192C","393650","F3F1FF","B8B4D1","CBB6FF","A18AF5","47465F"},
 }
 local DEFAULT_THEME = "Vesper"
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
     local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
     for i, k in ipairs(KEYS) do t[k] = hex(src[i]) end
-    t.on = t.accent
+    t.on = hex("9980F2")
     return t
 end
 Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 3
 local T = palette(Cfg.flags.theme)
-local FONT, FONTB = Enum.Font.GothamMedium, Enum.Font.GothamBold
+local FONT, FONTB = Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
 local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=i; return c end
 local function stroke(i,col,th)
     local s=Instance.new("UIStroke")
@@ -300,20 +300,20 @@ local function short(n)
 end
 
 -- Keep room for the Overview cards while reducing the desktop footprint.
-local W, H, NAV, HEAD, PAD = 896, 570, 174, 64, 18
+local W, H, NAV, HEAD, PAD = Vs.window.X, Vs.window.Y, Vs.rail, 68, 23
 local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
     AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
-corner(win,22); stroke(win,T.stroke)
+corner(win,19); stroke(win,hex("414259"))
+Vs.veil(win,gui,.39)
 local uiScale = make("UIScale", {}, win)
 
 -- NAVIGATION COLUMN: the VM mark + Vesper on top, the pages in two groups, Settings and your profile at the bottom
-local nav = make("Frame",{Name="Nav",Size=UDim2.new(0,NAV,1,0),BackgroundColor3=T.nav,BorderSizePixel=0,ZIndex=3},win)
-corner(nav,22)
-make("Frame",{Size=UDim2.new(0,22,1,0),Position=UDim2.new(1,-22,0,0),BackgroundColor3=T.nav,BorderSizePixel=0},nav)
+local nav = make("Frame",{Name="Nav",Size=UDim2.new(0,NAV,1,0),BackgroundColor3=T.nav,BackgroundTransparency=.32,BorderSizePixel=0,ZIndex=3},win)
+corner(nav,19)
 divider(nav, UDim2.new(0,1,1,0), UDim2.new(1,0,0,0))
 local brand = make("Frame",{Size=UDim2.new(1,0,0,78),BackgroundTransparency=1,Active=true},nav)
-Vs.mark(brand,35,{Position=UDim2.fromOffset(22,21)})
-make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(66,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=23,TextXAlignment=Enum.TextXAlignment.Left},brand)
+Vs.mark(brand,34,{Position=UDim2.fromOffset(20,22)})
+make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(62,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=25,TextXAlignment=Enum.TextXAlignment.Left},brand)
 local navList = make("ScrollingFrame",{Name="Sections",Size=UDim2.new(1,-26,1,-(78+98)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
     ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
 make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navList)
@@ -323,15 +323,15 @@ local navBottom = make("Frame",{Size=UDim2.new(1,-26,0,96),Position=UDim2.new(0,
 local content = make("Frame",{Name="Content",Size=UDim2.new(1,-NAV,1,0),Position=UDim2.fromOffset(NAV,0),BackgroundTransparency=1},win)
 local dragZone = make("Frame",{Size=UDim2.new(1,0,0,HEAD),BackgroundTransparency=1,Active=true},content)
 local header = make("TextLabel",{Size=UDim2.new(1,-(PAD+330),0,HEAD),Position=UDim2.fromOffset(PAD,0),BackgroundTransparency=1,Text="Overview",
-    TextColor3=T.text,Font=FONTB,TextSize=23,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},content)
+    TextColor3=T.text,Font=FONTB,TextSize=25,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},content)
 local burger = make("TextButton",{Size=UDim2.fromOffset(31,31),Position=UDim2.fromOffset(PAD-6,22),BackgroundTransparency=1,Text="",Visible=false},content)
 drawIcon(burger,"menu",18,T.sub,UDim2.fromOffset(6.5,6.5))
 local headRight = make("Frame",{Size=UDim2.fromOffset(282,34),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-(PAD-6),0,21),BackgroundTransparency=1},content)
 local searchWrap = make("Frame",{Size=UDim2.fromOffset(186,32),Position=UDim2.fromOffset(0,1),BackgroundColor3=T.row,BorderSizePixel=0},headRight)
 corner(searchWrap,8); stroke(searchWrap,T.stroke)
 drawIcon(searchWrap,"search",14,T.sub,UDim2.fromOffset(10,9))
-local searchBox = make("TextBox",{Size=UDim2.new(1,-86,1,0),Position=UDim2.fromOffset(31,0),BackgroundTransparency=1,PlaceholderText="Search",PlaceholderColor3=T.sub,
-    Text="",TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},searchWrap)
+local searchBox = make("TextBox",{Size=UDim2.new(1,-86,1,0),Position=UDim2.fromOffset(31,0),BackgroundTransparency=1,PlaceholderText="Search settings",PlaceholderColor3=T.sub,
+    Text="",TextColor3=T.text,Font=FONT,TextSize=13,BorderSizePixel=0,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},searchWrap)
 local kbd = make("TextLabel",{Size=UDim2.fromOffset(44,18),Position=UDim2.new(1,-50,0.5,-9),BackgroundColor3=T.panel2,Text="Ctrl K",TextColor3=T.sub,Font=FONT,TextSize=10,BorderSizePixel=0},searchWrap)
 corner(kbd,4); stroke(kbd,T.stroke)
 divider(headRight,UDim2.fromOffset(1,21),UDim2.fromOffset(198,6))
@@ -365,18 +365,19 @@ local scrim
 local function newPage(name)
     local top = HEAD
     local page=make("ScrollingFrame",{Name=name,Size=UDim2.new(1,-(PAD*2-8),1,-(top+16)),Position=UDim2.fromOffset(PAD,top),BackgroundTransparency=1,BorderSizePixel=0,
-        ScrollBarThickness=4,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},content)
+        ScrollBarThickness=3,ScrollBarImageColor3=hex("64617D"),ScrollBarImageTransparency=.42,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false},content)
     make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},page)
     make("UIPadding",{PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,14),PaddingTop=UDim.new(0,2)},page)
     pages[name]=page
     return page
 end
 local function paintNav(rec, on)
-    rec.btn.BackgroundColor3 = on and T.panel2 or T.text
-    rec.btn.BackgroundTransparency = on and 0 or 1
-    rec.ring.Enabled = on
+    rec.btn.BackgroundColor3 = Color3.new(1,1,1)
+    tw(rec.btn,.13,{BackgroundTransparency=on and 0 or 1})
+    rec.bar.Visible = on
     rec.icon.setColor(on and T.accent or T.sub)
     rec.lbl.TextColor3 = on and T.text or T.sub
+    rec.lbl.Font = on and FONTB or FONT
 end
 local function showPage(name,toggle)
     -- Only main categories own a scroll view. Child links jump to content
@@ -430,10 +431,12 @@ local function navButton(name, icon, order)
     local group=make("Frame",{Name=name,Size=UDim2.new(1,0,0,39),BackgroundTransparency=1,ClipsDescendants=true,LayoutOrder=order},navList)
     local btn=make("TextButton",{Name="Header",Size=UDim2.new(1,0,0,39),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0},group)
     corner(btn,9)
-    local ring=make("UIStroke",{Color=T.accent,Transparency=0.82,Thickness=1,Enabled=false,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},btn)
-    local ic=drawIcon(btn,icon,17,T.sub,UDim2.fromOffset(10,11))
-    local lbl=make("TextLabel",{Size=UDim2.new(1,-60,1,0),Position=UDim2.fromOffset(35,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},btn)
-    local rec={btn=btn,ring=ring,icon=ic,lbl=lbl,group=group,children={}}
+    grad(btn,hex("403566"),hex("2A2846"),8)
+    local bar=make("Frame",{Position=UDim2.fromOffset(0,10),Size=UDim2.fromOffset(3,19),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
+    corner(bar,2)
+    local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(12,10.5))
+    local lbl=make("TextLabel",{Size=UDim2.new(1,-60,1,0),Position=UDim2.fromOffset(39,0),BackgroundTransparency=1,Text=name,TextColor3=T.sub,Font=FONT,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},btn)
+    local rec={btn=btn,bar=bar,icon=ic,lbl=lbl,group=group,children={}}
     navByName[name]=rec
     newPage(name)
     if panels[name] then
@@ -445,7 +448,7 @@ local function navButton(name, icon, order)
             make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},block)
             navTree.anchors[key]=block
             local child=make("TextButton",{Name=key,Size=UDim2.new(1,-22,0,28),Position=UDim2.fromOffset(20,42+(i-1)*30),
-                BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=key,Font=FONT,TextSize=13,TextColor3=T.sub,
+                BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=key,Font=FONT,TextSize=14,TextColor3=T.sub,
                 TextXAlignment=Enum.TextXAlignment.Left,BorderSizePixel=0},group)
             corner(child,7)
             make("UIPadding",{PaddingLeft=UDim.new(0,14)},child)
@@ -453,10 +456,14 @@ local function navButton(name, icon, order)
             child.Activated:Connect(function() showPage(key) end)
         end
     end
+    btn.MouseEnter:Connect(function()
+        if (navTree.owners[current] or current)~=name then tw(btn,.13,{BackgroundTransparency=.56}) end
+    end)
+    btn.MouseLeave:Connect(function() paintNav(rec,(navTree.owners[current] or current)==name) end)
     btn.Activated:Connect(function() showPage(name,true) end)
 end
 for i,it in ipairs(NAV_ITEMS) do navButton(it[1],it[2],i) end
-divider(navBottom,UDim2.new(1,-8,0,1),UDim2.fromOffset(4,12))
+
 -- profile: initial in a circle, name (or the anonymous name), hive colour; the dot shows whether it farms
 local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,32),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
 corner(avatar,17)
@@ -507,8 +514,10 @@ local function layout()
     if compact then
         content.Position=UDim2.fromOffset(0,0); content.Size=UDim2.fromScale(1,1)
         header.Position=UDim2.fromOffset(PAD+34,0); burger.Visible=true
+        nav.BackgroundTransparency=0
         nav.Visible=navOpen
     else
+        nav.BackgroundTransparency=.32
         content.Position=UDim2.fromOffset(NAV,0); content.Size=UDim2.new(1,-NAV,1,0)
         header.Position=UDim2.fromOffset(PAD,0); burger.Visible=false
         nav.Visible=true; navOpen=false
@@ -655,7 +664,7 @@ local function searchIndex()
                 if navTree.anchors[row.Name]==row then
                     out[#out+1]={text=row.Name,page=pname,row=row}
                     scan(row,pname,row.Name)
-                elseif row.Name=="Pair" then
+                elseif row.Name=="Pair" or row.Name=="ControlGroup" then
                     scan(row,pname,group)
                 else
                     local txt=row.Name~="Status" and rowText(row)
@@ -788,29 +797,47 @@ end
 ----------------------------------------------------------------------
 -- CONTROLS
 ----------------------------------------------------------------------
+local sectionIcons = {
+    Session="chart", ["Overnight Report"]="trend", ["Boss Tracker"]="shield",
+    Pattern="grid", ["Auto Face"]="target", Gathering="leaf", ["Field Events"]="drop",
+    ["Auto Planters"]="planter", ["Active Planters"]="planter", ["Nectar Settings"]="drop",
+    ["Auto Progression"]="chart", Route="route", ["Item Goals"]="target", Hive="hive",
+    Teleports="pin", Travel="route", ["Server Hop"]="cloud", Webhook="webhook",
+    ["Auto Bosses"]="swords", ["Auto Monsters"]="shield", ["Ant Challenge"]="swords",
+    ["Sticker Book"]="sticker", ["Blender Queue"]="blender", ["Auto Quest"]="quest",
+}
 local function section(page,text)
-    make("TextLabel",{Name="Group",Size=UDim2.new(1,0,0,23),BackgroundTransparency=1,Text=text:upper(),
-        TextColor3=T.accent2,Font=FONTB,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom},page)
+    local title=make("TextLabel",{Name="Group",Size=UDim2.new(1,0,0,32),BackgroundTransparency=1,Text=text,
+        TextColor3=hex("DDD3FF"),Font=FONTB,TextSize=16,TextXAlignment=Enum.TextXAlignment.Left},page)
+    make("UIPadding",{PaddingLeft=UDim.new(0,25),PaddingTop=UDim.new(0,6)},title)
+    drawIcon(title,sectionIcons[text] or "box",17,T.accent,UDim2.new(0,-24,.5,-8))
 end
--- Pair short switches while keeping dropdowns, lists and sliders full width.
+
+-- Keep the halves of a paired row independent for search, hover and input.
 local function pair(page,left,right)
-    local line=make("Frame",{Name="Pair",LayoutOrder=left.LayoutOrder,Size=UDim2.new(1,0,0,38),BackgroundTransparency=1},page)
+    local line=make("Frame",{Name="Pair",LayoutOrder=left.LayoutOrder,Size=UDim2.new(1,0,0,42),BackgroundTransparency=1},page)
     for i,row in ipairs({left,right}) do
         row.Parent=line
-        row.Size=UDim2.new(.5,-4,1,0)
-        row.Position=UDim2.new((i-1)*.5,(i-1)*4,0,0)
-        row.t.Size=UDim2.new(1,-72,1,0)
+        row.Size=UDim2.new(.5,0,1,0)
+        row.Position=UDim2.fromScale((i-1)*.5,0)
+        row.t.Size=UDim2.new(1,-76,1,0)
     end
+    divider(line,UDim2.fromOffset(1,18),UDim2.new(.5,0,.5,-9))
 end
 local function baseRow(page,h)
-    local r=make("Frame",{Size=UDim2.new(1,0,0,h or 38),BackgroundColor3=T.row,BorderSizePixel=0},page); corner(r,9); stroke(r,T.stroke)
-    local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-120,1,0),Position=UDim2.fromOffset(12,0),BackgroundTransparency=1,TextColor3=T.text,Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},r)
+    local r=make("Frame",{Name="Control",Size=UDim2.new(1,0,0,h or 42),BackgroundColor3=T.accent,
+        BackgroundTransparency=1,BorderSizePixel=0},page)
+    corner(r,9)
+    r.MouseEnter:Connect(function() tw(r,.14,{BackgroundTransparency=.93}) end)
+    r.MouseLeave:Connect(function() tw(r,.18,{BackgroundTransparency=1}) end)
+    local t=make("TextLabel",{Name="t",Size=UDim2.new(1,-148,1,0),Position=UDim2.fromOffset(16,0),BackgroundTransparency=1,
+        TextColor3=T.text,Font=FONT,TextSize=15,TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},r)
     return r,t
 end
 -- Live values use plain, wrapping text rather than separate cards.
 local function info(page,text)
     return make("TextLabel",{Name="Status",Size=UDim2.new(1,-8,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-        BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,
+        BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=14,
         TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page)
 end
 local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=text,TextColor3=T.sub,Font=FONT,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},page) end
@@ -819,12 +846,12 @@ local function label(page,text) return make("TextLabel",{Size=UDim2.new(1,0,0,18
 local function toggle(page,text,default,cb,get)
     local r,t=baseRow(page); t.Text=text; r.Name="Switch"
     if get then default=get() and true or false end
-    local tr=make("Frame",{Size=UDim2.fromOffset(36,20),Position=UDim2.new(1,-50,0.5,-10),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,10)
-    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=default and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=T.text,BorderSizePixel=0},tr); corner(dot,7)
+    local tr=make("Frame",{Size=UDim2.fromOffset(36,20),Position=UDim2.new(1,-52,0.5,-10),BackgroundColor3=default and T.on or T.off,BorderSizePixel=0},r); corner(tr,10)
+    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=default and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=default and T.text or T.sub,BorderSizePixel=0},tr); corner(dot,7)
     local st=default or false
     local function show(v)
         Tween:Create(tr,TweenInfo.new(0.15),{BackgroundColor3=v and T.on or T.off}):Play()
-        Tween:Create(dot,TweenInfo.new(0.15),{Position=v and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7)}):Play()
+        Tween:Create(dot,TweenInfo.new(0.15),{BackgroundColor3=v and T.text or T.sub,Position=v and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7)}):Play()
     end
     make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text=""},r).MouseButton1Click:Connect(function()
         st=not st
@@ -843,20 +870,21 @@ local function toggle(page,text,default,cb,get)
     return r
 end
 local function slider(page,text,min,max,default,cb,get)
-    local r,t=baseRow(page,48); t.Text=text
-    -- the number is a text box too: click it, type a value, Enter (asked for - dragging to an exact value was fiddly)
-    local val=make("TextBox",{Size=UDim2.fromOffset(64,20),Position=UDim2.new(1,-76,0,5),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(default),
-        TextColor3=T.accent,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right,ClearTextOnFocus=false,BorderSizePixel=0},r)
-    corner(val,5)
-    make("UIPadding",{PaddingRight=UDim.new(0,4),PaddingLeft=UDim.new(0,4)},val)
+    local r,t=baseRow(page,56); t.Text=text; t.Size=UDim2.new(1,-120,0,36)
+    local val=make("TextBox",{Size=UDim2.fromOffset(70,24),Position=UDim2.new(1,-86,0,6),BackgroundColor3=T.panel2,BackgroundTransparency=.28,Text=tostring(default),
+        TextColor3=T.accent,Font=FONTB,TextSize=14,ClearTextOnFocus=false,BorderSizePixel=0},r)
+    corner(val,6)
     val.Focused:Connect(function() val.BackgroundTransparency=0 end)
-    local bar=make("Frame",{Size=UDim2.new(1,-24,0,6),Position=UDim2.new(0,12,1,-14),BackgroundColor3=T.off,BorderSizePixel=0},r); corner(bar,3)
-    local fill=make("Frame",{Size=UDim2.new((default-min)/(max-min),0,1,0),BackgroundColor3=T.accent,BorderSizePixel=0},bar); corner(fill,3); grad(fill,T.accent2,T.accent,0)
+    local bar=make("Frame",{Size=UDim2.new(1,-38,0,4),Position=UDim2.new(0,19,1,-15),BackgroundColor3=T.off,BorderSizePixel=0},r); corner(bar,2)
+    local fill=make("Frame",{Size=UDim2.new((default-min)/(max-min),0,1,0),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0},bar)
+    corner(fill,2); grad(fill,T.accent2,T.accent,0)
+    local thumb=make("Frame",{Size=UDim2.fromOffset(12,12),Position=UDim2.new(1,-6,.5,-6),BackgroundColor3=T.text,BorderSizePixel=0},fill)
+    corner(thumb,6); stroke(thumb,T.accent2,2)
     local drag=false
     local last=tonumber(default) or min
     local function set(px) local rel=math.clamp((px-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1); local v=math.floor(min+(max-min)*rel+0.5); last=v; fill.Size=UDim2.new((v-min)/(max-min),0,1,0); val.Text=tostring(v); if cb then task.spawn(cb,v) end end
     val.FocusLost:Connect(function()
-        val.BackgroundTransparency=1
+        val.BackgroundTransparency=.28
         local v=tonumber((val.Text:gsub(",",".")))
         if not v then val.Text=tostring(last) return end
         v=math.clamp(math.floor(v+0.5),min,max)
@@ -880,27 +908,34 @@ local function slider(page,text,min,max,default,cb,get)
     end
     return r
 end
+local function decorateChoice(box)
+    corner(box,7)
+    box.TextXAlignment=Enum.TextXAlignment.Left
+    make("UIPadding",{PaddingLeft=UDim.new(0,11),PaddingRight=UDim.new(0,28)},box)
+    return drawIcon(box,"chevron",15,T.accent,UDim2.new(1,4,.5,-7)).frame
+end
 local function dropdown(page,text,values,default,cb)
     -- values: a list, or a function returning one (re-read every time the list opens).
     -- Long lists (Item Goals...) get a search box on top: type part of the name to filter.
     local function getVals() local v=(type(values)=="function") and values() or values; return (type(v)=="table" and #v>0) and v or {"None"} end
-    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
+    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-204,0,42)
     r.ClipsDescendants=true
     local first=getVals()
-    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text=tostring(default or first[1] or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
-    corner(box,7); stroke(box,T.stroke)
+    local box=make("TextButton",{Size=UDim2.fromOffset(168,28),Position=UDim2.new(1,-184,0,7),BackgroundColor3=T.panel2,Text=tostring(default or first[1] or ""),TextColor3=T.text,Font=FONT,TextSize=14,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
+    local arrow=decorateChoice(box)
     local filter=make("TextBox",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,Text="",PlaceholderText="Type to search...",PlaceholderColor3=T.sub,
-        TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false,Visible=false,TextXAlignment=Enum.TextXAlignment.Left},r)
+        TextColor3=T.text,Font=FONT,TextSize=14,BorderSizePixel=0,ClearTextOnFocus=false,Visible=false,TextXAlignment=Enum.TextXAlignment.Left},r)
     corner(filter,7); stroke(filter,T.stroke); make("UIPadding",{PaddingLeft=UDim.new(0,10)},filter)
     local list=make("ScrollingFrame",{Size=UDim2.new(1,-16,0,28),Position=UDim2.fromOffset(8,42),BackgroundColor3=T.panel2,BorderSizePixel=0,Visible=false,
         ScrollBarThickness=3,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y},r)
     corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
     local open,shown,searchable=false,1,false
     local function setOpen(v)
+        arrow.Rotation=v and 180 or 0
         open=v; list.Visible=v; filter.Visible=v and searchable
         local top=searchable and 34 or 0
         list.Position=UDim2.fromOffset(8,42+top)
-        r.Size=v and UDim2.new(1,0,0,38+top+math.max(1,shown)*28+10) or UDim2.new(1,0,0,38)
+        r.Size=v and UDim2.new(1,0,0,42+top+math.max(1,shown)*28+10) or UDim2.new(1,0,0,42)
         if not v and filter:IsFocused() then filter:ReleaseFocus() end
     end
     local function build()
@@ -916,9 +951,9 @@ local function dropdown(page,text,values,default,cb)
         -- names that start with what you typed first
         if q~="" then table.sort(vals,function(a,b) local A,B=tostring(a):lower():sub(1,#q)==q,tostring(b):lower():sub(1,#q)==q; if A~=B then return A end return tostring(a)<tostring(b) end) end
         shown=math.min(#vals,6); list.Size=UDim2.new(1,-16,0,math.max(1,shown)*28)
-        if #vals==0 then make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text="Nothing found",TextColor3=T.sub,Font=FONT,TextSize=12,AutoButtonColor=false},list) end
+        if #vals==0 then make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text="Nothing found",TextColor3=T.sub,Font=FONT,TextSize=14,AutoButtonColor=false},list) end
         for i,v in ipairs(vals) do
-            local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=(box.Text==tostring(v)) and T.text or T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
+            local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundColor3=T.panel2,BackgroundTransparency=1,Text=tostring(v),TextColor3=(box.Text==tostring(v)) and T.text or T.sub,Font=FONT,TextSize=14,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i},list)
             o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
             o.MouseLeave:Connect(function() o.TextColor3=(box.Text==tostring(v)) and T.text or T.sub end)
             o.MouseButton1Click:Connect(function() box.Text=tostring(v); setOpen(false); if cb then task.spawn(cb,v) end end)
@@ -945,10 +980,10 @@ local function multiselect(page,text,values,key,cb)
     local function getVals() local v=(type(values)=="function") and values() or values; return (type(v)=="table" and #v>0) and v or {"None"} end
     if type(Cfg.flags[key])~="table" then Cfg.flags[key]={} end
     local sel=Cfg.flags[key]
-    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-170,0,38)
+    local r,t=baseRow(page); t.Text=text; t.Size=UDim2.new(1,-204,0,42)
     r.ClipsDescendants=true
-    local box=make("TextButton",{Size=UDim2.fromOffset(150,26),Position=UDim2.new(1,-160,0,6),BackgroundColor3=T.panel2,Text="",TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
-    corner(box,7); stroke(box,T.stroke)
+    local box=make("TextButton",{Size=UDim2.fromOffset(168,28),Position=UDim2.new(1,-184,0,7),BackgroundColor3=T.panel2,Text="",TextColor3=T.text,Font=FONT,TextSize=14,BorderSizePixel=0,AutoButtonColor=false,TextTruncate=Enum.TextTruncate.AtEnd},r)
+    local arrow=decorateChoice(box)
     local function summary()
         local vals,n,last=getVals(),0,nil
         for _,v in ipairs(vals) do if sel[v] then n=n+1; last=v end end
@@ -959,12 +994,13 @@ local function multiselect(page,text,values,key,cb)
     corner(list,7); make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},list)
     local open,shown=false,1
     local function setOpen(v)
+        arrow.Rotation=v and 180 or 0
         open=v; list.Visible=v
-        r.Size=v and UDim2.new(1,0,0,38+shown*28+10) or UDim2.new(1,0,0,38)
+        r.Size=v and UDim2.new(1,0,0,42+shown*28+10) or UDim2.new(1,0,0,42)
     end
     local build
     local function item(label,order,isOn,onClick)
-        local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text=(isOn and "\u{2713}  " or "     ")..label,TextColor3=isOn and T.text or T.sub,Font=FONT,TextSize=12,BorderSizePixel=0,AutoButtonColor=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=order},list)
+        local o=make("TextButton",{Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text=(isOn and "\u{2713}  " or "     ")..label,TextColor3=isOn and T.text or T.sub,Font=FONT,TextSize=14,BorderSizePixel=0,AutoButtonColor=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=order},list)
         make("UIPadding",{PaddingLeft=UDim.new(0,10)},o)
         o.MouseEnter:Connect(function() o.TextColor3=T.accent end)
         o.MouseLeave:Connect(function() o.TextColor3=isOn and T.text or T.sub end)
@@ -987,14 +1023,14 @@ local function multiselect(page,text,values,key,cb)
 end
 local function button(page,text,cb)
     -- calm button: soft surface + accent text instead of a bright filled gradient
-    local r=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=T.panel2,Text=text,TextColor3=T.accent,Font=FONTB,TextSize=13,BorderSizePixel=0,AutoButtonColor=true},page)
-    corner(r,9); stroke(r,T.stroke)
+    local r=make("TextButton",{Size=UDim2.new(1,0,0,36),BackgroundColor3=T.panel2,Text=text,TextColor3=T.accent,Font=FONTB,TextSize=14,BorderSizePixel=0,AutoButtonColor=true},page)
+    corner(r,10); r.BackgroundTransparency=.16
     r.MouseButton1Click:Connect(function() if cb then task.spawn(cb) end end)
     return r
 end
 local function input(page,text,default,cb)
     local r,t=baseRow(page); t.Text=text
-    local box=make("TextBox",{Size=UDim2.fromOffset(110,26),Position=UDim2.new(1,-122,0.5,-13),BackgroundColor3=T.panel2,Text=tostring(default or ""),TextColor3=T.text,Font=FONT,TextSize=12,BorderSizePixel=0,ClearTextOnFocus=false},r)
+    local box=make("TextBox",{Size=UDim2.fromOffset(110,28),Position=UDim2.new(1,-126,0.5,-14),BackgroundColor3=T.panel2,Text=tostring(default or ""),TextColor3=T.text,Font=FONT,TextSize=14,BorderSizePixel=0,ClearTextOnFocus=false},r)
     corner(box,7); stroke(box,T.stroke)
     box.FocusLost:Connect(function() if cb then task.spawn(cb,box.Text) end end)
     return r,box
@@ -1212,7 +1248,7 @@ local function jump(pageName, sectionText)
     if navTree.anchors[pageName] then return end
     local page=pages[pageName]
     for _,c in ipairs(page:GetChildren()) do
-        if c:IsA("TextLabel") and c.Text==sectionText:upper() then
+        if c:IsA("TextLabel") and c.Text:lower()==sectionText:lower() then
             task.wait()
             page.CanvasPosition=Vector2.new(0,math.max(0,(c.AbsolutePosition.Y-page.AbsolutePosition.Y)/uiScale.Scale+page.CanvasPosition.Y-10))
             break
@@ -2445,6 +2481,33 @@ do
                 else
                     pending=nil
                 end
+            end
+        end
+
+        -- Pairing appends frames, so restore visual order before collecting
+        -- adjacent controls. Titles, actions, status and anchors break a run.
+        local ordered={}
+        for _,row in ipairs(container:GetChildren()) do
+            if row:IsA("GuiObject") then ordered[#ordered+1]=row end
+        end
+        table.sort(ordered,function(a,b) return a.LayoutOrder<b.LayoutOrder end)
+        local card
+        for _,row in ipairs(ordered) do
+            if row.Name=="Switch" or row.Name=="Pair" or row.Name=="Control" then
+                if not card then
+                    card=make("Frame",{Name="ControlGroup",LayoutOrder=row.LayoutOrder,Size=UDim2.new(1,0,0,0),
+                        AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=T.row,BackgroundTransparency=.10,BorderSizePixel=0},container)
+                    corner(card,13)
+                    stroke(card,T.stroke).Transparency=.35
+                    make("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder},card)
+                    make("UIPadding",{PaddingTop=UDim.new(0,3),PaddingBottom=UDim.new(0,3)},card)
+                else
+                    make("Frame",{Size=UDim2.new(1,-32,0,1),Position=UDim2.fromOffset(16,0),
+                        BackgroundColor3=T.stroke,BackgroundTransparency=.43,BorderSizePixel=0},row)
+                end
+                row.Parent=card
+            else
+                card=nil
             end
         end
     end

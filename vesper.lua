@@ -45,6 +45,49 @@ local function make(class, props, parent)
 end
 V.make = make
 
+V.window = Vector2.new(896, 570)
+V.rail = 183
+
+-- A single 8 x 12 atlas shared by the splash and the menu. Inset each tile
+-- by one texel so filtering cannot pull in pixels from the next frame.
+function V.veil(window, gui, transparency)
+    local veil = make("ImageLabel", {
+        Name = "Veil", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+        ImageTransparency = transparency, ImageRectSize = Vector2.new(238, 150), ZIndex = 0,
+    }, window)
+    make("UICorner", { CornerRadius = UDim.new(0, 19) }, veil)
+    task.spawn(function()
+        local id = V.asset("veil.jpg")
+        if not veil.Parent then return end
+        if not id then veil:Destroy(); return end
+        veil.Image = id
+        local thread
+        local function stop()
+            if thread then task.cancel(thread); thread = nil end
+        end
+        local function sync()
+            if not (window.Visible and gui.Enabled and veil.Parent) then stop(); return end
+            if thread then return end
+            thread = task.spawn(function()
+                while veil.Parent do
+                    local i = math.floor(os.clock() * 12) % 96
+                    veil.ImageRectOffset = Vector2.new(1 + i % 8 * 240, 1 + math.floor(i / 8) * 152)
+                    task.wait(1 / 12)
+                end
+            end)
+        end
+        local enabled = gui:GetPropertyChangedSignal("Enabled"):Connect(sync)
+        local visible = window:GetPropertyChangedSignal("Visible"):Connect(sync)
+        veil.Destroying:Connect(function()
+            enabled:Disconnect()
+            visible:Disconnect()
+            stop()
+        end)
+        sync()
+    end)
+    return veil
+end
+
 -- the VM mark: four layers (left wing, right wing, V, star) on one square so the intro can move them apart.
 -- Returns { frame = holder, ml = , mr = , v = , spark = , image = true/false }
 function V.mark(parent, size, props)
