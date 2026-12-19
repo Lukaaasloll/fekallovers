@@ -75,13 +75,23 @@ return function(center, size, field)
         local function approach(token, waypoint)
             local limit = math.min(deadline, os.clock() + (waypoint and 0.85 or 2.5))
             local progress, closest, aim = os.clock(), math.huge, nil
+            local passedAbove, corrected = false, false
             while active() and os.clock() < limit do
                 if os.clock() - deaths[#deaths].time < 2.5 then scan(os.clock()) end
                 local p = S.position()
                 if not p or not matches(token,born[token]) then return false end
                 local goal = waypoint or token.Position
                 local remaining = distance(p,goal)
-                if not waypoint and remaining <= 4 then lastContact = os.clock() end
+                if not waypoint then
+                    if remaining <= 4 then
+                        if p.Y-goal.Y > 5 then passedAbove=true
+                        elseif math.abs(p.Y-goal.Y) <= 5 then lastContact=os.clock() end
+                    elseif passedAbove and not corrected and remaining <= 12 and math.abs(p.Y-goal.Y) <= 4 then
+                        -- A jump can carry us across the drop before we land.
+                        -- Reissue the same destination once, even for common drops.
+                        aim, closest, corrected = nil, math.huge, true
+                    end
+                end
                 if waypoint and remaining < 2.5 then return true end
                 if not aim or distance(goal,aim) > 0.75 or math.abs(goal.Y-aim.Y)>2 then
                     aim = goal
@@ -138,7 +148,8 @@ return function(center, size, field)
                 if Tok.available(best) then
                     if motion then motion.skip(best.Position,hit or "no progress",field) end
                     moveTo(p)
-                elseif distance(p,best.Position) <= 4 or (lastContact and os.clock()-lastContact <= 0.3) then
+                elseif (distance(p,best.Position) <= 4 and math.abs(p.Y-best.Position.Y) <= 5)
+                    or (lastContact and os.clock()-lastContact <= 0.3) then
                     event("cleared")
                     if retried then event("retryCleared") end
                 end

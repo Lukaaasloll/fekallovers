@@ -166,3 +166,26 @@ cleared=metrics.cleared
 distant.collect(active,function() away.Orientation.Z=-90 end,motion)
 assert(metrics.cleared==cleared,"remote pickup must not be credited locally")
 print("Pickup animation passed: opaque Honey, immediate next target, no credit at distance")
+
+-- Pineapple Patch: crossed Honey 9.4 studs overhead, landed 6.7 studs past it.
+objects,player={},pos(17,0,3)
+local jump=start(center,size,"Test")
+jump.watch(bug,bug,bug)
+local missed=token(0,"Honey",0,5.6)
+jump.sample()
+local commands=0
+delayed={at=now+0.18,run=function() player=pos(-6.7,0,3) end}
+jump.collect(active,function(goal)
+    commands+=1
+    if commands==1 then player=pos(1.4,0,15) else walk(goal) end
+end,motion)
+assert(commands==2 and picked[missed])
+objects,player={},pos(1.4,0,15)
+local airborne=start(center,size,"Test")
+airborne.watch(bug,bug,bug)
+local vanished=token(0,"Honey",0,5.6)
+airborne.sample()
+cleared=metrics.cleared
+airborne.collect(active,function() vanished.Parent=nil end,motion)
+assert(metrics.cleared==cleared,"passing over a drop is not a pickup")
+print("Jump drops passed: correct overshoot once, no credit from above")

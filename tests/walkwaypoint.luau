@@ -1,12 +1,31 @@
 -- Positions and waypoint sequences from the two Pine Tree return routes.
 local build = require("../movement")
 local function vec(x,y,z) return {X=x,Y=y,Z=z} end
+local now, tick = 0, nil
+local hum={Health=100,FloorMaterial="Air"}
+local character={FindFirstChild=function() return {} end,FindFirstChildOfClass=function() return hum end}
+local players={LocalPlayer={Character=character}}
 setfenv(build,setmetatable({
     Vector3={new=vec}, RaycastParams={new=function() return {} end},
-    game={GetService=function() return {} end},
-    Enum={RaycastFilterType={Exclude=1},PathWaypointAction={Jump="Jump",Custom="Custom"}},
+    game={GetService=function(_,k) return k=="Players" and players or {} end},
+    Enum={Material={Air="Air"},RaycastFilterType={Exclude=1},PathWaypointAction={Jump="Jump",Custom="Custom"}},
+    os={clock=function() return now end},
+    task={wait=function(dt) now+=dt; if tick then tick() end end},
 },{__index=getfenv()}))
 local move=build(function() return {} end)
+move.method="Walk"
+tick=function() if now>=0.85 then hum.FloorMaterial="Ground" end end
+assert(move.waitForLanding(0) and now>=0.85 and now<1)
+hum.FloorMaterial="Air"
+tick=function() move._gen=1 end
+assert(not move.waitForLanding(0) and now<1.1,"cancelled while falling")
+tick=nil
+local began=now
+assert(not move.waitForLanding(1) and now-began<2.6,"bounded fall")
+hum.FloorMaterial="Ground"
+move.blocker=function() return true end
+assert(not move.waitForLanding(1),"combat owns the landing")
+print("Glider passed: wait for ground, cancellation, timeout and combat")
 local pine=vec(-328.67,65.5,-187.35)
 assert(move.roseApproach(vec(-113,6,331),pine))
 assert(move.roseApproach(vec(-210,4,176),pine))

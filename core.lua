@@ -75,33 +75,10 @@ local function isInField(pos, center, size, pad)
        and math.abs(pos.Z - center.Z) <= size.Z / 2 + pad
 end
 
--- A quest can keep sending a freshly respawned player back to the same
--- Vicious Bee. Keep the quest selected, but farm elsewhere until it leaves.
--- Combat handles intentional fights separately.
-local danger, scanAt = {}, -math.huge
+-- Leave quest and route selections intact so they resume once the boss leaves.
 local function safeField(name)
     if not name or not Core.fieldOpen(name) then return false end
-    local now = os.clock()
-    if now - scanAt >= 1 then
-        scanAt = now
-        local monsters = workspace:FindFirstChild("Monsters")
-        local zones = workspace:FindFirstChild("FlowerZones")
-        for _, mob in ipairs(monsters and monsters:GetChildren() or {}) do
-            if mob.Name:find("Vicious Bee", 1, true) then
-                local part = mob:FindFirstChild("HumanoidRootPart") or mob.PrimaryPart
-                local hum = mob:FindFirstChildOfClass("Humanoid")
-                if part and (not hum or hum.Health > 0) then
-                    for _, zone in ipairs(zones and zones:GetChildren() or {}) do
-                        if zone:IsA("BasePart") and math.abs(part.Position.Y - zone.Position.Y) < 45
-                            and isInField(part.Position, zone.Position, zone.Size, 6) then
-                            danger[zone.Name] = now + 8
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return now >= (danger[name] or 0)
+    return not Motion.threat(name)
 end
 
 function Core.farmField()
@@ -706,7 +683,7 @@ local function walkStep(pt)
             if mon then dodge(p, mon); moveTo(pt); t0 = os.clock() end
         end
         if Cfg.flags.autodig then pcall(A.collect) end
-        if Core.paused or Combat.busy then break end
+        if Core.paused or Combat.busy or (not Core.roboRound and Motion.threat(field)) then break end
         local fb = Core._fieldBox   -- knocked / teleported out of the field: stop walking right away
         if fb and not isInField(p, fb[1], fb[2], 20) then break end
         local now = os.clock()
@@ -1043,6 +1020,7 @@ function Core.run()
                     end
                     walkStep(pt)
                     if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen ~= trip then break end
+                    if not Core.roboRound and Motion.threat(fld) then break end
                     -- no token chasing mid-pattern: the pattern itself picks tokens up
                     collectBubbles(center, size) -- bubbles inside this field only
                     Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs

@@ -3,6 +3,41 @@ return function(req)
 local S, Move = req("state"), req("movement")
 local Report = req("nightreport")
 local D = { attempts = 0, skipped = 0, adjusted = 0 }
+-- Shared by farming, firefly selection and pattern walking. Intentional
+-- boss fights have their own movement owner and never consult this filter.
+local hazards, nextScan = {}, 0
+function D.threat(field)
+    local now = os.clock()
+    if now >= nextScan then
+        nextScan = now + 1
+        local monsters = workspace:FindFirstChild("Monsters")
+        local zones = workspace:FindFirstChild("FlowerZones")
+        for _,mob in ipairs(monsters and monsters:GetChildren() or {}) do
+            local mondo = mob.Name:find("Mondo Chick",1,true)
+            if not mondo and not mob.Name:find("Vicious Bee",1,true) then continue end
+            local hum = mob:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health <= 0 then continue end
+            local part = mob:FindFirstChild("HumanoidRootPart") or mob.PrimaryPart
+            if not part then continue end
+            if mondo then
+                -- Mondo roams past the field edges. Never block the fields below it.
+                hazards["Mountain Top Field"] = {name="Mondo Chick", untilT=now+8}
+            else
+                for _,zone in ipairs(zones and zones:GetChildren() or {}) do
+                    if zone:IsA("BasePart") then
+                        local p, c, size = part.Position, zone.Position, zone.Size
+                        if math.abs(p.Y-c.Y) < 45 and math.abs(p.X-c.X) <= size.X/2+6
+                            and math.abs(p.Z-c.Z) <= size.Z/2+6 then
+                            hazards[zone.Name] = {name="Vicious Bee", untilT=now+8}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local hazard = hazards[field]
+    return hazard and now < hazard.untilT and hazard.name or nil
+end
 local samples, lastWrite, target, phase = {}, -math.huge, nil, nil
 local function vec(p)
     return p and ("%.1f,%.1f,%.1f"):format(p.X,p.Y,p.Z) or "-"

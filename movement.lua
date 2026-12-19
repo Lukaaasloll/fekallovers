@@ -497,6 +497,20 @@ return function(req)
         return walkPath(RAMP_FOOT, myGen)
     end
 
+    -- Closing the glider over a field can leave us 80 studs above it.
+    -- Give the character time to land before computing a route on the wrong floor.
+    function M.waitForLanding(gen)
+        local deadline = os.clock() + 2.5
+        while M._gen == gen and M.method == "Walk" and not M.stopped and not blocked() do
+            local root, hum = hrp()
+            if not root or not hum or hum.Health <= 0 then return false end
+            if hum.FloorMaterial ~= Enum.Material.Air then return true end
+            if os.clock() >= deadline then return false end
+            task.wait(0.05)
+        end
+        return false
+    end
+
     -- Glide down instead of walking when the target is far below (Mountain Top -> hive etc.): run towards it,
     -- over the edge, open the glider (parachute remote + Space, like a player) and steer straight at the target.
     -- Measured with your glider: ~70 studs/s forward, sinks ~24 studs/s => ~2.9 studs forward per stud of height.
@@ -511,7 +525,7 @@ return function(req)
         local t0, fallAt, opened, lastP, lastMoveT = os.clock(), nil, false, root.Position, os.clock()
         local launched = false
         while os.clock() - t0 < 30 do
-            if M._gen ~= myGen or M.stopped or M.method ~= "Walk" then break end
+            if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then break end
             root, hum = hrp(); if not (root and hum) then break end
             local p = root.Position
             local d = (target - p) * flat
@@ -550,7 +564,7 @@ return function(req)
             task.wait(0.05)
         end
         root, hum = hrp()
-        if hum then hum:Move(Vector3.zero, false) end
+        if hum and M._gen == myGen and not blocked() then hum:Move(Vector3.zero, false) end
         pcall(function() if A and A.parachute then A.parachute("Close") end end)
         dbg("glide ended at %s", tostring(root and root.Position))
         return launched
@@ -560,11 +574,16 @@ return function(req)
         local root, hum = hrp(); if not (root and hum) then return false end
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
-        pcall(glideDown, target, myGen)
+        local glided, launched = pcall(glideDown, target, myGen)
+        if glided and launched and not M.waitForLanding(myGen) then return false, "landing" end
+        if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then return false end
         local okVia, usedRose = pcall(viaRose, target, myGen)
         if not (okVia and usedRose) then
             local okC, shot = pcall(tryCannon, target, myGen)
-            if okC and shot then pcall(glideDown, target, myGen, 40) end   -- from Mountain Top glide on towards it
+            if okC and shot then
+                pcall(glideDown, target, myGen, 40)
+                if not M.waitForLanding(myGen) then return false, "landing" end
+            end
         end
         local t0 = os.clock()
         local lastD, noGain = nil, 0
@@ -616,7 +635,9 @@ return function(req)
             if path and not Portal.inside(root.Position) then
                 for i,p in ipairs(path) do
                     if M.stopped or M._gen~=gen or blocked() then return false end
-                    local ok,done=pcall(walkTo,p,gen)
+                    local ok,done,reason=pcall(walkTo,p,gen)
+                    -- An interrupted landing must not trigger the generic flight fallback.
+                    if reason == "landing" then return false end
                     if not ok then dbg("walk error: %s",tostring(done)) end
                     if not ok or not done then break end
                     if i==#path then return true end

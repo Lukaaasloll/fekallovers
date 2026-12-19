@@ -3,7 +3,14 @@ local function v(x,y,z) return {X=x,Y=y,Z=z} end
 local pos=v(0,0,0)
 local clock=0
 local path,body
+local mobs, zones = {}, {}
+local world = {
+    Monsters={GetChildren=function() return mobs end},
+    FlowerZones={GetChildren=function() return zones end},
+    FindFirstChild=function(self,k) return self[k] end,
+}
 setfenv(build,setmetatable({
+    workspace=world,
     Vector3={new=v}, os={clock=function() return clock end,date=function() return tostring(clock) end},
     getgenv=function() return {PollenixAcctTag="_Test"} end,
     writefile=function(name,s) path,body=name,s end,
@@ -47,3 +54,28 @@ assert(d.patternPoint(pos,goal,box,"Test")~=goal and events.attempts==2 and even
 assert(d.patternPoint(pos,goal,box,"Other")==goal)
 clock+=121
 assert(d.patternPoint(pos,goal,box,"Test")==goal)
+
+local mountain="Mountain Top Field"
+local function mob(name,p)
+    return {Name=name,PrimaryPart={Position=p},hum={Health=100},
+        FindFirstChild=function() end,FindFirstChildOfClass=function(self) return self.hum end}
+end
+local mondo=mob("Mondo Chick (Lvl 8)",v(111.5,183,-205.8))
+mobs={mondo}
+assert(d.threat(mountain)=="Mondo Chick" and not d.threat("Pineapple Patch"))
+mondo.PrimaryPart.Position=v(132,182,-210)
+clock+=10
+assert(d.threat(mountain)=="Mondo Chick","the field stays unsafe when Mondo approaches the edge")
+mondo.hum.Health=0
+clock+=2
+assert(d.threat(mountain),"brief missing samples must not cause return trips")
+clock+=7
+assert(not d.threat(mountain),"return after the boss dies")
+zones={{Name="Cactus Field",Position=v(10,65,20),Size=v(90,1,100),IsA=function() return true end}}
+mobs={mob("Vicious Bee (Lvl 8)",v(8,69,20))}
+clock+=1
+assert(d.threat("Cactus Field")=="Vicious Bee" and not d.threat(mountain))
+mobs={}
+clock+=9
+assert(not d.threat("Cactus Field"))
+print("Field safety passed: Mondo, neighbouring fields, Vicious Bee, death and disappearance")
