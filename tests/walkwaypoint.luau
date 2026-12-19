@@ -43,6 +43,19 @@ for step=0,22 do
 end
 assert(idx==#rose)
 local stacked={wp(207,28,15),wp(216,48,17)}
+local mountain={wp(-77.3,115,-88.5),wp(-69.3,115,-88),wp(-61.3,115,-87.6),wp(-53.3,115,-87.2)}
+for _,pos in ipairs({vec(-62.27,133.52,-87.8),vec(-62.74,133.03,-87.92),vec(-61.3,132.57,-87.6)}) do
+    assert(move.walkWaypoint(mountain,1,pos,nil,false)==1)
+    assert(move.walkWaypoint(mountain,1,pos,nil,true)==3,"automatic jump over the Mountain Top lip")
+end
+assert(move.walkWaypoint(stacked,1,vec(216,48,17),nil,true)==2)
+assert(move.walkWaypoint(stacked,1,vec(216,35,17),nil,true)==1)
+assert(move.walkWaypoint(mountain,1,vec(-61.3,133,-75),nil,true)==1)
+for _,obstacle in ipairs({wp(6,0,0,"Custom"),wp(6,0,0,"Jump"),wp(6,14,0)}) do
+    local path, pos = {wp(0,0,0),obstacle,wp(12,0,0)},vec(12,19,0)
+    local baseline = move.walkWaypoint(path,1,pos)
+    assert(move.walkWaypoint(path,1,pos,nil,true)==baseline and baseline<3)
+end
 assert(move.walkWaypoint(stacked,1,vec(216,31,17))==1,"stay on the lower ramp")
 for _,obstacle in ipairs({wp(6,0,0,"Custom"),wp(6,0,0,"Jump"),wp(6,14,0)}) do
     local path={wp(0,0,0,"Jump"),obstacle,wp(12,0,0)}

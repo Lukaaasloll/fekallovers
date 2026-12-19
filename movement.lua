@@ -4,6 +4,7 @@ return function(req)
     local TweenService = game:GetService("TweenService")
     local M = {}
     local Portal = req("hubportal")
+    local Commando = req("commando")
     -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
     local function blocked() local b = M.blocker; return b and b() end
@@ -238,10 +239,12 @@ return function(req)
     local function dbg(...) local ok, s = pcall(string.format, ...); M.rec(ok and s or tostring((...))) end
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
     local function stepTo(pos, myGen)
+        if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
         local root, hum = hrp(); if not (root and hum) then return false end
         if Portal.crosses(root.Position,pos) then hum:Move(Vector3.zero,false); return false end
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
+        local refresh = t0 + 6
         while ((root.Position - pos) * flat).Magnitude > 3.5 do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             task.wait(0.05)
@@ -253,7 +256,7 @@ return function(req)
             if os.clock() - lastGain > 2 or os.clock() - t0 > 15 then
                 dbg("stuck at %s -> %s (%.1f left)", tostring(root.Position), tostring(pos), d); return false
             end
-            if os.clock() - t0 > 6 then hum:MoveTo(pos); t0 = t0 + 6 end   -- MoveTo times out after 8 s
+            if os.clock() >= refresh then hum:MoveTo(pos); refresh = os.clock() + 6 end
         end
         return true
     end
@@ -265,9 +268,13 @@ return function(req)
     -- On stacked ramps (Pineapple), a point on another floor can be closer
     -- in XZ. Keep the height penalty except along the current jump's landing
     -- segment. A high jump off Rose can put the player 34 studs above it.
-    function M.walkWaypoint(wps, idx, p, jump)
+    function M.walkWaypoint(wps, idx, p, jump, airborne)
         local best, bi, bestFlat = math.huge, idx, math.huge
         local landing = jump and wps[jump].Position.Y
+        -- Automatic jumps over a lip on Mountain Top have no Jump waypoint.
+        -- Only relax the height penalty directly above the same flat stretch.
+        local floor = wps[idx].Position.Y
+        local flatArc = airborne and not jump and p.Y > floor + STAND and p.Y <= floor + STAND + 22
         for i = idx, math.min(#wps, idx + 10) do
             local q = wps[i].Position
             local dx, dz = q.X - p.X, q.Z - p.Z
@@ -276,6 +283,9 @@ return function(req)
             if landing and i > jump and (wps[i].Action == JUMP or wps[i].Action == CUSTOM
                 or math.abs(q.Y - landing) > 7) then break end
             local onArc = landing and i >= jump and i <= idx + 3 and q.Y + STAND <= p.Y
+            flatArc = flatArc and i <= idx + 3 and math.abs(q.Y - floor) <= 2
+                and wps[i].Action ~= JUMP and wps[i].Action ~= CUSTOM
+            if flatArc and d <= 7 then onArc = true end
             local score = d + (i > idx and not onArc and dy > 7 and (dy - 7) * 4 or 0)
             if score < best then best, bi, bestFlat = score, i, d end
         end
@@ -294,7 +304,7 @@ return function(req)
             local airborne = hum.FloorMaterial == Enum.Material.Air
             if jump and os.clock() - jumpAt > (airborne and 1.6 or 0.15) then jump = nil end
             local best
-            idx, best = M.walkWaypoint(wps, idx, p, airborne and jump)
+            idx, best = M.walkWaypoint(wps, idx, p, airborne and jump, airborne)
             local wp = wps[idx].Position
             -- a fresh plan can start a bit away from us (the pathfinder snaps the start onto its mesh: 14 studs
             -- by the steps at x47-62 z164, and both re-plans gave up at once): walk to its first points first
@@ -457,21 +467,26 @@ return function(req)
         if jh < 13 then return false end
         dbg("via Rose -> ramp")
         if not walkPath(ROSE_GROUND, myGen) then return false end
-        for _ = 1, 4 do                                     -- jump straight up by the wall, then move onto the top
-            if M._gen ~= myGen or M.stopped then return false end
+        -- The approach can land on the low ground (16 studs below Rose).
+        -- Do not repeat a jump that falls short at the current jump power.
+        for _ = 1, 2 do
+            if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then return false end
             root, hum = hrp(); if not (root and hum) then return false end
             if root.Position.Y > 16 then break end
             hum:MoveTo(ROSE_GROUND); task.wait(0.25)
+            if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then return false end
+            local marginal = root.Position.Y + jh < 20
             -- a full jump: hum.Jump only gave ~8 studs here, ChangeState(Jumping) the full ~15 (verified)
             pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
             local t0 = os.clock()
             while os.clock() - t0 < 0.5 do
                 task.wait(0.03)
+                if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then return false end
                 root = hrp(); if root and root.Position.Y > 17 + 3 then break end   -- above the platform floor
             end
             hum:MoveTo(ROSE_TOP)
             task.wait(0.9)
-            root = hrp()
+            if marginal then break end
         end
         root = hrp(); if not root or root.Position.Y < 16 then dbg("Rose jump failed"); return false end
         return walkPath(RAMP_FOOT, myGen)
@@ -583,6 +598,15 @@ return function(req)
             local root=hrp()
             local dest=typeof(goal)=="Vector3" and goal or goal.Position
             if not root or Portal.inside(dest) then return false end
+            local exit = Commando.walkExit(root.Position, dest)
+            if exit then
+                if Commando.vinesClosed() then return false end
+                for _, point in ipairs(exit) do
+                    if not stepTo(point,gen) then return false end
+                end
+                root = hrp()
+                if not root then return false end
+            end
             local path=Portal.route(root.Position,dest,true)
             if path and not Portal.inside(root.Position) then
                 for i,p in ipairs(path) do

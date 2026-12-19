@@ -1,11 +1,29 @@
 local build = require("../commando")
+local wall = {CanCollide=true,IsA=function(_,kind) return kind=="BasePart" end}
+local vines = {FindFirstChild=function() return wall end}
+local toys = {FindFirstChild=function() return vines end}
 local function v(x,z,y) return {X=x,Y=y or 46.5,Z=z} end
 setfenv(build,setmetatable({
     Vector3={new=function(x,y,z) return v(x,z,y) end},
-    workspace={FindFirstChild=function() end},
+    workspace={FindFirstChild=function(_,key) if key=="Toys" then return toys end end},
 },{__index=getfenv()}))
 local c=build()
 local arena=c.arena()
+assert(c.vinesClosed())
+wall.CanCollide=false
+assert(not c.vinesClosed())
+wall=nil
+assert(not c.vinesClosed())
+local pine,hive=v(-328,-163,68),v(-113,331,6)
+for _,goal in ipairs({pine,hive}) do
+    local path=c.walkExit(v(492.6,191.1),goal)
+    assert(#path==7 and path[1].X>476 and path[7].X==351)
+    for _,q in ipairs(path) do assert(math.abs(q.Z-166)<2) end
+    assert(c.walkExit(v(406,165,36),goal)[1].X==402)
+    assert(not c.walkExit(v(355,167,33),goal))
+end
+assert(not c.walkExit(pine,hive) and not c.walkExit(arena.entry,v(500,165)))
+assert(c.walkExit(arena.entry,v(513,-175,94)))
 local function safe() return true end
 local function distance(p,q) return math.sqrt((p.X-q.X)^2+(p.Z-q.Z)^2) end
 local function step(p,b,w,clear,emote,limit)

@@ -190,21 +190,10 @@ local MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werew
 local plr = game:GetService("Players").LocalPlayer
 local BOSS_KEY = { Crab = { "CoconutCrab", 129600 }, ["Tunnel Bear"] = { "TunnelBear", 172800 },
     ["Stump Snail"] = { "StumpSnail", 345600 }, ["King Beetle"] = { "King Beetle Cave", 86400 } }
-local function isUs(v)
-    if v == nil then return nil end
-    if typeof(v) == "Instance" then return v == plr or v == plr.Character end
-    local s = tostring(v)
-    return s == plr.Name or s == tostring(plr.UserId) or s == plr.DisplayName
-end
 local function mine(m)
     local model = m.model
-    for _, key in ipairs({ "Target", "Owner", "Player" }) do
-        local v = model:FindFirstChild(key)
-        if v and v:IsA("ObjectValue") and v.Value then return isUs(v.Value) end
-        if v and v:IsA("StringValue") and v.Value ~= "" then return isUs(v.Value) end
-        local a = model:GetAttribute(key)
-        if a ~= nil and a ~= "" then return isUs(a) end
-    end
+    local ours = S.mobTarget(model)
+    if ours ~= nil then return ours end
     -- nobody targeted yet (Target = nil): another player's monster can stand there too (a server with
     -- HONZE2222 / the main: the alt walked into someone else's King Beetle and died). Ours matches OUR spawner:
     -- the spawner shows our level for it (King Beetle Cave: 7 on the alt) and ours isn't on cooldown.
@@ -245,6 +234,10 @@ end
 
 -- is this monster something we're told to kill? returns kind ("boss","mob","special") or nil
 local function wanted(m)
+    if Move.method == "Walk" and has(m.name,"Commando Chick") and Commando.vinesClosed() then
+        local p = S.position()
+        if not p or Commando.outside(p,Commando.arena()) then return nil end
+    end
     if not mine(m) then return nil end
     local f = Cfg.flags
     for _, b in ipairs(BOSSES) do if f["boss_" .. b] and has(m.name, b) then return "boss" end end
@@ -1124,6 +1117,11 @@ local function visitSpawner(list)
     C.spawnInfo = C.spawnInfo or {}
     for _, b in ipairs(SPAWNERS) do
         local name, key, cd = b[1], b[2], b[3]
+        if name == "Commando Chick" and Cfg.flags["boss_" .. name]
+            and Move.method == "Walk" and Commando.vinesClosed() then
+            C.spawnInfo[name] = "Waiting for Vines to open"
+            continue
+        end
         if Cfg.flags["boss_" .. name] then
             C.spawnInfo[name] = (os.clock() < (nextTry[key] or 0)) and ("retry in " .. math.floor(nextTry[key] - os.clock()) .. "s")
                 or (not bossReady(key, cd) and "cooldown") or "ready"

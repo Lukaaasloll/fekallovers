@@ -11,6 +11,23 @@ end
 function S.position() local _, hrp = S.char(); return hrp and hrp.Position end
 function S.alive() local _, hrp, h = S.char(); return hrp ~= nil and h ~= nil and h.Health > 0 end
 
+-- nil means the mob has not chosen a player yet. Field farming may
+-- approach it, while the boss selector still checks the spawn timer.
+function S.mobTarget(model)
+    for _,key in ipairs({"Target","Owner","Player"}) do
+        local ref = model:FindFirstChild(key)
+        local v = ref and (ref:IsA("ObjectValue") or ref:IsA("StringValue")) and ref.Value or nil
+        if v == nil or v == "" then v = model:GetAttribute(key) end
+        if v ~= nil and v ~= "" then
+            if typeof(v) == "Instance" then
+                return v == plr or v == plr.Character or (plr.Character ~= nil and v:IsDescendantOf(plr.Character))
+            end
+            local name = tostring(v)
+            return name == plr.Name or name == tostring(plr.UserId) or name == plr.DisplayName
+        end
+    end
+end
+
 local function num(s) return tonumber(((tostring(s)):gsub("[^%d]", ""))) end
 
 -- Pollen / capacity from the HUD meter (exact path), with a GUI scan fallback.

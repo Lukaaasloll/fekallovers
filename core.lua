@@ -636,7 +636,7 @@ local function mobsIn(center, size, encounter)
         if part and (not hum or hum.Health > 0) then
             for _, n in ipairs(FIELD_MOBS) do
                 if m.Name:sub(1, #n) == n and isInField(part.Position, center, size, 4)
-                    and math.abs(part.Position.Y - center.Y) < 20 then
+                    and math.abs(part.Position.Y - center.Y) < 20 and S.mobTarget(m) ~= false then
                     positions = positions or {}
                     positions[#positions + 1] = part.Position
                     if encounter then encounter.watch(m, part, hum) end
@@ -652,11 +652,12 @@ local function clearMobs(center, size)
     local t0, jumpAt, moveAt = os.clock(), 0, 0
     if Move.rec then pcall(Move.rec, "farm: mob in the field, waiting for the bees") end
     Motion.mark("field combat")
-    local encounter = trackDrops(center, size, Core.targetField)
+    local field = Core.targetField
+    local encounter = trackDrops(center, size, field)
     local trip = Move._gen
     local function active()
         return live() and S.alive() and not Core.paused and not Core.converting
-            and not Combat.busy and Move._gen == trip
+            and not Combat.busy and Move._gen == trip and Core.farmField() == field
     end
     while active() and os.clock() - t0 < 25 do
         local mobs = mobsIn(center, size, encounter)

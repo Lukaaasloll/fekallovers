@@ -21,6 +21,32 @@ function M.outside(p, arena)
         or p.Y < arena.y-10 or p.Y > arena.y+38
 end
 
+-- Check the local gate on every visit. The wall is removed per player.
+function M.vinesClosed()
+    local toys = workspace:FindFirstChild("Toys")
+    local vines = toys and toys:FindFirstChild("Vines")
+    local wall = vines and vines:FindFirstChild("Inviswall", true)
+    return wall and wall:IsA("BasePart") and wall.CanCollide or false
+end
+
+-- The arena is disconnected from the navigation mesh even with the vines
+-- cleared. Line up inside the doorway first, then descend the centre lane.
+function M.walkExit(p, goal)
+    if p.X < 368 or p.X > 575 or p.Z < 105 or p.Z > 220 then return end
+    local arena = M.arena()
+    local inside = not M.outside(p, arena)
+    local function lane(q)
+        return q.X >= 368 and q.X < 476 and math.abs(q.Z-166) < 14 and q.Y > 24 and q.Y < 74
+    end
+    if (not inside and not lane(p)) or lane(goal) or not M.outside(goal,arena) then return end
+    local route = {}
+    if inside and p.X > 476 then table.insert(route, arena.entry) end
+    for _,step in ipairs({{469,52},{447,47},{423,42},{402,37},{381,35},{351,33}}) do
+        if p.X > step[1]+2 then table.insert(route,V(step[1],step[2],166)) end
+    end
+    return route
+end
+
 -- Score straight walk segments, including the closest approach to the chick.
 -- Turn early at walls instead of backing up until the boss pins us.
 local turns = {0, 25,-25, 50,-50, 75,-75, 100,-100, 125,-125, 150,-150, 180}

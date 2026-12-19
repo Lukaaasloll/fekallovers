@@ -141,6 +141,7 @@ local questTasksRaw
 -- after joining). ReplicatedStorage.Quests:Get(name) = quest definition (Tasks with
 -- Description/Zone/Color/MonsterType), :Progress(name, stats) = {{fraction, have, need}, ...}
 local QuestMod
+local QuestPlan = req("questplan")
 local function questWantedName(title)
     local f = Cfg.flags
     if f.acceptall then return true end
@@ -174,34 +175,19 @@ local function questTasksData()
     for _, act in ipairs(st.Quests.Active or {}) do
         local name = act.Name
         local okd, def = pcall(QuestMod.Get, QuestMod, name)
-        if okd and type(def) == "table" and type(def.Tasks) == "table" then
+        if okd and QuestPlan.available(def, os.time()) then
             local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
             local prio = f_prio and title:find(f_prio, 1, true)
             if questWantedName(title) then
+                local tasks = QuestPlan.tasks(def, st)
+                if not tasks then continue end
                 local okp, prog = pcall(QuestMod.Progress, QuestMod, name, st)
-                for i, t in ipairs(def.Tasks) do
-                    local p = okp and type(prog) == "table" and prog[i]
-                    local done = p and tonumber(p[1]) and p[1] >= 1
+                for i, t in ipairs(tasks) do
+                    if type(t) ~= "table" then continue end
+                    local p = okp and type(prog) == "table" and type(prog[i]) == "table" and prog[i]
+                    local done = p and (tonumber(p[1]) or 0) >= 1
                     if not done then
-                        -- Description / OverrideDesc can be a string or a function (seasonal quests,
-                        -- verified in game: a function there crashed the quest loop)
-                        local function text(x)
-                            if type(x) == "string" then return x end
-                            if type(x) == "function" then
-                                local ok1, r1 = pcall(x, st); if ok1 and type(r1) == "string" then return r1 end
-                                local ok2, r2 = pcall(x, t, st); if ok2 and type(r2) == "string" then return r2 end
-                            end
-                            return nil
-                        end
-                        local desc = text(t.Description)
-                        if not desc and t.OverrideDesc then
-                            local od = text(t.OverrideDesc)
-                            desc = od and od:gsub("%%amount", tostring(p and p[3] or "")) or nil
-                        end
-                        if not desc then
-                            local okt, d = pcall(QuestMod.GetTaskDescription, QuestMod, t)
-                            desc = okt and text(d) or nil
-                        end
+                        local desc = QuestPlan.description(QuestMod,t,st,p)
                         if desc then
                             local into = prio and prioOut or out
                             into[#into + 1] = desc
