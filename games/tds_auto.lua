@@ -823,6 +823,10 @@ function Auto:setTargeting(t)
     if ok ~= nil then t.target = mode end
 end
 
+-- DJ Booth track switching for strategies (djTrack = { [wave] = "Red" ... }) - filled in once the game's
+-- call is known; until then a no-op
+function Auto:djTrackStep() end
+
 -- use tower abilities that need no aiming, whenever enemies are on the map
 local TowerReplicatorMod, loadingReplicator
 local ABILITY_SKIP = { "toggle", "reposition", "fps", "equip", "patrol", "hologram" }
