@@ -51,9 +51,9 @@ end
 --                                      planner's best spot, or as close as it can to the path's first bend /
 --                                      to an earlier tower of the strategy (how the guides describe the layout)
 --        { wave, "up", id, level }      upgrade that tower until it reaches level (99 = as far as it goes)
--- Steps run in order; a step waits for its wave and for the money. after = "auto": the planner keeps
--- defending once the steps are done (and takes over early if the script stops holding);
--- after = "idle": spend nothing more and let the run end (gem "suicide" runs - gems are paid per wave).
+-- Steps run in order; a step waits for its wave and for the money. Nothing else happens while a strategy
+-- runs: no planner decisions, no selling, no boss moves, no abilities; once the steps are done it spends
+-- nothing more. A strategy with maps is voted onto them when one is offered.
 local function seq(list, w, kind, tower, prefix, n, level, opt)
     for i = 1, n do
         local id = prefix .. i
@@ -120,7 +120,7 @@ do
     }
     table.insert(P.strats, { key = "CoinsMolten", goal = "Coins", title = "Molten farm rush (Final Brain Cell)",
         mode = "survival", difficulty = "Molten", maps = { "Grass Isle", "Pizza Party", "Toyboard" },
-        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 1, after = "auto",
+        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 1, after = "idle",
         note = "up to ~17.5k coins / hour with boosts (reported)", steps = st })
 end
 

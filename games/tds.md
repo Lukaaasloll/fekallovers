@@ -20,8 +20,11 @@ goal's adaptive preset below runs.
 | Gems | Marissa's Solo Gem Grind (Farms into maxed Ace Pilots), 300+ / h reported | Farm, Ace Pilot, Crook Boss, Pyromancer, Commander | Hardcore, skip all | wave ~41 |
 | Coins | Molten farm rush ("Final Brain Cell" rules: Molten, short maps, Farm economy, Commander + DJ, Ranger) | Farm, Shotgunner, DJ Booth, Commander, Ranger | Survival Molten, maps Grass Isle / Pizza Party / Toyboard | the planner keeps defending after the steps |
 
-The Coins steps follow the guides' rules; the guides publish no wave-by-wave list. Towers go on the
-planner's best spots. A Coins run that starts leaking hands over to the adaptive planner.
+While a strategy runs nothing else decides: no selling, no boss moves, no abilities, no planner
+take-over; after its last step it spends nothing more. Towers go on the planner's best spot (or next
+to the step's anchor) the first time; the positions of the run that got furthest are saved per
+strategy and map and reused, so a map always gets the same setup. The Coins steps follow the
+guides' rules; the guides publish no wave-by-wave list.
 Strategies live in `games/tds_plans.lua` (`P.strats`).
 
 ## Smart loadout

@@ -1304,22 +1304,27 @@ end
 function Auto:step()
     self:sync()
     self:scanEnemies()
-    pcall(function() self:useAbilities() end)
-    pcall(function() self:sellFarms() end)
+    -- a scripted strategy plays only its own steps: no automatic abilities, farm selling, boss moves or
+    -- take-overs by the planner (asked for 20.12: "jen at to jede podle te strategie")
+    if not self.strat then
+        pcall(function() self:useAbilities() end)
+        pcall(function() self:sellFarms() end)
+    end
     local okMove, errMove = pcall(function() self:bossReposition() end)
     if not okMove then self:setStatus("Boss move error: " .. tostring(errMove)) end
     if self.stratIdle then
-        self:setStatus(("Wave %d — %s done, letting the run end (gems are paid per wave)"):format(wave(), self.strat.title))
+        self:setStatus(("Wave %d — %s: all steps done%s"):format(wave(), self.strat.title,
+            self.strat.goal == "Gems" and ", letting the run end (gems are paid per wave)" or ""))
         return
     end
     if self.plan then
         local hp = GameState and GameState.Health or self.lastHealth
         local w0 = wave()
         local need0 = (150 + 18 * w0 * w0) * self.mult
-        local idleStrat = self.plan.strat and self.strat and self.strat.after == "idle"
+        local idleStrat = self.plan.strat and self.strat ~= nil
         -- a scripted strategy is judged only by leaks (its farms aren't "defense"); a suicide run never switches
         local failing
-        if self.plan.strat then failing = not idleStrat and hp < self.lastHealth
+        if self.plan.strat then failing = false
         else failing = hp < self.lastHealth or (w0 >= 3 and self:defenseValue() < need0 * 0.7) end
         -- the learned run is not holding this time: stop replaying and play automatically
         if failing then
