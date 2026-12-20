@@ -652,7 +652,12 @@ function Auto:place(name)
         if type(res) == "string" then
             self.lastError = res
             local msg = res:lower()
-            if msg:find("cash") or msg:find("money") or msg:find("afford") then return false end
+            -- "You need $37 more to place!" (20.12) is a money message too: it marked good spots as bad
+            if msg:find("cash") or msg:find("money") or msg:find("afford") or msg:find("need %$") or msg:find("more to") then
+                local digits = msg:match("%$([%d,]+)")
+                self.shortBy = digits and tonumber((digits:gsub(",", ""))) or nil
+                return false
+            end
             if msg:find("limit") or msg:find("maximum") or msg:find("max ") or msg:find("too many") then
                 self.limitHit = self.limitHit or {}
                 self.limitHit[name] = true
@@ -755,6 +760,11 @@ function Auto:upgrade(t, path)
     if not up then return false end
     local before = repAttr(t.model, "Upgrade") or t.level
     local ok = self.invoke("Troops", "Upgrade", "Set", { Troop = t.model, Path = t.path or 1 })
+    if type(ok) == "string" then
+        self.lastError = ok
+        local digits = ok:lower():match("need %$([%d,]+)")
+        self.shortBy = digits and tonumber((digits:gsub(",", ""))) or nil
+    end
     local deadline = os.clock() + 1.5
     local now = repAttr(t.model, "Upgrade") or before
     while now <= before and os.clock() < deadline do task.wait(0.1) now = repAttr(t.model, "Upgrade") or before end
@@ -1158,7 +1168,7 @@ function Auto:replayStep()
     if a.kind == "place" then
         local st = self.stats[a.name]
         if not st or not self:canPlace(a.name) then self.planIndex = self.planIndex + 1 return true end
-        local price = math.floor(st.price * priceScale() + 0.5)
+        local price = math.max(math.floor(st.price * priceScale() + 0.5), a.needCash or 0)
         if money < price then
             self:setStatus(("Wave %d — %s (%d/%d): saving for %s ($%d / $%d)"):format(w, plan.strat and self.strat.title or "replaying best run", self.planIndex, #plan.actions, a.name, money, price))
             return true
@@ -1172,6 +1182,15 @@ function Auto:replayStep()
             self.nearPos = nil
             placed = okp and placed
             if not placed then
+                local err = tostring(self.lastError or ""):lower()
+                self.lastError = nil
+                if err:find("cash") or err:find("money") or err:find("afford") or err:find("need %$") or err:find("more to") then
+                    -- the real price is higher than our estimate (Hardcore etc.): save the difference, don't skip
+                    local short = self.shortBy
+                    self.shortBy = nil
+                    a.needCash = short and (money + short + 1) or math.floor(math.max(a.needCash or 0, price) * 1.25 + 0.5)
+                    return true
+                end
                 a.fails = (a.fails or 0) + 1
                 if a.fails < 4 then return true end    -- a failed spot / lag: try again (next spot)
             end
@@ -1212,15 +1231,22 @@ function Auto:replayStep()
         local _, ups = self:pathData(t, t.path)
         local up = ups[t.level + 1]
         if not up or (up.cost or 0) <= 0 then self.planIndex = self.planIndex + 1 return true end
-        local cost = math.floor(up.cost * priceScale() + 0.5)
+        local cost = math.max(math.floor(up.cost * priceScale() + 0.5), a.needCash or 0)
         if money < cost then
             self:setStatus(("Wave %d — %s (%d/%d): saving for %s level %d ($%d / $%d)"):format(w, self.strat and self.strat.title or "replay",
                 self.planIndex, #plan.actions, t.name, t.level + 1, money, cost))
             return true
         end
         if not self:upgrade(t, t.path) then
+            -- refused: most often the real price is above our estimate, so save more before trying again;
+            -- give up on this step only when even with plenty of money it keeps failing
             a.fails = (a.fails or 0) + 1
-            if a.fails >= 5 then self.planIndex = self.planIndex + 1 end
+            local short = self.shortBy
+            self.shortBy = nil
+            a.needCash = short and (money + short + 1) or math.floor(cost * 1.25 + 0.5)
+            if a.fails >= 8 then self.planIndex = self.planIndex + 1 end
+        else
+            a.needCash = nil
         end
         return true
     elseif a.kind == "sell" then
