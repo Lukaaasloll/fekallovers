@@ -69,7 +69,7 @@ pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
 local F = { strategy = "", source = "Off", goal = "Custom", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
     skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4, learnMode = "Learn",
-    maxSpeed = true, webhook = "", autoClaim = true }
+    maxSpeed = true, webhook = "", autoClaim = true, strat = "" }
 pcall(function()
     local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
     for k, v in pairs(saved) do if F[k] ~= nil then F[k] = v end end
@@ -509,6 +509,13 @@ task.spawn(function()
                     if not bestOpt and preset and preset.map then
                         for _,o in ipairs(options) do if o.map == preset.map then choice=o break end end
                     end
+                    -- the strategy's own maps come first (in its order)
+                    local st = F.source == "Auto" and Plans.strat(F.strat)
+                    local stratMap
+                    for _,m in ipairs(st and st.maps or {}) do
+                        for _,o in ipairs(options) do if o.map == m then choice, stratMap = o, true break end end
+                        if stratMap then break end
+                    end
                     local board
                     local lobbyModel = workspace:FindFirstChild("IntermissionLobby")
                     local boards = lobbyModel and lobbyModel:FindFirstChild("Boards")
@@ -527,7 +534,7 @@ task.spawn(function()
                         Network.Channel("LobbyVoting"):FireServer("Vote", choice.map, (plat and plat.Position) or (root and root.Position))
                     end)
                     votedFor = choice.map
-                    status = "Map vote: " .. choice.map .. (exploit and " (best learned map)" or " (random, learning)")
+                    status = "Map vote: " .. choice.map .. (stratMap and " (strategy map)" or exploit and " (best learned map)" or " (random, learning)")
                     task.wait(1)
                 end
             end
@@ -555,6 +562,11 @@ task.spawn(function()
             return pcall(function() Network.Channel("Inventory"):FireServer(action, "Tower", name) end)
         end,
         wait = task.wait,
+        -- the strategy picked for the owned towers sets the queue / difficulty / skipping before joining
+        strat = function(st)
+            Plans.applyStrat(F, st)
+            saveSettings()
+        end,
     }
     task.wait(6)
     local attempted, retryAt = nil, 0
@@ -739,6 +751,7 @@ function startSource()
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
         bot = Auto.new({ invoke = invoke, difficulty = Plans.difficulty(F), goal = F.goal, opening = F.opening, learnMode = F.learnMode,
+            strat = Plans.strat(F.strat), stratActions = Plans.strat(F.strat) and Plans.stratActions(Plans.strat(F.strat)),
             log = function(t) status = t end, onResult = onMatchResult })
         T.bot = bot
         bot:start()

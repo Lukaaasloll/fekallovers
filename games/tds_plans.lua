@@ -18,11 +18,12 @@ end
 
 P.list = {
     { key="Coins", title="Coins", mode="Easy", map="Dead Ahead", opening=2,
-      towers="Militant", hint="Prefer Dead Ahead. Add modifiers manually if unlocked.",
+      towers="Molten: Farm / Shotgunner / DJ / Commander / Ranger",
+      hint="Plays the Molten farm strategy when you own its towers, else Easy with Militant.",
       roles={{"Militant", "Soldier", "Scout", "Crook Boss", "Shotgunner"}},
       priority={Militant=3, Soldier=1.5} },
     { key="Gems", title="Gems", mode="Hardcore", opening=3,
-      towers="Scout  /  Pyromancer  /  Engineer", hint="Aim for wave 22+. Keep going while the base holds.",
+      towers="Scout  /  Pyromancer  /  Engineer", hint="Hardcore run to wave ~22, then the next one (gems per wave).",
       roles={{"Scout", "Soldier", "Militant", "Crook Boss", "Shotgunner"},
              {"Pyromancer", "Ace Pilot", "Demoman", "Mortar"},
              {"Engineer", "Minigunner", "Militant", "Ranger", "Ace Pilot"}},
@@ -39,6 +40,129 @@ P.list = {
 }
 function P.get(key)
     for _,p in ipairs(P.list) do if p.key == key then return p end end
+end
+
+---------------------------------------------------------------- scripted strategies
+-- One click on Coins / Gems: the first strategy whose towers are all owned is used. It sets the queue,
+-- difficulty, skipping and the map vote, equips its towers and plays its steps in the match. A strategy
+-- whose towers you don't own is skipped, not deleted. With none playable the goal's adaptive preset runs.
+--
+-- steps: { wave, "place", tower, id }  place a new tower (best spot the planner finds), named id
+--        { wave, "up", id, level }      upgrade that tower until it reaches level (99 = as far as it goes)
+-- Steps run in order; a step waits for its wave and for the money. after = "auto": the planner keeps
+-- defending once the steps are done (and takes over early if the script stops holding);
+-- after = "idle": spend nothing more and let the run end (gem "suicide" runs - gems are paid per wave).
+local function seq(list, w, kind, tower, prefix, n, level)
+    for i = 1, n do
+        local id = prefix .. i
+        list[#list + 1] = { w, "place", tower, id }
+        if level and level > 0 then list[#list + 1] = { w, "up", id, level } end
+    end
+end
+
+P.strats = {}
+
+-- GEMS 1 - Scout / Pyromancer / Engineer suicide run (tds.wiki/f/701784, Dec 2026): a level 1 Pyromancer
+-- on the first curve, 8 level 2 Scouts round it one by one, 6 level 2 Engineers one by one before wave 17,
+-- one level 2 Pyromancer, then nothing: the wave 21 balloon swarm ends it on ~22. Reported 69 gems / ~5 min.
+do
+    local st = { { 0, "place", "Pyromancer", "p1" }, { 0, "up", "p1", 1 } }
+    seq(st, 0, "place", "Scout", "s", 8, 2)
+    seq(st, 0, "place", "Engineer", "e", 6, 2)
+    st[#st + 1] = { 0, "place", "Pyromancer", "p2" }
+    st[#st + 1] = { 0, "up", "p2", 2 }
+    table.insert(P.strats, { key = "GemsSuicide22", goal = "Gems", title = "Scout / Pyro / Engineer to wave 22",
+        mode = "hardcore", towers = { "Scout", "Pyromancer", "Engineer" }, skipFrom = 1, after = "idle",
+        note = "~69 gems per run, ~5 min (reported)", steps = st })
+end
+
+-- GEMS 2 - Marissa's Solo Gem Grind (Farm economy into maxed Ace Pilots, ends on wave 41, 300+/h reported).
+do
+    local st = {
+        { 0, "place", "Farm", "f1" }, { 0, "up", "f1", 1 }, { 0, "place", "Farm", "f2" }, { 0, "up", "f2", 1 },
+        { 0, "place", "Farm", "f3" }, { 0, "up", "f3", 1 },
+        { 5, "place", "Ace Pilot", "a1" }, { 5, "place", "Farm", "f4" }, { 5, "up", "f4", 1 },
+        { 6, "up", "a1", 1 }, { 6, "place", "Farm", "f5" }, { 6, "up", "f5", 1 },
+        { 7, "up", "f1", 2 }, { 7, "place", "Farm", "f6" },
+        { 8, "up", "f2", 2 }, { 8, "up", "f6", 1 }, { 9, "up", "f1", 3 },
+        { 10, "place", "Crook Boss", "cb" }, { 10, "up", "cb", 3 },
+        { 12, "up", "a1", 2 }, { 12, "up", "f3", 2 },
+        { 13, "up", "f2", 3 }, { 13, "up", "f4", 2 }, { 13, "place", "Farm", "f7" },
+        { 14, "up", "f3", 3 }, { 14, "up", "f5", 2 }, { 14, "up", "f7", 1 },
+        { 15, "up", "f4", 3 }, { 15, "up", "f5", 3 },
+        { 16, "place", "Pyromancer", "p1" }, { 16, "up", "p1", 2 }, { 16, "place", "Pyromancer", "p2" }, { 16, "up", "p2", 2 },
+        { 17, "up", "a1", 99 }, { 21, "place", "Commander", "c1" }, { 21, "up", "c1", 1 },
+        { 22, "place", "Ace Pilot", "a2" }, { 22, "up", "a2", 99 }, { 25, "up", "c1", 2 },
+    }
+    seq(st, 27, "place", "Ace Pilot", "x", 8, 99)
+    table.insert(P.strats, { key = "GemsMarissa41", goal = "Gems", title = "Marissa's Farm / Ace Pilot to wave 41",
+        mode = "hardcore", towers = { "Farm", "Ace Pilot", "Crook Boss", "Pyromancer", "Commander" }, skipFrom = 1,
+        after = "idle", note = "300+ gems / hour (reported)", steps = st })
+end
+
+-- COINS 1 - "Final Brain Cell" style Molten run (guides 2026: Molten, short maps Grass Isle / Pizza Party /
+-- Toyboard, Farm economy, Shotgunner early, Commander + DJ buffs, Ranger as boss killer; ~17.5k/h with boosts).
+-- The guides give the rules, not a wave list: these steps follow them; the planner covers what's left.
+do
+    local st = {
+        { 0, "place", "Shotgunner", "s1" }, { 1, "place", "Farm", "f1" }, { 2, "up", "f1", 1 },
+        { 2, "place", "Farm", "f2" }, { 3, "up", "f2", 1 }, { 3, "place", "Shotgunner", "s2" },
+        { 4, "up", "s1", 2 }, { 4, "place", "Farm", "f3" }, { 5, "up", "f1", 2 }, { 5, "up", "f2", 2 },
+        { 6, "up", "f3", 2 }, { 7, "place", "DJ Booth", "dj" }, { 7, "up", "s2", 2 },
+        { 8, "up", "f1", 3 }, { 8, "up", "f2", 3 }, { 9, "place", "Commander", "c1" }, { 9, "up", "dj", 1 },
+        { 10, "place", "Ranger", "r1" }, { 11, "up", "r1", 2 }, { 11, "up", "f3", 3 },
+        { 12, "up", "c1", 2 }, { 12, "up", "dj", 2 }, { 13, "up", "r1", 3 },
+        { 15, "up", "r1", 4 }, { 15, "place", "Ranger", "r2" }, { 17, "up", "r2", 3 }, { 18, "up", "c1", 3 },
+        { 20, "up", "r1", 99 }, { 20, "up", "r2", 4 }, { 20, "up", "f1", 4 }, { 20, "up", "f2", 4 },
+        { 23, "up", "r2", 99 }, { 23, "place", "Ranger", "r3" }, { 24, "up", "r3", 99 }, { 26, "up", "c1", 99 },
+    }
+    table.insert(P.strats, { key = "CoinsMolten", goal = "Coins", title = "Molten farm rush (Final Brain Cell)",
+        mode = "survival", difficulty = "Molten", maps = { "Grass Isle", "Pizza Party", "Toyboard" },
+        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 1, after = "auto",
+        note = "up to ~17.5k coins / hour with boosts (reported)", steps = st })
+end
+
+function P.strat(key)
+    for _,s in ipairs(P.strats) do if s.key == key then return s end end
+end
+-- first strategy for this goal whose towers are all owned (owned = set of tower names)
+function P.pickStrat(goal, owned)
+    for _,s in ipairs(P.strats) do
+        if s.goal == goal then
+            local ok = true
+            for _,t in ipairs(s.towers) do if not owned[t] then ok = false break end end
+            if ok then return s end
+        end
+    end
+end
+-- a preset whose roles are exactly the strategy's towers (for the loadout)
+function P.stratPreset(base, s)
+    local roles = {}
+    for _,t in ipairs(s.towers) do roles[#roles + 1] = { t } end
+    return setmetatable({ roles = roles, strat = s }, { __index = base })
+end
+-- the strategy's own queue / difficulty / skipping
+function P.applyStrat(f, s)
+    f.strat = s and s.key or ""
+    if not s then return end
+    f.joinMode = s.mode
+    if s.mode == "survival" then f.difficulty, f.autoDifficulty = s.difficulty or "Easy", true end
+    f.autoSkip, f.skipFrom = s.skipFrom ~= nil, s.skipFrom or 1
+end
+-- the step list as planner actions (ids -> indexes)
+function P.stratActions(s)
+    local acts, idx, n = {}, {}, 0
+    for _,step in ipairs(s.steps) do
+        local w, kind = step[1], step[2]
+        if kind == "place" then
+            n += 1
+            idx[step[4]] = n
+            acts[#acts + 1] = { kind = "place", wave = w, name = step[3], idx = n }
+        elseif kind == "up" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
+        end
+    end
+    return acts
 end
 
 -- Each row is one role. Keep the route's first choice, then prefer an active
@@ -107,6 +231,7 @@ function P.apply(f, key)
 end
 
 function P.stop(f)
+    f.strat = ""
     f.goal, f.source, f.afterGame = "Custom", "Off", "Nothing"
     f.autoJoin, f.autoReady, f.autoDifficulty, f.autoSkip = false, false, false, false
 end

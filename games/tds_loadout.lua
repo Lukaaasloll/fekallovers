@@ -51,6 +51,10 @@ function L.prepare(p, io, current)
             if i <= slots and not owned[role[1]] then return nil, "Tower inventory unavailable." end
         end
     end
+    -- a scripted strategy for this goal whose towers are all owned replaces the preset's roles
+    local strat = (ready and Plans.pickStrat) and Plans.pickStrat(p.key, owned) or nil
+    if strat then p = Plans.stratPreset(p, strat) end
+    if io.strat then io.strat(strat) end
     local target, err = Plans.selectTowers(p, owned, golden, slots)
     if not target then return nil, err end
 
@@ -99,7 +103,7 @@ function L.prepare(p, io, current)
     for _,name in ipairs(target) do
         table.insert(labels, (golden[name] and "G. " or "") .. (name == "DJ Booth" and "DJ" or name))
     end
-    return table.concat(labels," / ")
+    return (strat and (strat.title .. ": ") or "") .. table.concat(labels," / ")
 end
 
 return L

@@ -265,6 +265,7 @@ function Auto.new(ctx)
     self.learnMode = ctx.learnMode or "Learn" -- "Learn" (best run + 20% exploring), "Best only", "Explore"
     self.log = ctx.log or function() end
     self.onResult = ctx.onResult
+    self.strat, self.stratActions = ctx.strat, ctx.stratActions   -- scripted strategy (tds_plans P.strats)
     self.status = "Idle"
     self.running = false
     return self
@@ -1121,7 +1122,20 @@ function Auto:replayStep()
         if not st or not self:canPlace(a.name) then self.planIndex = self.planIndex + 1 return true end
         local price = math.floor(st.price * priceScale() + 0.5)
         if money < price then
-            self:setStatus(("Wave %d — replaying best run (%d/%d): saving for %s ($%d / $%d)"):format(w, self.planIndex, #plan.actions, a.name, money, price))
+            self:setStatus(("Wave %d — %s (%d/%d): saving for %s ($%d / $%d)"):format(w, plan.strat and self.strat.title or "replaying best run", self.planIndex, #plan.actions, a.name, money, price))
+            return true
+        end
+        if not a.x then
+            -- scripted strategy: the planner's best spot for this tower (money / limit were checked above)
+            local placed = self:place(a.name)
+            if not placed then
+                a.fails = (a.fails or 0) + 1
+                if a.fails < 4 then return true end    -- a failed spot / lag: try again (next spot)
+            end
+            if placed then self.planMap[a.idx] = self.towers[#self.towers] end
+            self.planIndex = self.planIndex + 1
+            self:setStatus(("Wave %d — %s (%d/%d): place %s %s"):format(w, plan.strat and self.strat.title or "replay",
+                self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
             return true
         end
         local pos = Vector3.new(a.x, a.y, a.z)
@@ -1147,6 +1161,24 @@ function Auto:replayStep()
         end
         self.planIndex = self.planIndex + 1
         self:setStatus(("Wave %d — replaying best run (%d/%d): place %s %s"):format(w, self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
+        return true
+    elseif a.kind == "upto" then
+        -- scripted strategy: upgrade this tower until it is at a.level (99 = as far as it goes)
+        local t = self.planMap[a.idx]
+        if not (t and t.model and t.model.Parent) or t.level >= a.level then self.planIndex = self.planIndex + 1 return true end
+        local _, ups = self:pathData(t, t.path)
+        local up = ups[t.level + 1]
+        if not up or (up.cost or 0) <= 0 then self.planIndex = self.planIndex + 1 return true end
+        local cost = math.floor(up.cost * priceScale() + 0.5)
+        if money < cost then
+            self:setStatus(("Wave %d — %s (%d/%d): saving for %s level %d ($%d / $%d)"):format(w, self.strat and self.strat.title or "replay",
+                self.planIndex, #plan.actions, t.name, t.level + 1, money, cost))
+            return true
+        end
+        if not self:upgrade(t, t.path) then
+            a.fails = (a.fails or 0) + 1
+            if a.fails >= 5 then self.planIndex = self.planIndex + 1 end
+        end
         return true
     elseif a.kind == "sell" then
         local t = self.planMap[a.idx]
@@ -1179,12 +1211,21 @@ function Auto:step()
     pcall(function() self:sellFarms() end)
     local okMove, errMove = pcall(function() self:bossReposition() end)
     if not okMove then self:setStatus("Boss move error: " .. tostring(errMove)) end
+    if self.stratIdle then
+        self:setStatus(("Wave %d — %s done, letting the run end (gems are paid per wave)"):format(wave(), self.strat.title))
+        return
+    end
     if self.plan then
         local hp = GameState and GameState.Health or self.lastHealth
         local w0 = wave()
         local need0 = (150 + 18 * w0 * w0) * self.mult
+        local idleStrat = self.plan.strat and self.strat and self.strat.after == "idle"
+        -- a scripted strategy is judged only by leaks (its farms aren't "defense"); a suicide run never switches
+        local failing
+        if self.plan.strat then failing = not idleStrat and hp < self.lastHealth
+        else failing = hp < self.lastHealth or (w0 >= 3 and self:defenseValue() < need0 * 0.7) end
         -- the learned run is not holding this time: stop replaying and play automatically
-        if hp < self.lastHealth or (w0 >= 3 and self:defenseValue() < need0 * 0.7) then
+        if failing then
             self:setStatus(("Wave %d — learned run is not holding (%s), switching to automatic"):format(w0,
                 hp < self.lastHealth and "enemies reached the base" or "defense too low"))
             self.plan = nil
@@ -1193,6 +1234,7 @@ function Auto:step()
             self.lastHealth = hp
             if w0 > self.lastWaveSeen then self.lastWaveSeen = w0 end
             if self:replayStep() then return end
+            if not self.plan and idleStrat then self.stratIdle = true return end
             if self.plan then return end   -- waiting for the next recorded wave: save money for it
         end
     end
@@ -1337,7 +1379,14 @@ function Auto:choosePlan()
     self.replayAborted = nil
     self.actionsLog, self.placedCount = {}, 0
     local explore = self.learnMode == "Explore" or (self.learnMode ~= "Best only" and math.random() < 0.2)
-    if best and not explore then
+    self.stratIdle = nil
+    if self.strat and self.stratActions then
+        local acts = {}
+        for i, a in ipairs(self.stratActions) do acts[i] = table.clone(a) end
+        self.plan = { actions = acts, strat = true }
+        self.params = { opening = self.opening, mult = 1 }
+        self:setStatus(("Strategy: %s (%d steps)"):format(self.strat.title, #acts))
+    elseif best and not explore then
         self.plan = best
         self.params = best.params or { opening = self.opening, mult = 1 }
         self:setStatus(("Learned: replaying best run on %s with %s (%d runs stored)"):format(self.map, self.learn.loadout, #self.learn.runs))
