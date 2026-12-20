@@ -47,6 +47,7 @@ end
 -- difficulty, skipping and the map vote, equips its towers and plays its steps in the match. A strategy
 -- whose towers you don't own is skipped, not deleted. With none playable the goal's adaptive preset runs.
 --
+-- skipFrom: skip every wave from this one on (nil = never skip); noSkip: waves never skipped.
 -- steps: { wave, "place", tower, id [, {at = "curve1"} | {near = id}] }  place a new tower named id on the
 --                                      planner's best spot, or as close as it can to the path's first bend /
 --                                      to an earlier tower of the strategy (how the guides describe the layout)
@@ -120,7 +121,8 @@ do
     }
     table.insert(P.strats, { key = "CoinsMolten", goal = "Coins", title = "Molten farm rush (Final Brain Cell)",
         mode = "survival", difficulty = "Molten", maps = { "Grass Isle", "Pizza Party", "Toyboard" },
-        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 1, after = "idle",
+        -- the guides: build up first, skip "as soon as the button lights up" once the defense holds (~wave 20)
+        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 20, after = "idle",
         note = "up to ~17.5k coins / hour with boosts (reported)", steps = st })
 end
 

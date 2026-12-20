@@ -438,7 +438,12 @@ end)
 -- auto skip
 task.spawn(function()
     while alive() do
-        if F.autoSkip and not LOBBY and wave() >= F.skipFrom then invoke("Voting", "Skip") end
+        -- with a strategy only its own skip rule counts: from its skipFrom wave on, never on its noSkip waves
+        local st = F.source == "Auto" and Plans.strat(F.strat)
+        if st then
+            local w = wave()
+            if not LOBBY and st.skipFrom and w >= st.skipFrom and not (st.noSkip and table.find(st.noSkip, w)) then invoke("Voting", "Skip") end
+        elseif F.autoSkip and not LOBBY and wave() >= F.skipFrom then invoke("Voting", "Skip") end
         task.wait(2)
     end
 end)
