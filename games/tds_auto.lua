@@ -892,7 +892,12 @@ function Auto:placeAt(name, pos)
     local ok, exact = self:check(name, pos)
     if not ok or not self:freeSpot(exact) then return nil end
     local res = self.invoke("Troops", "Place", { Position = exact, Rotation = CFrame.new() }, name)
-    if type(res) == "string" then self.lastError = res return nil end
+    if type(res) == "string" then
+        self.lastError = res
+        local digits = res:lower():match("need %$([%d,]+)")
+        self.shortBy = digits and tonumber((digits:gsub(",", ""))) or nil
+        return nil
+    end
     local model = typeof(res) == "Instance" and res or nil
     local deadline = os.clock() + 2.5
     while not model and os.clock() < deadline do
@@ -903,6 +908,8 @@ function Auto:placeAt(name, pos)
         if not model then task.wait(0.15) end
     end
     if not model then return nil, true end
+    task.wait(0.5)
+    if not model.Parent then self.lastError = "placement was taken back" return nil end
     self.placedCount = (self.placedCount or 0) + 1
     local t = { model = model, name = name, level = 0, spent = st.price, role = st.role, pos = confirmedPosition(model, exact),
         hidden = st.hidden, flying = st.flying, idx = self.placedCount }
@@ -1212,7 +1219,14 @@ function Auto:replayStep()
             return true
         end
         local pos = Vector3.new(a.x, a.y, a.z)
+        self.shortBy = nil
         local t, pending = self:placeAt(a.name, pos)
+        if not t and not pending and self.shortBy then
+            -- the saved spot is fine, the money isn't (real price above the estimate): wait for it
+            a.needCash = money + self.shortBy + 1
+            self.shortBy = nil
+            return true
+        end
         if not t and not pending then
             -- Rescue a blocked recording on its original surface before trying elsewhere.
             for _,kind in ipairs(a.surface and {a.surface} or st.kinds or {"Ground","Cliff"}) do
@@ -1463,7 +1477,15 @@ function Auto:choosePlan()
     if self.strat and self.stratActions then
         local acts = {}
         for i, a in ipairs(self.stratActions) do acts[i] = table.clone(a) end
-        self.plan = { actions = acts, strat = true }
+        -- the same setup every game on this map: the positions of the best earlier run of this strategy
+        local layout = Auto.loadLayout(self.strat.key, self.map)
+        if layout and layout.spots then
+            for _, a in ipairs(acts) do
+                local sp = a.kind == "place" and layout.spots[tostring(a.idx)]
+                if sp and sp.name == a.name then a.x, a.y, a.z = sp.x, sp.y, sp.z end
+            end
+        end
+        self.plan = { actions = acts, strat = true, layout = layout and layout.waves }
         self.params = { opening = self.opening, mult = 1 }
         self:setStatus(("Strategy: %s (%d steps)"):format(self.strat.title, #acts))
     elseif best and not explore then
@@ -1490,7 +1512,32 @@ function Auto:choosePlan()
     self.startClock = os.clock()
 end
 
+-- saved strategy layouts: strategy + map -> the positions its towers stood on (by step)
+local function layoutFile(key, map)
+    return LEARN_DIR .. "/strat_" .. tostring(key):gsub("[^%w]", "") .. "_" .. tostring(map):gsub("[^%w]", "") .. ".json"
+end
+function Auto.loadLayout(key, map)
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(layoutFile(key, map))) end)
+    return ok and type(data) == "table" and data or nil
+end
+function Auto:saveLayout()
+    if not (self.strat and self.planMap and self.map) then return end
+    local old = Auto.loadLayout(self.strat.key, self.map)
+    local waves = self.lastWaveSeen or 0
+    if old and (old.waves or 0) > waves then return end      -- keep the layout that went further
+    local spots, n = {}, 0
+    for idx, t in pairs(self.planMap) do
+        if t.pos then spots[tostring(idx)] = { name = t.name, x = t.pos.X, y = t.pos.Y, z = t.pos.Z } n += 1 end
+    end
+    if n == 0 then return end
+    pcall(function()
+        if not isfolder(LEARN_DIR) then makefolder(LEARN_DIR) end
+        writefile(layoutFile(self.strat.key, self.map), HttpService:JSONEncode({ waves = waves, date = os.date("%Y-%m-%d %H:%M"), spots = spots }))
+    end)
+end
+
 function Auto:finishRun(reason)
+    if self.strat and not self.finished then pcall(function() self:saveLayout() end) end
     if not self.learn or self.finished then return end
     self.finished = true
     local total = GameState and tonumber(GameState.TotalWaves) or 0
