@@ -940,6 +940,9 @@ end
 -- boss (or the last enemies): towers that cannot reach the path ahead of it are sold and placed in front of it
 function Auto:bossReposition()
     if (self.nextMove or 0) > os.clock() then return end
+    -- never with a scripted strategy: its layout is the point, and moving = selling + placing again (the
+    -- re-placement can fail on the Hardcore price, then the tower is just gone - sold Pyromancer, 20.12)
+    if self.strat then return end
     local enemies = self:enemyList()
     if #enemies == 0 then return end
     local lead
