@@ -766,11 +766,21 @@ function Auto:setTargeting(t)
 end
 
 -- use tower abilities that need no aiming, whenever enemies are on the map
-local TowerReplicatorMod
-pcall(function() TowerReplicatorMod = require(RS.Client.Modules.Replicators.TowerReplicator) end)
+local TowerReplicatorMod, loadingReplicator
 local ABILITY_SKIP = { "toggle", "reposition", "fps", "equip", "patrol", "hologram" }
 function Auto:useAbilities()
     if (self.enemyCount or 0) == 0 then return end
+    -- The replicator waits for effect assets. Never stall the UI or the main
+    -- strategy loop while loading it, and skip abilities until targeting is known.
+    if not TowerReplicatorMod then
+        if not loadingReplicator then
+            loadingReplicator = true
+            task.spawn(function()
+                pcall(function() TowerReplicatorMod = require(RS.Client.Modules.Replicators.TowerReplicator) end)
+            end)
+        end
+        return
+    end
     local money, w = cash(), wave()
     local now = os.clock()
     for _, t in ipairs(self.towers) do

@@ -58,7 +58,20 @@ local env=setmetatable({
     task={wait=function() end,spawn=function(fn) fn() end},
 },{__index=getfenv()})
 setfenv(factory,env)
+local replicatorReads=0
+rs.Client={Modules={Replicators=setmetatable({},{__index=function()
+    replicatorReads+=1
+    return nil
+end})}}
 local Auto=factory(plans)
+assert(replicatorReads==0)
+local pending=Auto.new({goal="Custom"})
+pending:useAbilities()
+assert(replicatorReads==0)
+pending.enemyCount=1
+pending:useAbilities()
+pending:useAbilities()
+assert(replicatorReads==1)
 local function equipped()
     return {Troops={[1]="Farm",["3"]="Militant",[4]="Scout",[5]="Engineer"}}
 end

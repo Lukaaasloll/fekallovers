@@ -548,7 +548,7 @@ task.spawn(function()
             if preset then
                 status, lineup = "Checking tower loadout...", nil
                 local ok, label, err = pcall(function()
-                    if not Loadout or not Auto then return nil, "Strategy unavailable." end
+                    if not Loadout then return nil, "Loadout unavailable." end
                     return Loadout.prepare(preset, io, current)
                 end)
                 if current() then
@@ -700,7 +700,11 @@ conn(plr.Idled:Connect(function()
 end))
 
 ---------------------------------------------------------------- automatic strategy
-pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")()(Plans) end)
+-- Match-only modules can wait indefinitely for assets absent in the lobby.
+if not LOBBY then
+    pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")()(Plans) end)
+end
+if not alive() then return end
 local bot
 local startSource
 
@@ -743,7 +747,7 @@ local function change(key,value)
 end
 local function startFarm(goal)
     if REC.on then status="Save the recording before starting." return end
-    if not Auto then status="Auto strategy unavailable" return end
+    if not LOBBY and not Auto then status="Auto strategy unavailable" return end
     resetLineup()
     Plans.apply(F,goal)
     saveSettings()
