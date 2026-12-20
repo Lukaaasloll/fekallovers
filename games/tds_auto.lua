@@ -7,10 +7,11 @@
 -- Economy plan (common farming advice): enough defense for the wave, the rest into farms early,
 -- no new farms in the last waves, more defense whenever enemies reach the base.
 --
--- local Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"))()
+-- local Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"))()(Plans)
 -- local bot = Auto.new({ invoke = invoke, difficulty = "Easy", log = function(text) end })
 -- bot:start()  bot:stop()  bot.status
 
+return function(Plans)
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local plr = Players.LocalPlayer
@@ -250,6 +251,8 @@ end
 function Auto.new(ctx)
     local self = setmetatable({}, Auto)
     self.invoke = ctx.invoke
+    self.goal = ctx.goal or "Custom"
+    self.preset = Plans.get(self.goal)
     self.difficulty = ctx.difficulty or "Easy"
     self.opening = ctx.opening or 4          -- damage towers to place before upgrading / farming
     self.learnMode = ctx.learnMode or "Learn" -- "Learn" (best run + 20% exploring), "Best only", "Explore"
@@ -300,8 +303,9 @@ function Auto:prepare()
     end)
     self.seenHidden, self.seenFlying, self.farmsSold, self.firstLeakWave = nil, nil, false, nil
     self.samples = pathSamples()
+    self.sorted, self.maxCov, self.cashHist, self.blocked = {}, {}, nil, nil
     self.spots = { Ground = buildSpots("Ground", self.samples), Cliff = buildSpots("Cliff", self.samples) }
-    self.badSpot = {}
+    self.badSpot, self.unavailable = {}, {}
     self.kindFor = {}          -- tower name -> "Ground" / "Cliff" once known
     self.towers = {}           -- { model, name, level, spent, role }
     self.limitHit = {}
@@ -366,33 +370,32 @@ end
 local function saveLearn(data)
     pcall(function() writefile(learnFile(data.map, data.difficulty, data.loadout), HttpService:JSONEncode(data)) end)
 end
-local function runScore(r)
-    if r.win then return 1000 + (r.hp or 0) * 3 + (r.coinsPerMin or 0) * 0.5 - (r.minutes or 0) end
-    return (r.waves or 0) * 10 + (r.hp or 0) * 0.1
+local function runScore(r, goal)
+    return Plans.score(r, goal)
 end
 Auto.runScore = runScore
 
 -- best winning run for this map/difficulty that our current towers can replay
-function Auto.bestRun(data, loadoutSet)
+function Auto.bestRun(data, loadoutSet, goal)
     local best, bestScore
     for _, r in ipairs(data.runs) do
-        local usable = r.win and type(r.actions) == "table" and #r.actions > 0
+        local usable = Plans.usable(r, goal) and type(r.actions) == "table" and #r.actions > 0
         if usable then
             for _, a in ipairs(r.actions) do
                 if a.kind == "place" and not loadoutSet[a.name] then usable = false break end
             end
         end
         if usable then
-            local sc = runScore(r)
+            local sc = runScore(r, goal)
             if not bestScore or sc > bestScore then best, bestScore = r, sc end
         end
     end
     return best
 end
 
-local function coins()
-    local c = plr:FindFirstChild("Coins")
-    return c and c.Value or 0
+local function balance(name)
+    local c = plr:FindFirstChild(name)
+    return c and tonumber(c.Value)
 end
 local function isGameOver()
     if not GameState then return false end
@@ -456,8 +459,10 @@ function Auto:coverage(sp, range)
 end
 
 function Auto:freeSpot(pos)
+    -- Let the native check decide tower-specific footprints, including tight fits.
+    local spacing = SGF and SGF.CheckTowerCollisions and 0.1 or 4.5
     for _, t in ipairs(self.towers) do
-        if t.pos and flatDist(t.pos, pos) < 4.5 then return false end
+        if t.pos and t.model and t.model.Parent and flatDist(t.pos, pos) < spacing then return false end
     end
     return true
 end
@@ -466,41 +471,49 @@ end
 function Auto:check(name, pos)
     if not SGF or not SGF.CheckTowerCollisions then return true, pos end
     local ok, valid, res = pcall(SGF.CheckTowerCollisions, name, pos, self.team)
-    if not ok then return true, pos end
+    if not ok then return false end
     if not valid then return false end
     local exact = ((typeof(res) == "RaycastResult" or typeof(res) == "CFrame") and res.Position) or (typeof(res) == "Vector3" and res)
         or (type(res) == "table" and typeof(res.Position) == "Vector3" and res.Position) or pos
     return true, exact
 end
 
--- pixel-perfect: search a 0.5-stud grid around a spot for the valid position with the most path in range
+-- Raycast only the chosen surface, then score the position accepted by TDS.
 function Auto:refine(name, sp)
     local st = self.stats[name]
     local root = workspace:FindFirstChild(sp.kind)
+    if not root then return nil end
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Include
     params.FilterDescendantsInstances = { root }
-    local bestPos, bestScore
-    for dx = -2, 2, 0.5 do
-        for dz = -2, 2, 0.5 do
-            local probe = sp.pos + Vector3.new(dx, 0, dz)
-            local hit = workspace:Raycast(probe + Vector3.new(0, 25, 0), Vector3.new(0, -60, 0), params)
-            if hit and self:freeSpot(hit.Position) then
-                local ok, exact = self:check(name, hit.Position)
-                if ok then
-                    local score
-                    if st.role == "Farm" or st.remote then
-                        score = -self:coverage({ pos = exact }, 12)
-                    else
-                        score = self:coverage({ pos = exact }, math.max(st.range, 4))
-                    end
-                    score = score - (dx * dx + dz * dz) * 0.01   -- ties: stay near the centre of the spot
-                    if not bestScore or score > bestScore then bestPos, bestScore = exact, score end
-                end
+    local away = st.role == "Farm" or st.remote
+    local range = away and 12 or math.max(st.range, 4)
+    return Plans.refine(function(dx, dz)
+        local hit = workspace:Raycast(sp.pos + Vector3.new(dx, 6, dz), Vector3.new(0,-12,0), params)
+        if not hit then return end
+        local valid, pos = self:check(name, hit.Position)
+        if not valid or not self:freeSpot(pos) then return end
+        local value = 0
+        -- Smooth the edge of the range circle so sub-stud changes affect the score.
+        for _,s in ipairs(self.samples) do
+            value += (s.w or 1) * math.clamp(range - flatDist(pos, s.pos) + 0.5, 0, 1)
+        end
+        if away then value = -value end
+        if st.role == "Support" then
+            for _,t in ipairs(self.towers) do
+                if t.model and t.model.Parent and t.role ~= "Farm" and t.role ~= "Support"
+                    and flatDist(t.pos, pos) <= range then value += 1000 end
             end
         end
-    end
-    return bestPos
+        return pos, value
+    end)
+end
+
+-- Keep the accepted surface height. A model's pivot can be above ground.
+local function confirmedPosition(model, requested)
+    local p = modelPos(model)
+    if not p then return requested end
+    return Vector3.new(p.X, requested.Y, p.Z)
 end
 
 local function spotKey(name, sp) return name .. "|" .. sp.kind .. "|" .. math.floor(sp.pos.X) .. "," .. math.floor(sp.pos.Z) end
@@ -530,6 +543,8 @@ end
 -- best usable spots for a tower, best first (at most n)
 function Auto:rankSpots(name, n)
     n = n or 8
+    local now = os.clock()
+    if (self.unavailable[name] or 0) > now then return {} end
     local st = self.stats[name]
     local out = {}
     if st.role == "Support" then
@@ -548,16 +563,28 @@ function Auto:rankSpots(name, n)
         for i = 1, math.min(n, #list) do out[i] = list[i] end
         return out
     end
+    local edges = {}
     for _, e in ipairs(self:sortedSpots(name)) do
-        if not self.badSpot[e.key] and self:freeSpot(e.sp.pos) then
-            if self:check(name, e.sp.pos) then
-                out[#out + 1] = e
-                if #out >= n then break end
-            else
-                self.badSpot[e.key] = true
+        if self.badSpot[e.key] or (e.retryAt or 0) > now then continue end
+        if self:freeSpot(e.sp.pos) and self:check(name, e.sp.pos) then
+            out[#out + 1] = e
+            if #out >= n then break end
+        else
+            e.retryAt = now + 2
+            -- A blocked center can still have a legal spot just beside it.
+            if #edges < math.min(n,2) then edges[#edges+1] = e end
+        end
+    end
+    if #out == 0 then
+        for _,e in ipairs(edges) do
+            local exact = self:refine(name,e.sp)
+            if exact then
+                out[1] = {key=e.key,score=e.score,sp={pos=exact,kind=e.sp.kind}}
+                break
             end
         end
     end
+    if #out == 0 then self.unavailable[name] = now + 2 end
     return out
 end
 
@@ -572,7 +599,8 @@ function Auto:place(name)
     local ranked = self:rankSpots(name)
     for i = 1, math.min(8, #ranked) do
         local r = ranked[i]
-        local pos = self:refine(name, r.sp) or r.sp.pos
+        local pos = self:refine(name, r.sp)
+        if not pos then self.badSpot[r.key] = true continue end
         local res = self.invoke("Troops", "Place", { Position = pos, Rotation = CFrame.new() }, name)
         if type(res) == "string" then
             self.lastError = res
@@ -593,11 +621,12 @@ function Auto:place(name)
             while not model and os.clock() < deadline do
                 for _, m in ipairs(ownedTowers()) do
                     local p = modelPos(m)
-                    if p and not self:isTracked(m) and flatDist(p, pos) < 4 then model = m break end
+                    if p and not self:isTracked(m) and flatDist(p, pos) < .5 then model = m break end
                 end
                 if not model then task.wait(0.15) end
             end
             if model then
+                pos = confirmedPosition(model, pos)
                 if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
                 self.placedCount = (self.placedCount or 0) + 1
                 self.towers[#self.towers + 1] = { model = model, name = name, level = 0, spent = st.price, role = st.role,
@@ -608,10 +637,11 @@ function Auto:place(name)
                 self:afterPlaced(self.towers[#self.towers])
                 self.actionsLog = self.actionsLog or {}
                 self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = name, wave = wave(), idx = self.placedCount,
-                    x = pos.X, y = pos.Y, z = pos.Z }
+                    x = pos.X, y = pos.Y, z = pos.Z, surface = r.sp.kind }
                 return true
             end
-            self.badSpot[r.key] = true
+            -- A late model can still replicate. Let sync() adopt it before buying again.
+            return false
         end
     end
     return false
@@ -784,7 +814,7 @@ end
 function Auto:placeAt(name, pos)
     local st = self.stats[name]
     local ok, exact = self:check(name, pos)
-    if not ok then return nil end
+    if not ok or not self:freeSpot(exact) then return nil end
     local res = self.invoke("Troops", "Place", { Position = exact, Rotation = CFrame.new() }, name)
     if type(res) == "string" then self.lastError = res return nil end
     local model = typeof(res) == "Instance" and res or nil
@@ -792,13 +822,13 @@ function Auto:placeAt(name, pos)
     while not model and os.clock() < deadline do
         for _, m in ipairs(ownedTowers()) do
             local p = modelPos(m)
-            if p and not self:isTracked(m) and flatDist(p, exact) < 4 then model = m break end
+            if p and not self:isTracked(m) and flatDist(p, exact) < .5 then model = m break end
         end
         if not model then task.wait(0.15) end
     end
-    if not model then return nil end
+    if not model then return nil, true end
     self.placedCount = (self.placedCount or 0) + 1
-    local t = { model = model, name = name, level = 0, spent = st.price, role = st.role, pos = exact,
+    local t = { model = model, name = name, level = 0, spent = st.price, role = st.role, pos = confirmedPosition(model, exact),
         hidden = st.hidden, flying = st.flying, idx = self.placedCount }
     self.towers[#self.towers + 1] = t
     self.counts[name] = (self.counts[name] or 0) + 1
@@ -870,12 +900,13 @@ function Auto:bossReposition()
                             end
                         end
                     end
-                    if best and cash() + worth >= price then
+                    local dest = best and cash() + worth >= price and self:refine(t.name, best)
+                    if dest and cover(dest, base.range) > 0 then
                         local level, path = t.level or 0, t.path
                         self.invoke("Troops", "Sell", { Troop = t.model })
                         task.wait(0.4)
                         self:sync()
-                        local nt = self:placeAt(t.name, best.pos)
+                        local nt = self:placeAt(t.name, dest)
                         if nt then
                             nt.movedAt = os.clock()
                             for _ = 1, level do
@@ -1009,7 +1040,7 @@ function Auto:actions()
         local count = self.counts[n] or 0
         if self:canPlace(n) and st.price > 0 then
             local price = math.floor(st.price * scale + 0.5)
-            local a = { cost = price, run = function() return self:place(n) end, label = "place " .. n }
+            local a = { cost = price, run = function() return self:place(n) end, label = "place " .. n, tower = n }
             if st.role == "Farm" then
                 if w <= total - 6 then
                     a.kind, a.ratio = "eco", math.max(st.income, price * 0.05) / price
@@ -1042,7 +1073,12 @@ function Auto:actions()
         end
     end
 
-    for _, a in ipairs(list) do if a.kind == "def" and a.ratio and a.ratio > bestRatio then bestRatio = a.ratio end end
+    for _, a in ipairs(list) do
+        if self.preset and a.tower and a.ratio and not a.detect and w <= 10 then
+            a.ratio *= self.preset.priority[a.tower] or 1
+        end
+        if a.kind == "def" and a.ratio and a.ratio > bestRatio then bestRatio = a.ratio end
+    end
     -- supports buff the damage towers: worth about as much as the best damage buy, more when many towers are in reach
     for _, a in ipairs(list) do
         if a.support then a.ratio = (a.ratio or 0) + bestRatio * (0.6 + 0.15 * dpsCount) end
@@ -1067,34 +1103,25 @@ function Auto:replayStep()
             return true
         end
         local pos = Vector3.new(a.x, a.y, a.z)
-        local okSpot = self:check(a.name, pos)
-        local placed = false
-        if okSpot then
-            local res = self.invoke("Troops", "Place", { Position = pos, Rotation = CFrame.new() }, a.name)
-            local model = typeof(res) == "Instance" and res or nil
-            local deadline = os.clock() + 2.5
-            while not model and type(res) ~= "string" and os.clock() < deadline do
-                for _, m in ipairs(ownedTowers()) do
-                    local p = modelPos(m)
-                    if p and not self:isTracked(m) and flatDist(p, pos) < 4 then model = m break end
+        local t, pending = self:placeAt(a.name, pos)
+        if not t and not pending then
+            -- Rescue a blocked recording on its original surface before trying elsewhere.
+            for _,kind in ipairs(a.surface and {a.surface} or st.kinds or {"Ground","Cliff"}) do
+                local nearby = self:refine(a.name, {pos=pos,kind=kind})
+                if nearby then
+                    t,pending = self:placeAt(a.name, nearby)
+                    if t or pending then break end
                 end
-                if not model then task.wait(0.15) end
-            end
-            if model then
-                self.placedCount = (self.placedCount or 0) + 1
-                self.towers[#self.towers + 1] = { model = model, name = a.name, level = 0, spent = st.price, role = st.role,
-                    pos = pos, hidden = st.hidden, flying = st.flying, idx = self.placedCount }
-                self.counts[a.name] = (self.counts[a.name] or 0) + 1
-                self.planMap[a.idx] = self.towers[#self.towers]
-                self.actionsLog[#self.actionsLog + 1] = { kind = "place", name = a.name, wave = w, idx = self.placedCount, x = pos.X, y = pos.Y, z = pos.Z }
-                self:afterPlaced(self.towers[#self.towers])
-                placed = true
             end
         end
-        if not placed then
-            -- spot unusable this time: put the same tower on the best free spot instead
-            local before = self.placedCount or 0
-            if self:place(a.name) and (self.placedCount or 0) > before then self.planMap[a.idx] = self.towers[#self.towers] placed = true end
+        local placed = t ~= nil
+        if t then
+            self.planMap[a.idx] = t
+            self.actionsLog[#self.actionsLog + 1] = {kind="place", name=a.name, wave=w, idx=t.idx,
+                x=t.pos.X, y=t.pos.Y, z=t.pos.Z, surface=a.surface}
+        elseif not pending and self:place(a.name) then
+            self.planMap[a.idx] = self.towers[#self.towers]
+            placed = true
         end
         self.planIndex = self.planIndex + 1
         self:setStatus(("Wave %d — replaying best run (%d/%d): place %s %s"):format(w, self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
@@ -1283,7 +1310,7 @@ function Auto:choosePlan()
     self.learn = Auto.loadLearn(self.map, self.difficulty, self.loadout)
     local set = {}
     for _, n in ipairs(self.loadout) do set[n] = true end
-    local best = Auto.bestRun(self.learn, set)
+    local best = Auto.bestRun(self.learn, set, self.goal)
     self.plan, self.planIndex, self.planMap = nil, 1, {}
     self.replayAborted = nil
     self.actionsLog, self.placedCount = {}, 0
@@ -1296,7 +1323,9 @@ function Auto:choosePlan()
         -- exploration: vary the opening size and the defense margin
         local openings = { 3, 4, 5, 6 }
         local margins = { 0.7, 0.85, 1.0, 1.25 }
-        if best and best.params then
+        if self.preset and self.learnMode == "Best only" then
+            self.params = {opening=self.opening, mult=1}
+        elseif best and best.params then
             self.params = { opening = math.clamp((best.params.opening or 4) + math.random(-1, 1), 2, 8),
                 mult = math.clamp((best.params.mult or 1) * (0.85 + math.random() * 0.3), 0.5, 2) }
         else
@@ -1306,7 +1335,7 @@ function Auto:choosePlan()
         self.mult = self.mult * self.params.mult
         self:setStatus(("Learning on %s with %s: opening %d, defense x%.2f (%d runs stored)"):format(self.map, self.learn.loadout, self.params.opening, self.params.mult, #self.learn.runs))
     end
-    self.coinsStart = coins()
+    self.coinsStart, self.gemsStart = balance("Coins"), balance("Gems")
     self.startClock = os.clock()
 end
 
@@ -1314,8 +1343,8 @@ function Auto:finishRun(reason)
     if not self.learn or self.finished then return end
     self.finished = true
     local total = GameState and tonumber(GameState.TotalWaves) or 0
-    local hp = self.lastHealth or 0
-    local win = hp > 0 and self.lastWaveSeen >= math.max(1, total - 0)
+    local hp = reason == "base destroyed" and 0 or self.lastHealth or 0
+    local win = hp > 0 and total > 0 and self.lastWaveSeen >= total
     local minutes = (os.clock() - (self.startClock or os.clock())) / 60
     local run = {
         date = os.date("%Y-%m-%d %H:%M"), win = win, hp = hp, waves = self.lastWaveSeen, totalWaves = total,
@@ -1330,20 +1359,28 @@ function Auto:finishRun(reason)
         table.insert(self.learn.leakWaves, self.firstLeakWave)
     end
     table.insert(self.learn.runs, run)
-    -- keep the store small: the 8 best runs
-    table.sort(self.learn.runs, function(a, b) return runScore(a) > runScore(b) end)
-    while #self.learn.runs > 8 do table.remove(self.learn.runs) end
-    saveLearn(self.learn)
+    -- Capture this round before a rematch can replace self.learn and self.map.
+    local learn, map, difficulty = self.learn, self.map, self.difficulty
+    local goal, gemsStart = self.goal, self.gemsStart
+    run.seconds = math.max(1, math.floor(minutes*60+0.5))
     self.lastRun = run
-    self:setStatus(("Game over on %s (%s): %s, wave %d, base %d hp — saved"):format(self.map, reason, win and "WIN" or "loss", self.lastWaveSeen, hp))
-    -- coins are paid a moment later: add them to the stored run
-    local learn = self.learn
-    task.delay(12, function()
-        run.coins = coins() - (run.coinsStart or coins())
-        run.coinsPerMin = run.minutes > 0 and math.floor(run.coins / run.minutes) or 0
-        table.sort(learn.runs, function(a, b) return runScore(a) > runScore(b) end)
+    self:setStatus(("%s on %s · wave %d"):format(win and "Victory" or "Defeat", map, self.lastWaveSeen))
+    -- Wait for the reward, but finish before the after-match action can teleport us.
+    self.settling = true
+    task.spawn(function()
+        for _=1,24 do
+            task.wait(0.25)
+            if not self.running then self.settling = false return end
+            run.coins = Plans.delta(balance("Coins"), run.coinsStart)
+            run.gems = Plans.delta(balance("Gems"), gemsStart)
+            if (goal == "Gems" and (run.gems or 0)>0) or (goal ~= "Gems" and (run.coins or 0)>0) then break end
+        end
+        run.coinsPerMin = math.floor((run.coins or 0)*60/run.seconds)
+        table.sort(learn.runs, function(a,b) return runScore(a,goal) > runScore(b,goal) end)
+        while #learn.runs > 8 do table.remove(learn.runs) end
         saveLearn(learn)
-        if self.onResult then pcall(self.onResult, run, self.map, self.difficulty) end
+        self.settling = false
+        if self.onResult then pcall(self.onResult, run, map, difficulty) end
     end)
 end
 
@@ -1358,6 +1395,11 @@ function Auto:start()
                 task.wait(1)
             end
             if not self.running then return end
+            if self.goal == "Event" and not Plans.eventMap(GameState.MapName) then
+                self:setStatus("Waiting for Krampus Frosthold")
+                task.wait(2)
+                continue
+            end
             self.finished = false
             self.mult = DIFFICULTY_FACTOR[self.difficulty] or 1
             if not self:prepare() then self:setStatus("Auto: no towers or no path found") task.wait(3)
@@ -1377,7 +1419,7 @@ function Auto:start()
                     task.wait(0.4)
                 end
                 -- wait until the next game really starts (wave back at the beginning)
-                while self.running and (isGameOver() or wave() > 1) and (GameState.MapName == map) do task.wait(1) end
+                while self.running and (self.settling or ((isGameOver() or wave() > 1) and GameState.MapName == map)) do task.wait(1) end
                 task.wait(2)
             end
         end
@@ -1387,3 +1429,4 @@ end
 function Auto:stop() self.running = false self:setStatus("Auto: stopped") end
 
 return Auto
+end

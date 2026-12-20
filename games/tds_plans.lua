@@ -1,0 +1,82 @@
+-- Vesper TDS. These are starting settings, not imported macros or guaranteed rewards.
+local P = {}
+P.list = {
+    { key="Coins", title="Coins", mode="Easy", map="Dead Ahead", opening=2,
+      towers="Militant", hint="Prefer Dead Ahead. Add modifiers manually if unlocked.",
+      priority={Militant=3, Soldier=1.5} },
+    { key="Gems", title="Gems", mode="Hardcore", opening=3,
+      towers="Scout  /  Pyromancer  /  Engineer", hint="Aim for wave 22+. Keep going while the base holds.",
+      priority={Scout=1.5, Pyromancer=2, Engineer=2.5} },
+    { key="Event", title="Event", mode="Krampus Frosthold", opening=4,
+      towers="Star Cannon  /  Crook Boss  /  Ace Pilot  /  Pyromancer  /  DJ",
+      hint="Enter Krampus Frosthold solo from the event lobby. Choose difficulty there.",
+      priority={["Star Cannon"]=2.5, ["Ace Pilot"]=2, Pyromancer=2, ["Crook Boss"]=1.5} },
+}
+function P.get(key)
+    for _,p in ipairs(P.list) do if p.key == key then return p end end
+end
+
+function P.apply(f, key)
+    local p = assert(P.get(key))
+    f.goal, f.source, f.opening = key, "Auto", p.opening
+    f.autoJoin, f.autoReady = key ~= "Event", key ~= "Event"
+    f.joinMode = key == "Gems" and "hardcore" or "survival"
+    f.difficulty, f.autoDifficulty = "Easy", key == "Coins"
+    f.autoSkip, f.skipFrom = key ~= "Event", 1
+    f.afterGame, f.learnMode = "Play again", "Best only"
+end
+
+function P.stop(f)
+    f.goal, f.source, f.afterGame = "Custom", "Off", "Nothing"
+    f.autoJoin, f.autoReady, f.autoDifficulty, f.autoSkip = false, false, false, false
+end
+
+function P.difficulty(f)
+    return f.joinMode == "hardcore" and "Hardcore" or f.difficulty
+end
+
+function P.eventMap(map)
+    local s = tostring(map):lower()
+    return s:find("krampus", 1, true) ~= nil or s:find("frosthold", 1, true) ~= nil
+end
+
+-- Don't subtract a zero placeholder while currency values are still replicating.
+function P.delta(value, start)
+    if type(value) == "number" and type(start) == "number" then return value - start end
+end
+function P.rate(gain, seconds)
+    if gain and seconds > 0 then return math.floor(gain * 3600 / seconds + 0.5) end
+end
+function P.score(run, goal)
+    local seconds = run.seconds or (run.minutes or 0) * 60
+    local gain = goal == "Gems" and run.gems or (goal == "Coins" and run.coins)
+    if gain and gain > 0 and seconds > 0 then return 100000 + P.rate(gain, seconds) end
+    if run.win then return 1000 + (run.hp or 0)*3 + (run.coinsPerMin or 0)*0.5 - (run.minutes or 0) end
+    return (run.waves or 0)*10 + (run.hp or 0)*0.1
+end
+function P.usable(run, goal)
+    return run.win or (goal == "Gems" and (run.gems or 0) > 0)
+end
+
+-- Each pass searches around the last valid winner, never a rounded world position.
+-- At most 81 + 3*24 probes, even if a ledge rejects every fine candidate.
+function P.refine(probe)
+    local best, score, bx, bz, distance = nil, nil, 0, 0, math.huge
+    for i,step in ipairs({0.5, 0.125, 0.03125, 0.01}) do
+        local x0,z0,r = bx,bz,i == 1 and 4 or 2
+        for x=-r,r do
+            for z=-r,r do
+                if i > 1 and x == 0 and z == 0 then continue end
+                local dx,dz = x0+x*step,z0+z*step
+                local pos, quality = probe(dx,dz)
+                local d = dx*dx+dz*dz
+                if pos and (not score or quality > score or (quality == score and d < distance)) then
+                    best,score,bx,bz,distance = pos,quality,dx,dz,d
+                end
+            end
+        end
+        if not best then break end
+    end
+    return best
+end
+return P

@@ -24,7 +24,8 @@ local HttpService = game:GetService("HttpService")
 local plr = Players.LocalPlayer
 local LOBBY = game.PlaceId == 3260590327
 
-local UI = loadstring(game:HttpGet(BASE .. "games/lib_ui.lua"), "=lib_ui")()
+local UI = loadstring(game:HttpGet(BASE .. "games/tds_ui.lua"), "=tds_ui")()
+local Plans = loadstring(game:HttpGet(BASE .. "games/tds_plans.lua"), "=tds_plans")()
 local Auto -- automatic strategy module, loaded further down
 
 local T = { running = true, conns = {} }
@@ -36,7 +37,7 @@ local function alive() return T.running and env.PollenixTDS == T end
 local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
 local SETTINGS_FILE = DIR .. "/settings.json"
-local F = { strategy = "", source = "Off", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
+local F = { strategy = "", source = "Off", goal = "Custom", difficulty = "Easy", autoDifficulty = false, autoSkip = false,
     skipFrom = 1, afterGame = "Nothing", antiAfk = true, autoJoin = false, joinMode = "survival", autoReady = false, opening = 4, learnMode = "Learn",
     maxSpeed = true, webhook = "", autoClaim = true }
 pcall(function()
@@ -195,7 +196,7 @@ end
 
 ---------------------------------------------------------------- recorder
 local REC = { on = false, steps = {}, nextIdx = 0, t0 = 0 }
-local status = "Idle"
+local status = "Select a goal to start a solo run."
 
 local function bindPlacedTower(idx, pos)
     -- the server returns the model to the game; we find it ourselves: the new tower nearest to the placement
@@ -205,10 +206,11 @@ local function bindPlacedTower(idx, pos)
     while os.clock() < deadline do
         local best, bestD
         for _, m in ipairs(folder:GetChildren()) do
-            if not towerIndex[m] then
+            local owner = m:FindFirstChild("Owner")
+            if owner and owner.Value == plr.UserId and not towerIndex[m] then
                 local p = pivot(m)
                 local d = p and (Vector3.new(p.X, 0, p.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
-                if d and d < 6 and (not bestD or d < bestD) then best, bestD = m, d end
+                if d and d < .5 and (not bestD or d < bestD) then best, bestD = m, d end
             end
         end
         if best then towerIndex[best] = idx return end
@@ -253,6 +255,11 @@ end
 local function stopRecording()
     REC.on = false
     local name = F.strategy ~= "" and F.strategy or ("strategy_" .. os.date("%m%d_%H%M"))
+    name = name:gsub("[^%w%-_ ]", "")
+    local key = name:lower()
+    if key=="settings" or key=="session" or key=="limits" or key:match("^session_%d+$") or not name:match("%w") then
+        name = "strategy_" .. os.date("%m%d_%H%M%S")
+    end
     F.strategy = name
     saveSettings()
     local map = "?"
@@ -279,6 +286,11 @@ local function playStrategy()
     end
     PLAY.session = PLAY.session + 1
     local my = PLAY.session
+    if GameState and GameState.MapName and data.map and data.map~="?" and data.map~=GameState.MapName then
+        status = "Playback stopped: this recording is for "..tostring(data.map)
+        PLAY.on = false
+        return
+    end
     towerByIndex, towerIndex = {}, {}
     local function still() return alive() and PLAY.on and PLAY.session == my end
     for i, step in ipairs(data.steps) do
@@ -290,6 +302,15 @@ local function playStrategy()
         end
         local args = deser(step.args)
         local action = args[1]
+        if action == "Place" and Auto and args[2] and typeof(args[2].Position) == "Vector3" then
+            local valid, exact = Auto.check({team=myRep and myRep:GetAttribute("Team")}, args[3], args[2].Position)
+            if not valid then
+                status = ("Step %d: recorded position blocked. Playback stopped."):format(i)
+                PLAY.on = false
+                return
+            end
+            args[2].Position = exact
+        end
         local tries = 0
         while still() do
             tries = tries + 1
@@ -306,6 +327,13 @@ local function playStrategy()
             local res, err = invoke("Troops", table.unpack(args))
             if action == "Place" then
                 if typeof(res) == "Instance" then
+                    local actual = pivot(res)
+                    local wanted = args[2].Position
+                    if actual and wanted and (math.abs(actual.X-wanted.X) > .25 or math.abs(actual.Z-wanted.Z) > .25) then
+                        status = ("Step %d: tower landed off target. Playback stopped."):format(i)
+                        PLAY.on = false
+                        return
+                    end
                     towerByIndex[step.idx] = res
                     towerIndex[res] = step.idx
                     break
@@ -315,13 +343,19 @@ local function playStrategy()
             elseif action ~= "Upgrade" then
                 break -- sell / target / ability: one try is enough
             end
+            if action=="Place" and (type(res)~="string" or not res:lower():find("cash") and not res:lower():find("money")
+                and not res:lower():find("afford")) then
+                status = ("Step %d: placement unconfirmed. Playback stopped."):format(i)
+                PLAY.on = false
+                return
+            end
             status = ("Step %d/%d (%s) — waiting for cash (%s)"):format(i, #data.steps, describe(step), tostring(type(res) == "string" and res or err or cash()))
             task.wait(tries < 5 and 0.5 or 1)
         end
         status = ("Step %d/%d done: %s"):format(i, #data.steps, describe(step))
         task.wait(0.25)
     end
-    if still() then status = "Strategy finished — " .. #data.steps .. " actions" end
+    if still() then PLAY.on=false status = "Strategy finished — " .. #data.steps .. " actions" end
 end
 
 ---------------------------------------------------------------- automation loops
@@ -330,7 +364,7 @@ task.spawn(function()
     if LOBBY then return end
     local start = os.clock()
     while alive() and os.clock() - start < 60 do
-        if F.autoDifficulty then
+        if F.autoDifficulty and F.joinMode == "survival" and F.goal ~= "Event" then
             local res = invoke("Difficulty", "Vote", F.difficulty)
             invoke("Difficulty", "Ready")
             if res ~= nil then break end
@@ -360,6 +394,11 @@ task.spawn(function()
             local over = GameState and GameState.GameOver == true
             if over or visibleButton("Play Again") or visibleButton("Return to Lobby") then
                 task.wait(3)
+                while alive() and T.bot and T.bot.settling do task.wait(.2) end
+                if not alive() then return end
+                if F.afterGame == "Nothing" or (F.goal=="Event" and not Plans.eventMap(GameState and GameState.MapName)) then
+                    continue
+                end
                 if F.afterGame == "Play again" then
                     status = "Match over — Play Again"
                     newFire("GameManager", "Rematch")
@@ -393,10 +432,10 @@ task.spawn(function()
                     if Auto and F.source == "Auto" then
                         local myLoadout = Auto.equipped and Auto.equipped(invoke) or {}
                         for _, o in ipairs(options) do
-                            local data = Auto.loadLearn(o.map, F.difficulty, myLoadout)
+                            local data = Auto.loadLearn(o.map, Plans.difficulty(F), myLoadout)
                             for _, r in ipairs(data.runs) do
-                                if r.win then
-                                    local sc = Auto.runScore(r)
+                                if Plans.usable(r,F.goal) then
+                                    local sc = Auto.runScore(r,F.goal)
                                     if not bestScore or sc > bestScore then bestOpt, bestScore = o, sc end
                                 end
                             end
@@ -404,6 +443,10 @@ task.spawn(function()
                     end
                     local exploit = bestOpt and (F.learnMode == "Best only" or (F.learnMode == "Learn" and math.random() < 0.75))
                     local choice = exploit and bestOpt or options[math.random(#options)]
+                    local preset = Plans.get(F.goal)
+                    if not bestOpt and preset and preset.map then
+                        for _,o in ipairs(options) do if o.map == preset.map then choice=o break end end
+                    end
                     local board
                     local lobbyModel = workspace:FindFirstChild("IntermissionLobby")
                     local boards = lobbyModel and lobbyModel:FindFirstChild("Boards")
@@ -442,7 +485,7 @@ task.spawn(function()
     if not LOBBY then return end
     task.wait(6)
     while alive() do
-        if F.autoJoin then
+        if F.autoJoin and F.goal ~= "Event" then
             local ok, a, b = pcall(function()
                 local MC = require(RS.Client.Interfaces.LegacyInterface.Controllers.MatchmakingController)
                 pcall(function() MC:init() end)
@@ -459,26 +502,36 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- session statistics (kept across teleports)
-local SESSION_FILE = DIR .. "/session.json"
-local function playerValue(name) local v = plr:FindFirstChild(name) return v and v.Value or 0 end
+local SESSION_FILE = DIR .. "/session_" .. plr.UserId .. ".json"
+local function playerValue(name)
+    local v = plr:FindFirstChild(name)
+    return v and tonumber(v.Value)
+end
 local S
 pcall(function() S = HttpService:JSONDecode(readfile(SESSION_FILE)) end)
-if type(S) ~= "table" or not S.start or os.time() - (S.last or 0) > 3 * 3600 then
-    S = { start = os.time(), coins0 = playerValue("Coins"), level0 = playerValue("Level"), wins = 0, losses = 0, matches = 0, coinsGained = 0 }
+local function saveSession()
+    S.last = os.time()
+    pcall(function() writefile(SESSION_FILE, HttpService:JSONEncode(S)) end)
 end
-S.last = os.time()
-local function saveSession() S.last = os.time() pcall(function() writefile(SESSION_FILE, HttpService:JSONEncode(S)) end) end
-saveSession()
 local function resetSession()
-    S = { start = os.time(), coins0 = playerValue("Coins"), level0 = playerValue("Level"), wins = 0, losses = 0, matches = 0, coinsGained = 0 }
+    S = { start=os.time(), coins0=playerValue("Coins"), gems0=playerValue("Gems"), level0=playerValue("Level"),
+        wins=0, losses=0, matches=0, coinsGained=0 }
     saveSession()
 end
+if type(S) ~= "table" or not S.start or os.time() - (S.last or 0) > 3*3600 then resetSession() end
+local function sessionStats()
+    local secs = os.time()-S.start
+    local coins,gems = playerValue("Coins"),playerValue("Gems")
+    S.coins0,S.gems0 = S.coins0 or coins,S.gems0 or gems
+    local c,g = Plans.delta(coins,S.coins0),Plans.delta(gems,S.gems0)
+    local function signed(n) return n and ("%+d"):format(n) or "—" end
+    return ("%dh %02dm   /   Coins %s   /   Gems %s   /   %d matches"):format(
+        math.floor(secs/3600),math.floor(secs/60)%60,signed(c),signed(g),S.matches or 0),
+        tostring(Plans.rate(c,secs) or "—"),tostring(Plans.rate(g,secs) or "—")
+end
 local function sessionText()
-    local secs = math.max(1, os.time() - S.start)
-    local coins = playerValue("Coins") - (S.coins0 or playerValue("Coins"))
-    local perHour = math.floor(coins / secs * 3600)
-    return ("Session %dh %02dm · coins %+d (%d/h) · W %d / L %d · level %d → %d"):format(math.floor(secs / 3600), math.floor((secs % 3600) / 60),
-        coins, perHour, S.wins or 0, S.losses or 0, S.level0 or 0, playerValue("Level"))
+    local summary,c,g = sessionStats()
+    return summary.." · "..c.." coins/h · "..g.." gems/h"
 end
 
 ---------------------------------------------------------------- Discord webhook
@@ -491,9 +544,9 @@ local function sendWebhook(title, fields, color)
     if type(F.webhook) ~= "string" or not F.webhook:find("^https://") then return end
     local list = {}
     for _, f in ipairs(fields) do list[#list + 1] = { name = f[1], value = tostring(f[2]), inline = f[3] ~= false } end
-    local body = HttpService:JSONEncode({ username = "Pollenix", embeds = { {
+    local body = HttpService:JSONEncode({ username = "Vesper", embeds = { {
         title = title, color = color or 0x9CC3A5, fields = list,
-        footer = { text = "Pollenix · Tower Defense Simulator" }, timestamp = DateTime.now():ToIsoDate() } } })
+        footer = { text = "Vesper · Tower Defense Simulator" }, timestamp = DateTime.now():ToIsoDate() } } })
     httpRequest({ Url = F.webhook, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
 end
 
@@ -506,7 +559,7 @@ local function onMatchResult(run, map, difficulty)
     sendWebhook((run.win and "Victory" or "Defeat") .. " — " .. tostring(map), {
         { "Difficulty", difficulty }, { "Waves", ("%d / %d"):format(run.waves or 0, run.totalWaves or 0) },
         { "Base health", run.hp or 0 }, { "Time", ("%.1f min"):format(run.minutes or 0) },
-        { "Coins", ("+%d (%d/min)"):format(run.coins or 0, run.coinsPerMin or 0) },
+        { "Coins", run.coins or "—" }, { "Gems", run.gems or "—" },
         { "Session", sessionText(), false },
     }, run.win and 0x9CC3A5 or 0xD9776A)
 end
@@ -516,7 +569,7 @@ task.spawn(function()
     if LOBBY then return end
     local tries = 0
     while alive() do
-        if F.maxSpeed and GameState and GameState.GameStarted and not GameState.TimeScaleLocked and not GameState.TimeScaleDisabled then
+        if F.maxSpeed and GameState and GameState.GameStarted and GameState.TimeScaleLocked == false and not GameState.TimeScaleDisabled then
             local ts = tonumber(GameState.TimeScale) or 1
             if ts < 2 and tries < 4 then
                 tries = tries + 1
@@ -572,24 +625,26 @@ conn(plr.Idled:Connect(function()
 end))
 
 ---------------------------------------------------------------- automatic strategy
-pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")() end)
+pcall(function() Auto = loadstring(game:HttpGet(BASE .. "games/tds_auto.lua"), "=tds_auto")()(Plans) end)
 local bot
 local startSource
 
 function startSource()
-    if bot then bot:stop() bot = nil end
+    if bot then bot:stop() bot = nil T.bot = nil end
     PLAY.on = false
     PLAY.session = PLAY.session + 1
     if LOBBY then return end
     if F.source == "Auto" then
         if not Auto then status = "Auto strategy failed to load" return end
-        bot = Auto.new({ invoke = invoke, difficulty = F.difficulty, opening = F.opening, learnMode = F.learnMode,
+        bot = Auto.new({ invoke = invoke, difficulty = Plans.difficulty(F), goal = F.goal, opening = F.opening, learnMode = F.learnMode,
             log = function(t) status = t end, onResult = onMatchResult })
         T.bot = bot
         bot:start()
     elseif F.source == "Recorded" and F.strategy ~= "" then
+        local session = PLAY.session
         task.spawn(function()
             task.wait(3)
+            if not alive() or PLAY.session ~= session then return end
             PLAY.on = true
             playStrategy()
         end)
@@ -597,121 +652,138 @@ function startSource()
 end
 
 ---------------------------------------------------------------- menu
-local w = UI.window("Pollenix", "Tower Defense Simulator" .. (LOBBY and " · lobby" or " · match"), "PollenixTDS")
-local statusLbl
-
-w:section("Strategy")
-w:input("Name", "my strategy", function() return F.strategy end, function(v) F.strategy = v saveSettings() end)
-local recBtn
-recBtn = w:button("Start recording", function(b)
-    if LOBBY then status = "Recording works in a match" return end
-    if REC.on then stopRecording() b.Text = "Start recording" else startRecording() b.Text = "Stop recording and save" end
-end)
-w:button("Play strategy now", function()
-    if LOBBY then status = "Strategies play in a match" return end
-    PLAY.on = true
-    task.spawn(playStrategy)
-end)
-w:button("Stop playing", function() PLAY.on = false PLAY.session = PLAY.session + 1 status = "Stopped" end)
-w:choice("Every match play", { "Off", "Auto", "Recorded" }, function() return F.source end, function(v)
-    F.source = v
+local function change(key,value)
+    F[key]=value
+    if key=="afterGame" and value=="New map" and F.goal~="Event" then
+        F.autoJoin,F.autoReady=true,true
+    end
+    if key=="joinMode" or key=="difficulty" or key=="source" then
+        F.goal="Custom"
+        if key=="joinMode" and value=="hardcore" then F.autoDifficulty=false end
+    end
+    saveSettings()
+    if key=="source" or key=="joinMode" or key=="difficulty" then startSource() end
+    if bot and (key=="opening" or key=="learnMode") then bot[key]=value end
+end
+local function startFarm(goal)
+    if REC.on then status="Save the recording before starting." return end
+    if not Auto then status="Auto strategy unavailable" return end
+    Plans.apply(F,goal)
     saveSettings()
     startSource()
-end)
-w:slider("Auto: towers to place first", 1, 10, function() return F.opening end, function(v)
-    F.opening = v
+    status=goal=="Event" and LOBBY and "Join Krampus Frosthold solo from the event lobby."
+        or (goal.." · "..(LOBBY and "Waiting for matchmaking" or "Starting on this map"))
+end
+local function stopFarm()
+    Plans.stop(F)
     saveSettings()
-    if bot then bot.opening = v end
-end)
-w:choice("Auto: learning", { "Learn", "Best only", "Explore" }, function() return F.learnMode end, function(v)
-    F.learnMode = v
-    saveSettings()
-    if bot then bot.learnMode = v end
-end)
-statusLbl = w:info("Idle")
-local listLbl = w:info("")
-local learnLbl = w:info("")
-
-w:section("Match")
-w:toggle("Auto join from lobby (solo)", function() return F.autoJoin end, function(v) F.autoJoin = v saveSettings() end)
-w:choice(nil, { "survival", "hardcore" }, function() return F.joinMode end, function(v) F.joinMode = v saveSettings() end)
-w:toggle("Auto ready on map vote", function() return F.autoReady end, function(v) F.autoReady = v saveSettings() end)
-w:toggle("Auto vote difficulty", function() return F.autoDifficulty end, function(v) F.autoDifficulty = v saveSettings() end)
-w:choice(nil, { "Easy", "Casual", "Intermediate", "Molten", "Fallen" }, function() return F.difficulty end, function(v) F.difficulty = v saveSettings() end)
-w:toggle("Auto skip waves", function() return F.autoSkip end, function(v) F.autoSkip = v saveSettings() end)
-w:slider("Skip from wave", 1, 40, function() return F.skipFrom end, function(v) F.skipFrom = v saveSettings() end)
-w:choice("After the match", { "Nothing", "Play again", "New map" }, function() return F.afterGame end, function(v)
-    F.afterGame = v
-    if v == "New map" then F.autoJoin = true F.autoReady = true end
-    saveSettings()
-end)
-
-w:toggle("Max game speed (if time scale is unlocked)", function() return F.maxSpeed end, function(v) F.maxSpeed = v saveSettings() end)
-
-w:section("Session")
-local sessionLbl = w:info("")
-w:button("Reset session stats", function() resetSession() end)
-w:input("Discord webhook", "https://discord.com/api/webhooks/...", function() return F.webhook end, function(v) F.webhook = v saveSettings() end)
-w:button("Send test message", function(b)
-    sendWebhook("Pollenix test", { { "Status", "Webhook works" }, { "Session", sessionText(), false } })
-    b.Text = "Sent (check Discord)"
+    startSource()
+    status="Farm stopped"
+end
+local function record(b)
+    if LOBBY then status="Recording works in a match" return end
+    if REC.on then
+        stopRecording()
+        b.Text="Start recording"
+    else
+        if bot or PLAY.on then stopFarm() end
+        startRecording()
+        b.Text="Stop recording and save"
+    end
+end
+local function play()
+    if LOBBY then status="Strategies play in a match" return end
+    if REC.on then status="Save the recording before playing." return end
+    if bot then stopFarm() end
+    PLAY.on=true
+    task.spawn(playStrategy)
+end
+local function stopPlay()
+    PLAY.on=false
+    PLAY.session+=1
+    status="Playback stopped"
+end
+local function test(b)
+    if F.webhook=="" then b.Text="Add a webhook first" else
+        sendWebhook("Vesper test",{{"Status","Webhook works"},{"Session",sessionText(),false}})
+        b.Text="Check Discord"
+    end
     task.wait(2)
-    b.Text = "Send test message"
-end)
-
-w:section("Other")
-w:toggle("Auto claim playtime rewards and achievements", function() return F.autoClaim end, function(v) F.autoClaim = v saveSettings() end)
-w:toggle("Anti AFK", function() return F.antiAfk end, function(v) F.antiAfk = v saveSettings() end)
-w:button("Scan this game", function(b)
-    b.Text = "Scanning..."
-    local ok = pcall(function() loadstring(game:HttpGet(BASE .. "universal_scan.lua"), "=universal_scan")() end)
-    b.Text = ok and "Scan done — saved to Pollenix_dumps" or "Scan failed (F9)"
+    if alive() then b.Text="Send test message" end
+end
+local function scan(b)
+    b.Text="Scanning..."
+    local ok=pcall(function() loadstring(game:HttpGet(BASE.."universal_scan.lua"),"=universal_scan")() end)
+    b.Text=ok and "Saved to Pollenix_dumps" or "Scan failed (F9)"
     task.wait(4)
-    b.Text = "Scan this game"
-end)
-
-task.spawn(function()
-    while alive() do
-        local names = {}
-        pcall(function()
-            for _, p in ipairs(listfiles(DIR)) do
-                local n = p:match("([^/\\]+)%.json$")
-                if n and n ~= "settings" then names[#names + 1] = n end
+    if alive() then b.Text="Scan this game" end
+end
+local w = UI.window({
+    settings=F, plans=Plans, set=change, start=startFarm, stop=stopFarm,
+    close=function() T.stop() end, record=record, play=play, stopPlay=stopPlay,
+    test=test, scan=scan, reset=resetSession,
+})
+T.window=w
+local function library()
+    local names,learned={},{}
+    pcall(function()
+        for _,p in ipairs(listfiles(DIR)) do
+            local n=p:match("([^/\\]+)%.json$")
+            if n and n~="settings" and n~="limits" and n~="session" and not n:match("^session_%d+$") then
+                table.insert(names,n)
             end
-        end)
-        listLbl.Text = #names > 0 and ("Saved: " .. table.concat(names, ", ")) or "No saved strategies yet"
-        local learned = {}
-        pcall(function()
-            for _, p in ipairs(listfiles(DIR .. "/learn")) do
-                local ok, data = pcall(function() return HttpService:JSONDecode(readfile(p)) end)
-                if ok and type(data) == "table" and type(data.runs) == "table" then
-                    local wins, best = 0, nil
-                    for _, r in ipairs(data.runs) do
-                        if r.win then wins = wins + 1 if not best or (r.coinsPerMin or 0) > (best.coinsPerMin or 0) then best = r end end
-                    end
-                    learned[#learned + 1] = ("%s (%s) [%s]: %d/%d wins%s"):format(tostring(data.map), tostring(data.difficulty), tostring(data.loadout or "?"), wins, #data.runs,
-                        best and best.coinsPerMin and (", best " .. best.coinsPerMin .. " coins/min") or "")
+        end
+    end)
+    pcall(function()
+        for _,p in ipairs(listfiles(DIR.."/learn")) do
+            local ok,data=pcall(function() return HttpService:JSONDecode(readfile(p)) end)
+            if ok and type(data)=="table" and type(data.runs)=="table" then
+                local wins,topCoins,topGems=0,0,0
+                for _,r in ipairs(data.runs) do
+                    if r.win then wins+=1 end
+                    local seconds=r.seconds or (r.minutes or 0)*60
+                    topCoins=math.max(topCoins,Plans.rate(r.coins,seconds) or 0)
+                    topGems=math.max(topGems,Plans.rate(r.gems,seconds) or 0)
                 end
+                table.insert(learned,("%s  /  %s  ·  %d/%d wins%s%s"):format(tostring(data.map),tostring(data.difficulty),
+                    wins,#data.runs,topCoins>0 and ("  ·  "..topCoins.." coins/h") or "",topGems>0 and ("  ·  "..topGems.." gems/h") or ""))
             end
-        end)
-        learnLbl.Text = #learned > 0 and ("Learned maps:\n" .. table.concat(learned, "\n")) or "Learned maps: none yet"
-        statusLbl.Text = ("%s\n<font color=\"#8F988F\">wave %d · cash %d</font>"):format(status, LOBBY and 0 or wave(), cash())
-        sessionLbl.Text = sessionText()
+        end
+    end)
+    table.sort(names)
+    table.sort(learned)
+    return #names>0 and table.concat(names,", ") or "No saved strategies yet.",
+        #learned>0 and table.concat(learned,"\n") or "No completed automatic runs yet."
+end
+task.spawn(function()
+    local nextRead=0
+    while alive() do
+        if os.time()-(S.last or 0)>=30 then saveSession() end
+        local session,c,g=sessionStats()
+        local data={
+            phase=LOBBY and "Lobby" or ("Wave %d   /   $%d"):format(wave(),cash()),
+            status=("%s   /   %s\n%s"):format(F.goal,F.source,status),
+            session=session,coins=c,gems=g,results=("%d / %d"):format(S.wins,S.losses),
+        }
+        if os.clock()>=nextRead and (w.gui.VesperTDS.Recorder.Visible or w.gui.VesperTDS.Session.Visible) then
+            data.saved,data.history=library()
+            nextRead=os.clock()+15
+        end
+        w:refresh(data)
         task.wait(1)
     end
 end)
 
 -- strategy source at match start
+if LOBBY and F.goal=="Event" then status="Join Krampus Frosthold solo from the event lobby." end
 startSource()
 
 function T.stop()
     T.running = false
+    saveSession()
     REC.on = false
     PLAY.on = false
     if bot then bot:stop() end
     for _, c in ipairs(T.conns) do pcall(function() c:Disconnect() end) end
     pcall(function() w:destroy() end)
 end
-w.onClose = function() if T.running then T.stop() end end
-
-UI.notify("Tower Defense Simulator loaded" .. (LOBBY and " (lobby)" or ""))
