@@ -1023,9 +1023,13 @@ function Auto:actions()
             local st = self.stats[t.name]
             if t.role == "Support" then supportCount = supportCount + 1 elseif t.role ~= "Farm" then dpsCount = dpsCount + 1 end
             -- towers with two paths: before the branch both choices are offered, after it the chosen one
-            local paths = { t.path }
+            -- { t.path } is an EMPTY list when t.path is nil (every single-path tower), so no upgrade was ever
+            -- offered and the planner only placed new towers up to the limit (40 level-0 Scouts, 20.12).
+            -- false stands for "no path" here.
+            local paths = { t.path or false }
             if st.byPath and not t.path and st.branchAt and t.level + 1 >= st.branchAt then paths = { 1, 2 } end
-            for _, path in ipairs(paths) do
+            for _, p in ipairs(paths) do
+                local path = p or nil
                 local lv, ups = self:pathData(t, path)
                 local up = ups[t.level + 1]
                 if up and up.cost > 0 then
