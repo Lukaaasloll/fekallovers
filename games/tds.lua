@@ -523,6 +523,14 @@ task.spawn(function()
                         for _,o in ipairs(options) do if o.map == m then choice, stratMap = o, true break end end
                         if stratMap then break end
                     end
+                    if st and st.maps and #st.maps > 0 and not stratMap then
+                        -- the strategy is for one map only: not on offer -> back to the lobby and queue again
+                        status = "Strategy map " .. table.concat(st.maps, " / ") .. " not offered - back to lobby, queueing again"
+                        plr:SetAttribute("Teleporting", true)
+                        newFire("Teleport", "backToLobby")
+                        votedFor = "leaving"
+                        return
+                    end
                     local board
                     local lobbyModel = workspace:FindFirstChild("IntermissionLobby")
                     local boards = lobbyModel and lobbyModel:FindFirstChild("Boards")
