@@ -47,15 +47,17 @@ end
 -- difficulty, skipping and the map vote, equips its towers and plays its steps in the match. A strategy
 -- whose towers you don't own is skipped, not deleted. With none playable the goal's adaptive preset runs.
 --
--- steps: { wave, "place", tower, id }  place a new tower (best spot the planner finds), named id
+-- steps: { wave, "place", tower, id [, {at = "curve1"} | {near = id}] }  place a new tower named id on the
+--                                      planner's best spot, or as close as it can to the path's first bend /
+--                                      to an earlier tower of the strategy (how the guides describe the layout)
 --        { wave, "up", id, level }      upgrade that tower until it reaches level (99 = as far as it goes)
 -- Steps run in order; a step waits for its wave and for the money. after = "auto": the planner keeps
 -- defending once the steps are done (and takes over early if the script stops holding);
 -- after = "idle": spend nothing more and let the run end (gem "suicide" runs - gems are paid per wave).
-local function seq(list, w, kind, tower, prefix, n, level)
+local function seq(list, w, kind, tower, prefix, n, level, opt)
     for i = 1, n do
         local id = prefix .. i
-        list[#list + 1] = { w, "place", tower, id }
+        list[#list + 1] = { w, "place", tower, id, opt }
         if level and level > 0 then list[#list + 1] = { w, "up", id, level } end
     end
 end
@@ -66,10 +68,10 @@ P.strats = {}
 -- on the first curve, 8 level 2 Scouts round it one by one, 6 level 2 Engineers one by one before wave 17,
 -- one level 2 Pyromancer, then nothing: the wave 21 balloon swarm ends it on ~22. Reported 69 gems / ~5 min.
 do
-    local st = { { 0, "place", "Pyromancer", "p1" }, { 0, "up", "p1", 1 } }
-    seq(st, 0, "place", "Scout", "s", 8, 2)
-    seq(st, 0, "place", "Engineer", "e", 6, 2)
-    st[#st + 1] = { 0, "place", "Pyromancer", "p2" }
+    local st = { { 0, "place", "Pyromancer", "p1", { at = "curve1" } }, { 0, "up", "p1", 1 } }
+    seq(st, 0, "place", "Scout", "s", 8, 2, { near = "p1" })
+    seq(st, 0, "place", "Engineer", "e", 6, 2, { near = "p1" })
+    st[#st + 1] = { 0, "place", "Pyromancer", "p2", { near = "p1" } }
     st[#st + 1] = { 0, "up", "p2", 2 }
     table.insert(P.strats, { key = "GemsSuicide22", goal = "Gems", title = "Scout / Pyro / Engineer to wave 22",
         mode = "hardcore", towers = { "Scout", "Pyromancer", "Engineer" }, skipFrom = 1, after = "idle",
@@ -105,16 +107,16 @@ end
 -- The guides give the rules, not a wave list: these steps follow them; the planner covers what's left.
 do
     local st = {
-        { 0, "place", "Shotgunner", "s1" }, { 1, "place", "Farm", "f1" }, { 2, "up", "f1", 1 },
-        { 2, "place", "Farm", "f2" }, { 3, "up", "f2", 1 }, { 3, "place", "Shotgunner", "s2" },
+        { 0, "place", "Shotgunner", "s1", { at = "curve1" } }, { 1, "place", "Farm", "f1" }, { 2, "up", "f1", 1 },
+        { 2, "place", "Farm", "f2" }, { 3, "up", "f2", 1 }, { 3, "place", "Shotgunner", "s2", { near = "s1" } },
         { 4, "up", "s1", 2 }, { 4, "place", "Farm", "f3" }, { 5, "up", "f1", 2 }, { 5, "up", "f2", 2 },
         { 6, "up", "f3", 2 }, { 7, "place", "DJ Booth", "dj" }, { 7, "up", "s2", 2 },
         { 8, "up", "f1", 3 }, { 8, "up", "f2", 3 }, { 9, "place", "Commander", "c1" }, { 9, "up", "dj", 1 },
-        { 10, "place", "Ranger", "r1" }, { 11, "up", "r1", 2 }, { 11, "up", "f3", 3 },
+        { 10, "place", "Ranger", "r1", { near = "s1" } }, { 11, "up", "r1", 2 }, { 11, "up", "f3", 3 },
         { 12, "up", "c1", 2 }, { 12, "up", "dj", 2 }, { 13, "up", "r1", 3 },
-        { 15, "up", "r1", 4 }, { 15, "place", "Ranger", "r2" }, { 17, "up", "r2", 3 }, { 18, "up", "c1", 3 },
+        { 15, "up", "r1", 4 }, { 15, "place", "Ranger", "r2", { near = "r1" } }, { 17, "up", "r2", 3 }, { 18, "up", "c1", 3 },
         { 20, "up", "r1", 99 }, { 20, "up", "r2", 4 }, { 20, "up", "f1", 4 }, { 20, "up", "f2", 4 },
-        { 23, "up", "r2", 99 }, { 23, "place", "Ranger", "r3" }, { 24, "up", "r3", 99 }, { 26, "up", "c1", 99 },
+        { 23, "up", "r2", 99 }, { 23, "place", "Ranger", "r3", { near = "r1" } }, { 24, "up", "r3", 99 }, { 26, "up", "c1", 99 },
     }
     table.insert(P.strats, { key = "CoinsMolten", goal = "Coins", title = "Molten farm rush (Final Brain Cell)",
         mode = "survival", difficulty = "Molten", maps = { "Grass Isle", "Pizza Party", "Toyboard" },
@@ -157,7 +159,9 @@ function P.stratActions(s)
         if kind == "place" then
             n += 1
             idx[step[4]] = n
-            acts[#acts + 1] = { kind = "place", wave = w, name = step[3], idx = n }
+            local opt = step[5] or {}
+            acts[#acts + 1] = { kind = "place", wave = w, name = step[3], idx = n,
+                near = opt.near and idx[opt.near], at = opt.at }
         elseif kind == "up" and idx[step[3]] then
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
         end

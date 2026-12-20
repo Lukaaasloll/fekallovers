@@ -467,6 +467,31 @@ function Auto:coverage(sp, range)
     return c
 end
 
+-- the first bend of the first path (where the enemies turn the first time)
+function Auto:firstCurve()
+    if self.curve1 ~= nil then return self.curve1 or nil end
+    self.curve1 = false
+    local map = workspace:FindFirstChild("Map")
+    local paths = map and map:FindFirstChild("Paths")
+    local folder = paths and paths:GetChildren()[1]
+    if not folder then return nil end
+    local pts = {}
+    for _, p in ipairs(folder:GetChildren()) do
+        local i = tonumber(p.Name)
+        if i and p:IsA("BasePart") then pts[#pts + 1] = { i = i, pos = p.Position } end
+    end
+    table.sort(pts, function(a, b) return a.i < b.i end)
+    for k = 2, #pts - 1 do
+        local d1 = (pts[k].pos - pts[k - 1].pos) * Vector3.new(1, 0, 1)
+        local d2 = (pts[k + 1].pos - pts[k].pos) * Vector3.new(1, 0, 1)
+        if d1.Magnitude > 1 and d2.Magnitude > 1 and d1.Unit:Dot(d2.Unit) < 0.75 then
+            self.curve1 = pts[k].pos
+            return self.curve1
+        end
+    end
+    return nil
+end
+
 function Auto:freeSpot(pos)
     -- Let the native check decide tower-specific footprints, including tight fits.
     local spacing = SGF and SGF.CheckTowerCollisions and 0.1 or 4.5
@@ -573,7 +598,20 @@ function Auto:rankSpots(name, n)
         return out
     end
     local edges = {}
-    for _, e in ipairs(self:sortedSpots(name)) do
+    local cands = self:sortedSpots(name)
+    if self.nearPos then
+        -- scripted strategy "1:1": this tower goes as close as possible to its anchor (the first curve /
+        -- an earlier tower of the strategy), among spots that still cover a fair part of the path
+        local best = cands[1] and cands[1].score or 0
+        local near = {}
+        for _, e in ipairs(cands) do
+            if best <= 0 or e.score >= best * 0.35 then near[#near + 1] = e end
+        end
+        local np = self.nearPos
+        table.sort(near, function(a, b) return flatDist(a.sp.pos, np) < flatDist(b.sp.pos, np) end)
+        cands = near
+    end
+    for _, e in ipairs(cands) do
         if self.badSpot[e.key] or (e.retryAt or 0) > now then continue end
         if self:freeSpot(e.sp.pos) and self:check(name, e.sp.pos) then
             out[#out + 1] = e
@@ -1126,8 +1164,13 @@ function Auto:replayStep()
             return true
         end
         if not a.x then
-            -- scripted strategy: the planner's best spot for this tower (money / limit were checked above)
-            local placed = self:place(a.name)
+            -- scripted strategy: the planner's best spot for this tower (money / limit were checked above),
+            -- next to its anchor when the step names one
+            local anchor = a.near and self.planMap[a.near]
+            self.nearPos = (anchor and anchor.pos) or (a.at == "curve1" and self:firstCurve()) or nil
+            local okp, placed = pcall(self.place, self, a.name)
+            self.nearPos = nil
+            placed = okp and placed
             if not placed then
                 a.fails = (a.fails or 0) + 1
                 if a.fails < 4 then return true end    -- a failed spot / lag: try again (next spot)
