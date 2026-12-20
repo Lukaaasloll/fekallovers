@@ -1535,7 +1535,7 @@ function Auto:choosePlan()
         if layout and layout.spots then
             for _, a in ipairs(acts) do
                 local sp = a.kind == "place" and layout.spots[tostring(a.idx)]
-                if sp and sp.name == a.name then a.x, a.y, a.z = sp.x, sp.y, sp.z end
+                if sp and sp.name == a.name and not a.x then a.x, a.y, a.z = sp.x, sp.y, sp.z end   -- the doc's own positions win
             end
         end
         self.plan = { actions = acts, strat = true, layout = layout and layout.waves }

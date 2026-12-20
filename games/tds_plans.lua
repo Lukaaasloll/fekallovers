@@ -74,17 +74,26 @@ P.strats = {}
 do
     local st = {}
     seq(st, 0, "place", "Farm", "f", 4, 2)
-    st[#st + 1] = { 0, "place", "Boomerang", "b1" }
+    -- positions: the doc's placement map, matched to the map's path (corner of the path's last U, between it
+    -- and the diagonal): Boomerangs 1 / 2, Freezers in the blue box, Crook Bosses in the red L and box
+    st[#st + 1] = { 0, "place", "Boomerang", "b1", { x = 0.7, z = 23.2 } }
     st[#st + 1] = { 0, "up", "b1", 2 }
     for i = 5, 10 do st[#st + 1] = { 0, "place", "Farm", "f" .. i } st[#st + 1] = { 0, "up", "f" .. i, 2 } end
     st[#st + 1] = { 0, "up", "b1", 3 }
-    st[#st + 1] = { 0, "place", "Boomerang", "b2" }
+    st[#st + 1] = { 0, "place", "Boomerang", "b2", { x = 2.6, z = 23.2 } }
     st[#st + 1] = { 0, "up", "b2", 3 }
-    seq(st, 0, "place", "Freezer", "z", 2, 3)
+    st[#st + 1] = { 0, "place", "Freezer", "z1", { x = 1.0, z = 21.2 } }
+    st[#st + 1] = { 0, "up", "z1", 3 }
+    st[#st + 1] = { 0, "place", "Freezer", "z2", { x = 3.2, z = 21.2 } }
+    st[#st + 1] = { 0, "up", "z2", 3 }
     for i = 1, 10 do st[#st + 1] = { 0, "up", "f" .. i, 3 } end
     st[#st + 1] = { 0, "up", "b1", 99 }
     st[#st + 1] = { 0, "up", "b2", 99 }
-    seq(st, 0, "place", "Crook Boss", "c", 5, 2)
+    local cb = { { -3.7, 23.2 }, { -1.9, 23.2 }, { -1.9, 21.2 }, { -1.1, 26.8 }, { 0.5, 26.8 } }
+    for i = 1, 5 do
+        st[#st + 1] = { 0, "place", "Crook Boss", "c" .. i, { x = cb[i][1], z = cb[i][2] } }
+        st[#st + 1] = { 0, "up", "c" .. i, 2 }
+    end
     for i = 1, 5 do st[#st + 1] = { 0, "up", "c" .. i, 3 } end
     st[#st + 1] = { 30, "sellall" }
     table.insert(P.strats, { key = "GemGrindWF", goal = "Gems", title = "Gem Grind (Wretched Front)",
@@ -179,7 +188,8 @@ function P.stratActions(s)
             idx[step[4]] = n
             local opt = step[5] or {}
             acts[#acts + 1] = { kind = "place", wave = w, name = step[3], idx = n,
-                near = opt.near and idx[opt.near], at = opt.at }
+                near = opt.near and idx[opt.near], at = opt.at,
+                x = opt.x, y = opt.x and (opt.y or 1.2), z = opt.z }
         elseif kind == "up" and idx[step[3]] then
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
         elseif kind == "target" and idx[step[3]] then
