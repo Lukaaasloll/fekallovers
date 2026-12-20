@@ -1,4 +1,24 @@
-# SSB - Screen Share Bot (Discord) for Pollenix
+# Vesper Hub (SSB)
+
+## Roblox accounts
+
+Open **Accounts → Add Account**, enter the Roblox username and choose **Save & sign in**.
+Sign in and complete any verification on Roblox in Chrome. Check that the signed-in username
+matches the card. The Hub cannot verify who signed in. For existing cards, use **⋯ → Sign in to Roblox**.
+
+Each dedicated profile uses a separate Chrome directory under `%LOCALAPPDATA%\Vesper Hub\Chrome`.
+You can also assign an existing Chrome profile to one account. Chrome manages the sign-in session.
+The Hub stores the username, profile choice, watchdog preference and optional private server link
+in `notify.json`. Keep this file private. Hiding a card does not sign out of Chrome.
+
+**Launch** opens the account's private server link, then falls back to the main link if none is set.
+Without either link, click **Play** on the Bee Swarm Simulator page. **Launch All** lets you select
+offline accounts and opens them three seconds apart. **Stop** cancels the remaining queue.
+Opening a page does not guarantee a running game client. Roblox controls simultaneous sessions.
+Cards switch to online once Vesper reports a heartbeat. Manual launching works with the Discord bot
+stopped. Automatic rejoin requires the running bot, watchdog and a private server link.
+
+## Discord and monitoring
 
 `SSB.exe` = the bot with a window: Start / Stop, every Roblox account running Pollenix (online, honey, farm),
 per-account watchdog with its own Chrome profile + rejoin, settings and the log. Closing the window keeps it in the

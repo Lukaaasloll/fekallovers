@@ -51,14 +51,14 @@ import bot as ssb  # noqa: E402
 
 APP_DIR = ssb.HERE
 SETTINGS = APP_DIR / "settings.txt"
-CHROME_DATA = Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data"))
+_ACCOUNT_LOCK = threading.Lock()
 RES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
 def chrome_profiles() -> list[dict]:
     out = []
     try:
-        for d in sorted(CHROME_DATA.iterdir()):
+        for d in sorted(ssb.CHROME_DATA.iterdir()):
             if d.is_dir() and (d.name == "Default" or d.name.startswith("Profile ")):
                 name = d.name
                 try:
@@ -501,11 +501,15 @@ class Api:
     def state(self, log_from: int = 0):
         cfg = ssb.bot.cfg
         hidden = set(cfg.get("hidden_accounts", []))
+        hidden_keys = {n.casefold() for n in hidden}
         accs = []
+        seen = set()
         for a in ssb.accounts():
-            if a["name"] in hidden:
+            key = a["name"].casefold()
+            if key in hidden_keys or key in seen:
                 continue
-            c = cfg.get("accounts", {}).get(a["name"], {})
+            seen.add(key)
+            c = ssb.account_settings(a["name"])
             hn = _num(a.get("honey"))
             accs.append({
                 "name": a["name"], "honey": ssb.fmt_num(hn) if hn is not None else "\u2014", "honeyN": hn,
@@ -515,6 +519,15 @@ class Api:
                 "chrome": c.get("chrome_profile") or "", "ownLink": bool(c.get("link")),
                 "userId": str(a.get("user") or ""),
             })
+        # A saved profile is visible before first launch, but is never a heartbeat
+        # for the watchdog, stats or Discord commands.
+        for name, c in cfg.get("accounts", {}).items():
+            if not c.get("managed") or name.casefold() in hidden_keys or name.casefold() in seen:
+                continue
+            accs.append({"name": name, "honey": "\u2014", "honeyN": None, "farm": False,
+                         "state": "offline", "pending": True, "seen": "Never", "ageS": None,
+                         "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),
+                         "ownLink": bool(c.get("link")), "userId": ""})
         with _LOG_LOCK:
             total = len(LOG)
             lines = [] if log_from < 0 else (LOG[log_from:] if log_from <= total else LOG[-300:])
@@ -537,6 +550,13 @@ class Api:
 
     def action(self, name, act, arg=None):
         try:
+            if act in ("login", "launch"):
+                with _ACCOUNT_LOCK:
+                    if act == "launch" and any(a["name"].casefold() == name.casefold() and
+                                               ssb.account_alive(a, 120) for a in ssb.accounts()):
+                        return {"ok": False, "text": f"{name} is already online."}
+                    ok, text = ssb.open_roblox(name, act)
+                return {"ok": ok, "text": text}
             if act in ("status", "stats"):
                 return ssb.account_call_sync(name, act)
             if act == "farm":
@@ -559,7 +579,7 @@ class Api:
         return {"ok": False, "text": "?"}
 
     def account(self, name):
-        c = ssb.bot.cfg.get("accounts", {}).get(name, {})
+        c = ssb.account_settings(name)
         return {"watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""), "hasLink": bool(c.get("link")),
                 "profiles": chrome_profiles()}
 
@@ -573,7 +593,7 @@ class Api:
     def account_detail(self, name, hours=1):
         """Everything the account page shows that doesn't need the game to answer (works offline too)."""
         a = next((x for x in ssb.accounts() if x["name"] == name), None)
-        c = ssb.bot.cfg.get("accounts", {}).get(name, {})
+        c = ssb.account_settings(name)
         out = {"name": name, "found": a is not None, "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),
                "ownLink": bool(c.get("link")), "server": ("Own private server" if c.get("link") else
                                                           ("Private server" if ssb.bot.cfg.get("private_link") else None))}
@@ -631,18 +651,53 @@ class Api:
             ssb.bot.save()
         return {"ok": True, "text": f"{name} is back."}
 
+    def add_account(self, name, data):
+        name = str(name).strip()
+        if ssb.profile_problem(name, ssb.DEDICATED):
+            return {"ok": False, "text": "Enter a Roblox username (3–20 letters, digits or underscores)."}
+        with _ACCOUNT_LOCK:
+            if any(n.casefold() == name.casefold() for n in ssb.bot.cfg.get("hidden_accounts", [])):
+                return {"ok": False, "text": "Account hidden. Restore it in Settings."}
+            if ssb.account_settings(name) or any(n.casefold() == name.casefold() for n in ssb.account_names()):
+                return {"ok": False, "text": "Account already exists. Open its account settings."}
+            return self._store_account(name, data, new=True)
+
     def save_account(self, name, data):
+        with _ACCOUNT_LOCK:
+            return self._store_account(name, data, new=False)
+
+    def _store_account(self, name, data, new):
         link = (data.get("link") or "").strip()
-        if link and not ssb.launch_url(link):
+        if link and not ssb.server_link(link):
             return {"ok": False, "text": "That doesn't look like a private server link."}
-        c = ssb.account_cfg(name)
+        profile = data.get("chrome") or ""
+        if new or profile:
+            problem = ssb.profile_problem(name, profile)
+            if problem:
+                return {"ok": False, "text": problem}
+            if profile != ssb.DEDICATED and not (ssb.CHROME_DATA / profile).is_dir():
+                return {"ok": False, "text": "Chrome profile missing. Choose another profile."}
+        key = ssb.account_key(name)
+        accounts = ssb.bot.cfg.setdefault("accounts", {})
+        previous = accounts.get(key)
+        c = dict(previous or {"link": ""})
+        if new:
+            c["managed"] = True
         c["watch"] = bool(data.get("watch"))
-        c["chrome_profile"] = data.get("chrome") or ""
+        c["chrome_profile"] = profile
         if data.get("clearLink"):
             c["link"] = ""
         elif link:
             c["link"] = link
-        ssb.bot.save()
+        accounts[key] = c
+        try:
+            ssb.bot.save()
+        except OSError:
+            if previous is None:
+                del accounts[key]
+            else:
+                accounts[key] = previous
+            return {"ok": False, "text": "Couldn't save the account. Check folder permissions."}
         return {"ok": True, "text": "Saved."}
 
     def settings(self):
@@ -655,7 +710,7 @@ class Api:
     def save_settings(self, d):
         cfg = ssb.bot.cfg
         link = (d.get("link") or "").strip()
-        if link and not ssb.launch_url(link):
+        if link and not ssb.server_link(link):
             return {"ok": False, "text": "That doesn't look like a private server link."}
         if link:
             cfg["private_link"] = link

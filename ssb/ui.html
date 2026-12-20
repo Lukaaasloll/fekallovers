@@ -122,6 +122,9 @@ button.panel .row:after{content:"\2197";color:var(--lilac);margin-left:auto}
 .line .row{gap:9px;color:#c4c0d7}.line .ico{width:16px;height:16px}
 .line b{font-size:14px}.line small{margin-top:3px}
 .line select,.line input{max-width:48%;font-weight:400}.line input[type=number]{width:80px}
+#accForm .line > .row{width:min(350px,55%);justify-content:flex-end}
+#accForm .line select,#accForm .line input{flex:1;min-width:0;max-width:none}
+#accForm .line .btn{flex-shrink:0}
 .formnote{color:#acabbd;font-size:12px;margin-top:14px}
 .chart{width:100%;display:block;height:220px;overflow:visible}
 .chart text{font:12px "Segoe UI";fill:#a19bb6}
@@ -136,6 +139,22 @@ pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;pad
 .veil.on{display:flex}
 .dialog{background:#1c1c2b;color:#f4f3ff;border-radius:17px;border:1px solid #47425d;padding:22px;width:min(430px,90vw);box-shadow:0 40px 90px #0009}
 .dialog p{color:#c5c1d9;line-height:1.6;margin-top:8px}.dialog .foot{margin-top:20px;justify-content:flex-end}
+.dialog{max-height:90vh;overflow:auto}
+.dialog:has(.launcher){width:min(490px,92vw)}
+.launcher label.field{display:grid;gap:6px;margin-top:15px;font-size:13px;font-weight:600}
+.launcher .field input,.launcher .field select{width:100%;max-width:none;min-width:0}
+.launcher input[type=checkbox]{accent-color:var(--lilac);min-height:0;width:16px;height:16px;flex-shrink:0}
+.launcher .choice{padding:10px 0;border-bottom:1px solid #363347;cursor:pointer}
+.launcher .choice b,.launcher .choice small{display:block}
+.launcher .choice small{color:#b5aecb;margin-top:3px}
+.launcher .choice .portrait{width:36px;height:36px}
+.launcher .choice:has(input:disabled){cursor:default}
+.launcher .choice:has(input:checked) b{color:var(--lilac)}
+.launcher .choice .result{max-width:44%;font-size:12px;text-align:right}
+.launcher .foot{flex-wrap:wrap}
+.launcher .foot .btn{min-width:90px}
+.launcher .foot .grow{min-width:0}
+.launcher .formError:empty{display:none}
 .menu{position:fixed;z-index:25;background:#1f1e2f;border:1px solid #47425d;border-radius:12px;padding:6px;min-width:210px;box-shadow:0 20px 50px #000a}
 .option{display:flex;width:100%;justify-content:flex-start;min-height:38px;padding:8px 10px;border-radius:8px;font-size:13px;color:#dcd8ee}
 .option:hover{background:#ffffff0a}.option .ico{width:16px;height:16px}.option.danger{background:none;border:0;color:#ffb4bc}
@@ -254,7 +273,10 @@ function notice(text, ok = true) {
   clearTimeout(n._t); n._t = setTimeout(() => n.hidden = true, 3600);
 }
 function dialog(html) { $("#dialog").innerHTML = html; $("#veil").classList.add("on"); const f = $("#dialog [data-focus]"); if (f) f.focus(); }
-function closeDialog() { $("#veil").classList.remove("on"); }
+function closeDialog() {
+  $("#veil").classList.remove("on");
+  $("#dialog").replaceChildren();
+}
 $("#veil").addEventListener("mousedown", e => { if (e.target.id === "veil") closeDialog(); });
 function closeMenu() { document.querySelectorAll(".menu").forEach(m => m.remove()); }
 function openMenu(anchor, items) {
@@ -279,6 +301,7 @@ function portrait(a, size = "") {
   return `<span class="portrait" ${size}>${inner}<i class="dot ${dot}"></i></span>`;
 }
 function stateText(a) {
+  if (a.pending) return '<span class="offline">Awaiting first connection</span>';
   if (a.state === "online") return `<span class="mint">Online</span>`;
   if (a.state === "disconnected") return `<span class="red">Disconnected \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
   return `<span class="offline">Offline \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
@@ -375,7 +398,8 @@ function miniBtn() { return `<button class="btn" id="miniBtn">${ico("mini")}<spa
 document.addEventListener("click", e => { if (e.target.closest("#miniBtn") && api) api.mini(true); });
 
 function renderAccounts(force) {
-  header(`<h1>Accounts</h1><span class="grow"></span>${miniBtn()}<button class="iconbtn" data-menu="main" title="More" aria-label="More">${ico("more")}</button>`);
+  header(`<h1>Accounts</h1><span class="grow"></span><button class="btn" id="addProfile">+ Add Account</button>
+    <button class="btn primary" id="launchAll">${ico("play")}Launch All</button>${miniBtn()}<button class="iconbtn" data-menu="main" title="More" aria-label="More">${ico("more")}</button>`);
   const on = S.accounts.filter(a => a.state === "online");
   const nums = on.map(a => a.honeyN).filter(v => typeof v === "number" && isFinite(v));
   const total = nums.length ? fmt(nums.reduce((x, y) => x + y, 0)) : "\u2014";
@@ -395,7 +419,7 @@ function renderAccounts(force) {
       <span class="grow"></span><label class="search">${ico("search")}<input id="find" placeholder="Find account" value="${esc(query)}" autocomplete="off"></label></div>
     <div class="grid" id="grid">${list.length ? list.map(cardHTML).join("") : (S.accounts.length
       ? `<div class="empty panel">No account matches.</div>`
-      : `<div class="empty panel"><h2>No accounts yet</h2>Start Roblox with Vesper on this PC and the account shows up here.</div>`)}</div>
+      : `<div class="empty panel"><h2>No accounts yet</h2>Add an account above or run Vesper in Roblox to connect automatically.</div>`)}</div>
     <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="viewLog">View log${ico("right")}</button></div>
       <div id="recent">${events(null, 5).map(eventHTML).join("") || `<div class="muted">Nothing yet.</div>`}</div></section></div>`;
   v.scrollTop = keep;
@@ -412,7 +436,9 @@ function cardHTML(a) {
         <button class="switch" role="switch" aria-checked="${online && a.farm}" data-act="farm" ${online ? "" : "disabled"} aria-label="Farm ${esc(a.name)}"></button></span></div>
       <div class="kv"><span class="row">${ico("shield")}Watchdog</span>${a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
     </div>
-    <div class="row controls"><button class="btn" data-act="open">${ico("status")}Status</button><button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button></div>
+    <div class="row controls"><button class="btn" data-act="open">${ico("status")}Status</button>
+      ${online ? `<button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button>`
+        : `<button class="btn soft" data-act="launch">${ico("play")}Launch</button>`}</div>
   </article>`;
 }
 $("#view").addEventListener("input", e => {
@@ -433,8 +459,10 @@ $("#view").addEventListener("click", async e => {
     if (act === "open") return openAccount(name);
     if (act === "farm") return toggleFarm(name, actEl);
     if (act === "rejoin") return confirmRejoin(name);
+    if (act === "launch") return launchDialog(name);
     if (act === "menu") return openMenu(actEl, [
       { label: "Open account", icon: "status", run: () => openAccount(name) },
+      { label: "Sign in to Roblox", icon: "right", run: () => setupProfile(name) },
       { label: "Account settings", icon: "gear", run: () => { tab = "Settings"; openAccount(name, true); } },
       { label: "Hide account", icon: "hide", danger: true, run: () => hideAccount(name) }]);
   }
@@ -445,6 +473,94 @@ document.addEventListener("click", e => {
   openMenu(m, [{ label: "Restart Roblox for all\u2026", icon: "power", danger: true, run: confirmRejoinAll },
                { label: "Hidden accounts", icon: "eye", run: () => go("settings") },
                { label: "View log", icon: "log", run: () => go("log") }]);
+});
+function profileOptions(profiles, selected, allowEmpty) {
+  const choices = [{folder:"Vesper", name:"Dedicated Chrome profile"}].concat(profiles);
+  if (selected && !choices.some(p => p.folder === selected)) choices.push({folder:selected, name:"Missing profile"});
+  return (allowEmpty ? '<option value="">Not assigned</option>' : "") + choices.map(p =>
+    `<option value="${esc(p.folder)}" ${selected === p.folder ? "selected" : ""}>${esc(p.name)}${p.folder === "Vesper" ? "" : ` (${esc(p.folder)})`}</option>`).join("");
+}
+async function setupProfile(name = "") {
+  const cfg = await api.account(name);
+  dialog(`<form class="launcher" id="profileForm">
+    <h2>${name ? `Sign in as ${esc(name)}` : "Add Account"}</h2>
+    <p>Chrome will open Roblox. Sign in with the username shown here. Each dedicated profile keeps a separate session on this PC.</p>
+    ${name ? "" : `<label class="field">Roblox username<input id="newName" required maxlength="20" autocomplete="off" data-focus placeholder="Username, not display name"></label>`}
+    <label class="field">Chrome profile<select id="newProfile">${profileOptions(cfg.profiles, cfg.chrome || "Vesper", false)}</select></label>
+    <label class="field">Private server link · optional<input type="password" id="newLink" autocomplete="off" placeholder="${cfg.hasLink ? "Keep saved link" : "Use main link or game page"}"></label>
+    <p class="formError red" role="alert"></p>
+    <div class="row foot"><button class="btn" type="button" onclick="closeDialog()">Cancel</button><button class="btn primary" type="submit">Save &amp; sign in</button></div>
+  </form>`);
+  const form = $("#profileForm");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const user = name || $("#newName").value.trim();
+    const data = {chrome:$("#newProfile").value, link:$("#newLink").value, watch:cfg.watch};
+    const submit = form.querySelector("[type=submit]");
+    submit.disabled = true;
+    try {
+      const saved = name ? await api.save_account(user, data) : await api.add_account(user, data);
+      if (!saved.ok) { form.querySelector(".formError").textContent = saved.text; return; }
+      if (form.isConnected) { form.reset(); closeDialog(); }
+      if (!name) { filter = "All"; query = ""; }
+      await poll(true);
+      const result = await api.action(user, "login");
+      notice(result.ok ? result.text : "Profile saved. " + result.text, result.ok);
+    } catch { notice("Couldn't reach the account manager.", false); }
+    finally { submit.disabled = false; }
+  };
+}
+function launchDialog(name) {
+  const accounts = name ? S.accounts.filter(a => a.name === name) : S.accounts;
+  if (!accounts.length) return setupProfile();
+  if (name && !accounts[0].chrome) return setupProfile(name);
+  dialog(`<div class="launcher" id="launchForm">
+    <h2>${name ? "Launch account" : "Launch accounts"}</h2>
+    <p>Opens each server link in Chrome. Without a link, click Play on the game page. Online accounts are skipped.</p>
+    ${accounts.map((a,i) => {
+      const ready = a.state !== "online" && a.chrome;
+      return `<label class="row choice">
+        <input type="checkbox" value="${i}" ${ready ? "checked" : "disabled"}>
+        ${portrait(a)}<span class="grow"><b class="ellipsis">${esc(a.name)}</b><small>${a.chrome === "Vesper" ? "Dedicated profile" : esc(a.chrome || "No profile")}</small></span>
+        <span class="result muted">${a.state === "online" ? "Online" : !a.chrome ? `<button type="button" class="btn" data-signin="${i}">Sign in</button>` : a.ownLink ? "Own server" : "Main link or game"}</span>
+      </label>`;
+    }).join("")}
+    <div class="row foot"><span class="grow muted" role="status" id="launchProgress"></span><button class="btn" id="stopLaunch" onclick="closeDialog()">Cancel</button><button class="btn primary" id="startLaunch">Launch</button></div>
+  </div>`);
+  const form = $("#launchForm"), run = $("#startLaunch"), stop = $("#stopLaunch"), progress = $("#launchProgress");
+  form.querySelectorAll("[data-signin]").forEach(b => b.onclick = () => setupProfile(accounts[b.dataset.signin].name));
+  const selection = () => [...form.querySelectorAll("input:checked")];
+  form.onchange = () => {
+    const n = selection().length;
+    progress.textContent = `${n} selected`;
+    run.disabled = !n;
+  };
+  form.onchange();
+  run.onclick = async () => {
+    const queue = selection();
+    run.disabled = true;
+    stop.textContent = "Stop";
+    form.querySelectorAll("input,[data-signin]").forEach(i => i.disabled = true);
+    let opened = 0;
+    for (const [i, input] of queue.entries()) {
+      if (i) await new Promise(resolve => setTimeout(resolve, 3000));
+      if (!form.isConnected || !$("#veil").classList.contains("on")) return;
+      const row = input.closest(".choice").querySelector(".result");
+      progress.textContent = `Opening ${i+1} of ${queue.length}`;
+      row.textContent = "Opening…";
+      const r = await api.action(accounts[input.value].name, "launch").catch(() => ({ok:false,text:"Hub unavailable."}));
+      if (r.ok) opened++;
+      row.className = "result " + (r.ok ? "mint" : "red");
+      row.textContent = r.text;
+    }
+    progress.textContent = `${opened} of ${queue.length} opened`;
+    stop.textContent = "Done";
+    run.remove();
+  };
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#addProfile")) setupProfile();
+  if (e.target.closest("#launchAll")) launchDialog();
 });
 async function toggleFarm(name, el) {
   const a = findAcc(name); if (!a || a.state !== "online") return;
@@ -503,7 +619,7 @@ function renderAccount(force) {
     <section class="identity row" id="ident">${portrait(a, 'style="width:65px;height:65px"')}
       <div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
       <button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>
-      <button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>
+      ${online ? `<button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>` : `<button class="btn" id="dLaunch">${ico("play")}Launch</button>`}
       <button class="iconbtn" data-menu="acc" id="dMore" aria-label="More">${ico("more")}</button></section>
     <nav class="tabs" role="tablist">${["Overview","StatMonitor","Night Report","Hive","Amulets","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
     <div id="tabBody">${tabBody(a)}</div></div>`;
@@ -537,7 +653,7 @@ function tabBody(a) {
         <section class="panel"><div class="row"><span class="purple">${ico("shield")}</span><h2>Connection</h2><span class="grow"></span><button class="textbtn" id="toSettings">Edit${ico("right")}</button></div>
           <div class="line"><span class="row">${ico("clock")}Last heartbeat</span><span>${d.found ? esc(ago(d.ageS || 0)) : "\u2014"}</span></div>
           <div class="line"><span class="row">${ico("shield")}Watchdog</span>${d.watch ?? a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
-          <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(d.chrome || "Default")}</span></div>
+          <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(d.chrome === "Vesper" ? "Dedicated profile" : d.chrome || "Not assigned")}</span></div>
           <div class="line"><span class="row">${ico("server")}Server</span><span>${esc(d.server || "\u2014")}</span></div></section>
       </div>
       ${antHistoryView(d.ant)}
@@ -579,6 +695,7 @@ $("#view").addEventListener("click", async e => {
     if (r.ok) a.farm = !a.farm; notice(r.text, r.ok); renderAccount(true);
   }
   else if (id === "dRejoin") confirmRejoin(acc);
+  else if (id === "dLaunch") launchDialog(acc);
   else if (id === "dMore") { e.stopPropagation(); const n = acc; openMenu(e.target.closest("button"), [{ label: "Account settings", icon: "gear", run: () => { tab = "Settings"; renderAccount(true); } }, { label: "Hide account", icon: "hide", danger: true, run: () => hideAccount(n) }]); }
   else if (id === "smRefresh") loadChart();
   else if (id === "smSave") { const r = await api.save_png(acc, hours); if (r.text) notice(r.text, r.ok); }
@@ -640,21 +757,28 @@ function drawChart() {
 async function fillAccountSettings(a) {
   const name = a.name, c = await api.account(name);
   if (acc !== name || tab !== "Settings") return;
-  const opts = ['<option value="">Default profile</option>'].concat(c.profiles.map(p => `<option value="${esc(p.folder)}" ${p.folder === c.chrome ? "selected" : ""}>${esc(p.name)} (${esc(p.folder)})</option>`));
+  const opts = profileOptions(c.profiles, c.chrome, true);
   $("#accForm").innerHTML = `<div class="row"><span class="purple">${ico("gear")}</span><h2>${esc(name)} settings</h2></div>
     <div class="line"><div><b>Watchdog</b><small>Alert and rejoin when this account stops answering.</small></div><button class="switch" role="switch" aria-checked="${c.watch}" id="eW"></button></div>
-    <div class="line"><div><b>Chrome profile</b><small>The one signed in to this account on roblox.com.</small></div><select id="eP">${opts.join("")}</select></div>
+    <div class="line"><div><b>Chrome profile</b><small>Sign in on Roblox in Chrome.</small></div><span class="row"><select id="eP">${opts}</select><button class="btn" id="eLogin">Save &amp; sign in</button></span></div>
     <div class="line"><div><b>Own private server</b><small>${c.hasLink ? "Saved \u2014 used instead of the main link." : "Not set \u2014 uses the main link."}</small></div>
-      <span class="row" style="max-width:52%"><input type="password" id="eL" placeholder="paste to set" autocomplete="off">${c.hasLink ? `<button class="btn" id="eClear">Remove</button>` : ""}</span></div>
+      <span class="row"><input type="password" id="eL" placeholder="Paste server link" autocomplete="off">${c.hasLink ? `<button class="btn" id="eClear">Remove</button>` : ""}</span></div>
     <div class="row foot" style="margin-top:16px"><button class="btn danger" id="eHide">${ico("hide")}Hide account</button><span class="grow"></span><button class="btn primary" id="eSave">Save</button></div>`;
   $("#eW").onclick = e => e.currentTarget.setAttribute("aria-checked", e.currentTarget.getAttribute("aria-checked") !== "true");
   let clear = false;
   if ($("#eClear")) $("#eClear").onclick = () => { clear = true; $("#eClear").textContent = "Will be removed"; $("#eClear").disabled = true; };
   $("#eHide").onclick = () => hideAccount(name);
-  $("#eSave").onclick = async () => {
+  $("#eLogin").onclick = () => save(true);
+  $("#eSave").onclick = () => save(false);
+  async function save(login) {
+    if (login && !$("#eP").value) return notice("Choose a Chrome profile first.", false);
     const r = await api.save_account(name, { watch: $("#eW").getAttribute("aria-checked") === "true", chrome: $("#eP").value, link: $("#eL").value, clearLink: clear });
-    notice(r.text, r.ok); if (r.ok) { $("#eL").value = ""; poll(true); fillAccountSettings(findAcc(name) || a); }
-  };
+    if (!r.ok) return notice(r.text, false);
+    if (acc === name && tab === "Settings") fillAccountSettings(findAcc(name) || a);
+    poll(true);
+    const result = login ? await api.action(name, "login") : r;
+    notice(result.text, result.ok);
+  }
 }
 
 /* ---------------- watchdog + settings */

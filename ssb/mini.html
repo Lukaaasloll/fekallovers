@@ -49,6 +49,7 @@ function row(a) {
   const url = a.userId && avatars[a.userId];
   const dot = a.state === "online" ? "mint" : a.state === "disconnected" ? "red" : "off";
   const st = a.state === "online" ? (a.farm ? `<small class="mint">Farming</small>` : `<small>Idle</small>`)
+    : a.pending ? "<small>Awaiting connection</small>"
     : a.state === "disconnected" ? `<small class="red">Disconnected · ${esc(ago(a.ageS || 0))}</small>` : `<small>Offline · ${esc(ago(a.ageS || 0))}</small>`;
   return `<button class="r" data-n="${esc(a.name)}" title="Open ${esc(a.name)}"><span class="pt">${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">` : `<span class="i">${esc(a.name[0].toUpperCase())}</span>`}<i class="dot ${dot}"></i></span>
     <span class="nm"><b>${esc(a.name)}</b>${st}</span><span class="h">${esc(a.honey)}</span></button>`;

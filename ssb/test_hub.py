@@ -1,5 +1,6 @@
 """Vesper Hub backend: bot identity, Roblox avatars, account state, chart data - with separate test data only
 (temporary bridge folder, fake bot user, no Discord, no Roblox, no network)."""
+import asyncio
 import json
 import sys
 import tempfile
@@ -20,6 +21,95 @@ ssb = ssb_app.ssb
 def user(uid, name, avatar_url, global_name=None):
     return SimpleNamespace(id=uid, name=name, global_name=global_name, display_name=global_name or name,
                            display_avatar=SimpleNamespace(url=avatar_url))
+
+
+class AccountLauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.api = ssb_app.Api()
+        self.cfg = {"accounts": {}, "hidden_accounts": []}
+        self.enterContext(patch.object(ssb.bot, "cfg", self.cfg))
+        for attr, path in (("CONFIG_PATH", self.root / "notify.json"), ("POLLENIX_BRIDGE", self.root),
+                           ("CHROME_DATA", self.root / "Chrome"), ("PROFILE_ROOT", self.root / "Dedicated")):
+            self.enterContext(patch.object(ssb, attr, path))
+        self.enterContext(patch.object(ssb_app.IDENTITY, "get", return_value={}))
+        self.enterContext(patch.object(ssb, "chrome_exe", return_value="chrome.exe"))
+        self.start = self.enterContext(patch.object(ssb.subprocess, "Popen"))
+
+    def add(self, name, profile="Vesper", link=""):
+        return self.api.add_account(name, {"chrome": profile, "link": link, "watch": True})
+
+    def test_two_dedicated_profiles_and_no_stored_credentials(self):
+        for name in ("Demo1", "Demo2"):
+            self.assertTrue(self.add(name)["ok"])
+            self.assertTrue(self.api.action(name, "login")["ok"])
+            args = self.start.call_args.args[0]
+            self.assertIn(f"--user-data-dir={ssb.PROFILE_ROOT / ('user-' + name.lower())}", args)
+            self.assertEqual(args[-1], "https://www.roblox.com/login")
+        self.assertNotEqual(self.start.call_args_list[0], self.start.call_args_list[1])
+        self.assertEqual(set(ssb.load_config()["accounts"]["Demo1"]), {"watch", "managed", "chrome_profile", "link"})
+        self.assertEqual(ssb.accounts(), [])
+        self.assertEqual([a["pending"] for a in self.api.state(-1)["accounts"]], [True, True])
+
+    def test_first_heartbeat_merges_and_prevents_relaunch(self):
+        self.assertTrue(self.add("demo")["ok"])
+        self.assertFalse(self.add("Demo")["ok"])
+        self.assertTrue(self.api.action("demo", "launch")["ok"])
+        self.assertEqual(self.start.call_args.args[0][-1], "https://www.roblox.com/games/1537690962")
+        (self.root / "heartbeat.json").write_text(json.dumps({"name": "Demo", "t": time.time()}))
+        rows = self.api.state(-1)["accounts"]
+        self.assertEqual([(a["name"], a["state"], a["chrome"]) for a in rows], [("Demo", "online", "Vesper")])
+        self.assertFalse(self.api.action("demo", "launch")["ok"])
+        self.start.assert_called_once()
+        self.api.action("Demo", "forget")
+        self.assertEqual(self.api.state(-1)["accounts"], [])
+        self.assertFalse(self.add("demo")["ok"])
+        self.api.unhide("Demo")
+        self.assertEqual(len(self.api.state(-1)["accounts"]), 1)
+
+    def test_existing_profile_server_priority_and_rejoin(self):
+        self.cfg["private_link"] = "https://www.roblox.com/share?code=main&type=Server"
+        own = "https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator?privateServerLinkCode=secret"
+        folder = ssb.CHROME_DATA / "Profile 1"
+        folder.mkdir(parents=True)
+        self.assertTrue(self.add("Demo", folder.name, own)["ok"])
+        self.assertFalse(self.add("Other", folder.name)["ok"])
+        self.assertTrue(self.api.action("demo", "launch")["ok"])
+        self.start.assert_called_once_with(["chrome.exe", "--profile-directory=Profile 1", own])
+        ok, text = asyncio.run(ssb.rejoin_account("DEMO", "test", announce=False))
+        self.assertTrue(ok)
+        self.assertNotIn("secret", text + str(self.api.state(-1)) + str(self.api.account("demo")))
+        self.assertEqual(self.start.call_args_list[0], self.start.call_args_list[1])
+        self.api.save_account("Demo", {"chrome": folder.name, "clearLink": True})
+        self.assertTrue(self.api.action("Demo", "launch")["ok"])
+        self.assertEqual(self.start.call_args.args[0][-1], self.cfg["private_link"])
+        folder.rmdir()
+        self.assertFalse(self.api.action("Demo", "launch")["ok"])
+        self.assertEqual(self.start.call_count, 3)
+
+    def test_invalid_destinations_do_not_launch_or_overwrite_saved_profile(self):
+        for username in ("../path", "A Name", "--profile", "", "user/name"):
+            self.assertFalse(self.add(username)["ok"])
+        self.assertFalse(self.add("Demo", "../profile")["ok"])
+        self.assertTrue(self.add("Demo")["ok"])
+        for bad in ("https://www.roblox.com.example.com/share?code=bad", "https://www.roblox.com@other.com/share?code=x",
+                    "https://www.roblox.com/share?code=x&type=Experience", "http://roblox.com/share?code=x",
+                    "file:///games/123?privateServerLinkCode=x", "https://[bad"):
+            self.cfg["private_link"] = bad
+            self.assertIsNone(ssb.launch_url(bad))
+            self.assertFalse(self.api.save_account("Demo", {"link": bad})["ok"])
+            self.assertFalse(self.api.action("Demo", "launch")["ok"])
+        self.assertEqual(self.api.account("Demo")["chrome"], "Vesper")
+        self.start.assert_not_called()
+
+    def test_failed_save_and_missing_chrome(self):
+        with patch.object(ssb.bot, "save", side_effect=OSError):
+            self.assertFalse(self.add("Demo")["ok"])
+        self.assertEqual(self.cfg["accounts"], {})
+        self.add("Demo")
+        with patch.object(ssb, "chrome_exe", return_value=None):
+            self.assertFalse(self.api.action("Demo", "login")["ok"])
+        self.start.assert_not_called()
 
 
 class IdentityTests(unittest.TestCase):

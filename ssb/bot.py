@@ -37,6 +37,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 import discord
 import mss
@@ -684,8 +685,17 @@ def account_names(max_age: float | None = None) -> list[str]:
     return [a["name"] for a in accounts() if max_age is None or a["age"] <= max_age]
 
 
+def account_key(name: str) -> str:
+    # A name typed before the first heartbeat may have different capitalization.
+    return next((key for key in bot.cfg.get("accounts", {}) if key.casefold() == name.casefold()), name)
+
+
+def account_settings(name: str) -> dict:
+    return bot.cfg.get("accounts", {}).get(account_key(name), {})
+
+
 def account_cfg(name: str) -> dict:
-    return bot.cfg.setdefault("accounts", {}).setdefault(name, {"watch": True, "chrome_profile": "", "link": ""})
+    return bot.cfg.setdefault("accounts", {}).setdefault(account_key(name), {"watch": True, "chrome_profile": "", "link": ""})
 
 
 def fmt_num(n) -> str:
@@ -923,6 +933,8 @@ def launch_url(link: str) -> str | None:
     link = (link or "").strip()
     if link.startswith("roblox://"):
         return link
+    if not server_link(link):
+        return None
     m = re.search(r"[?&]code=([^&\s]+)", link)
     if m and "share" in link:
         return f"roblox://navigation/share_links?code={m.group(1)}&type=Server"
@@ -999,23 +1011,82 @@ def chrome_exe() -> str | None:
     return next((os.path.expandvars(c) for c in CHROME_PATHS if os.path.isfile(os.path.expandvars(c))), None)
 
 
-async def rejoin_account(name: str, reason: str, announce: bool = True) -> tuple[bool, str]:
-    """Open the private server link in the Chrome profile signed in to this account: Roblox starts for that account
-    only, the other windows keep running (a frozen old window of the same account is kicked by Roblox)."""
-    c = bot.cfg.get("accounts", {}).get(name, {})
-    link = (c.get("link") or bot.cfg.get("private_link", "")).strip()
-    if not link.startswith("http"):
-        return False, "No private server link saved (/pollenix watchdog link:... or /pollenix account link:...)."
+DEDICATED = "Vesper"
+PROFILE_ROOT = Path(os.path.expandvars(r"%LOCALAPPDATA%\Vesper Hub\Chrome"))
+CHROME_DATA = Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data"))
+
+
+def server_link(link: str) -> bool:
+    """Only hand HTTPS Roblox server pages to a signed-in browser."""
+    try:
+        u = urlsplit(link)
+        if u.scheme != "https" or u.netloc.lower() not in ("www.roblox.com", "roblox.com"):
+            return False
+        query = parse_qs(u.query)
+        if u.path.rstrip("/") == "/share":
+            return bool(query.get("code")) and query.get("type", ["Server"]) == ["Server"]
+        return bool(re.match(r"^/games/\d+(?:/|$)", u.path) and query.get("privateServerLinkCode"))
+    except ValueError:
+        return False
+
+
+def profile_problem(name: str, profile: str) -> str:
+    if profile == DEDICATED:
+        if not re.fullmatch(r"[a-zA-Z0-9_]{3,20}", name):
+            return "Use the Roblox username, not the display name."
+        return ""
+    if not re.fullmatch(r"Default|Profile [0-9]+", profile):
+        return "Choose a Chrome profile in account settings."
+    for key, cfg in bot.cfg.get("accounts", {}).items():
+        if key.casefold() != name.casefold() and cfg.get("chrome_profile") == profile:
+            return f"{profile} is already assigned to {key}. Choose a separate profile."
+    return ""
+
+
+def open_roblox(name: str, action: str) -> tuple[bool, str]:
+    """Use Chrome's own session. Never import cookies or send credentials to the Hub."""
+    c = account_settings(name)
     prof = (c.get("chrome_profile") or "").strip()
+    # Keep the existing default Chrome fallback only for legacy Rejoin.
+    if prof or action != "rejoin":
+        problem = profile_problem(name, prof)
+        if problem:
+            return False, problem
     chrome = chrome_exe()
     if not chrome:
         return False, "Chrome not found."
-    args = [chrome] + ([f"--profile-directory={prof}"] if prof else []) + [link]
+    args = [chrome]
+    if prof == DEDICATED:
+        directory = PROFILE_ROOT / ("user-" + name.lower())
+        args += [f"--user-data-dir={directory}", "--no-first-run", "--no-default-browser-check"]
+    elif prof:
+        if not (CHROME_DATA / prof).is_dir():
+            return False, "Chrome profile missing. Choose another profile in account settings."
+        args.append(f"--profile-directory={prof}")
+    link = (c.get("link") or bot.cfg.get("private_link", "")).strip()
+    if action == "login":
+        url, page = "https://www.roblox.com/login", "Roblox sign-in"
+    elif action not in ("launch", "rejoin"):
+        return False, "Unknown account action."
+    elif link and server_link(link):
+        url, page = link, "Private server link"
+    elif link:
+        return False, "Save an HTTPS Roblox private server link first."
+    elif action == "launch":
+        url, page = f"https://www.roblox.com/games/{BSS_PLACE}", "Game page"
+    else:
+        return False, "No private server link saved."
     try:
-        subprocess.Popen(args)
-    except Exception as e:
-        return False, f"Couldn't start Chrome: {e}"
-    msg = f"Joining the private server for **{name}** (Chrome {prof or 'default profile'})."
+        subprocess.Popen([*args, url])
+    except OSError:
+        return False, "Couldn't start Chrome."
+    return True, f"{page} opened for {name}." + (" Click Play in Chrome." if page == "Game page" else "")
+
+
+async def rejoin_account(name: str, reason: str, announce: bool = True) -> tuple[bool, str]:
+    ok, msg = open_roblox(name, "rejoin")
+    if not ok:
+        return False, msg
     if announce:
         await bot.dm(f"🔄 **Watchdog:** {name} {reason} - {msg}")
     return True, msg
@@ -1035,7 +1106,7 @@ async def account_watch_loop():
             any_alive = any(account_alive(a, limit) for a in accs)
             for a in accs:
                 name = a["name"]
-                c = bot.cfg.get("accounts", {}).get(name, {})
+                c = account_settings(name)
                 st = state.setdefault(name, {"alive": False, "alerted": False, "tries": 0, "last": 0.0})
                 if account_alive(a, limit):
                     if st["alerted"]:
@@ -1204,7 +1275,7 @@ async def pollenix_accounts(interaction: discord.Interaction):
     for a in accs:
         state = "🟢 online" if a["age"] < 120 and not a.get("disconnected") else (
             "🟠 disconnected" if a.get("disconnected") else f"⚫ last seen {fmt_age(a['age'])} ago")
-        c = bot.cfg.get("accounts", {}).get(a["name"], {})
+        c = account_settings(a["name"])
         lines.append(f"**{a['name']}** — {state} · honey {fmt_num(a.get('honey'))} · farm {'on' if a.get('farm') else 'off'}"
                      f" · watchdog {'on' if c.get('watch', True) else 'off'}"
                      f"{' · Chrome ' + c['chrome_profile'] if c.get('chrome_profile') else ''}")
@@ -1225,7 +1296,7 @@ async def pollenix_account(interaction: discord.Interaction, name: str, watchdog
     if chrome_profile is not None:
         c["chrome_profile"] = chrome_profile.strip()
     if link is not None:
-        if link.strip() and not launch_url(link):
+        if link.strip() and not server_link(link):
             await interaction.response.send_message("⚠️ That doesn't look like a private server link.", ephemeral=True)
             return
         c["link"] = link.strip()
