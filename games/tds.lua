@@ -528,8 +528,11 @@ task.spawn(function()
     if not LOBBY then return end
     local io = {
         read = function(key) return invoke("Session", "Search", key) end,
+        -- The game's own inventory (InventoryView) fires Inventory:FireServer("Equip"/"Unequip", "Tower", name).
+        -- The old invoke("Inventory", "Execute", "Troops", action, {Name=...}) still returns ok but changes
+        -- nothing, so every swap ended in "Could not free a tower slot." (checked 20.12 on AbsoluteLucky)
         change = function(action,name)
-            return invoke("Inventory", "Execute", "Troops", action, {Name = name})
+            return pcall(function() Network.Channel("Inventory"):FireServer(action, "Tower", name) end)
         end,
         wait = task.wait,
     }
