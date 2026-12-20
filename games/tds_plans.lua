@@ -47,7 +47,9 @@ end
 -- difficulty, skipping and the map vote, equips its towers and plays its steps in the match. A strategy
 -- whose towers you don't own is skipped, not deleted. With none playable the goal's adaptive preset runs.
 --
--- skipFrom: skip every wave from this one on (nil = never skip); noSkip: waves never skipped.
+-- skipFrom: skip every wave from this one on (nil = never skip); noSkip: waves never skipped;
+-- skipWaves: only these waves are skipped. abilities: ability names (parts) the strategy uses all game.
+-- djTrack: { [wave] = "Purple" / "Red" / "Green" }. Extra steps: { w, "target", id, mode }, { w, "sellall" }.
 -- steps: { wave, "place", tower, id [, {at = "curve1"} | {near = id}] }  place a new tower named id on the
 --                                      planner's best spot, or as close as it can to the path's first bend /
 --                                      to an earlier tower of the strategy (how the guides describe the layout)
@@ -65,65 +67,79 @@ end
 
 P.strats = {}
 
--- GEMS 1 - Scout / Pyromancer / Engineer suicide run (tds.wiki/f/701784, Dec 2026): a level 1 Pyromancer
--- on the first curve, 8 level 2 Scouts round it one by one, 6 level 2 Engineers one by one before wave 17,
--- one level 2 Pyromancer, then nothing: the wave 21 balloon swarm ends it on ~22. Reported 69 gems / ~5 min.
+-- GEMS - "Gem Grind" by CrazRex (doc linked from youtube.com/watch?v=vF0opy8vLlk, Nov 2026, "works as of
+-- v2.17"): Hardcore on Wretched Front, autoskip on. 4 lv2 Farms > lv2 Boomerang > 6 more lv2 Farms (10) >
+-- 2 lv3 Boomerangs > 2 lv3 Freezers > Farms to lv3 > max Boomerangs > 5 lv2 Crook Bosses > Crook Bosses lv3.
+-- Once wave 29 is skipped: SELL EVERYTHING (the run ends, gems are paid per wave). 1.1k gems/h reported.
 do
-    local st = { { 0, "place", "Pyromancer", "p1", { at = "curve1" } }, { 0, "up", "p1", 1 } }
-    seq(st, 0, "place", "Scout", "s", 8, 2, { near = "p1" })
-    seq(st, 0, "place", "Engineer", "e", 6, 2, { near = "p1" })
-    st[#st + 1] = { 0, "place", "Pyromancer", "p2", { near = "p1" } }
-    st[#st + 1] = { 0, "up", "p2", 2 }
-    table.insert(P.strats, { key = "GemsSuicide22", goal = "Gems", title = "Scout / Pyro / Engineer to wave 22",
-        mode = "hardcore", towers = { "Scout", "Pyromancer", "Engineer" }, skipFrom = 1, after = "idle",
-        note = "~69 gems per run, ~5 min (reported)", steps = st })
+    local st = {}
+    seq(st, 0, "place", "Farm", "f", 4, 2)
+    st[#st + 1] = { 0, "place", "Boomerang", "b1" }
+    st[#st + 1] = { 0, "up", "b1", 2 }
+    for i = 5, 10 do st[#st + 1] = { 0, "place", "Farm", "f" .. i } st[#st + 1] = { 0, "up", "f" .. i, 2 } end
+    st[#st + 1] = { 0, "up", "b1", 3 }
+    st[#st + 1] = { 0, "place", "Boomerang", "b2" }
+    st[#st + 1] = { 0, "up", "b2", 3 }
+    seq(st, 0, "place", "Freezer", "z", 2, 3)
+    for i = 1, 10 do st[#st + 1] = { 0, "up", "f" .. i, 3 } end
+    st[#st + 1] = { 0, "up", "b1", 99 }
+    st[#st + 1] = { 0, "up", "b2", 99 }
+    seq(st, 0, "place", "Crook Boss", "c", 5, 2)
+    for i = 1, 5 do st[#st + 1] = { 0, "up", "c" .. i, 3 } end
+    st[#st + 1] = { 30, "sellall" }
+    table.insert(P.strats, { key = "GemGrindWF", goal = "Gems", title = "Gem Grind (Wretched Front)",
+        mode = "hardcore", maps = { "Wretched Front" }, towers = { "Farm", "Boomerang", "Freezer", "Crook Boss" },
+        skipFrom = 1, note = "~1.1k gems / hour (reported)", steps = st })
 end
 
--- GEMS 2 - Marissa's Solo Gem Grind (Farm economy into maxed Ace Pilots, ends on wave 41, 300+/h reported).
+-- COINS - "ASSASSIN Frost Melter" by @Lpea42 (doc linked from the same video): Frost (Survival) on Simplicity.
+-- Assassins lv2+ on Strongest, DJ purple track on 16, red on 28 / 30 / 33, skip wave 11 quickly, chain Call To
+-- Arms and spam APCs. ~5.9-6.7k coins/h without timescale (reported runs).
 do
     local st = {
-        { 0, "place", "Farm", "f1" }, { 0, "up", "f1", 1 }, { 0, "place", "Farm", "f2" }, { 0, "up", "f2", 1 },
-        { 0, "place", "Farm", "f3" }, { 0, "up", "f3", 1 },
-        { 5, "place", "Ace Pilot", "a1" }, { 5, "place", "Farm", "f4" }, { 5, "up", "f4", 1 },
-        { 6, "up", "a1", 1 }, { 6, "place", "Farm", "f5" }, { 6, "up", "f5", 1 },
-        { 7, "up", "f1", 2 }, { 7, "place", "Farm", "f6" },
-        { 8, "up", "f2", 2 }, { 8, "up", "f6", 1 }, { 9, "up", "f1", 3 },
-        { 10, "place", "Crook Boss", "cb" }, { 10, "up", "cb", 3 },
-        { 12, "up", "a1", 2 }, { 12, "up", "f3", 2 },
-        { 13, "up", "f2", 3 }, { 13, "up", "f4", 2 }, { 13, "place", "Farm", "f7" },
-        { 14, "up", "f3", 3 }, { 14, "up", "f5", 2 }, { 14, "up", "f7", 1 },
-        { 15, "up", "f4", 3 }, { 15, "up", "f5", 3 },
-        { 16, "place", "Pyromancer", "p1" }, { 16, "up", "p1", 2 }, { 16, "place", "Pyromancer", "p2" }, { 16, "up", "p2", 2 },
-        { 17, "up", "a1", 99 }, { 21, "place", "Commander", "c1" }, { 21, "up", "c1", 1 },
-        { 22, "place", "Ace Pilot", "a2" }, { 22, "up", "a2", 99 }, { 25, "up", "c1", 2 },
+        { 0, "place", "Assassin", "a1" }, { 0, "place", "Assassin", "a2" },
+        { 0, "up", "a1", 2 }, { 0, "target", "a1", "Strongest" }, { 0, "up", "a2", 2 }, { 0, "target", "a2", "Strongest" },
     }
-    seq(st, 27, "place", "Ace Pilot", "x", 8, 99)
-    table.insert(P.strats, { key = "GemsMarissa41", goal = "Gems", title = "Marissa's Farm / Ace Pilot to wave 41",
-        mode = "hardcore", towers = { "Farm", "Ace Pilot", "Crook Boss", "Pyromancer", "Commander" }, skipFrom = 1,
-        after = "idle", note = "300+ gems / hour (reported)", steps = st })
-end
-
--- COINS 1 - "Final Brain Cell" style Molten run (guides 2026: Molten, short maps Grass Isle / Pizza Party /
--- Toyboard, Farm economy, Shotgunner early, Commander + DJ buffs, Ranger as boss killer; ~17.5k/h with boosts).
--- The guides give the rules, not a wave list: these steps follow them; the planner covers what's left.
-do
-    local st = {
-        { 0, "place", "Shotgunner", "s1", { at = "curve1" } }, { 1, "place", "Farm", "f1" }, { 2, "up", "f1", 1 },
-        { 2, "place", "Farm", "f2" }, { 3, "up", "f2", 1 }, { 3, "place", "Shotgunner", "s2", { near = "s1" } },
-        { 4, "up", "s1", 2 }, { 4, "place", "Farm", "f3" }, { 5, "up", "f1", 2 }, { 5, "up", "f2", 2 },
-        { 6, "up", "f3", 2 }, { 7, "place", "DJ Booth", "dj" }, { 7, "up", "s2", 2 },
-        { 8, "up", "f1", 3 }, { 8, "up", "f2", 3 }, { 9, "place", "Commander", "c1" }, { 9, "up", "dj", 1 },
-        { 10, "place", "Ranger", "r1", { near = "s1" } }, { 11, "up", "r1", 2 }, { 11, "up", "f3", 3 },
-        { 12, "up", "c1", 2 }, { 12, "up", "dj", 2 }, { 13, "up", "r1", 3 },
-        { 15, "up", "r1", 4 }, { 15, "place", "Ranger", "r2", { near = "r1" } }, { 17, "up", "r2", 3 }, { 18, "up", "c1", 3 },
-        { 20, "up", "r1", 99 }, { 20, "up", "r2", 4 }, { 20, "up", "f1", 4 }, { 20, "up", "f2", 4 },
-        { 23, "up", "r2", 99 }, { 23, "place", "Ranger", "r3", { near = "r1" } }, { 24, "up", "r3", 99 }, { 26, "up", "c1", 99 },
-    }
-    table.insert(P.strats, { key = "CoinsMolten", goal = "Coins", title = "Molten farm rush (Final Brain Cell)",
-        mode = "survival", difficulty = "Molten", maps = { "Grass Isle", "Pizza Party", "Toyboard" },
-        -- the guides: build up first, skip "as soon as the button lights up" once the defense holds (~wave 20)
-        towers = { "Farm", "Shotgunner", "DJ Booth", "Commander", "Ranger" }, skipFrom = 20, after = "idle",
-        note = "up to ~17.5k coins / hour with boosts (reported)", steps = st })
+    for i = 3, 6 do
+        st[#st + 1] = { 0, "place", "Assassin", "a" .. i }
+        st[#st + 1] = { 0, "up", "a" .. i, 2 }
+        st[#st + 1] = { 0, "target", "a" .. i, "Strongest" }
+    end
+    st[#st + 1] = { 0, "place", "DJ Booth", "dj" }
+    seq(st, 0, "place", "Crook Boss", "c", 3, 2)
+    st[#st + 1] = { 0, "up", "dj", 3 }
+    st[#st + 1] = { 0, "place", "Commander", "m1" }
+    st[#st + 1] = { 0, "up", "m1", 2 }
+    for i = 1, 6 do st[#st + 1] = { 0, "up", "a" .. i, 3 } end
+    for i = 7, 8 do
+        st[#st + 1] = { 0, "place", "Assassin", "a" .. i }
+        st[#st + 1] = { 0, "up", "a" .. i, 3 }
+        st[#st + 1] = { 0, "target", "a" .. i, "Strongest" }
+    end
+    -- waves 21-29
+    for i = 4, 5 do st[#st + 1] = { 21, "place", "Crook Boss", "c" .. i } st[#st + 1] = { 21, "up", "c" .. i, 2 } end
+    for i = 2, 3 do st[#st + 1] = { 21, "place", "Commander", "m" .. i } st[#st + 1] = { 21, "up", "m" .. i, 2 } end
+    seq(st, 21, "place", "Turret", "t", 3, 2)
+    for i = 1, 3 do st[#st + 1] = { 21, "up", "t" .. i, 3 } end
+    st[#st + 1] = { 21, "up", "dj", 5 }
+    -- waves 30-40
+    for i = 1, 5 do st[#st + 1] = { 30, "up", "c" .. i, 3 } end
+    for i = 1, 3 do st[#st + 1] = { 30, "up", "t" .. i, 4 } end
+    for i = 1, 3 do st[#st + 1] = { 30, "up", "m" .. i, 99 } end
+    for i = 1, 5 do st[#st + 1] = { 30, "up", "c" .. i, 99 } end
+    for i = 1, 3 do st[#st + 1] = { 30, "up", "t" .. i, 99 } end
+    for i = 1, 8 do st[#st + 1] = { 30, "up", "a" .. i, 99 } end
+    for i = 9, 30 do
+        st[#st + 1] = { 30, "place", "Assassin", "a" .. i }
+        st[#st + 1] = { 30, "up", "a" .. i, 99 }
+        st[#st + 1] = { 30, "target", "a" .. i, "Strongest" }
+    end
+    table.insert(P.strats, { key = "FrostMelter", goal = "Coins", title = "Frost Melter (Simplicity)",
+        mode = "survival", difficulty = "Frost", maps = { "Simplicity" },
+        towers = { "Assassin", "DJ Booth", "Crook Boss", "Commander", "Turret" },
+        skipWaves = { 11 }, abilities = { "call", "apc" },
+        djTrack = { [16] = "Purple", [28] = "Red", [30] = "Red", [33] = "Red" },
+        note = "~6k coins / hour without timescale (reported)", steps = st })
 end
 
 function P.strat(key)
@@ -166,6 +182,10 @@ function P.stratActions(s)
                 near = opt.near and idx[opt.near], at = opt.at }
         elseif kind == "up" and idx[step[3]] then
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
+        elseif kind == "target" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "target", wave = w, idx = idx[step[3]], mode = step[4] }
+        elseif kind == "sellall" then
+            acts[#acts + 1] = { kind = "sellall", wave = w }
         end
     end
     return acts

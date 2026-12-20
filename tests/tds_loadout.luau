@@ -35,7 +35,7 @@ assert(table.concat(io.calls,",") == "Unequip Farm,Equip Scout")
 io = lobby({Scout={GoldenPerk=true}, Soldier=true, Militant={Owned=false}},{},2,{Scout=false})
 assert(io.run("Coins") == "Soldier")
 io = lobby({{Name="Scout"},{Name="Pyromancer"},{Name="Engineer"}},{"Engineer","Farm","Scout"},3)
-assert(io.run("Gems") == "Scout / Pyro / Engineer to wave 22: Scout / Pyromancer / Engineer")
+assert(io.run("Gems") == "Scout / Pyromancer / Engineer")
 assert(table.concat(io.calls,",") == "Unequip Farm,Equip Pyromancer")
 io = lobby({"Militant","Ace Pilot","Engineer"},{},2)
 assert(io.run("Gems") == "Militant / Ace Pilot")
@@ -67,16 +67,21 @@ assert(not plans.bar({Troops={"Scout","Scout"}}))
 assert(not plans.bar({Troops={["1"]="Scout",[1]="Militant"}}))
 print("TDS loadout passed: presets, replacements, slots, verification, rollback, cancellation")
 
--- scripted strategies: all towers owned -> its loadout; a missing tower -> the next one / the preset
+-- scripted strategies: all towers owned -> its loadout; a missing tower -> none (the preset runs)
 local plans2 = require("../games/tds_plans")
-local owned = {Farm=true, Shotgunner=true, ["DJ Booth"]=true, Commander=true, Ranger=true}
-assert(plans2.pickStrat("Coins", owned).key == "CoinsMolten")
-owned.Ranger = nil
+local owned = {Assassin=true, ["DJ Booth"]=true, ["Crook Boss"]=true, Commander=true, Turret=true}
+assert(plans2.pickStrat("Coins", owned).key == "FrostMelter")
+owned.Turret = nil
 assert(plans2.pickStrat("Coins", owned) == nil)
-assert(plans2.pickStrat("Gems", {Farm=true, ["Ace Pilot"]=true, ["Crook Boss"]=true, Pyromancer=true, Commander=true}).key == "GemsMarissa41")
-local acts = plans2.stratActions(plans2.strat("GemsSuicide22"))
-assert(acts[1].kind == "place" and acts[1].name == "Scout" or acts[1].name == "Pyromancer")
+assert(plans2.pickStrat("Gems", {Farm=true, Boomerang=true, Freezer=true, ["Crook Boss"]=true}).key == "GemGrindWF")
+assert(plans2.pickStrat("Gems", {Farm=true, Freezer=true, ["Crook Boss"]=true}) == nil)
+local acts = plans2.stratActions(plans2.strat("GemGrindWF"))
+assert(acts[1].kind == "place" and acts[1].name == "Farm" and acts[#acts].kind == "sellall" and acts[#acts].wave == 30)
+local fm = plans2.stratActions(plans2.strat("FrostMelter"))
+local targets = 0
+for _, a in ipairs(fm) do if a.kind == "target" then targets += 1 end end
+assert(targets >= 8)
 local f = {}
-plans2.applyStrat(f, plans2.strat("CoinsMolten"))
-assert(f.joinMode == "survival" and f.difficulty == "Molten" and f.autoDifficulty and f.autoSkip and f.strat == "CoinsMolten")
+plans2.applyStrat(f, plans2.strat("FrostMelter"))
+assert(f.joinMode == "survival" and f.difficulty == "Frost" and f.autoDifficulty and f.strat == "FrostMelter")
 print("TDS strategies passed")

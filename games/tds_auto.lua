@@ -807,7 +807,7 @@ function Auto:afterPlaced(t)
                 self:setStatus(t.name .. ": golden stats detected")
             end
         end
-        self:setTargeting(t)
+        if not self.strat then self:setTargeting(t) end   -- a strategy sets targeting in its own steps
     end)
 end
 
@@ -826,7 +826,7 @@ end
 -- use tower abilities that need no aiming, whenever enemies are on the map
 local TowerReplicatorMod, loadingReplicator
 local ABILITY_SKIP = { "toggle", "reposition", "fps", "equip", "patrol", "hologram" }
-function Auto:useAbilities()
+function Auto:useAbilities(only)
     if (self.enemyCount or 0) == 0 then return end
     -- The replicator waits for effect assets. Never stall the UI or the main
     -- strategy loop while loading it, and skip abilities until targeting is known.
@@ -848,6 +848,11 @@ function Auto:useAbilities()
             for _, ab in ipairs(st.abilities) do
                 local skip = false
                 for _, word in ipairs(ABILITY_SKIP) do if tostring(ab.name):lower():find(word) then skip = true end end
+                if only then
+                    local listed = false
+                    for _, word in ipairs(only) do if tostring(ab.name):lower():find(word, 1, true) then listed = true end end
+                    skip = not listed
+                end
                 if not skip and (t.level or 0) >= ab.level and now - (t.abilityUsed[ab.name] or -1e9) > ab.cooldown + 1 then
                     -- abilities that make the game ask for a target are left to the player
                     local needsAim = false
@@ -1277,6 +1282,22 @@ function Auto:replayStep()
             a.needCash = nil
         end
         return true
+    elseif a.kind == "target" then
+        local t = self.planMap[a.idx]
+        if t and t.model and t.model.Parent and t.target ~= a.mode then
+            local ok = self.invoke("Troops", "Target", "Set", { Troop = t.model, Target = a.mode })
+            if ok ~= nil then t.target = a.mode end
+        end
+        self.planIndex = self.planIndex + 1
+        return true
+    elseif a.kind == "sellall" then
+        -- the strategy ends the run here (gem grind: everything sold once wave 29 is skipped)
+        for _, t in ipairs(self.towers) do
+            if t.model and t.model.Parent then pcall(self.invoke, "Troops", "Sell", { Troop = t.model }) task.wait(0.05) end
+        end
+        self:setStatus(("Wave %d — %s: everything sold, the run ends here"):format(w, self.strat and self.strat.title or ""))
+        self.planIndex = self.planIndex + 1
+        return true
     elseif a.kind == "sell" then
         local t = self.planMap[a.idx]
         if t and t.model and t.model.Parent then self.invoke("Troops", "Sell", { Troop = t.model }) end
@@ -1309,7 +1330,11 @@ function Auto:step()
     if not self.strat then
         pcall(function() self:useAbilities() end)
         pcall(function() self:sellFarms() end)
+    elseif self.strat.abilities then
+        -- only the abilities the strategy says to use (Frost Melter: chain Call To Arms, spam APCs)
+        pcall(function() self:useAbilities(self.strat.abilities) end)
     end
+    if self.strat and self.strat.djTrack then pcall(function() self:djTrackStep() end) end
     local okMove, errMove = pcall(function() self:bossReposition() end)
     if not okMove then self:setStatus("Boss move error: " .. tostring(errMove)) end
     if self.stratIdle then
