@@ -415,9 +415,10 @@ task.spawn(function()
     end
 end)
 
--- "Ready? 0/1 Required" before wave 1 (after the map vote, every queue incl. Hardcore): the game's own
--- button calls Difficulty:InvokeServer("Ready"). It used to be pressed only by the Survival difficulty vote
--- above, so Hardcore matches sat on the Ready screen (20.12). Pressed with "Auto ready", until the game starts.
+-- "Ready? 0/1 Required" before wave 1 (after the map vote, every queue incl. Hardcore) is the vote prompt
+-- ReactOverridesVote: its button is Voting:InvokeServer("Skip") (Universal.Views.Vote), checked 20.12 - the
+-- count went 0/1 -> 1/1. Difficulty "Ready" is sent too for the difficulty screen. Before this only the
+-- Survival difficulty vote pressed anything, so Hardcore matches sat on the Ready screen.
 task.spawn(function()
     if LOBBY then return end
     -- the Survival difficulty vote (above) goes first, so Ready doesn't lock in the default difficulty
@@ -427,6 +428,7 @@ task.spawn(function()
             and not GameState.GameOver and workspace:GetAttribute("MapLoaded") and os.clock() - lastPress > 4 then
             lastPress = os.clock()
             invoke("Difficulty", "Ready")
+            invoke("Voting", "Skip")
         end
         if GameState and GameState.GameStarted then break end
         task.wait(1)
