@@ -1,4 +1,17 @@
 local plans=require("../games/tds_plans")
+local function gui(name, enabled)
+    local screen={Name=name,Enabled=enabled,IsA=function(_,kind) return kind=="ScreenGui" end}
+    return {GetChildren=function() return {screen} end}
+end
+assert(not plans.hudReady(nil,false))
+for _,name in ipairs({"VersionInfo","LoadingScreen","PollenixTDS","ReactLobbyHud"}) do
+    assert(not plans.hudReady(gui(name,true),false))
+end
+assert(plans.hudReady(gui("ReactLobbyHud",true),true))
+assert(not plans.hudReady(gui("ReactUniversalHotbar",true),true))
+assert(not plans.hudReady(gui("ReactUniversalHotbar",false),false))
+assert(plans.hudReady(gui("ReactUniversalHotbar",true),false))
+assert(plans.hudReady(gui("ReactGameMapVoting",true),false))
 local factory=require("../games/tds_auto")
 local cfg={webhook="unchanged",autoClaim=false,maxSpeed=false}
 plans.apply(cfg,"Coins")

@@ -1,5 +1,21 @@
 -- Vesper TDS. These are starting settings, not imported macros or guaranteed rewards.
 local P = {}
+
+-- Roblox can finish loading the place well before TDS mounts its interface.
+-- Match voting can precede both the hotbar contents and the map geometry.
+function P.hudReady(gui, lobby)
+    if not gui then return false end
+    for _,screen in ipairs(gui:GetChildren()) do
+        local name = screen.Name
+        if screen:IsA("ScreenGui") and screen.Enabled and
+            ((lobby and name == "ReactLobbyHud") or
+             (not lobby and (name == "ReactUniversalHotbar" or name:match("^ReactGame")))) then
+            return true
+        end
+    end
+    return false
+end
+
 P.list = {
     { key="Coins", title="Coins", mode="Easy", map="Dead Ahead", opening=2,
       towers="Militant", hint="Prefer Dead Ahead. Add modifiers manually if unlocked.",

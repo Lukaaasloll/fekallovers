@@ -37,6 +37,32 @@ env.PollenixTDS = T
 local function conn(c) T.conns[#T.conns + 1] = c return c end
 local function alive() return T.running and env.PollenixTDS == T end
 
+-- Keep the next teleport available even if this client fails to mount its HUD.
+pcall(function()
+    local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
+end)
+
+-- Do not initialize game modules, recording or automation during the native
+-- loading sequence. A replacement loader cancels this wait via alive().
+function T.stop() T.running = false end
+do
+    local started, notified = os.clock(), false
+    while alive() and not Plans.hudReady(plr:FindFirstChildOfClass("PlayerGui"), LOBBY) do
+        if not notified and os.clock() - started >= 20 then
+            notified = true
+            warn("[Vesper TDS] Waiting for the native HUD. Automation is paused.")
+            pcall(function()
+                game:GetService("StarterGui"):SetCore("SendNotification", {
+                    Title = "Vesper", Text = "Waiting for the TDS interface. Automation is paused.", Duration = 8,
+                })
+            end)
+        end
+        task.wait(notified and 1 or 0.25)
+    end
+    if not alive() then return end
+end
+
 ---------------------------------------------------------------- settings (persist across matches)
 local DIR = "Pollenix_tds"
 pcall(function() if not isfolder(DIR) then makefolder(DIR) end end)
@@ -228,35 +254,42 @@ local function bindPlacedTower(idx, pos)
 end
 
 local oldNamecall
-oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-    if REC.on and self == RF and getnamecallmethod() == "InvokeServer" and not checkcaller() then
-        local channel, action = ...
-        if channel == "Troops" then
-            local args = { select(2, ...) }
-            pcall(function()
-                local step = { wave = wave(), t = math.floor((os.clock() - REC.t0) * 10) / 10, cash = cash() }
-                if action == "Place" then
-                    REC.nextIdx = REC.nextIdx + 1
-                    step.idx = REC.nextIdx
-                    local info = args[2]
-                    if type(info) == "table" and typeof(info.Position) == "Vector3" then
-                        local pos, idx = info.Position, REC.nextIdx
-                        task.spawn(bindPlacedTower, idx, pos)
+local function installRecorder()
+    if oldNamecall then return end
+    oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+        if REC.on and self == RF and getnamecallmethod() == "InvokeServer" and not checkcaller() then
+            local channel, action = ...
+            if channel == "Troops" then
+                local args = { select(2, ...) }
+                pcall(function()
+                    local step = { wave = wave(), t = math.floor((os.clock() - REC.t0) * 10) / 10, cash = cash() }
+                    if action == "Place" then
+                        REC.nextIdx = REC.nextIdx + 1
+                        step.idx = REC.nextIdx
+                        local info = args[2]
+                        if type(info) == "table" and typeof(info.Position) == "Vector3" then
+                            local pos, idx = info.Position, REC.nextIdx
+                            task.spawn(bindPlacedTower, idx, pos)
+                        end
                     end
-                end
-                step.args = ser(args)
-                step.args.__array = #args
-                REC.steps[#REC.steps + 1] = step
-                status = ("Recording — %d actions (last: %s, wave %d)"):format(#REC.steps, tostring(action), step.wave)
-            end)
+                    step.args = ser(args)
+                    step.args.__array = #args
+                    REC.steps[#REC.steps + 1] = step
+                    status = ("Recording — %d actions (last: %s, wave %d)"):format(#REC.steps, tostring(action), step.wave)
+                end)
+            end
         end
-    end
-    return oldNamecall(self, ...)
-end))
+        return oldNamecall(self, ...)
+    end))
+end
 
 local function stratFile(name) return DIR .. "/" .. name:gsub("[^%w%-_ ]", "") .. ".json" end
 
 local function startRecording()
+    if not pcall(installRecorder) then
+        status = "Recording is unavailable in this session."
+        return
+    end
     REC.on, REC.steps, REC.nextIdx, REC.t0 = true, {}, 0, os.clock()
     towerIndex = {}
     status = "Recording — play normally, every tower action is saved"
@@ -659,12 +692,6 @@ task.spawn(function()
     end
 end)
 
--- reload after teleport (new match / lobby)
-pcall(function()
-    local q = queue_on_teleport or (syn and syn.queue_on_teleport)
-    if q then q('loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()') end
-end)
-
 conn(plr.Idled:Connect(function()
     if not F.antiAfk then return end
     local VU = game:GetService("VirtualUser")
@@ -738,7 +765,7 @@ local function record(b)
     else
         if bot or PLAY.on then stopFarm() end
         startRecording()
-        b.Text="Stop recording and save"
+        if REC.on then b.Text="Stop recording and save" end
     end
 end
 local function play()
