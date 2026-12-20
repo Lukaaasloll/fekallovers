@@ -415,6 +415,24 @@ task.spawn(function()
     end
 end)
 
+-- "Ready? 0/1 Required" before wave 1 (after the map vote, every queue incl. Hardcore): the game's own
+-- button calls Difficulty:InvokeServer("Ready"). It used to be pressed only by the Survival difficulty vote
+-- above, so Hardcore matches sat on the Ready screen (20.12). Pressed with "Auto ready", until the game starts.
+task.spawn(function()
+    if LOBBY then return end
+    -- the Survival difficulty vote (above) goes first, so Ready doesn't lock in the default difficulty
+    local lastPress = (F.autoDifficulty and F.joinMode == "survival") and os.clock() + 2 or -1e9
+    while alive() do
+        if F.autoReady and GameState and not GameState.GameStarted and not GameState.VotingForMap
+            and not GameState.GameOver and workspace:GetAttribute("MapLoaded") and os.clock() - lastPress > 4 then
+            lastPress = os.clock()
+            invoke("Difficulty", "Ready")
+        end
+        if GameState and GameState.GameStarted then break end
+        task.wait(1)
+    end
+end)
+
 -- auto skip
 task.spawn(function()
     while alive() do

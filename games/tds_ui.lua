@@ -275,7 +275,7 @@ end
     group("LOBBY")
     toggle("Auto join solo","autoJoin")
     choice("Queue","joinMode",{"survival","hardcore"})
-    toggle("Auto ready on map vote","autoReady")
+    toggle("Auto ready (map vote and match start)","autoReady")
     tab("Match",3)
     group("WAVES")
     toggle("Auto vote difficulty","autoDifficulty")
