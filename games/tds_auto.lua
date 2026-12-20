@@ -677,6 +677,15 @@ function Auto:place(name)
                 end
                 if not model then task.wait(0.15) end
             end
+            -- the server can still take a placement back (Hardcore price above our estimate: a Pyromancer
+            -- "placed" on the first curve was gone a moment later, 20.12) - only a model that stays counts
+            if model then
+                task.wait(0.5)
+                if not model.Parent then
+                    self.lastError = self.lastError or "placement was taken back"
+                    return false
+                end
+            end
             if model then
                 pos = confirmedPosition(model, pos)
                 if not self.kindFor[name] then self.kindFor[name] = r.sp.kind end
@@ -1192,7 +1201,9 @@ function Auto:replayStep()
                     return true
                 end
                 a.fails = (a.fails or 0) + 1
-                if a.fails < 4 then return true end    -- a failed spot / lag: try again (next spot)
+                -- unknown refusal: could be the price as well - save a bit more before the next try
+                a.needCash = math.floor(math.max(a.needCash or 0, price) * 1.15 + 0.5)
+                if a.fails < 6 then return true end    -- a failed spot / lag: try again (next spot)
             end
             if placed then self.planMap[a.idx] = self.towers[#self.towers] end
             self.planIndex = self.planIndex + 1
