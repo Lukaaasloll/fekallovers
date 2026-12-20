@@ -243,11 +243,12 @@ end
     local borders={}
     local details=rect(page,0,y+90,width,81,panel,10)
     local loadout=text(details,14,6,516,23,"",13,ink,true)
+    local confirmed, confirmedGoal
     local hint=wrap(text(details,14,28,516,46,"",13,muted))
     local function preview(p)
         selected=p
         for key,b in pairs(borders) do b.Transparency=key==p.key and 0 or 1 end
-        loadout.Text=p.towers
+        loadout.Text=confirmedGoal==p.key and confirmed or p.towers
         hint.Text=p.hint
     end
     for i,p in ipairs(a.plans.list) do
@@ -312,6 +313,10 @@ end
     local window={gui=gui}
     function window:refresh(data)
         for _,fn in ipairs(redraw) do fn() end
+        if confirmed~=data.lineup or confirmedGoal~=f.goal then
+            confirmed,confirmedGoal=data.lineup,f.goal
+            preview(selected)
+        end
         phase.Text=data.phase
         status.Text=data.status
         recordStatus.Text=data.status

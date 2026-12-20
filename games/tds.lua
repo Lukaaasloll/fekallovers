@@ -26,6 +26,10 @@ local LOBBY = game.PlaceId == 3260590327
 
 local UI = loadstring(game:HttpGet(BASE .. "games/tds_ui.lua"), "=tds_ui")()
 local Plans = loadstring(game:HttpGet(BASE .. "games/tds_plans.lua"), "=tds_plans")()
+local Loadout
+if LOBBY then
+    pcall(function() Loadout = loadstring(game:HttpGet(BASE .. "games/tds_loadout.lua"), "=tds_loadout")()(Plans) end)
+end
 local Auto -- automatic strategy module, loaded further down
 
 local T = { running = true, conns = {} }
@@ -197,6 +201,11 @@ end
 ---------------------------------------------------------------- recorder
 local REC = { on = false, steps = {}, nextIdx = 0, t0 = 0 }
 local status = "Select a goal to start a solo run."
+local revision, lineup = 0, nil
+local function resetLineup()
+    revision += 1
+    lineup = nil
+end
 
 local function bindPlacedTower(idx, pos)
     -- the server returns the model to the game; we find it ourselves: the new tower nearest to the placement
@@ -430,7 +439,7 @@ task.spawn(function()
                 if #options > 0 then
                     local bestOpt, bestScore
                     if Auto and F.source == "Auto" then
-                        local myLoadout = Auto.equipped and Auto.equipped(invoke) or {}
+                        local myLoadout = Auto.equipped and Auto.equipped(invoke,F.goal) or {}
                         for _, o in ipairs(options) do
                             local data = Auto.loadLearn(o.map, Plans.difficulty(F), myLoadout)
                             for _, r in ipairs(data.runs) do
@@ -480,22 +489,61 @@ task.spawn(function()
     end
 end)
 
--- lobby: start a solo match
+-- One worker serializes inventory changes and queue entry. A new selection,
+-- including another press of Start on the same card, invalidates a pending run.
 task.spawn(function()
     if not LOBBY then return end
+    local io = {
+        read = function(key) return invoke("Session", "Search", key) end,
+        change = function(action,name)
+            return invoke("Inventory", "Execute", "Troops", action, {Name = name})
+        end,
+        wait = task.wait,
+    }
     task.wait(6)
+    local attempted, retryAt = nil, 0
     while alive() do
-        if F.autoJoin and F.goal ~= "Event" then
-            local ok, a, b = pcall(function()
-                local MC = require(RS.Client.Interfaces.LegacyInterface.Controllers.MatchmakingController)
-                pcall(function() MC:init() end)
-                local Store = require(RS.Client.Interfaces.Stores.Lobby.MatchmakingStore)
-                if not Store.getIsInParty() then MC:createParty(true) end
-                pcall(function() MC:setCount(1) end)
-                return MC:startMatchmaking(F.joinMode, 1)
-            end)
-            status = ok and (a and ("Matchmaking: " .. F.joinMode .. " solo...") or ("Matchmaking failed: " .. tostring(b))) or ("Matchmaking error: " .. tostring(a))
-            task.wait(20)
+        local token, goal, source, mode = revision, F.goal, F.source, F.joinMode
+        local function current()
+            return alive() and revision == token and F.goal == goal and F.source == source and F.joinMode == mode
+        end
+        local join = F.autoJoin and goal ~= "Event"
+        local preset = source == "Auto" and Plans.get(goal)
+        if attempted ~= token then retryAt = 0 end
+        if os.clock() >= retryAt and (join or (preset and attempted ~= token)) then
+            attempted = token
+            if preset then
+                status, lineup = "Checking tower loadout...", nil
+                local ok, label, err = pcall(function()
+                    if not Loadout or not Auto then return nil, "Strategy unavailable." end
+                    return Loadout.prepare(preset, io, current)
+                end)
+                if current() then
+                    if ok and label then
+                        lineup = label
+                        status = goal == "Event" and "Ready. Enter Krampus Frosthold solo." or "Loadout ready."
+                    else
+                        status = (ok and err or "Loadout check failed.") .. " Check inventory and press Start again."
+                        retryAt = math.huge
+                    end
+                end
+            end
+            if current() and join and F.autoJoin and (not preset or lineup) then
+                local ok, a, b = pcall(function()
+                    local MC = require(RS.Client.Interfaces.LegacyInterface.Controllers.MatchmakingController)
+                    pcall(function() MC:init() end)
+                    local Store = require(RS.Client.Interfaces.Stores.Lobby.MatchmakingStore)
+                    if not current() then return end
+                    if not Store.getIsInParty() then MC:createParty(true) end
+                    if not current() then return end
+                    pcall(function() MC:setCount(1) end)
+                    if current() and F.autoJoin then return MC:startMatchmaking(mode, 1) end
+                end)
+                if current() then
+                    status = ok and (a and ("Matchmaking: " .. mode .. " solo...") or ("Matchmaking failed: " .. tostring(b))) or ("Matchmaking error: " .. tostring(a))
+                    retryAt = os.clock() + 20
+                end
+            end
         end
         task.wait(1)
     end
@@ -654,6 +702,7 @@ end
 ---------------------------------------------------------------- menu
 local function change(key,value)
     F[key]=value
+    if key=="source" or key=="joinMode" or key=="difficulty" or key=="autoJoin" then resetLineup() end
     if key=="afterGame" and value=="New map" and F.goal~="Event" then
         F.autoJoin,F.autoReady=true,true
     end
@@ -668,13 +717,14 @@ end
 local function startFarm(goal)
     if REC.on then status="Save the recording before starting." return end
     if not Auto then status="Auto strategy unavailable" return end
+    resetLineup()
     Plans.apply(F,goal)
     saveSettings()
     startSource()
-    status=goal=="Event" and LOBBY and "Join Krampus Frosthold solo from the event lobby."
-        or (goal.." · "..(LOBBY and "Waiting for matchmaking" or "Starting on this map"))
+    status=LOBBY and "Checking tower loadout..." or "Using current towers. Loadout applies in the lobby."
 end
 local function stopFarm()
+    resetLineup()
     Plans.stop(F)
     saveSettings()
     startSource()
@@ -762,6 +812,7 @@ task.spawn(function()
         local session,c,g=sessionStats()
         local data={
             phase=LOBBY and "Lobby" or ("Wave %d   /   $%d"):format(wave(),cash()),
+            lineup=lineup,
             status=("%s   /   %s\n%s"):format(F.goal,F.source,status),
             session=session,coins=c,gems=g,results=("%d / %d"):format(S.wins,S.losses),
         }
@@ -775,7 +826,7 @@ task.spawn(function()
 end)
 
 -- strategy source at match start
-if LOBBY and F.goal=="Event" then status="Join Krampus Frosthold solo from the event lobby." end
+if LOBBY and F.source=="Auto" and Plans.get(F.goal) then status="Checking tower loadout..." end
 startSource()
 
 function T.stop()

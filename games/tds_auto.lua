@@ -146,16 +146,23 @@ local function towerStats(name)
 end
 Auto.applyVariant = applyVariant
 
-local function equippedTowers(invoke)
-    local names = {}
+local function equippedTowers(invoke, goal)
     local res = invoke("Session", "Search", "Equipped")
-    if type(res) == "table" and type(res.Troops) == "table" then
-        for _, n in ipairs(res.Troops) do if type(n) == "string" and n ~= "" then names[#names + 1] = n end end
+    local names, slots, index = Plans.bar(res)
+    if not names then return {}, {} end
+    local preset = Plans.get(goal)
+    if preset then
+        local picks = Plans.selectTowers(preset, index, Plans.activeGolden(res), slots)
+        -- Keep spare towers on the player's bar without diverting money from
+        -- a complete route. For incomplete lineups use all available defenses.
+        if picks and #picks == #preset.roles and (goal ~= "Coins" or picks[1] == "Militant") then
+            return picks, index
+        end
     end
-    return names
+    return names, index
 end
 
-function Auto.equipped(invoke) return equippedTowers(invoke) end
+Auto.equipped = equippedTowers
 
 ---------------------------------------------------------------- map geometry
 local function pathSamples()
@@ -268,7 +275,8 @@ function Auto:setStatus(t) self.status = t self.log(t) end
 function Auto:prepare()
     self.role = categories()
     self.loadout, self.stats = {}, {}
-    for _, n in ipairs(equippedTowers(self.invoke)) do
+    local equipped, indices = equippedTowers(self.invoke, self.goal)
+    for _, n in ipairs(equipped) do
         local st = towerStats(n)
         if st then
             st.role = (n == "Farm" or st.income > 0) and "Farm" or (st.spawner and "Spawner") or (self.role[n] or "Offense")
@@ -287,8 +295,8 @@ function Auto:prepare()
         local hb = plr.PlayerGui:FindFirstChild("ReactUniversalHotbar")
         local troops = hb and hb:FindFirstChild("troops", true)
         if troops then
-            for i, n in ipairs(self.loadout) do
-                local slot = troops:FindFirstChild(tostring(i))
+            for _, n in ipairs(self.loadout) do
+                local slot = troops:FindFirstChild(tostring(indices[n]))
                 local lbl = slot and slot:FindFirstChild("Cost", true)
                 local shown = lbl and tonumber((lbl.Text:gsub("[^%d]", "")))
                 local st = self.stats[n]

@@ -46,6 +46,12 @@ local env=setmetatable({
 },{__index=getfenv()})
 setfenv(factory,env)
 local Auto=factory(plans)
+local function equipped()
+    return {Troops={[1]="Farm",["3"]="Militant",[4]="Scout",[5]="Engineer"}}
+end
+local selected,indices=Auto.equipped(equipped,"Coins")
+assert(#selected==1 and selected[1]=="Militant" and indices.Militant==3)
+assert(#Auto.equipped(equipped,"Custom")==4 and #Auto.equipped(equipped,"Gems")==4)
 local actions={{kind="place",name="Scout",idx=1,x=1.211,y=1,z=3}}
 local fast={win=true,actions=actions,seconds=300,coins=800,hp=1}
 local slow={win=true,actions=actions,seconds=700,coins=900,hp=500}

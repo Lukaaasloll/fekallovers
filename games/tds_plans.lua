@@ -3,17 +3,81 @@ local P = {}
 P.list = {
     { key="Coins", title="Coins", mode="Easy", map="Dead Ahead", opening=2,
       towers="Militant", hint="Prefer Dead Ahead. Add modifiers manually if unlocked.",
+      roles={{"Militant", "Soldier", "Scout", "Crook Boss", "Shotgunner"}},
       priority={Militant=3, Soldier=1.5} },
     { key="Gems", title="Gems", mode="Hardcore", opening=3,
       towers="Scout  /  Pyromancer  /  Engineer", hint="Aim for wave 22+. Keep going while the base holds.",
+      roles={{"Scout", "Soldier", "Militant", "Crook Boss", "Shotgunner"},
+             {"Pyromancer", "Ace Pilot", "Demoman", "Mortar"},
+             {"Engineer", "Minigunner", "Militant", "Ranger", "Ace Pilot"}},
       priority={Scout=1.5, Pyromancer=2, Engineer=2.5} },
     { key="Event", title="Event", mode="Krampus Frosthold", opening=4,
       towers="Star Cannon  /  Crook Boss  /  Ace Pilot  /  Pyromancer  /  DJ",
       hint="Enter Krampus Frosthold solo from the event lobby. Choose difficulty there.",
+      roles={{"Crook Boss", "Soldier", "Scout", "Militant", "Shotgunner"},
+             {"Star Cannon", "Engineer", "Minigunner", "Ranger"},
+             {"Ace Pilot", "Pursuit", "Sniper", "Ranger"},
+             {"Pyromancer", "Demoman", "Mortar", "Rocketeer"},
+             {"DJ Booth", "Commander", "Medic"}},
       priority={["Star Cannon"]=2.5, ["Ace Pilot"]=2, Pyromancer=2, ["Crook Boss"]=1.5} },
 }
 function P.get(key)
     for _,p in ipairs(P.list) do if p.key == key then return p end end
+end
+
+-- Each row is one role. Keep the route's first choice, then prefer an active
+-- Golden perk among replacements. Never count the same tower twice.
+function P.selectTowers(p, owned, golden, slots)
+    local names, used = {}, {}
+    for i,role in ipairs(p.roles) do
+        if #names >= slots then break end
+        local pick
+        for j,name in ipairs(role) do
+            if owned[name] and not used[name] then
+                pick = pick or name
+                if j == 1 or golden[name] then pick = name break end
+            end
+        end
+        if pick then
+            table.insert(names, pick)
+            used[pick] = true
+        elseif i == 1 then
+            return nil, "No opening tower available."
+        end
+    end
+    return names
+end
+
+-- Preserve real slot indices even when the hotbar has gaps.
+function P.bar(data)
+    if type(data) ~= "table" or type(data.Troops) ~= "table" then return end
+    local slots = tonumber(data.TroopSlots or data.MaxTroops or 5)
+    if not slots or slots < 1 or slots > 5 or slots % 1 ~= 0 then return end
+    local names, index, seen = {}, {}, {}
+    for key,name in pairs(data.Troops) do
+        local slot = tonumber(key)
+        if not slot or slot < 1 or slot > slots or slot % 1 ~= 0 or seen[slot] then return end
+        seen[slot] = true
+        if name ~= false and name ~= "" then
+            if type(name) ~= "string" or index[name] then return end
+            index[name] = slot
+            table.insert(names, name)
+        end
+    end
+    table.sort(names, function(a,b) return index[a] < index[b] end)
+    return names, slots, index
+end
+
+function P.activeGolden(equipped, golden)
+    golden = golden or {}
+    if type(equipped.GoldenPerks) == "table" then
+        for k,v in pairs(equipped.GoldenPerks) do
+            if v == true then golden[k] = true
+            elseif v == false then golden[k] = nil
+            elseif type(v) == "string" then golden[v] = true end
+        end
+    end
+    return golden
 end
 
 function P.apply(f, key)

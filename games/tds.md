@@ -1,10 +1,26 @@
 # Vesper for Tower Defense Simulator
 
 Pick a card in **Overview** to preview a loadout, then press **Start solo farm**.
-This applies the queue, voting, skip, opening, learning and rematch settings. It uses
-the equipped towers. It does not equip towers, select paid modifiers or buy tickets.
+This applies the loadout, queue, voting, skip, opening, learning and rematch settings.
+Vesper does not buy towers, select paid modifiers or spend tickets.
 **Stop farm** switches off the strategy, lobby automation, wave skips and rematches.
 Use the semicolon key to hide or restore the window.
+
+## Smart loadout
+
+Starting a preset in the lobby checks the current player's inventory and tower bar.
+The first role is the opener. Each later role gets its preferred tower or an owned
+replacement, up to the available slots (five if the game omits the limit). Active
+Golden perks break ties between replacements. Vesper leaves perks and skins alone.
+Overview shows the chosen towers, with **G.** for a detected active Golden perk.
+
+Vesper keeps spare towers until a slot is needed. It checks each change against
+the equipped list before queuing. If an equip fails and the slot is still empty,
+it tries to put the displaced tower back. If a check fails, review the inventory
+and press **Start solo farm** again. Stopping leaves completed changes in place.
+For Event, wait for **Ready** and enter manually. Starting during a match uses
+the current towers until the next lobby. Custom and recorded strategies keep
+their own loadouts.
 
 ## Solo routes
 
@@ -12,7 +28,7 @@ Use the semicolon key to hide or restore the window.
 | --- | --- | --- |
 | Coins | Easy, Dead Ahead, Militant | The [community route](https://www.reddit.com/r/TowerDefenseSimulator/comments/1w2zp2w/tds_solo_coins/) is a starting point for the first vote. Previously won maps with a better measured rate take priority. Set any modifiers in game. |
 | Gems | Hardcore, Scout, Pyromancer and Engineer | [This wave 22 run](https://tds.wiki/f/701784) reports 69 gems in about five minutes at normal speed. Vesper keeps defending and can replay rewarding losses as well as wins. |
-| Event | Krampus Frosthold | Enter the event and choose the difficulty manually. The [December update](https://tds.wiki/w/V2.24.0) and [solo loadout report](https://tds.wiki/f/703238) informed this preset. The report uses Golden Crook Boss and Golden Pyromancer. The preset favors the corresponding equipped towers and does not change skins. |
+| Event | Krampus Frosthold | Choose the difficulty manually. The [December update](https://tds.wiki/w/V2.24.0) and [solo loadout report](https://tds.wiki/f/703238) informed this preset. The report uses Golden Crook Boss and Golden Pyromancer. The preset also accepts their regular versions. |
 
 These are adaptive presets. The planner uses its own placements and upgrades.
 For example, [WikiaColors' Easy modifier run](https://www.youtube.com/watch?v=lU2MH6EfcHM)
