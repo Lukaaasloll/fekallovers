@@ -6,6 +6,24 @@ Vesper does not buy towers, select paid modifiers or spend tickets.
 **Stop farm** switches off the strategy, lobby automation, wave skips and rematches.
 Use the semicolon key to hide or restore the window.
 
+## Strategies (one click)
+
+Press **Start solo farm** on Coins or Gems. Vesper picks the first strategy for that goal whose towers
+you all own, equips exactly those towers, sets the queue, difficulty and wave skipping, joins, votes the
+strategy's maps first and plays its steps (place / upgrade, in order, each when its wave and the money
+allow). A strategy whose towers you don't own stays in the list and is skipped. With none playable the
+goal's adaptive preset below runs.
+
+| Goal | Strategy | Towers | Queue | Ends |
+| --- | --- | --- | --- | --- |
+| Gems | Scout / Pyro / Engineer to wave 22 ([tds.wiki/f/701784](https://tds.wiki/f/701784)), ~69 gems / ~5 min reported | Scout, Pyromancer, Engineer | Hardcore, skip all | stops buying after the steps; the wave ~22 swarm ends it, then Play again |
+| Gems | Marissa's Solo Gem Grind (Farms into maxed Ace Pilots), 300+ / h reported | Farm, Ace Pilot, Crook Boss, Pyromancer, Commander | Hardcore, skip all | wave ~41 |
+| Coins | Molten farm rush ("Final Brain Cell" rules: Molten, short maps, Farm economy, Commander + DJ, Ranger) | Farm, Shotgunner, DJ Booth, Commander, Ranger | Survival Molten, maps Grass Isle / Pizza Party / Toyboard | the planner keeps defending after the steps |
+
+The Coins steps follow the guides' rules; the guides publish no wave-by-wave list. Towers go on the
+planner's best spots. A Coins run that starts leaking hands over to the adaptive planner.
+Strategies live in `games/tds_plans.lua` (`P.strats`).
+
 ## Smart loadout
 
 Starting a preset in the lobby checks the current player's inventory and tower bar.
