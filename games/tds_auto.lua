@@ -823,9 +823,25 @@ function Auto:setTargeting(t)
     if ok ~= nil then t.target = mode end
 end
 
--- DJ Booth track switching for strategies (djTrack = { [wave] = "Red" ... }) - filled in once the game's
--- call is known; until then a no-op
-function Auto:djTrackStep() end
+-- DJ Booth track for strategies: djTrack = { [wave] = "Purple" / "Green" / "Red" }, the latest entry at or
+-- before the current wave counts. The game's own upgrade panel sends
+-- Troops:InvokeServer("Option", "Set", { Troop = model, Name = "Track", Value = "Red" }) (checked 20.12);
+-- Red needs DJ level 2.
+function Auto:djTrackStep()
+    local w, best, want = wave(), -1, nil
+    for wv, track in pairs(self.strat.djTrack) do
+        if tonumber(wv) and tonumber(wv) <= w and tonumber(wv) > best then best, want = tonumber(wv), track end
+    end
+    if not want then return end
+    for _, t in ipairs(self.towers) do
+        if t.name == "DJ Booth" and t.model and t.model.Parent and t.track ~= want
+            and (want ~= "Red" or (t.level or 0) >= 2) and os.clock() - (t.trackTry or -1e9) > 3 then
+            t.trackTry = os.clock()
+            local ok = self.invoke("Troops", "Option", "Set", { Troop = t.model, Name = "Track", Value = want })
+            if ok ~= nil then t.track = want end
+        end
+    end
+end
 
 -- use tower abilities that need no aiming, whenever enemies are on the map
 local TowerReplicatorMod, loadingReplicator
