@@ -232,3 +232,11 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   territory ceiling. Re-entering from inside the field does not repeat the shrine trip.
 - Tunnel Bear follows a high line inside TunnelBearTunnel (root Y=25, ceiling Y=28.4 to 29.3).
   Add horizontal separation when the vertical distance alone is insufficient. Test with luau tests/bossflight.luau.
+
+## 20.-21.12 TDS strategies (games/tds*.lua)
+- Loadout equip/unequip uses Inventory:FireServer("Equip"/"Unequip", "Tower", name) (the old Execute/Troops call did nothing -> "Could not free a tower slot").
+- Match-start "Ready? 0/1 Required" = Voting:InvokeServer("Skip"); pressed with Auto ready (any queue).
+- Planner fix: single-path towers had no upgrade options ({ t.path } with nil = empty list).
+- "You need $N more" is a money message; placements must still exist 0.5 s later.
+- One-click strategies (games/tds_plans.lua P.strats): Gems = Gem Grind (Wretched Front, Hardcore, sell all on 30), Coins = Frost Melter (Simplicity, Frost). Picked when all towers are owned; sets queue/difficulty/skip; requeues when the map isn't offered; pure steps (no planner, no selling, abilities only from the strategy's list, DJ Track via Troops Option Set). Layouts saved per strategy+map in Pollenix_tds/learn/strat_*.json.
+- To do: verify Gem Grind positions on Wretched Front (top-down screenshot), calibrate Frost Melter on Simplicity, check whether Gem Grind (v2.17 doc) still works on the 30-wave Hardcore.
