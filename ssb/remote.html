@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12121D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vesper">
+<title>Vesper Remote</title>
+<style>
+  :root { --bg:#12121D; --card:#1B1B28; --card2:#232333; --line:#30303E; --text:#F5F4FF; --sub:#A19FB6;
+          --acc:#B49AFF; --acc2:#8F6FEA; --ok:#4ADE80; --bad:#F87171; --warn:#FBBF24; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size:20px; margin:0; letter-spacing:.2px }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:1.2px; color:var(--sub); margin:22px 4px 8px; font-weight:600 }
+  .top { display:flex; align-items:center; gap:10px; margin-bottom:4px }
+  .mark { width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,var(--acc),var(--acc2));
+          display:grid; place-items:center; font-weight:800; color:#12121D }
+  .sub { color:var(--sub); font-size:13px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:10px }
+  .row { display:flex; align-items:center; gap:10px }
+  .grow { flex:1; min-width:0 }
+  .name { font-weight:650; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--sub); flex:none }
+  .dot.online { background:var(--ok); box-shadow:0 0 0 4px rgba(74,222,128,.15) }
+  .dot.disconnected { background:var(--bad) }
+  .btns { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px }
+  .btns.two { grid-template-columns:repeat(2,1fr) }
+  button { font:inherit; font-weight:600; color:var(--text); background:var(--card2); border:1px solid var(--line);
+           border-radius:12px; padding:12px 8px; min-height:46px; cursor:pointer }
+  button:active { transform:scale(.97) }
+  button.acc { background:linear-gradient(135deg,var(--acc),var(--acc2)); color:#12121D; border:0 }
+  button.danger { color:var(--bad); border-color:rgba(248,113,113,.35) }
+  button.on { border-color:var(--ok); color:var(--ok) }
+  button:disabled { opacity:.45 }
+  .lab { font-size:11px; color:var(--sub); text-transform:uppercase; letter-spacing:1px; margin:12px 0 -4px }
+  img.screen { width:100%; border-radius:12px; display:block; background:#000; min-height:120px }
+  .toast { position:fixed; left:14px; right:14px; bottom:max(16px, env(safe-area-inset-bottom)); background:var(--card2);
+           border:1px solid var(--line); border-radius:14px; padding:12px 14px; transform:translateY(140%);
+           transition:transform .25s; box-shadow:0 10px 30px rgba(0,0,0,.4) }
+  .toast.show { transform:none }
+  .toast.bad { border-color:rgba(248,113,113,.5) }
+  input { width:100%; font:inherit; color:var(--text); background:var(--card2); border:1px solid var(--line);
+          border-radius:12px; padding:12px; margin:10px 0 }
+  .muted { color:var(--sub); font-size:13px }
+  .ev { font-size:13px; color:var(--sub); padding:6px 0; border-top:1px solid var(--line) }
+  .ev:first-child { border-top:0 }
+  code { font-size:12px; color:var(--acc) }
+  details summary { cursor:pointer; color:var(--sub); font-size:13px }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="mark">V</div>
+  <div class="grow"><h1>Vesper Remote</h1><div class="sub" id="pc">connecting…</div></div>
+  <button id="refresh" style="min-height:40px;padding:8px 12px">↻</button>
+</div>
+
+<div id="login" class="card" hidden>
+  <div class="name">Remote key</div>
+  <div class="muted">Scan the QR code in Vesper Hub → Settings → Phone remote, or paste the key.</div>
+  <input id="keyIn" autocomplete="off" placeholder="remote key">
+  <button class="acc" id="keySave" style="width:100%">Connect</button>
+</div>
+
+<div id="app" hidden>
+  <h2>Accounts</h2>
+  <div id="accounts"></div>
+
+  <h2>Screen</h2>
+  <div class="card">
+    <img class="screen" id="shot" alt="">
+    <div class="btns two">
+      <button id="shotBtn" class="acc">Screenshot</button>
+      <button id="liveBtn">Live: off</button>
+    </div>
+  </div>
+
+  <h2>PC</h2>
+  <div class="card">
+    <div class="btns">
+      <button data-pc="lock">Lock</button>
+      <button data-pc="sleep">Sleep</button>
+      <button data-pc="cancel">Cancel</button>
+      <button data-pc="restart" class="danger">Restart</button>
+      <button data-pc="shutdown" class="danger">Shut down</button>
+      <button id="hubRestart">Restart Hub</button>
+    </div>
+    <details style="margin-top:12px"><summary>Network cards (for Wake-on-LAN)</summary><div id="macs" class="muted"></div></details>
+  </div>
+
+  <h2>Recent</h2>
+  <div class="card" id="events"><div class="muted">—</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let key = "";
+  try { key = localStorage.getItem("vesperKey") || ""; } catch (e) {}
+  const m = location.hash.match(/k=([^&]+)/);
+  if (m) { key = decodeURIComponent(m[1]); try { localStorage.setItem("vesperKey", key); } catch (e) {} history.replaceState(null, "", location.pathname); }
+
+  let toastT;
+  function toast(text, bad) {
+    const t = $("#toast"); t.textContent = text; t.className = "toast show" + (bad ? " bad" : "");
+    clearTimeout(toastT); toastT = setTimeout(() => t.className = "toast", 3200);
+  }
+  async function call(method, path, body) {
+    const r = await fetch(path, { method, headers: { "X-Vesper-Key": key, "Content-Type": "application/json" },
+                                  body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { showLogin(); throw new Error("Wrong or missing key"); }
+    return r.json();
+  }
+  async function act(path, body, busyBtn) {
+    if (busyBtn) busyBtn.disabled = true;
+    try { const r = await call("POST", path, body); toast(r.text || (r.ok ? "Done" : "Failed"), !r.ok); setTimeout(load, 800); }
+    catch (e) { toast(e.message, true); }
+    finally { if (busyBtn) busyBtn.disabled = false; }
+  }
+  function showLogin() { $("#login").hidden = false; $("#app").hidden = true; }
+
+  function render(st) {
+    $("#pc").textContent = (st.pc || "PC") + " · bot " + (st.bot || "?");
+    const box = $("#accounts");
+    if (!st.accounts || !st.accounts.length) { box.innerHTML = '<div class="card muted">No accounts yet.</div>'; }
+    else box.innerHTML = st.accounts.map((a) => `
+      <div class="card" data-name="${esc(a.name)}">
+        <div class="row"><span class="dot ${esc(a.state)}"></span>
+          <div class="grow"><div class="name">${esc(a.name)}</div>
+          <div class="muted">${esc(a.state)} · ${esc(a.seen)}${a.honey && a.honey !== "—" ? " · 🍯 " + esc(a.honey) : ""}${a.bridge ? "" : " · bridge off"}</div></div></div>
+        <div class="lab">Bee Swarm</div>
+        <div class="btns two"><button data-a="farm" class="${a.farm ? "on" : ""}">${a.farm ? "Farm: on" : "Farm: off"}</button>
+          <button data-a="rejoin">Rejoin</button></div>
+        <div class="lab">Tower Defense</div>
+        <div class="btns"><button data-a="Gems" class="acc">Gems</button><button data-a="Coins" class="acc">Coins</button><button data-a="stop">Stop</button></div>
+        <div class="btns two"><button data-a="launch">Open Roblox</button><button data-a="shot">Screen</button></div>
+      </div>`).join("");
+    box.querySelectorAll("button[data-a]").forEach((b) => b.onclick = () => {
+      const name = b.closest("[data-name]").dataset.name, a = b.dataset.a;
+      if (a === "farm") act("/api/farm", { name, on: !b.classList.contains("on") }, b);
+      else if (a === "rejoin") act("/api/rejoin", { name }, b);
+      else if (a === "launch") act("/api/launch", { name }, b);
+      else if (a === "shot") shot();
+      else act("/api/tds", { name, goal: a }, b);
+    });
+    $("#macs").innerHTML = (st.macs || []).map((x) => `<div>${esc(x.name)}<br><code>${esc(x.mac)}</code></div>`).join("<br>") || "—";
+    const ev = st.events || [];
+    $("#events").innerHTML = ev.length ? ev.slice(0, 12).map((e) =>
+      `<div class="ev">${esc(new Date((e.t || 0) * 1000).toLocaleTimeString())} · <b>${esc(e.name || "")}</b> ${esc(e.text || e.kind || "")}</div>`).join("")
+      : '<div class="muted">Nothing yet.</div>';
+  }
+
+  async function load() {
+    if (!key) return showLogin();
+    try { const st = await call("GET", "/api/state"); $("#login").hidden = true; $("#app").hidden = false; render(st); }
+    catch (e) { $("#pc").textContent = "offline – " + e.message; }
+  }
+  function shot() {
+    const img = $("#shot"); img.src = "/api/screen?k=" + encodeURIComponent(key) + "&t=" + Date.now();
+  }
+  let live = null;
+  $("#liveBtn").onclick = () => {
+    if (live) { clearInterval(live); live = null; $("#liveBtn").textContent = "Live: off"; $("#liveBtn").classList.remove("on"); }
+    else { shot(); live = setInterval(shot, 3000); $("#liveBtn").textContent = "Live: on"; $("#liveBtn").classList.add("on"); }
+  };
+  $("#shotBtn").onclick = shot;
+  $("#refresh").onclick = load;
+  $("#keySave").onclick = () => { key = $("#keyIn").value.trim(); try { localStorage.setItem("vesperKey", key); } catch (e) {} load(); };
+  document.querySelectorAll("[data-pc]").forEach((b) => b.onclick = () => {
+    const a = b.dataset.pc;
+    const ask = { restart: "Restart the PC in 30 s?", shutdown: "Shut the PC down in 30 s?", sleep: "Put the PC to sleep?" }[a];
+    if (ask && !confirm(ask)) return;
+    act("/api/pc", { act: a }, b);
+  });
+  $("#hubRestart").onclick = (e) => { if (confirm("Restart Vesper Hub?")) act("/api/hub", { act: "restart" }, e.currentTarget); };
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 6000);
+})();
+</script>
+</body>
+</html>

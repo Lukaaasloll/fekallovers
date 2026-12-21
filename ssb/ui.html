@@ -828,6 +828,16 @@ function renderSettings(force) {
       <div class="line"><div><b>Mini view when minimised</b><small>The small always-on-top window instead of the taskbar.</small></div>${sw("sMini", s.miniOnMinimize !== false)}</div>
       <div class="line"><div><b>App folder</b><small class="ellipsis" style="max-width:420px">${esc(s.folder || "")}</small></div><button class="btn" id="openFolder">Open</button></div>
       <div class="line"><div><b>Version</b><small id="verInfo">\u2026</small></div><button class="btn" id="checkUpd">Check for updates</button></div></section>
+    <section class="panel"><div class="row"><span class="purple">${ico("gear")}</span><h2>Phone remote</h2></div>
+      <div class="line"><div><b>Control from the phone</b><small>Accounts, Bee Swarm / Tower Defense farm, screen and PC power on a phone page. Use it over Tailscale; the key in the link is the password.</small></div>${sw("sRemote", s.remoteOn)}</div>
+      <div class="line"><div><b>Port</b><small>8787 unless something else uses it.</small></div><input type="text" id="sRemotePort" value="${esc(s.remotePort || 8787)}" style="max-width:110px" autocomplete="off"></div>
+      ${s.remoteRunning ? `<div class="line" style="align-items:flex-start"><div><b>Open on the phone</b><small>Scan the code with the phone camera (Tailscale address first). Keep it private.</small>
+          ${(s.remoteUrls || []).map(u => `<small class="ellipsis" style="max-width:420px">${u.tailscale ? "Tailscale: " : "Home Wi-Fi: "}<code>${esc(u.url)}</code></small>`).join("")}</div>
+          ${s.remoteQr ? `<img src="${esc(s.remoteQr)}" alt="" style="width:150px;height:150px;border-radius:10px;background:#fff">` : ""}</div>
+        <div class="line"><div><b>New key</b><small>Makes every old link and phone stop working.</small></div><button class="btn" id="remoteKey">New key</button></div>`
+        : (s.remoteOn && s.remoteError ? `<div class="muted">${esc(s.remoteError)}</div>` : "")}
+      <div class="line" style="align-items:flex-start"><div><b>Wake-on-LAN</b><small>The MAC address to enter in the router / wake app.</small>
+        ${(s.macs || []).map(m => `<small>${esc(m.name)}: <code>${esc(m.mac)}</code></small>`).join("")}</div></div></section>
     <section class="panel"><div class="row"><span class="purple">${ico("eye")}</span><h2>Hidden accounts</h2></div>
       ${(S.hidden || []).map(n => `<div class="line"><b>${esc(n)}</b><button class="btn" data-unhide="${esc(n)}">Show again</button></div>`).join("") || `<div class="muted">None.</div>`}</section>
     <div class="row"><span class="grow"></span><button class="btn primary" id="saveSettings">Save settings</button></div></div>`;
@@ -836,10 +846,12 @@ function renderSettings(force) {
   $("#saveSettings").onclick = async () => {
     if (!SET) { notice("Settings didn't load - try again in a moment.", false); loadSettings(); return; }
     const r = await api.save_settings({ token: $("#sToken").value, owner: $("#sOwner").value, watchdog: s.watchdog, minutes: s.minutes,
-      statmonitor: on("sSM"), events: on("sEv"), autostart: on("sAuto"), miniOnMinimize: on("sMini") });
+      statmonitor: on("sSM"), events: on("sEv"), autostart: on("sAuto"), miniOnMinimize: on("sMini"),
+      remoteOn: on("sRemote"), remotePort: $("#sRemotePort").value });
     notice(r.text, r.ok); if (r.ok) { $("#sToken").value = ""; loadSettings(); }
   };
   $("#openFolder").onclick = () => api.open_folder();
+  if ($("#remoteKey")) $("#remoteKey").onclick = async () => { await api.remote_new_key(); notice("New remote key - scan the new code on the phone.", true); loadSettings(); };
   $("#checkUpd").onclick = () => checkUpdate(true);
   v.querySelectorAll("[data-unhide]").forEach(b => b.onclick = async () => { const r = await api.unhide(b.dataset.unhide); notice(r.text, r.ok); await poll(true); loadSettings(); });
   showVersion();
