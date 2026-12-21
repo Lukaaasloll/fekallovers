@@ -14,11 +14,15 @@ strategy's maps first and plays its steps (place / upgrade, in order, each when 
 allow). A strategy whose towers you don't own stays in the list and is skipped. With none playable the
 goal's adaptive preset below runs.
 
-| Goal | Strategy | Towers | Queue | Ends |
+| Goal | Strategy (source) | Towers | Queue / map | Ends |
 | --- | --- | --- | --- | --- |
-| Gems | Scout / Pyro / Engineer to wave 22 ([tds.wiki/f/701784](https://tds.wiki/f/701784)), ~69 gems / ~5 min reported | Scout, Pyromancer, Engineer | Hardcore, skip all | stops buying after the steps; the wave ~22 swarm ends it, then Play again |
-| Gems | Marissa's Solo Gem Grind (Farms into maxed Ace Pilots), 300+ / h reported | Farm, Ace Pilot, Crook Boss, Pyromancer, Commander | Hardcore, skip all | wave ~41 |
-| Coins | Molten farm rush ("Final Brain Cell" rules: Molten, short maps, Farm economy, Commander + DJ, Ranger) | Farm, Shotgunner, DJ Booth, Commander, Ranger | Survival Molten, maps Grass Isle / Pizza Party / Toyboard | the planner keeps defending after the steps |
+| Gems | Gem Grind - CrazRex, youtube.com/watch?v=vF0opy8vLlk (doc "works as of v2.17") | Farm, Boomerang, Freezer, Crook Boss | Hardcore, Wretched Front, skip every wave | sells everything on wave 30 (after 29 is skipped) |
+| Coins | ASSASSIN Frost Melter - @Lpea42, doc from the same video | Assassin, DJ Booth, Crook Boss, Commander, Turret | Survival Frost, Simplicity, skip only wave 11 | plays to the end; Assassins on Strongest, DJ purple 16 / red 28+, Call To Arms + APC |
+
+A one-map strategy leaves the intermission and queues again when its map isn't among the four offered.
+Gem Grind's Boomerang / Freezer / Crook Boss positions come from the doc's placement map, matched to
+the map's path from a top-down camera (approximate; a blocked spot falls back to the nearest valid
+one). Frost Melter's positions are not calibrated yet (needs a match on Simplicity).
 
 While a strategy runs nothing else decides: no selling, no boss moves, no abilities, no planner
 take-over; after its last step it spends nothing more. Towers go on the planner's best spot (or next

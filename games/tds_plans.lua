@@ -189,7 +189,7 @@ function P.stratActions(s)
             local opt = step[5] or {}
             acts[#acts + 1] = { kind = "place", wave = w, name = step[3], idx = n,
                 near = opt.near and idx[opt.near], at = opt.at,
-                x = opt.x, y = opt.x and (opt.y or 1.2), z = opt.z }
+                x = opt.x, y = opt.y, z = opt.z, fromDoc = opt.x ~= nil }
         elseif kind == "up" and idx[step[3]] then
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
         elseif kind == "target" and idx[step[3]] then

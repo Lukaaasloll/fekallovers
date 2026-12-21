@@ -1246,7 +1246,19 @@ function Auto:replayStep()
                 self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
             return true
         end
-        local pos = Vector3.new(a.x, a.y, a.z)
+        local pos = Vector3.new(a.x, a.y or 0, a.z)
+        if a.fromDoc then
+            -- a strategy's own x / z: put it on the ground / cliff surface at that spot (any map height)
+            local surfaces = {}
+            for _, n in ipairs({ "Ground", "Cliff" }) do local r = workspace:FindFirstChild(n) if r then surfaces[#surfaces + 1] = r end end
+            if #surfaces > 0 then
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Include
+                params.FilterDescendantsInstances = surfaces
+                local hit = workspace:Raycast(Vector3.new(a.x, 300, a.z), Vector3.new(0, -600, 0), params)
+                if hit then pos = hit.Position end
+            end
+        end
         self.shortBy = nil
         local t, pending = self:placeAt(a.name, pos)
         if not t and not pending and self.shortBy then
@@ -1270,12 +1282,19 @@ function Auto:replayStep()
             self.planMap[a.idx] = t
             self.actionsLog[#self.actionsLog + 1] = {kind="place", name=a.name, wave=w, idx=t.idx,
                 x=t.pos.X, y=t.pos.Y, z=t.pos.Z, surface=a.surface}
-        elseif not pending and self:place(a.name) then
-            self.planMap[a.idx] = self.towers[#self.towers]
-            placed = true
+        elseif not pending then
+            -- last resort: the planner's spot - for a strategy as close as possible to its own position
+            if plan.strat then self.nearPos = pos end
+            local okp, res = pcall(self.place, self, a.name)
+            self.nearPos = nil
+            if okp and res then
+                self.planMap[a.idx] = self.towers[#self.towers]
+                placed = true
+            end
         end
         self.planIndex = self.planIndex + 1
-        self:setStatus(("Wave %d — replaying best run (%d/%d): place %s %s"):format(w, self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
+        self:setStatus(("Wave %d — %s (%d/%d): place %s %s"):format(w, plan.strat and self.strat.title or "replaying best run",
+            self.planIndex - 1, #plan.actions, a.name, placed and "✓" or "skipped"))
         return true
     elseif a.kind == "upto" then
         -- scripted strategy: upgrade this tower until it is at a.level (99 = as far as it goes)
