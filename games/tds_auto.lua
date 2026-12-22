@@ -843,6 +843,23 @@ function Auto:djTrackStep()
     end
 end
 
+-- keep the strategy's Ace Pilots flying the way it says (Reversed attribute false = reverse flight)
+function Auto:reverseStep()
+    for idx, want in pairs(self.keepReversed) do
+        local t = self.planMap[idx]
+        local rep = t and t.model and t.model.Parent and t.model:FindFirstChild("TowerReplicator")
+        if rep then
+            local now = rep:GetAttribute("Reversed")
+            if now ~= nil and (now == false) ~= want and os.clock() - (t.revAt or -1e9) > 6 then
+                t.revAt = os.clock()
+                task.spawn(function()
+                    self.invoke("Troops", "Abilities", "Activate", { Name = "Toggle Reverse", Troop = t.model, Data = {} })
+                end)
+            end
+        end
+    end
+end
+
 -- use tower abilities that need no aiming, whenever enemies are on the map
 local TowerReplicatorMod, loadingReplicator
 local ABILITY_SKIP = { "toggle", "reposition", "fps", "equip", "patrol", "hologram" }
@@ -1344,15 +1361,11 @@ function Auto:replayStep()
     elseif a.kind == "reverse" then
         -- Ace Pilot "reverse flying": the tower's own ability "Toggle Reverse" (key F, lv 0, 5 s cooldown).
         -- A new Ace has the attribute Reversed = true and flies the normal way; one toggle sets it false and the
-        -- plane flies in reverse (checked 22.12 on AbsoluteLucky). Toggle until the attribute matches.
-        local t = self.planMap[a.idx]
-        if not (t and t.model and t.model.Parent) then return false end
-        local rep = t.model:FindFirstChild("TowerReplicator")
-        local now = rep and rep:GetAttribute("Reversed")
-        if (now == false) == (a.on ~= false) or (a.tries or 0) >= 4 then self.planIndex = self.planIndex + 1 return true end
-        if os.clock() - (a.at or -1e9) < 6 then return false end
-        a.tries, a.at = (a.tries or 0) + 1, os.clock()
-        self.invoke("Troops", "Abilities", "Activate", { Name = "Toggle Reverse", Troop = t.model, Data = {} })
+        -- plane flies in reverse (checked 22.12 on AbsoluteLucky). The attribute can read false for a moment
+        -- around an upgrade, so the tower is kept reversed for the rest of the match (reverseStep), not checked once.
+        self.keepReversed = self.keepReversed or {}
+        self.keepReversed[a.idx] = a.on ~= false
+        self.planIndex = self.planIndex + 1
         return true
     elseif a.kind == "option" then
         -- a tower option from the upgrade panel (Troops "Option" "Set", like the DJ track). The option's exact
@@ -1419,6 +1432,7 @@ function Auto:step()
         pcall(function() self:useAbilities(self.strat.abilities) end)
     end
     if self.strat and self.strat.djTrack then pcall(function() self:djTrackStep() end) end
+    if self.keepReversed then pcall(function() self:reverseStep() end) end
     local okMove, errMove = pcall(function() self:bossReposition() end)
     if not okMove then self:setStatus("Boss move error: " .. tostring(errMove)) end
     if self.stratIdle then
@@ -1586,7 +1600,7 @@ function Auto:choosePlan()
     local set = {}
     for _, n in ipairs(self.loadout) do set[n] = true end
     local best = Auto.bestRun(self.learn, set, self.goal)
-    self.plan, self.planIndex, self.planMap = nil, 1, {}
+    self.plan, self.planIndex, self.planMap, self.keepReversed = nil, 1, {}, nil
     self.replayAborted = nil
     self.actionsLog, self.placedCount = {}, 0
     local explore = self.learnMode == "Explore" or (self.learnMode ~= "Best only" and math.random() < 0.2)
