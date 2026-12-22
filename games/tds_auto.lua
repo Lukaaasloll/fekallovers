@@ -873,7 +873,19 @@ function Auto:useAbilities(only)
                     for _, word in ipairs(only) do if tostring(ab.name):lower():find(word, 1, true) then listed = true end end
                     skip = not listed
                 end
+                -- chained abilities (strategy "chain", e.g. Call To Arms): one tower at a time, spread over the cooldown
+                local chained = false
+                if self.strat and self.strat.chain then
+                    for _, word in ipairs(self.strat.chain) do if tostring(ab.name):lower():find(word, 1, true) then chained = true end end
+                end
+                if chained and not skip then
+                    self.chainAt = self.chainAt or {}
+                    local n = 0
+                    for _, o in ipairs(self.towers) do if o.name == t.name and (o.level or 0) >= ab.level then n += 1 end end
+                    if now - (self.chainAt[ab.name] or -1e9) < (ab.cooldown + 1) / math.max(1, n) then skip = true end
+                end
                 if not skip and (t.level or 0) >= ab.level and now - (t.abilityUsed[ab.name] or -1e9) > ab.cooldown + 1 then
+                    if chained then self.chainAt[ab.name] = now end
                     -- abilities that make the game ask for a target are left to the player
                     local needsAim = false
                     pcall(function()

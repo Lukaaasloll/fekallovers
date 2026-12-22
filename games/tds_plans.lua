@@ -126,6 +126,48 @@ do
         skipFrom = 1, note = "~2.3k gems / hour (reported, Nov 2026)", steps = st })
 end
 
+-- COINS - CARNAGE "Fallen | Level 50+" (doc docs.google.com/document/d/11LQ0D96qKSdHw1R9BVLJcWIcSN-5ptCPjZWNcsKdxuU,
+-- v1.1.0 for game 2.21.1, linked from CrazRex youtube.com/watch?v=JiugskCJdpY, 6.12.2026): Fallen on Simplicity,
+-- ~6.45k coins / hour. Skip all waves (not 35-37), Assassins Lv 2+ on Strongest, DJ green by default, purple on
+-- 16 and 19, red from 30; chain Call To Arms, use Drop the Beat. DPS slot: Accelerator (the doc ranks Juggernaut >
+-- Kingpin > Accelerator > Turret). Steps in the doc's order; placement: next to the first Assassin until the map
+-- is calibrated.
+do
+    local st = {}
+    st[#st + 1] = { 1, "place", "Assassin", "a1", { at = "curve1" } }
+    st[#st + 1] = { 1, "place", "Assassin", "a2", { near = "a1" } }
+    for i = 1, 2 do st[#st + 1] = { 1, "up", "a" .. i, 2 } st[#st + 1] = { 1, "target", "a" .. i, "Strongest" } end
+    for i = 3, 6 do
+        st[#st + 1] = { 1, "place", "Assassin", "a" .. i, { near = "a1" } }
+        st[#st + 1] = { 1, "up", "a" .. i, 2 } st[#st + 1] = { 1, "target", "a" .. i, "Strongest" }
+    end
+    st[#st + 1] = { 1, "place", "Commander", "c1", { near = "a1" } } st[#st + 1] = { 1, "up", "c1", 1 }
+    st[#st + 1] = { 1, "place", "DJ Booth", "dj", { near = "a1" } } st[#st + 1] = { 1, "up", "dj", 1 }
+    for i = 1, 6 do st[#st + 1] = { 1, "up", "a" .. i, 3 } end
+    st[#st + 1] = { 1, "up", "dj", 3 }
+    st[#st + 1] = { 1, "up", "c1", 2 }
+    for i = 1, 6 do st[#st + 1] = { 1, "up", "a" .. i, 99 } end
+    for i = 2, 3 do st[#st + 1] = { 1, "place", "Commander", "c" .. i, { near = "c1" } } st[#st + 1] = { 1, "up", "c" .. i, 2 } end
+    for i = 1, 5 do st[#st + 1] = { 1, "place", "Crook Boss", "cb" .. i, { near = "a1" } } st[#st + 1] = { 1, "up", "cb" .. i, 2 } end
+    st[#st + 1] = { 1, "up", "dj", 4 }
+    for i = 1, 3 do st[#st + 1] = { 1, "up", "c" .. i, 3 } end
+    for i = 1, 5 do st[#st + 1] = { 1, "up", "cb" .. i, 3 } end
+    st[#st + 1] = { 1, "up", "dj", 99 }
+    for i = 7, 26 do                       -- spam Assassins, leaving slots for 2 DPS (37 placements in all)
+        st[#st + 1] = { 1, "place", "Assassin", "a" .. i, { near = "a1" } }
+        st[#st + 1] = { 1, "up", "a" .. i, 99 } st[#st + 1] = { 1, "target", "a" .. i, "Strongest" }
+    end
+    for i = 1, 3 do st[#st + 1] = { 1, "up", "c" .. i, 99 } end
+    for i = 1, 5 do st[#st + 1] = { 1, "up", "cb" .. i, 99 } end
+    for i = 1, 2 do st[#st + 1] = { 1, "place", "Accelerator", "d" .. i, { near = "a1" } } st[#st + 1] = { 1, "up", "d" .. i, 99 } end
+    table.insert(P.strats, { key = "CarnageFallen", goal = "Coins", title = "CARNAGE Fallen (Simplicity)",
+        mode = "survival", difficulty = "Fallen", maps = { "Simplicity" },
+        towers = { "Assassin", "Accelerator", "Crook Boss", "DJ Booth", "Commander" },
+        skipFrom = 1, noSkip = { 35, 36, 37 }, abilities = { "call", "beat" }, chain = { "call" },
+        djTrack = { [1] = "Green", [16] = "Purple", [17] = "Green", [19] = "Purple", [20] = "Green", [30] = "Red" },
+        note = "~6.45k coins / hour (reported, Dec 2026)", steps = st })
+end
+
 -- COINS - "ASSASSIN Frost Melter" by @Lpea42 (doc linked from CrazRex, youtube.com/watch?v=vF0opy8vLlk): Frost (Survival) on Simplicity.
 -- Assassins lv2+ on Strongest, DJ purple track on 16, red on 28 / 30 / 33, skip wave 11 quickly, chain Call To
 -- Arms and spam APCs. ~5.9-6.7k coins/h without timescale (reported runs).

@@ -18,7 +18,8 @@ goal's adaptive preset below runs.
 | --- | --- | --- | --- | --- |
 | Gems (first) | Ace Pilot gem grind - VexelVee, youtube.com/watch?v=5cZPpRpjkFA (20.12.2026, ~1.1k gems/h, 2.2k with timescale) | Pyromancer, Ace Pilot, Military Base | Hardcore, Outskirts Commune, skip every wave | dies around wave 23 by design |
 | Gems (without Ace Pilot / Military Base) | solo farm gems strategy - Biaroslav, youtube.com/watch?v=WHhUpuE7qg8 (Nov 2026, ~2.3k gems/h reported) | Farm, Boomerang, Crook Boss, Minigunner | Hardcore, Wretched Front, skip every wave | plays until the base falls |
-| Coins | ASSASSIN Frost Melter - @Lpea42, doc from the same video | Assassin, DJ Booth, Crook Boss, Commander, Turret | Survival Frost, Simplicity, skip only wave 11 | plays to the end; Assassins on Strongest, DJ purple 16 / red 28+, Call To Arms + APC |
+| Coins (first) | CARNAGE Fallen - doc 11LQ0D96qKSdHw1R9BVLJcWIcSN-5ptCPjZWNcsKdxuU via CrazRex (6.12.2026, ~6.45k coins/h) | Assassin, Accelerator, Crook Boss, DJ Booth, Commander | Survival Fallen, Simplicity, skip all but 35-37 | plays to the end; Assassins on Strongest, DJ green / purple 16+19 / red 30+, chained Call To Arms, Drop the Beat |
+| Coins (without Accelerator) | ASSASSIN Frost Melter - @Lpea42, doc from the same video | Assassin, DJ Booth, Crook Boss, Commander, Turret | Survival Frost, Simplicity, skip only wave 11 | plays to the end; Assassins on Strongest, DJ purple 16 / red 28+, Call To Arms + APC |
 
 A one-map strategy leaves the intermission and queues again when its map isn't among the four offered.
 Biaroslav's positions are his placement map fitted onto the path's last two U turns (perspective fit on 6
