@@ -16,15 +16,12 @@ goal's adaptive preset below runs.
 
 | Goal | Strategy (source) | Towers | Queue / map | Ends |
 | --- | --- | --- | --- | --- |
-| Gems (first) | solo farm gems strategy - Biaroslav, youtube.com/watch?v=WHhUpuE7qg8 (Nov 2026, ~2.3k gems/h reported) | Farm, Boomerang, Crook Boss, Minigunner | Hardcore, Wretched Front, skip every wave | plays until the base falls |
-| Gems (fallback, needs Freezer) | Gem Grind - CrazRex, youtube.com/watch?v=vF0opy8vLlk (doc "works as of v2.17") | Farm, Boomerang, Freezer, Crook Boss | Hardcore, Wretched Front, skip every wave | sells everything on wave 30 (after 29 is skipped) |
+| Gems | solo farm gems strategy - Biaroslav, youtube.com/watch?v=WHhUpuE7qg8 (Nov 2026, ~2.3k gems/h reported) | Farm, Boomerang, Crook Boss, Minigunner | Hardcore, Wretched Front, skip every wave | plays until the base falls |
 | Coins | ASSASSIN Frost Melter - @Lpea42, doc from the same video | Assassin, DJ Booth, Crook Boss, Commander, Turret | Survival Frost, Simplicity, skip only wave 11 | plays to the end; Assassins on Strongest, DJ purple 16 / red 28+, Call To Arms + APC |
 
 A one-map strategy leaves the intermission and queues again when its map isn't among the four offered.
 Biaroslav's positions are his placement map fitted onto the path's last two U turns (perspective fit on 6
-path corners, under a stud of error). Gem Grind's Boomerang / Freezer / Crook Boss positions come from the doc's placement map, matched to
-the map's path from a top-down camera (approximate; a blocked spot falls back to the nearest valid
-one). Frost Melter's positions are not calibrated yet (needs a match on Simplicity).
+path corners, under a stud of error). Frost Melter's positions are not calibrated yet (needs a match on Simplicity).
 
 While a strategy runs nothing else decides: no selling, no boss moves, no abilities, no planner
 take-over; after its last step it spends nothing more. Towers go on the planner's best spot (or next

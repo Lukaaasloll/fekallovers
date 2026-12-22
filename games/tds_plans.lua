@@ -105,41 +105,7 @@ do
         skipFrom = 1, note = "~2.3k gems / hour (reported, Nov 2026)", steps = st })
 end
 
--- GEMS - "Gem Grind" by CrazRex (doc linked from youtube.com/watch?v=vF0opy8vLlk, Nov 2026, "works as of
--- v2.17"): Hardcore on Wretched Front, autoskip on. 4 lv2 Farms > lv2 Boomerang > 6 more lv2 Farms (10) >
--- 2 lv3 Boomerangs > 2 lv3 Freezers > Farms to lv3 > max Boomerangs > 5 lv2 Crook Bosses > Crook Bosses lv3.
--- Once wave 29 is skipped: SELL EVERYTHING (the run ends, gems are paid per wave). 1.1k gems/h reported.
-do
-    local st = {}
-    seq(st, 0, "place", "Farm", "f", 4, 2)
-    -- positions: the doc's placement map, matched to the map's path (corner of the path's last U, between it
-    -- and the diagonal): Boomerangs 1 / 2, Freezers in the blue box, Crook Bosses in the red L and box
-    st[#st + 1] = { 0, "place", "Boomerang", "b1", { x = 0.7, z = 23.2 } }
-    st[#st + 1] = { 0, "up", "b1", 2 }
-    for i = 5, 10 do st[#st + 1] = { 0, "place", "Farm", "f" .. i } st[#st + 1] = { 0, "up", "f" .. i, 2 } end
-    st[#st + 1] = { 0, "up", "b1", 3 }
-    st[#st + 1] = { 0, "place", "Boomerang", "b2", { x = 2.6, z = 23.2 } }
-    st[#st + 1] = { 0, "up", "b2", 3 }
-    st[#st + 1] = { 0, "place", "Freezer", "z1", { x = 1.0, z = 21.2 } }
-    st[#st + 1] = { 0, "up", "z1", 3 }
-    st[#st + 1] = { 0, "place", "Freezer", "z2", { x = 3.2, z = 21.2 } }
-    st[#st + 1] = { 0, "up", "z2", 3 }
-    for i = 1, 10 do st[#st + 1] = { 0, "up", "f" .. i, 3 } end
-    st[#st + 1] = { 0, "up", "b1", 99 }
-    st[#st + 1] = { 0, "up", "b2", 99 }
-    local cb = { { -3.7, 23.2 }, { -1.9, 23.2 }, { -1.9, 21.2 }, { -1.1, 26.8 }, { 0.5, 26.8 } }
-    for i = 1, 5 do
-        st[#st + 1] = { 0, "place", "Crook Boss", "c" .. i, { x = cb[i][1], z = cb[i][2] } }
-        st[#st + 1] = { 0, "up", "c" .. i, 2 }
-    end
-    for i = 1, 5 do st[#st + 1] = { 0, "up", "c" .. i, 3 } end
-    st[#st + 1] = { 30, "sellall" }
-    table.insert(P.strats, { key = "GemGrindWF", goal = "Gems", title = "Gem Grind (Wretched Front)",
-        mode = "hardcore", maps = { "Wretched Front" }, towers = { "Farm", "Boomerang", "Freezer", "Crook Boss" },
-        skipFrom = 1, note = "~1.1k gems / hour (reported)", steps = st })
-end
-
--- COINS - "ASSASSIN Frost Melter" by @Lpea42 (doc linked from the same video): Frost (Survival) on Simplicity.
+-- COINS - "ASSASSIN Frost Melter" by @Lpea42 (doc linked from CrazRex, youtube.com/watch?v=vF0opy8vLlk): Frost (Survival) on Simplicity.
 -- Assassins lv2+ on Strongest, DJ purple track on 16, red on 28 / 30 / 33, skip wave 11 quickly, chain Call To
 -- Arms and spam APCs. ~5.9-6.7k coins/h without timescale (reported runs).
 do
