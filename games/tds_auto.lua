@@ -850,8 +850,13 @@ function Auto:reverseStep()
         local rep = t and t.model and t.model.Parent and t.model:FindFirstChild("TowerReplicator")
         if rep then
             local now = rep:GetAttribute("Reversed")
-            if now ~= nil and (now == false) ~= want and os.clock() - (t.revAt or -1e9) > 6 then
-                t.revAt = os.clock()
+            local wrong = now ~= nil and (now == false) ~= want
+            -- toggle only when it has been the wrong way for 3 s (an upgrade can flip the attribute for a moment)
+            -- and at most 3 times per tower, so it can never keep pressing the button
+            if not wrong then t.revWrongSince = nil
+            else t.revWrongSince = t.revWrongSince or os.clock() end
+            if wrong and os.clock() - t.revWrongSince > 3 and (t.revCount or 0) < 3 and os.clock() - (t.revAt or -1e9) > 6 then
+                t.revAt, t.revCount, t.revWrongSince = os.clock(), (t.revCount or 0) + 1, nil
                 task.spawn(function()
                     self.invoke("Troops", "Abilities", "Activate", { Name = "Toggle Reverse", Troop = t.model, Data = {} })
                 end)

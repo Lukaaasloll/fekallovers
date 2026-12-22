@@ -77,7 +77,7 @@ P.strats = {}
 do
     local st = {
         { 1, "place", "Pyromancer", "p", { x = -6.8, z = 33.6 } }, { 1, "up", "p", 2 }, { 1, "target", "p", "Random" },
-        { 1, "place", "Ace Pilot", "a1", { x = -10.8, z = 31.3 } }, { 1, "up", "a1", 4 }, { 1, "reverse", "a1", true },
+        { 1, "place", "Ace Pilot", "a1", { x = -10.8, z = 31.3 } }, { 1, "reverse", "a1", true }, { 1, "up", "a1", 4 },
         { 1, "place", "Ace Pilot", "a2", { x = -7.5, z = 29.5 } }, { 1, "up", "a2", 3 }, { 1, "target", "a2", "Strongest" },
     }
     local mb = { { -14.0, 24.0 }, { -10.8, 23.2 }, { -7.6, 23.6 }, { -14.2, 27.6 }, { -11.0, 26.8 } }

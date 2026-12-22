@@ -43,6 +43,12 @@ if LOBBY then
 end
 local Auto -- automatic strategy module, loaded further down
 
+-- a second load (autoexec + pasted loader, or a reload) stops the running copy first; two copies placed every
+-- tower twice and toggled the Ace Pilot's reverse against each other (22.12)
+do
+    local prev = env.PollenixTDS
+    if type(prev) == "table" and type(prev.stop) == "function" then pcall(prev.stop) end
+end
 local T = { running = true, conns = {} }
 env.PollenixTDS = T
 local function conn(c) T.conns[#T.conns + 1] = c return c end
