@@ -54,7 +54,7 @@ local function click(s)
     if o.kind=="TextLabel" then o=o.Parent end
     o.Activated.fn()
 end
-win:refresh({phase="Lobby",status="Custom   /   Off\nSelect a goal to start a solo run.",session="0h 00m",coins="—",gems="—",results="0 / 0",history="No runs",saved="None"})
+win:refresh({phase="Lobby",status="Custom\nSelect a goal to start a solo run.",session="0h 00m",coins="—",gems="—",results="0 / 0"})
 assert(win.gui.VesperTDS.Overview.Visible)
 click("Gems")
 assert(f.source=="Off")
@@ -71,7 +71,9 @@ click("Start solo farm")
 assert(f.goal=="Event" and not f.autoJoin)
 click("Stop farm")
 assert(f.source=="Off")
-for _,name in ipairs({"Automation","Match","Recorder","Session","Settings","Overview"}) do
+find("Max speed (only when the time scale is already unlocked)")
+for _,o in ipairs(all) do assert(o.Text~="     Recorder" and o.Text~="     Automation", "removed pages are gone") end
+for _,name in ipairs({"Settings","Overview"}) do
     click("     "..name)
     assert(win.gui.VesperTDS[name].Visible)
 end

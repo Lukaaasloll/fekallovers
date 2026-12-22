@@ -258,7 +258,10 @@ end
         borders[p.key]=make("UIStroke",card,{Color=tint,Thickness=1.5,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
         icon(card,p.key,tint)
         text(card,56,8,105,29,p.title,16,tint,true)
-        text(card,15,42,148,25,p.mode,13,ink)
+        -- the scripted strategy this goal plays (map / mode), otherwise the preset's mode
+        local strat
+        for _,st in ipairs(a.plans.strats or {}) do if st.goal==p.key then strat=st break end end
+        wrap(text(card,15,40,152,36,strat and ((strat.maps and strat.maps[1] or "")..(strat.difficulty and (" · "..strat.difficulty) or (strat.mode=="hardcore" and " · Hardcore" or ""))) or p.mode,12,ink))
         card.Activated:Connect(function() preview(p) end)
     end
     preview(selected)
@@ -267,39 +270,13 @@ end
     button(page,360,y,184,39,"Stop farm",a.stop)
     y+=48
     local status=info(61)
-    tab("Automation",2)
-    group("STRATEGY")
-    choice("Play every match","source",{"Off","Auto","Recorded"})
-    input("Opening towers","opening","4",10)
-    choice("Learning","learnMode",{"Learn","Best only","Explore"})
-    group("LOBBY")
-    toggle("Auto join solo","autoJoin")
-    choice("Queue","joinMode",{"survival","hardcore"})
-    toggle("Auto ready (map vote and match start)","autoReady")
-    tab("Match",3)
-    group("WAVES")
-    toggle("Auto vote difficulty","autoDifficulty")
-    choice("Vote","difficulty",{"Easy","Casual","Intermediate","Molten","Fallen"})
-    toggle("Auto skip waves","autoSkip")
-    input("Skip from wave","skipFrom","1",100)
-    toggle("Max speed when already unlocked","maxSpeed")
-    group("RESULT")
-    choice("After match","afterGame",{"Nothing","Play again","New map"})
-    tab("Recorder",4)
-    group("STRATEGY LIBRARY")
-    input("Strategy name","strategy","Enter a name")
-    action("Start recording",a.record,true)
-    action("Play saved strategy",a.play)
-    action("Stop playback",a.stopPlay)
-    local recordStatus=info(58)
-    local saved=info(80)
-    tab("Session",5)
-    group("CURRENT SESSION")
+    group("SESSION")
     local run=info(62)
     action("Reset session stats",a.reset)
-    group("LEARNED MAPS")
-    local history=info(170)
-    tab("Settings",6)
+    tab("Settings",2)
+    group("MATCH")
+    toggle("Max speed (only when the time scale is already unlocked)","maxSpeed")
+    choice("After match","afterGame",{"Play again","New map","Nothing"})
     group("GAME")
     toggle("Claim playtime rewards and achievements","autoClaim")
     toggle("Anti AFK","antiAfk")
@@ -307,8 +284,6 @@ end
     input("Webhook","webhook","Paste webhook URL")
     action("Send test message",a.test)
     action("Remove webhook",function() set("webhook","") end)
-    group("TOOLS")
-    action("Scan this game",a.scan)
     selectPage("Overview")
     local window={gui=gui}
     function window:refresh(data)
@@ -319,18 +294,10 @@ end
         end
         phase.Text=data.phase
         status.Text=data.status
-        recordStatus.Text=data.status
-        run.Text=data.session
+        if data.session then run.Text=data.session end
         metrics[1].Text=data.coins
         metrics[2].Text=data.gems
         metrics[3].Text=data.results
-        if data.saved then saved.Text=data.saved end
-        if data.history then
-            history.Text=data.history
-            local _,lines=data.history:gsub("\n","")
-            history.Parent.Size=off(width,math.max(170,(lines+1)*36))
-            history.Size=off(width-26,history.Parent.Size.Y.Offset-6)
-        end
     end
     function window:destroy()
         for _,c in ipairs(links) do c:Disconnect() end

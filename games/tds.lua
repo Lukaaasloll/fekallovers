@@ -860,52 +860,16 @@ local w = UI.window({
     test=test, scan=scan, reset=resetSession,
 })
 T.window=w
-local function library()
-    local names,learned={},{}
-    pcall(function()
-        for _,p in ipairs(listfiles(DIR)) do
-            local n=p:match("([^/\\]+)%.json$")
-            if n and n~="settings" and n~="limits" and n~="session" and not n:match("^session_%d+$") then
-                table.insert(names,n)
-            end
-        end
-    end)
-    pcall(function()
-        for _,p in ipairs(listfiles(DIR.."/learn")) do
-            local ok,data=pcall(function() return HttpService:JSONDecode(readfile(p)) end)
-            if ok and type(data)=="table" and type(data.runs)=="table" then
-                local wins,topCoins,topGems=0,0,0
-                for _,r in ipairs(data.runs) do
-                    if r.win then wins+=1 end
-                    local seconds=r.seconds or (r.minutes or 0)*60
-                    topCoins=math.max(topCoins,Plans.rate(r.coins,seconds) or 0)
-                    topGems=math.max(topGems,Plans.rate(r.gems,seconds) or 0)
-                end
-                table.insert(learned,("%s  /  %s  ·  %d/%d wins%s%s"):format(tostring(data.map),tostring(data.difficulty),
-                    wins,#data.runs,topCoins>0 and ("  ·  "..topCoins.." coins/h") or "",topGems>0 and ("  ·  "..topGems.." gems/h") or ""))
-            end
-        end
-    end)
-    table.sort(names)
-    table.sort(learned)
-    return #names>0 and table.concat(names,", ") or "No saved strategies yet.",
-        #learned>0 and table.concat(learned,"\n") or "No completed automatic runs yet."
-end
 task.spawn(function()
-    local nextRead=0
     while alive() do
         if os.time()-(S.last or 0)>=30 then saveSession() end
         local session,c,g=sessionStats()
         local data={
             phase=LOBBY and "Lobby" or ("Wave %d   /   $%d"):format(wave(),cash()),
             lineup=lineup,
-            status=("%s   /   %s\n%s"):format(F.goal,F.source,status),
+            status=((F.strat~="" and Plans.strat(F.strat)) and (Plans.strat(F.strat).title.."\n") or (F.goal.."\n"))..status,
             session=session,coins=c,gems=g,results=("%d / %d"):format(S.wins,S.losses),
         }
-        if os.clock()>=nextRead and (w.gui.VesperTDS.Recorder.Visible or w.gui.VesperTDS.Session.Visible) then
-            data.saved,data.history=library()
-            nextRead=os.clock()+15
-        end
         w:refresh(data)
         task.wait(1)
     end
