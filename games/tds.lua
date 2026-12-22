@@ -500,6 +500,31 @@ task.spawn(function()
     end
 end)
 
+-- a strategy made for one map, on another map (e.g. no map vote came up): back to the lobby and queue again,
+-- before money goes into towers that would stand in the wrong places
+task.spawn(function()
+    if LOBBY then return end
+    local left = false
+    while alive() and not left do
+        pcall(function()
+            local st = F.source == "Auto" and Plans.strat(F.strat)
+            local map = GameState and GameState.MapName
+            if st and st.maps and #st.maps > 0 and type(map) == "string" and map ~= "" and not GameState.VotingForMap then
+                local ok = false
+                for _, m in ipairs(st.maps) do if m == map then ok = true end end
+                if not ok and (GameState.Wave or 0) <= 3 then
+                    status = ("%s is for %s, this match is on %s - back to the lobby, queueing again"):format(st.title, table.concat(st.maps, " / "), map)
+                    left = true
+                    plr:SetAttribute("Teleporting", true)
+                    newFire("Teleport", "backToLobby")
+                    task.delay(8, function() pcall(function() game:GetService("TeleportService"):Teleport(3260590327, plr) end) end)
+                end
+            end
+        end)
+        task.wait(2)
+    end
+end)
+
 -- intermission: vote a map (a learned map we win on, otherwise random) and press Ready
 task.spawn(function()
     if LOBBY then return end
