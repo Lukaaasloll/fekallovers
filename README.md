@@ -1,7 +1,6 @@
 # Pollenix Hub
 
-One script for every game: the hub detects the game you're in and loads its script.
-Games without their own script get the universal menu.
+The hub loads the Pollenix macro for Bee Swarm Simulator. Other games load nothing.
 
 ## Run it (in your executor)
 ```lua
@@ -11,22 +10,13 @@ Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide 
 
 Options (set before running):
 ```lua
-getgenv().PollenixGame = "universal"   -- force a script by its id
 getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<commit>/"  -- exact commit, skips GitHub's 5-min cache
 ```
 
-## Supported games
+## Supported game
 | Game | id | Script |
 |---|---|---|
 | Bee Swarm Simulator | `bss` | `loader.lua` — the full Pollenix macro |
-| Super Power Training Simulator | `spts` | `games/spts.lua` — auto train all 5 stats in the best zone (the game's own guide), stat cycle, AFK speed/jump pads, live stats with gain per minute |
-| Attack on Titan Revolution | `aotr` | `games/aotr.lua` — Auto Farm (dash passes through the nearest nape at speed and swings with the game's own M1 — damage scales with speed — runs inside the character Actor), After mission Retry or Lobby, Best difficulty, Auto Retry, Auto Start Mission from the lobby (map + difficulty), Titan ESP, Nape Visible / Extend, Eren weakpoint extend, Auto Grab Escape, Blade Refill, Anti-Injury, TP To Refill, shadowban check, anti-AFK; settings carry over between missions (`Pollenix_aotr.json`) |
-| Any other game | `universal` | `games/universal.lua` — game scan, copy IDs, walk speed, jump power, infinite jump, noclip, anti AFK, rejoin |
-
-### Adding a game
-1. Put its script in `games/<id>.lua` (the shared menu is `games/lib_ui.lua`).
-2. Add an entry to `GAMES` in `hub.lua` with its `universes` (GameId — covers every place of the game) and/or `places` (PlaceId).
-3. The **Copy IDs** button in the universal menu gives you both numbers.
 
 ## Game scan (any game)
 ```lua
@@ -117,6 +107,6 @@ Tested in game (2026-12-10):
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 
-Built, not re-tested this round: hive tools (Royal Jelly / feed / mutations), webhook sending (no URL set). SPTS: parses fine, not re-run in game today.
+Built, not re-tested this round: hive tools (Royal Jelly / feed / mutations), webhook sending (no URL set).
 
 Not done on purpose: the Sticker Stack (it only activates by donating a sticker, which deletes it, or by paying tickets).

@@ -58,7 +58,6 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - Planters / Blender / Wind Shrine: Blender and Shrine spend items, not run without the user.
 
 ## Later (other games in the hub)
-- SPTS: never tested in game.
 
 ## Removed from the menu (no code behind them yet) - candidates to build
 Farm Mythic Meteor Showers, Farm Leaves, Farm Boosted Fields (+ field pick),

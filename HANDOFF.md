@@ -235,4 +235,4 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 
 ## 22.12 Bee Swarm Tasks page
 - Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (Cfg.flags.miniTasks). Not tested in game yet.
-- 23.12: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.
+- 23.12: Pollenix is Bee Swarm only now. Removed Tower Defense Simulator, Super Power Training Simulator, Attack on Titan Revolution and the universal menu (games/*.lua, games/lib_ui.lua); the hub loads nothing in other games. Kept: the universal dev tools (universal_scan/capture/decompile, inject_watch) used for BSS research, and ssb/ (Vesper Hub). Earlier note: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.

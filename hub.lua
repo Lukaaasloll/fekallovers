@@ -1,12 +1,11 @@
 -- hub.lua — Pollenix Hub: ONE loadstring for every game.
--- Detects the game you're in and loads its script; unknown games get the universal menu.
+-- Detects the game you're in and loads its script. Only Bee Swarm Simulator is supported; other games load nothing.
 --
 -- Run in your executor:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()
 --
 -- Options (set before running):
 --   getgenv().PollenixBase = ".../fekallovers/<commit>/"  -- load an exact commit (skips GitHub's 5-min cache)
---   getgenv().PollenixGame = "universal"                   -- force a script by its id (see GAMES below)
 --
 -- Adding a game: put its script in games/<id>.lua and add an entry to GAMES.
 --   universes = GameId list (same for every place of the game — preferred)
@@ -59,23 +58,8 @@ local GAMES = {
         places = { 1537690962 },
         script = "loader.lua",          -- the full Pollenix macro
     },
-    {
-        id = "spts",
-        name = "Super Power Training Simulator",
-        universes = { 767752328 },
-        places = { 2202352383 },
-        script = "games/spts.lua",
-    },
-    {
-        id = "aotr",
-        name = "Attack on Titan Revolution",
-        universes = { 4658598196 },
-        places = { 13379208636, 14916516914, 13379349730 },
-        script = "games/aotr.lua",
-    },
     -- { id = "mygame", name = "My Game", universes = { 123 }, places = { 456 }, script = "games/mygame.lua" },
 }
-local UNIVERSAL = { id = "universal", name = "Universal", script = "games/universal.lua" }
 
 local function has(list, v)
     for _, x in ipairs(list or {}) do if x == v then return true end end
@@ -85,7 +69,6 @@ end
 local function pick()
     local forced = env.PollenixGame
     if forced then
-        if forced == UNIVERSAL.id then return UNIVERSAL end
         for _, g in ipairs(GAMES) do if g.id == forced then return g end end
         warn("[Pollenix] PollenixGame = '" .. tostring(forced) .. "' not found, auto-detecting")
     end
@@ -95,11 +78,15 @@ local function pick()
     for _, g in ipairs(GAMES) do
         if has(g.universes, game.GameId) then return g end
     end
-    return UNIVERSAL
+    return nil
 end
 
 local entry = pick()
-env.PollenixHub = { base = BASE, games = GAMES, current = entry, universal = UNIVERSAL }
+if not entry then
+    warn(("[Pollenix] only Bee Swarm Simulator is supported (PlaceId %d, GameId %d) - nothing loaded"):format(game.PlaceId, game.GameId))
+    return
+end
+env.PollenixHub = { base = BASE, games = GAMES, current = entry }
 print(("[Pollenix] %s detected (PlaceId %d, GameId %d) -> %s"):format(entry.name, game.PlaceId, game.GameId, entry.script))
 
 local ok, err = pcall(function()
