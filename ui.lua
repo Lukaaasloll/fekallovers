@@ -1244,9 +1244,31 @@ do
         {"Tickets","box",function() return false, strip(A.ticketStatus or "Nothing bought") end},
     }
     info(pTasks,"What every part of the script is doing right now. Green = working, grey = off or idle; the time is how long ago its status last changed.")
+    if Cfg.flags.miniTasks==nil then Cfg.flags.miniTasks=true end
+    toggle(pTasks,"Show running tasks under the button when the menu is minimised",Cfg.flags.miniTasks,function(v) Cfg.flags.miniTasks=v end,function() return Cfg.flags.miniTasks end)
+    -- the minimised view: a small glass card under the round button with only the tasks that are working
+    local float=make("Frame",{Name="VesperTasks",Size=UDim2.fromOffset(330,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Color3.fromRGB(18,18,21),
+        BackgroundTransparency=0.22,BorderSizePixel=0,Visible=false},gui)
+    corner(float,12)
+    make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.88,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},float)
+    make("UIPadding",{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12),PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,9)},float)
+    make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},float)
+    local floatLines={}
+    for i=1,#TASKS do
+        local l=make("TextLabel",{Size=UDim2.new(1,0,0,17),BackgroundTransparency=1,Text="",RichText=true,TextColor3=Color3.fromRGB(226,222,240),
+            Font=FONT,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,LayoutOrder=i,Visible=false},float)
+        floatLines[i]=l
+    end
+    local function esc(x) return (tostring(x):gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;")) end
+    local function placeTasks()
+        local p=mini.AbsolutePosition
+        local vp=gui.AbsoluteSize
+        local x=math.clamp(p.X,6,math.max(6,vp.X-336))
+        float.Position=UDim2.fromOffset(x,p.Y+MINI+8)
+    end
     local rows={}
     for i,task in ipairs(TASKS) do
-        local c=card(pTasks,52,{LayoutOrder=i+1})
+        local c=card(pTasks,52,{LayoutOrder=i+100})
         drawIcon(c,task[2],17,T.accent,UDim2.fromOffset(16,17))
         local name=txt(c,{Size=UDim2.fromOffset(120,20),Position=UDim2.fromOffset(44,16),Text=task[1],TextColor3=T.text,Font=FONTB,TextSize=15})
         local st=txt(c,{Size=UDim2.new(1,-300,1,0),Position=UDim2.fromOffset(170,0),Text="\u{2014}",TextColor3=T.sub,TextSize=14,TextTruncate=Enum.TextTruncate.AtEnd})
@@ -1262,8 +1284,11 @@ do
     end
     task.spawn(function()
         while pTasks.Parent do
-            if pTasks.Visible then
-                for _,r in ipairs(rows) do
+            local showFloat=Cfg.flags.miniTasks and mode=="mini" and mini.Visible and gui.Enabled
+            float.Visible=showFloat and true or false
+            if pTasks.Visible or showFloat then
+                local shown=0
+                for i,r in ipairs(rows) do
                     local ok,o,text=pcall(r.task[3])
                     if not ok then o,text=false,"\u{2014}" end
                     text=tostring(text or "")
@@ -1274,6 +1299,16 @@ do
                     r.pt.Text=o and "Working" or "Idle"
                     r.pt.TextColor3=o and INK or T.sub
                     r.ago.Text=r.changed and since(r.changed) or ""
+                    local l=floatLines[i]
+                    l.Visible=o and true or false
+                    if o then
+                        shown+=1
+                        l.Text=('<font color="#84EFD2"><b>%s</b></font>  %s'):format(esc(r.task[1]),esc(text))
+                    end
+                end
+                if showFloat then
+                    if shown==0 then floatLines[1].Visible=true floatLines[1].Text='<font color="#9A96AE">Nothing is running</font>' end
+                    placeTasks()
                 end
             end
             task.wait(1)
