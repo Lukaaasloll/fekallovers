@@ -346,7 +346,7 @@ end
 
 -- Only one sidebar group is expanded. Its links follow the visible content.
 local NAV_ITEMS = {
-    {"Overview","grid"},{"Auto Farm","leaf"},{"Progression","chart"},{"Item Goals","target"},
+    {"Overview","grid"},{"Tasks","progress"},{"Auto Farm","leaf"},{"Progression","chart"},{"Item Goals","target"},
     {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
 }
 local panels = {
@@ -1212,6 +1212,73 @@ local function heroState()
         return "FARMING",LIVE,tostring(f or "\u{2014}"),why
     end
     return "PAUSED",Vs.hex("FED793"),tostring(Cfg.field or "Farm off"),"Resume farm starts it again"
+end
+
+-- TASKS: a task manager - every part of the script, whether it is working and what it does right now
+do
+    local pTasks=addTab("Tasks")
+    local Amulet; pcall(function() Amulet=req("amulet") end)
+    local Stickers; pcall(function() Stickers=req("stickers") end)
+    local function strip(x) x=tostring(x or "") return (x:gsub("^%d%d:%d%d ","")) end
+    local function on(v) return v and true or false end
+    local TASKS={
+        {"Farm","leaf",function()
+            local t,_,a,b=heroState()
+            return t~="PAUSED" and t~="STOPPED", cap(tostring(t):lower())..": "..tostring(a or "")..((b and b~="") and (" \u{00B7} "..tostring(b)) or "")
+        end},
+        {"Combat","swords",function()
+            if Combat.antPlaying then return true,"Ant Challenge: "..strip(Combat.antStatus) end
+            if Combat.busy then return true,"Fighting "..tostring(Combat.fightName or "a monster") end
+            return false,"Nothing to fight right now"
+        end},
+        {"Robo Bear","shield",function() return on(Core.roboRound), Core.roboRound and "Playing a Robo Bear round" or "Not in a round" end},
+        {"Quests","quest",function() local o=on(Cfg.flags.autoquests or Cfg.flags.repeatquests) return o, o and strip(Core.questStatus or "None") or "Off" end},
+        {"Route","route",function() local o=on(Cfg.flags.routeRun) return o, o and strip(Route and Route.status or "Starting") or "Off" end},
+        {"Progression","chart",function() local o=on(Cfg.flags.autoprog) return o, o and strip(Prog and Prog.status or "Starting") or "Off" end},
+        {"Item Goal","target",function() local o=on(Cfg.flags.itemGoalOn) return o, o and strip(Goals and Goals.status or "Starting") or "Off" end},
+        {"Planters","planter",function() local o=on(Cfg.flags.autoplanters) return o, o and strip(Core.planterStatus or "Waiting for a nectar") or "Off" end},
+        {"Blender","blender",function() local x=Core.blenderStatus return x~=nil and x~="idle", cap(strip(x or "idle")) end},
+        {"Hive","hive",function() local x=Hive and Hive.status return x~=nil and x~="Idle", strip(x or "Idle") end},
+        {"Amulets","amulet",function() local x=Amulet and Amulet.status return x~=nil and x~="None", strip(x or "None") end},
+        {"Sticker Stack","sticker",function() local o=on(Cfg.flags.autoStickerStack) return o, o and strip(Stickers and Stickers.stackStatus or "Checking") or "Off" end},
+        {"Tickets","box",function() return false, strip(A.ticketStatus or "Nothing bought") end},
+    }
+    info(pTasks,"What every part of the script is doing right now. Green = working, grey = off or idle; the time is how long ago its status last changed.")
+    local rows={}
+    for i,task in ipairs(TASKS) do
+        local c=card(pTasks,52,{LayoutOrder=i+1})
+        drawIcon(c,task[2],17,T.accent,UDim2.fromOffset(16,17))
+        local name=txt(c,{Size=UDim2.fromOffset(120,20),Position=UDim2.fromOffset(44,16),Text=task[1],TextColor3=T.text,Font=FONTB,TextSize=15})
+        local st=txt(c,{Size=UDim2.new(1,-300,1,0),Position=UDim2.fromOffset(170,0),Text="\u{2014}",TextColor3=T.sub,TextSize=14,TextTruncate=Enum.TextTruncate.AtEnd})
+        local pill=make("Frame",{Size=UDim2.fromOffset(74,22),AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-62,0.5,0),BackgroundColor3=T.off,BorderSizePixel=0},c); corner(pill,11)
+        local pt=txt(pill,{Size=UDim2.fromScale(1,1),Text="Off",TextColor3=T.sub,Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Center})
+        local ago=txt(c,{Size=UDim2.fromOffset(52,20),AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Text="",TextColor3=T.sub,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
+        rows[i]={task=task,st=st,pill=pill,pt=pt,ago=ago,name=name}
+    end
+    local function since(t)
+        local d=math.floor(os.clock()-t)
+        if d<60 then return d.."s" elseif d<3600 then return math.floor(d/60).."m" end
+        return math.floor(d/3600).."h"
+    end
+    task.spawn(function()
+        while pTasks.Parent do
+            if pTasks.Visible then
+                for _,r in ipairs(rows) do
+                    local ok,o,text=pcall(r.task[3])
+                    if not ok then o,text=false,"\u{2014}" end
+                    text=tostring(text or "")
+                    if text~=r.last then r.last=text; r.changed=os.clock() end
+                    r.st.Text=text
+                    r.st.TextColor3=o and T.text or T.sub
+                    r.pill.BackgroundColor3=o and LIVE or T.off
+                    r.pt.Text=o and "Working" or "Idle"
+                    r.pt.TextColor3=o and INK or T.sub
+                    r.ago.Text=r.changed and since(r.changed) or ""
+                end
+            end
+            task.wait(1)
+        end
+    end)
 end
 
 -- METRICS: honey, honey / hour (gains only, purchases don't pull it down), backpack. Sparklines from what we measured.
