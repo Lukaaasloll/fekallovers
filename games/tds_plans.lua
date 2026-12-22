@@ -71,14 +71,17 @@ P.strats = {}
 -- 20.12.2026): Hardcore on Outskirts Commune, skip every wave until the base falls (the video: wave 23 of 45 in
 -- 2m31s with timescale, 96 gems + 229 XP; ~1.1k gems / hour, 2.2k with timescale). No farms.
 -- Pyro lv 2 on Random > Ace Pilot lv 4 flying in reverse > Ace Pilot lv 3 on Strongest > 5 Military Bases
--- lv 0 > 1 > 2. Spots: not fitted yet (next to the path's first bend, as in the video) until the map is calibrated.
+-- lv 0 > 1 > 2. Spots: Pyro and the first Ace from the video (camera pose fitted to the red path highlight at 0:56,
+-- the statue lands within 1.3 studs); the second Ace and the Military Bases inside the same loop of the path,
+-- the bases by its far corner as at 1:50 (not fitted exactly).
 do
     local st = {
-        { 1, "place", "Pyromancer", "p", { at = "curve1" } }, { 1, "up", "p", 2 }, { 1, "target", "p", "Random" },
-        { 1, "place", "Ace Pilot", "a1", { near = "p" } }, { 1, "up", "a1", 4 }, { 1, "reverse", "a1", true },
-        { 1, "place", "Ace Pilot", "a2", { near = "p" } }, { 1, "up", "a2", 3 }, { 1, "target", "a2", "Strongest" },
+        { 1, "place", "Pyromancer", "p", { x = -6.8, z = 33.6 } }, { 1, "up", "p", 2 }, { 1, "target", "p", "Random" },
+        { 1, "place", "Ace Pilot", "a1", { x = -10.8, z = 31.3 } }, { 1, "up", "a1", 4 }, { 1, "reverse", "a1", true },
+        { 1, "place", "Ace Pilot", "a2", { x = -7.5, z = 29.5 } }, { 1, "up", "a2", 3 }, { 1, "target", "a2", "Strongest" },
     }
-    for i = 1, 5 do st[#st + 1] = { 1, "place", "Military Base", "m" .. i, { near = "p" } } end
+    local mb = { { -14.0, 24.0 }, { -10.8, 23.2 }, { -7.6, 23.6 }, { -14.2, 27.6 }, { -11.0, 26.8 } }
+    for i = 1, 5 do st[#st + 1] = { 1, "place", "Military Base", "m" .. i, { x = mb[i][1], z = mb[i][2] } } end
     for lv = 1, 2 do for i = 1, 5 do st[#st + 1] = { 1, "up", "m" .. i, lv } end end
     table.insert(P.strats, { key = "AceGemsOC", goal = "Gems", title = "VexelVee Ace Pilot gems (Outskirts Commune)",
         mode = "hardcore", maps = { "Outskirts Commune" }, towers = { "Pyromancer", "Ace Pilot", "Military Base" },
