@@ -75,6 +75,14 @@ owned.Turret = nil
 assert(plans2.pickStrat("Coins", owned) == nil)
 assert(plans2.pickStrat("Gems", {Farm=true, Boomerang=true, Freezer=true, ["Crook Boss"]=true}).key == "GemGrindWF")
 assert(plans2.pickStrat("Gems", {Farm=true, Freezer=true, ["Crook Boss"]=true}) == nil)
+assert(plans2.pickStrat("Gems", {Farm=true, Boomerang=true, Freezer=true, Minigunner=true, ["Crook Boss"]=true}).key == "GemFarmWF")
+local bia = plans2.stratActions(plans2.strat("GemFarmWF"))
+local places, placed = 0, {}
+for _, a in ipairs(bia) do
+    if a.kind == "place" then places += 1 placed[a.idx] = true end
+    if a.kind == "upto" then assert(placed[a.idx], "upgrade before its tower is placed") end
+end
+assert(places == 9 + 1 + 3 + 4)
 local acts = plans2.stratActions(plans2.strat("GemGrindWF"))
 assert(acts[1].kind == "place" and acts[1].name == "Farm" and acts[#acts].kind == "sellall" and acts[#acts].wave == 30)
 local fm = plans2.stratActions(plans2.strat("FrostMelter"))

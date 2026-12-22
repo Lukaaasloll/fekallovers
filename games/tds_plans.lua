@@ -67,6 +67,44 @@ end
 
 P.strats = {}
 
+-- GEMS - "solo farm gems strategy" by Biaroslav (youtube.com/watch?v=WHhUpuE7qg8, Nov 2026; doc
+-- docs.google.com/document/d/1HjC-wgC0-RmtsbaME-uafp8CZfD57R0fuyx5t8l_oSc): Hardcore (30 waves) on Wretched Front,
+-- Farm / Boomerang / Crook Boss / Minigunner, skip every wave. ~2.3k gems / hour reported (comments: 2-2.6k).
+-- Positions: the doc's placement map fitted to the path's last bends (homography on 6 path corners,
+-- < 1 stud error); the defense sits between the path's last two U turns. Farms have no spot in the doc.
+do
+    local st = {}
+    seq(st, 1, "place", "Farm", "f", 5, 1)                                         -- wave 1-3: 5 farms lv 1
+    st[#st + 1] = { 4, "place", "Boomerang", "b", { x = 6.0, z = 16.7 } }         -- wave 4: boomerang lv 1
+    for i = 1, 5 do st[#st + 1] = { 4, "up", "f" .. i, 2 } end                     -- wave 4-6: farms lv 2 + 1 more
+    st[#st + 1] = { 4, "place", "Farm", "f6" } st[#st + 1] = { 4, "up", "f6", 2 }
+    st[#st + 1] = { 7, "place", "Farm", "f7" } st[#st + 1] = { 7, "up", "f7", 2 } -- wave 7: 1 more lv 2 farm
+    st[#st + 1] = { 7, "up", "b", 2 }                                              -- wave 7: boomerang lv 2
+    for i = 1, 3 do st[#st + 1] = { 7, "up", "f" .. i, 3 } end                     -- wave 7-9: 2-3 farms lv 3
+    st[#st + 1] = { 10, "up", "b", 3 }                                             -- wave 10: boomerang lv 3
+    st[#st + 1] = { 11, "place", "Farm", "f8" }                                    -- wave 11: 1 more farm, all lv 3
+    for i = 1, 8 do st[#st + 1] = { 11, "up", "f" .. i, 3 } end
+    st[#st + 1] = { 12, "place", "Crook Boss", "c1", { x = 2.1, z = 30.0 } }       -- wave 12-13: crook lv 2
+    st[#st + 1] = { 12, "up", "c1", 2 }
+    st[#st + 1] = { 14, "place", "Farm", "f9" } st[#st + 1] = { 14, "up", "f9", 3 } -- wave 14: 1 more lv 3 farm
+    st[#st + 1] = { 16, "up", "b", 4 }                                             -- wave 16: boomerang lv 4
+    local mg = { { 6.5, 22.1 }, { -0.5, 21.1 }, { -2.6, 15.1 }, { -6.5, 21.4 } }
+    for i = 1, 4 do                                                                -- wave 16-18: 4 minigunners lv 2
+        st[#st + 1] = { 16, "place", "Minigunner", "m" .. i, { x = mg[i][1], z = mg[i][2] } }
+        st[#st + 1] = { 16, "up", "m" .. i, 2 }
+    end
+    st[#st + 1] = { 19, "up", "m1", 3 }                                            -- wave 19-20: 1 minigunner lv 3
+    st[#st + 1] = { 23, "place", "Crook Boss", "c2", { x = -5.2, z = 29.6 } }      -- wave 23-24: 2 more crooks lv 2
+    st[#st + 1] = { 23, "up", "c2", 2 }
+    st[#st + 1] = { 23, "place", "Crook Boss", "c3", { x = -1.6, z = 32.8 } }
+    st[#st + 1] = { 23, "up", "c3", 2 }
+    for i = 2, 4 do st[#st + 1] = { 24, "up", "m" .. i, 3 } end                    -- wave 24-29: 3-4 minis + 1 crook lv 3
+    st[#st + 1] = { 24, "up", "c1", 3 }
+    table.insert(P.strats, { key = "GemFarmWF", goal = "Gems", title = "Biaroslav gem farm (Wretched Front)",
+        mode = "hardcore", maps = { "Wretched Front" }, towers = { "Farm", "Boomerang", "Crook Boss", "Minigunner" },
+        skipFrom = 1, note = "~2.3k gems / hour (reported, Nov 2026)", steps = st })
+end
+
 -- GEMS - "Gem Grind" by CrazRex (doc linked from youtube.com/watch?v=vF0opy8vLlk, Nov 2026, "works as of
 -- v2.17"): Hardcore on Wretched Front, autoskip on. 4 lv2 Farms > lv2 Boomerang > 6 more lv2 Farms (10) >
 -- 2 lv3 Boomerangs > 2 lv3 Freezers > Farms to lv3 > max Boomerangs > 5 lv2 Crook Bosses > Crook Bosses lv3.
