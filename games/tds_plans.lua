@@ -218,6 +218,82 @@ do
         note = "~6k coins / hour without timescale (reported)", steps = st })
 end
 
+-- Strategies exported in the "TDS:" script format other macros share (TDS:Loadout / Mode / GameInfo / Place /
+-- Upgrade / SetOption / Sell / VoteSkip / Ready, with "-- [ Wave N ] --" comments). Read as data, never run:
+-- every placement keeps its exact recorded spot. Mode Hardcore -> a Gems strategy, any other -> Coins.
+local function splitArgs(s)
+    local out, i = {}, 1
+    while i <= #s do
+        local c = s:sub(i, i)
+        if c == '"' then
+            local j = s:find('"', i + 1, true) or #s + 1
+            out[#out + 1] = s:sub(i + 1, j - 1); i = j + 1
+        elseif c == "{" then
+            local depth, j = 0, i
+            repeat
+                local ch = s:sub(j, j)
+                if ch == "{" then depth += 1 elseif ch == "}" then depth -= 1 end
+                j += 1
+            until depth == 0 or j > #s
+            out[#out + 1] = s:sub(i, j - 1); i = j
+        elseif c:match("[%d%-%.]") then
+            local num = s:match("^[%d%-%.eE]+", i)
+            out[#out + 1] = tonumber(num); i += #num
+        else
+            i += 1
+        end
+    end
+    return out
+end
+function P.importScript(text, key)
+    local st, towers, maps, mods, skipWaves = {}, {}, {}, {}, {}
+    local mode, difficulty, wave, count, levels, abilities = "survival", "Easy", 1, 0, {}, {}
+    for line in (tostring(text) .. "\n"):gmatch("([^\n]*)\n") do
+        local w = line:match("%-%-%s*%[%s*Wave%s+(%d+)")
+        if w then wave = tonumber(w) end
+        local fn, args = line:match("^%s*TDS:(%w+)%((.*)%)%s*$")
+        if line:match("AutoGatling%s*=%s*true") then abilities[#abilities + 1] = "gatling" end
+        if fn then
+            local a = splitArgs(args)
+            if fn == "Loadout" then
+                for _, n in ipairs(a) do if type(n) == "string" then towers[#towers + 1] = n end end
+            elseif fn == "Mode" then
+                local m = tostring(a[1] or "")
+                if m == "Hardcore" then mode, difficulty = "hardcore", "Easy"
+                elseif m == "Voidcore" then mode, difficulty = "hardcore", "Hard"
+                else mode, difficulty = "survival", m end
+            elseif fn == "GameInfo" then
+                if type(a[1]) == "string" then maps[1] = a[1] end
+                for name, on in tostring(a[2] or ""):gmatch("(%w+)%s*=%s*(%w+)") do if on == "true" then mods[#mods + 1] = name end end
+            elseif fn == "Place" and type(a[1]) == "string" and a[2] and a[4] then
+                count += 1
+                levels[count] = 0
+                st[#st + 1] = { wave, "place", a[1], "t" .. count, { x = a[2], y = a[3], z = a[4] } }
+            elseif fn == "Upgrade" and a[1] and levels[a[1]] then
+                levels[a[1]] += 1
+                st[#st + 1] = { wave, "up", "t" .. a[1], levels[a[1]], a[2] }
+            elseif fn == "SetOption" and a[1] and a[2] then
+                st[#st + 1] = { wave, "option", "t" .. a[1], { { a[2], a[3] } } }
+            elseif fn == "Sell" and a[1] then
+                st[#st + 1] = { wave, "sell", "t" .. a[1] }
+            elseif fn == "VoteSkip" and a[1] then
+                -- the second number is not a wave range (recordings list the next wave again on its own)
+                skipWaves[#skipWaves + 1] = a[1]
+            end
+        end
+    end
+    if #st == 0 or #towers == 0 then return nil, "no TDS:Place / TDS:Loadout lines" end
+    return { key = key, goal = mode == "hardcore" and "Gems" or "Coins", imported = true,
+        title = ("%s (%s%s)"):format(key, maps[1] or "any map", mode == "hardcore" and (difficulty == "Hard" and ", Voidcore" or ", Hardcore") or (", " .. difficulty)),
+        mode = mode, difficulty = difficulty, maps = #maps > 0 and maps or nil, modifiers = mods, towers = towers,
+        skipWaves = skipWaves, abilities = #abilities > 0 and abilities or nil, steps = st }
+end
+-- imported strategies go first: they carry their exact recorded spots
+function P.addImported(s)
+    for i, old in ipairs(P.strats) do if old.key == s.key then table.remove(P.strats, i) break end end
+    table.insert(P.strats, 1, s)
+end
+
 function P.strat(key)
     for _,s in ipairs(P.strats) do if s.key == key then return s end end
 end
@@ -258,7 +334,9 @@ function P.stratActions(s)
                 near = opt.near and idx[opt.near], at = opt.at,
                 x = opt.x, y = opt.y, z = opt.z, fromDoc = opt.x ~= nil }
         elseif kind == "up" and idx[step[3]] then
-            acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
+            acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4], path = step[5] }
+        elseif kind == "sell" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "sell", wave = w, idx = idx[step[3]] }
         elseif kind == "target" and idx[step[3]] then
             acts[#acts + 1] = { kind = "target", wave = w, idx = idx[step[3]], mode = step[4] }
         elseif kind == "reverse" and idx[step[3]] then

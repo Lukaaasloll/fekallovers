@@ -76,3 +76,13 @@ A learned replay tries its saved position first, then a nearby legal position an
 finally a new ranked location. A manual recording stops on a blocked position
 to avoid changing the rest of the layout. Search step size does not guarantee
 server placement accuracy.
+
+## Imported strategies
+
+Strategies shared in the "TDS:" script format (TDS:Loadout / Mode / GameInfo / Place / Upgrade / SetOption /
+Sell / VoteSkip, "-- [ Wave N ] --" comments) can be saved as text files in
+workspace/Pollenix_tds/strats/<name>.txt. They are read as data (never run), keep every recorded spot exactly,
+and go before the built-in strategies when you own all their towers (Hardcore = Gems, anything else = Coins).
+Modifiers from TDS:GameInfo are not selected in the lobby yet, and a map that is not in the queue's rotation
+makes the farm requeue until it is offered.
+

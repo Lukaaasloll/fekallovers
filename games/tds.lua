@@ -26,6 +26,17 @@ local LOBBY = game.PlaceId == 3260590327
 
 local UI = loadstring(game:HttpGet(BASE .. "games/tds_ui.lua"), "=tds_ui")()
 local Plans = loadstring(game:HttpGet(BASE .. "games/tds_plans.lua"), "=tds_plans")()
+-- strategies saved as text in workspace/Pollenix_tds/strats/*.txt (the "TDS:" script format) - read, never run
+pcall(function()
+    if not isfolder("Pollenix_tds/strats") then makefolder("Pollenix_tds/strats") end
+    for _, path in ipairs(listfiles("Pollenix_tds/strats")) do
+        local name = tostring(path):match("([^/\\]+)%.txt$")
+        if name then
+            local ok, st = pcall(Plans.importScript, readfile(path), name)
+            if ok and st then Plans.addImported(st) end
+        end
+    end
+end)
 local Loadout
 if LOBBY then
     pcall(function() Loadout = loadstring(game:HttpGet(BASE .. "games/tds_loadout.lua"), "=tds_loadout")()(Plans) end)

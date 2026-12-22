@@ -1329,6 +1329,7 @@ function Auto:replayStep()
         -- scripted strategy: upgrade this tower until it is at a.level (99 = as far as it goes)
         local t = self.planMap[a.idx]
         if not (t and t.model and t.model.Parent) or t.level >= a.level then self.planIndex = self.planIndex + 1 return true end
+        if a.path then t.path = a.path end
         local _, ups = self:pathData(t, t.path)
         local up = ups[t.level + 1]
         if not up or (up.cost or 0) <= 0 then self.planIndex = self.planIndex + 1 return true end
