@@ -274,6 +274,14 @@ function P.importScript(text, key)
                 st[#st + 1] = { wave, "up", "t" .. a[1], levels[a[1]], a[2] }
             elseif fn == "SetOption" and a[1] and a[2] then
                 st[#st + 1] = { wave, "option", "t" .. a[1], { { a[2], a[3] } } }
+            elseif fn == "Ability" and a[1] and type(a[2]) == "string" then
+                -- the recorded Data table (e.g. {pathDistance = 19.7, pathName = "1"}) is passed to the game as is
+                local data = {}
+                for k, v in tostring(a[3] or ""):gmatch("(%w+)%s*=%s*([^,}]+)") do
+                    v = v:gsub("^%s+", ""):gsub("%s+$", "")
+                    data[k] = tonumber(v) or v:match('^"(.*)"$') or (v == "true" and true) or (v == "false" and false) or v
+                end
+                st[#st + 1] = { wave, "ability", "t" .. a[1], a[2], data }
             elseif fn == "Sell" and a[1] then
                 st[#st + 1] = { wave, "sell", "t" .. a[1] }
             elseif fn == "VoteSkip" and a[1] then
@@ -335,6 +343,8 @@ function P.stratActions(s)
                 x = opt.x, y = opt.y, z = opt.z, fromDoc = opt.x ~= nil }
         elseif kind == "up" and idx[step[3]] then
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4], path = step[5] }
+        elseif kind == "ability" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "ability", wave = w, idx = idx[step[3]], name = step[4], data = step[5] }
         elseif kind == "sell" and idx[step[3]] then
             acts[#acts + 1] = { kind = "sell", wave = w, idx = idx[step[3]] }
         elseif kind == "target" and idx[step[3]] then

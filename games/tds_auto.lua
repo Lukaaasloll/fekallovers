@@ -1368,6 +1368,16 @@ function Auto:replayStep()
         self.keepReversed[a.idx] = a.on ~= false
         self.planIndex = self.planIndex + 1
         return true
+    elseif a.kind == "ability" then
+        -- a recorded ability use (imported strategies): name + the recorded Data, once
+        local t = self.planMap[a.idx]
+        if t and t.model and t.model.Parent then
+            task.spawn(function()
+                self.invoke("Troops", "Abilities", "Activate", { Name = a.name, Troop = t.model, Data = a.data or {} })
+            end)
+        end
+        self.planIndex = self.planIndex + 1
+        return true
     elseif a.kind == "option" then
         -- a tower option from the upgrade panel (Troops "Option" "Set", like the DJ track). The option's exact
         -- name isn't known for every tower, so the step lists candidate { name, value } pairs and keeps the
