@@ -73,14 +73,9 @@ P.strats = {}
 -- Pyro lv 2 on Random > Ace Pilot lv 4 flying in reverse > Ace Pilot lv 3 on Strongest > 5 Military Bases
 -- lv 0 > 1 > 2. Spots: not fitted yet (next to the path's first bend, as in the video) until the map is calibrated.
 do
-    local REVERSE = {}
-    for _, n in ipairs({ "Flight Direction", "Direction", "FlightDirection", "Flight", "Flight Path", "Flight Mode", "Mode" }) do
-        for _, v in ipairs({ "Reverse", "Reversed", "Counter Clockwise", "CounterClockwise" }) do REVERSE[#REVERSE + 1] = { n, v } end
-    end
-    REVERSE[#REVERSE + 1] = { "Reverse", true }
     local st = {
         { 1, "place", "Pyromancer", "p", { at = "curve1" } }, { 1, "up", "p", 2 }, { 1, "target", "p", "Random" },
-        { 1, "place", "Ace Pilot", "a1", { near = "p" } }, { 1, "up", "a1", 4 }, { 1, "option", "a1", REVERSE },
+        { 1, "place", "Ace Pilot", "a1", { near = "p" } }, { 1, "up", "a1", 4 }, { 1, "reverse", "a1", true },
         { 1, "place", "Ace Pilot", "a2", { near = "p" } }, { 1, "up", "a2", 3 }, { 1, "target", "a2", "Strongest" },
     }
     for i = 1, 5 do st[#st + 1] = { 1, "place", "Military Base", "m" .. i, { near = "p" } } end
@@ -221,6 +216,8 @@ function P.stratActions(s)
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
         elseif kind == "target" and idx[step[3]] then
             acts[#acts + 1] = { kind = "target", wave = w, idx = idx[step[3]], mode = step[4] }
+        elseif kind == "reverse" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "reverse", wave = w, idx = idx[step[3]], on = step[4] ~= false }
         elseif kind == "option" and idx[step[3]] then
             acts[#acts + 1] = { kind = "option", wave = w, idx = idx[step[3]], choices = step[4] }
         elseif kind == "sellall" then

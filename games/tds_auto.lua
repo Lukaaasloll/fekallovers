@@ -1329,6 +1329,18 @@ function Auto:replayStep()
         end
         self.planIndex = self.planIndex + 1
         return true
+    elseif a.kind == "reverse" then
+        -- Ace Pilot "reverse flying": the tower's own ability "Toggle Reverse" (key F, lv 0, 5 s cooldown);
+        -- the tower's TowerReplicator attribute Reversed shows the state (checked 22.12). Toggle until it matches.
+        local t = self.planMap[a.idx]
+        if not (t and t.model and t.model.Parent) then return false end
+        local rep = t.model:FindFirstChild("TowerReplicator")
+        local now = rep and rep:GetAttribute("Reversed")
+        if (now == true) == (a.on ~= false) or (a.tries or 0) >= 4 then self.planIndex = self.planIndex + 1 return true end
+        if os.clock() - (a.at or -1e9) < 6 then return false end
+        a.tries, a.at = (a.tries or 0) + 1, os.clock()
+        self.invoke("Troops", "Abilities", "Activate", { Name = "Toggle Reverse", Troop = t.model, Data = {} })
+        return true
     elseif a.kind == "option" then
         -- a tower option from the upgrade panel (Troops "Option" "Set", like the DJ track). The option's exact
         -- name isn't known for every tower, so the step lists candidate { name, value } pairs and keeps the
