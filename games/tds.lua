@@ -875,6 +875,40 @@ task.spawn(function()
     end
 end)
 
+---------------------------------------------------------------- staying online while a farm runs
+-- A lost connection / kick (not our own teleports, which also raise "DisconnectClientInitiated") sends the
+-- account back to the lobby after a few seconds; the hub loads again there (queue_on_teleport) and the saved
+-- farm goes on. A match that is still loading after 90 s does the same.
+local function farming() return F.source=="Auto" and F.autoJoin and (F.goal=="Coins" or F.goal=="Gems") end
+local function backToLobby(why)
+    if T.rejoining or not farming() then return end
+    T.rejoining=true
+    status="Rejoining the lobby ("..why..")"
+    task.delay(5,function()
+        if not alive() then return end
+        pcall(function() game:GetService("TeleportService"):Teleport(3260590327,plr) end)
+        task.delay(30,function() T.rejoining=false end)
+    end)
+end
+pcall(function()
+    conn(game:GetService("GuiService").ErrorMessageChanged:Connect(function(msg)
+        msg=tostring(msg or "")
+        if msg=="" or msg:find("Initiated") or plr:GetAttribute("Teleporting")==true then return end
+        backToLobby("disconnected")
+    end))
+end)
+if not LOBBY then
+    task.spawn(function()
+        local since
+        while alive() do
+            local loading=plr:GetAttribute("Loading")==true
+            if loading then since=since or os.clock() else since=nil end
+            if since and os.clock()-since>90 then backToLobby("stuck loading") since=nil end
+            task.wait(2)
+        end
+    end)
+end
+
 -- strategy source at match start
 if LOBBY and F.source=="Auto" and Plans.get(F.goal) then status="Checking tower loadout..." end
 startSource()
