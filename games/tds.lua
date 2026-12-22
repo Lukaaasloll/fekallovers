@@ -620,7 +620,11 @@ task.spawn(function()
                     if not Store.getIsInParty() then MC:createParty(true) end
                     if not current() then return end
                     pcall(function() MC:setCount(1) end)
-                    if current() and F.autoJoin then return MC:startMatchmaking(mode, 1) end
+                    -- the lobby's own queue cards pass a difficulty: Hardcore = "Easy" (Voidcore = "Hard"), survival =
+                    -- the card's difficulty. Without it the server made a 30-wave "Hardcore" that paid 0 gems and
+                    -- 0 XP on a loss (22.12: waves 27 and 26, gems stayed 292); the real Hardcore has 45 waves.
+                    local diff = mode == "hardcore" and "Easy" or (mode == "survival" and F.autoDifficulty and F.difficulty) or nil
+                    if current() and F.autoJoin then return MC:startMatchmaking(mode, 1, nil, diff) end
                 end)
                 if current() then
                     status = ok and (a and ("Matchmaking: " .. mode .. " solo...") or ("Matchmaking failed: " .. tostring(b))) or ("Matchmaking error: " .. tostring(a))
