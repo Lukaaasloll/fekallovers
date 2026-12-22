@@ -812,14 +812,6 @@ local function stopFarm()
     startSource()
     status="Farm stopped"
 end
--- for the phone remote (Vesper Hub -> bridge job): start / stop the farm and read the status
-T.startFarm = function(goal) startFarm(goal) return status end
-T.stopFarm = function() stopFarm() return status end
-T.status = function()
-    return { status = status, goal = F.goal, source = F.source, strat = F.strat, lobby = LOBBY,
-        wave = GameState and GameState.Wave or 0, map = GameState and GameState.MapName or "",
-        bot = bot and bot.status or "" }
-end
 local function record(b)
     if LOBBY then status="Recording works in a match" return end
     if REC.on then

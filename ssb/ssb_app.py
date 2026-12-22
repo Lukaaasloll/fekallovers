@@ -705,34 +705,7 @@ class Api:
         return {"hasToken": bool(ssb.TOKEN), "owner": str(ssb.OWNER_ID or ""), "watchdog": cfg.get("watchdog", False),
                 "minutes": int(cfg.get("watchdog_minutes", 4)), "hasLink": bool(cfg.get("private_link")),
                 "statmonitor": cfg.get("statmonitor", True), "events": cfg.get("events", True),
-                "autostart": startup_file().exists(), "folder": str(APP_DIR), "miniOnMinimize": cfg.get("mini_on_minimize", True),
-                **self.remote_info()}
-
-    def remote_info(self):
-        cfg = ssb.bot.cfg
-        info = {"remoteOn": bool(cfg.get("remote_on")), "remotePort": int(cfg.get("remote_port") or 8787),
-                "remoteRunning": bool(REMOTE and REMOTE.running), "remoteError": (REMOTE.error if REMOTE else "unavailable"),
-                "remoteUrls": REMOTE.urls() if (REMOTE and REMOTE.running) else [], "remoteQr": ""}
-        if info["remoteUrls"]:
-            try:
-                import segno
-                best = info["remoteUrls"][0]["url"]
-                info["remoteQr"] = segno.make(best, error="m").svg_data_uri(scale=5, dark="#12121D", light="#ffffff")
-            except Exception:
-                pass
-        try:
-            import remote
-            info["macs"] = remote.mac_addresses()
-        except Exception:
-            info["macs"] = []
-        return info
-
-    def remote_new_key(self):
-        import remote
-        ssb.bot.cfg["remote_key"] = remote.new_key()
-        ssb.bot.save()
-        remote_apply()
-        return self.remote_info()
+                "autostart": startup_file().exists(), "folder": str(APP_DIR), "miniOnMinimize": cfg.get("mini_on_minimize", True)}
 
     def save_settings(self, d):
         cfg = ssb.bot.cfg
@@ -745,14 +718,7 @@ class Api:
                    statmonitor=bool(d.get("statmonitor")), events=bool(d.get("events")))
         if "miniOnMinimize" in d:
             cfg["mini_on_minimize"] = bool(d.get("miniOnMinimize"))
-        remote_changed = False
-        if "remoteOn" in d:
-            port = max(1024, min(65535, int(d.get("remotePort") or 8787)))
-            remote_changed = cfg.get("remote_on") != bool(d.get("remoteOn")) or cfg.get("remote_port") != port
-            cfg["remote_on"], cfg["remote_port"] = bool(d.get("remoteOn")), port
         ssb.bot.save()
-        if remote_changed:
-            remote_apply()
         msg = "Saved."
         tok, own = (d.get("token") or "").strip(), (d.get("owner") or "").strip()
         if tok or (own and own != str(ssb.OWNER_ID)):
@@ -880,110 +846,6 @@ def with_art(html: str) -> str:
     return html
 
 
-# ---------------------------------------------------------------- phone remote (remote.py)
-def _bridge_accounts() -> list[dict]:
-    """Accounts whose Pollenix bridge is alive (any game), from Pollenix_bridge/<name>/bridge_alive.txt."""
-    out = []
-    root = ssb.POLLENIX_BRIDGE
-    try:
-        for d in root.iterdir():
-            f = d / "bridge_alive.txt"
-            if d.is_dir() and f.exists():
-                out.append({"name": d.name, "age": int(time.time() - f.stat().st_mtime)})
-    except OSError:
-        pass
-    return out
-
-
-def _tds_job(name: str, goal: str, timeout: float = 12) -> dict:
-    """Start / stop the Tower Defense farm through the account's bridge (games/tds.lua T.startFarm)."""
-    root = ssb.POLLENIX_BRIDGE
-    folder = root / name if (root / name).is_dir() else root
-    job_id = f"{int(time.time() * 1000)}"
-    res = root / f"remote_res_{job_id}.json"
-    call = "T.stopFarm()" if goal == "stop" else f"T.startFarm({json.dumps(goal)})"
-    lua = ("local HS = game:GetService('HttpService')\n"
-           "local T = getgenv().PollenixTDS\n"
-           "local r\n"
-           "if not T or not T.startFarm then r = {ok = false, text = 'Tower Defense script not running (old version?)'}\n"
-           f"else local ok, st = pcall(function() return {call} end) r = {{ok = ok, text = tostring(st)}} end\n"
-           f"writefile('Pollenix_bridge/{res.name}', HS:JSONEncode(r))\n")
-    job = folder / f"remote_tds_{job_id}.lua"
-    job.write_text(lua, encoding="utf-8")
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        time.sleep(0.3)
-        if res.exists():
-            time.sleep(0.1)
-            try:
-                data = json.loads(res.read_text(encoding="utf-8"))
-            except Exception as e:
-                data = {"ok": False, "text": f"bad answer: {e}"}
-            try:
-                res.unlink()
-            except OSError:
-                pass
-            return data
-    try:
-        job.unlink()
-    except OSError:
-        pass
-    return {"ok": False, "text": f"No answer from {name} - is Roblox open with the bridge running?"}
-
-
-def make_remote(api: "Api"):
-    import remote
-
-    def state():
-        st = api.state(-1)
-        alive = {b["name"].casefold(): b["age"] for b in _bridge_accounts()}
-        names = {a["name"].casefold() for a in st["accounts"]}
-        accs = [{"name": a["name"], "state": a["state"], "honey": a["honey"], "farm": a["farm"], "seen": a["seen"],
-                 "bridge": alive.get(a["name"].casefold(), 10 ** 6) < 120} for a in st["accounts"]]
-        for b in _bridge_accounts():      # Tower Defense only accounts (no Bee Swarm heartbeat)
-            if b["name"].casefold() not in names and b["age"] < 3600:
-                accs.append({"name": b["name"], "state": "online" if b["age"] < 120 else "offline", "honey": "\u2014",
-                             "farm": False, "seen": ssb.fmt_age(b["age"]), "bridge": b["age"] < 120})
-        return {"ok": True, "bot": st["bot"], "accounts": accs, "events": ACTIVITY.recent(20)}
-
-    def screen():
-        buf = ssb.grab_screen()
-        return buf.getvalue() if buf else None
-
-    def hub(act):
-        if act == "restart":
-            threading.Timer(1.0, restart_app).start()
-            return {"ok": True, "text": "Vesper Hub restarts."}
-        return {"ok": False, "text": "act: restart"}
-
-    handlers = {
-        "state": state, "screen": screen, "hub": hub,
-        "farm": lambda n, on: api.action(n, "farm", on),
-        "tds": _tds_job,
-        "launch": lambda n: api.action(n, "launch"),
-        "rejoin": lambda n: api.action(n, "rejoin"),
-    }
-    return remote.Remote(handlers, RES_DIR / "remote.html")
-
-
-REMOTE = None
-
-
-def remote_apply():
-    """Start / stop the phone remote from the settings (remote_on, remote_key, remote_port)."""
-    cfg = ssb.bot.cfg
-    if REMOTE is None:
-        return
-    if cfg.get("remote_on"):
-        if not cfg.get("remote_key"):
-            import remote
-            cfg["remote_key"] = remote.new_key()
-            ssb.bot.save()
-        REMOTE.start(cfg["remote_key"], int(cfg.get("remote_port") or 8787))
-    else:
-        REMOTE.stop()
-
-
 def main():
     apply_update_if_waiting()
     try:
@@ -994,12 +856,6 @@ def main():
         ssb_tk.main()
         return
     api = Api()
-    global REMOTE
-    try:
-        REMOTE = make_remote(api)
-        remote_apply()
-    except Exception as e:
-        print("Phone remote unavailable:", e)
     html = with_art((RES_DIR / "ui.html").read_text(encoding="utf-8"))
     window = webview.create_window("Vesper Hub", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
                                    background_color="#12121D", hidden="--autostart" in sys.argv)
