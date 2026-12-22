@@ -238,5 +238,14 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Match-start "Ready? 0/1 Required" = Voting:InvokeServer("Skip"); pressed with Auto ready (any queue).
 - Planner fix: single-path towers had no upgrade options ({ t.path } with nil = empty list).
 - "You need $N more" is a money message; placements must still exist 0.5 s later.
-- One-click strategies (games/tds_plans.lua P.strats): Gems = Biaroslav gem farm GemFarmWF (Wretched Front, Hardcore, Farm/Boomerang/Crook Boss/Minigunner; the CrazRex Gem Grind was removed 22.12 after dying on wave 27 with 0 gems), Coins = Frost Melter (Simplicity, Frost). Picked when all towers are owned; sets queue/difficulty/skip; requeues when the map isn't offered; pure steps (no planner, no selling, abilities only from the strategy's list, DJ Track via Troops Option Set). Layouts saved per strategy+map in Pollenix_tds/learn/strat_*.json.
-- To do: test GemFarmWF in a real match, find out why a Hardcore loss on wave 27 paid 0 gems and 0 XP, calibrate Simplicity and add CARNAGE Fallen (doc 11LQ0D96qKSdHw1R9BVLJcWIcSN-5ptCPjZWNcsKdxuU) for coins.
+- One-click strategies (games/tds_plans.lua P.strats), first owned one per goal wins:
+  - Gems 1: AceGemsOC - VexelVee Ace Pilot (youtube 5cZPpRpjkFA, 20.12.2026), Hardcore on Outskirts Commune, Pyro lv2 Random > Ace lv4 reverse > Ace lv3 Strongest > 5 Military Bases 0>1>2, skip all, dies ~wave 23 by design (~80-96 gems a run). Spots from the video (camera pose fitted to the red path highlight at 0:56; statue within 1.3 studs).
+  - Gems 2: GemFarmWF - Biaroslav (Wretched Front, Farm/Boomerang/Crook Boss/Minigunner). CrazRex Gem Grind removed (died wave 27).
+  - Coins 1: CarnageFallen - CARNAGE doc 11LQ0D96qKSdHw1R9BVLJcWIcSN-5ptCPjZWNcsKdxuU, Fallen on Simplicity, Assassin/Accelerator/Crook Boss/DJ/Commander, chained Call To Arms, DJ tracks. Spots not calibrated yet (near the first Assassin).
+  - Coins 2: FrostMelter (Simplicity, Frost).
+- 22.12 queue fix: MC:startMatchmaking(mode, 1, nil, difficulty) - Hardcore needs difficulty "Easy" (Voidcore "Hard"). Without it the server made a 30-wave "Hardcore" that paid 0 gems / 0 XP. Real Hardcore = 45 waves, a loss pays (wave 23 ~ 80 gems).
+- Ace Pilot reverse flight = ability "Toggle Reverse" (Troops Abilities Activate); a new Ace has attribute Reversed=true (normal flight), reversed = false. Strategy step { w, "reverse", id }.
+- Reloading the hub mid-match does not adopt placed towers (a second set gets placed) - reload between matches.
+- TDS menu trimmed to Overview + Settings (22.12).
+- Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (22.12).
+- To do: verify the automatic reverse toggle in a fresh match, calibrate Simplicity for CarnageFallen, measure gems/h.
