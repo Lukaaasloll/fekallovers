@@ -233,19 +233,6 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Tunnel Bear follows a high line inside TunnelBearTunnel (root Y=25, ceiling Y=28.4 to 29.3).
   Add horizontal separation when the vertical distance alone is insufficient. Test with luau tests/bossflight.luau.
 
-## 20.-21.12 TDS strategies (games/tds*.lua)
-- Loadout equip/unequip uses Inventory:FireServer("Equip"/"Unequip", "Tower", name) (the old Execute/Troops call did nothing -> "Could not free a tower slot").
-- Match-start "Ready? 0/1 Required" = Voting:InvokeServer("Skip"); pressed with Auto ready (any queue).
-- Planner fix: single-path towers had no upgrade options ({ t.path } with nil = empty list).
-- "You need $N more" is a money message; placements must still exist 0.5 s later.
-- One-click strategies (games/tds_plans.lua P.strats), first owned one per goal wins:
-  - Gems 1: AceGemsOC - VexelVee Ace Pilot (youtube 5cZPpRpjkFA, 20.12.2026), Hardcore on Outskirts Commune, Pyro lv2 Random > Ace lv4 reverse > Ace lv3 Strongest > 5 Military Bases 0>1>2, skip all, dies ~wave 23 by design (~80-96 gems a run). Spots from the video (camera pose fitted to the red path highlight at 0:56; statue within 1.3 studs).
-  - Gems 2: GemFarmWF - Biaroslav (Wretched Front, Farm/Boomerang/Crook Boss/Minigunner). CrazRex Gem Grind removed (died wave 27).
-  - Coins 1: CarnageFallen - CARNAGE doc 11LQ0D96qKSdHw1R9BVLJcWIcSN-5ptCPjZWNcsKdxuU, Fallen on Simplicity, Assassin/Accelerator/Crook Boss/DJ/Commander, chained Call To Arms, DJ tracks. Spots not calibrated yet (near the first Assassin).
-  - Coins 2: FrostMelter (Simplicity, Frost).
-- 22.12 queue fix: MC:startMatchmaking(mode, 1, nil, difficulty) - Hardcore needs difficulty "Easy" (Voidcore "Hard"). Without it the server made a 30-wave "Hardcore" that paid 0 gems / 0 XP. Real Hardcore = 45 waves, a loss pays (wave 23 ~ 80 gems).
-- Ace Pilot reverse flight = ability "Toggle Reverse" (Troops Abilities Activate); a new Ace has attribute Reversed=true (normal flight), reversed = false. Strategy step { w, "reverse", id }.
-- Reloading the hub mid-match does not adopt placed towers (a second set gets placed) - reload between matches.
-- TDS menu trimmed to Overview + Settings (22.12).
-- Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (22.12).
-- To do: verify the automatic reverse toggle in a fresh match, calibrate Simplicity for CarnageFallen, measure gems/h.
+## 22.12 Bee Swarm Tasks page
+- Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (Cfg.flags.miniTasks). Not tested in game yet.
+- 23.12: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.

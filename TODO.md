@@ -45,7 +45,7 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
       menu toggles, never spend premium currency.
 
 ## 3. Quality
-- [x] Error resilience: every loop in `core.lua` wrapped so one error never stops the farm (like TDS loops).
+- [x] Error resilience: every loop in `core.lua` wrapped so one error never stops the farm.
 - [x] Status line in the menu shows the current action + last error.
 - [x] README: status list matches reality.
 
@@ -58,7 +58,6 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 - Planters / Blender / Wind Shrine: Blender and Shrine spend items, not run without the user.
 
 ## Later (other games in the hub)
-- TDS: watch a few auto matches (learning files in `Pollenix_tds/learn/`, boss moves, abilities, webhook).
 - SPTS: never tested in game.
 
 ## Removed from the menu (no code behind them yet) - candidates to build

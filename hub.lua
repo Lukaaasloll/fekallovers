@@ -67,13 +67,6 @@ local GAMES = {
         script = "games/spts.lua",
     },
     {
-        id = "tds",
-        name = "Tower Defense Simulator",
-        universes = { 1176784616 },
-        places = { 3260590327, 5591597781 },
-        script = "games/tds.lua",
-    },
-    {
         id = "aotr",
         name = "Attack on Titan Revolution",
         universes = { 4658598196 },
