@@ -1329,6 +1329,26 @@ function Auto:replayStep()
         end
         self.planIndex = self.planIndex + 1
         return true
+    elseif a.kind == "option" then
+        -- a tower option from the upgrade panel (Troops "Option" "Set", like the DJ track). The option's exact
+        -- name isn't known for every tower, so the step lists candidate { name, value } pairs and keeps the
+        -- first one the server accepts; the answer is written to Pollenix_tds/options_log.txt
+        local t = self.planMap[a.idx]
+        if not (t and t.model and t.model.Parent) then return false end
+        if (a.tries or 0) >= 3 then self.planIndex = self.planIndex + 1 return true end
+        a.tries = (a.tries or 0) + 1
+        local got
+        for _, c in ipairs(a.choices or {}) do
+            local ok, msg = self.invoke("Troops", "Option", "Set", { Troop = t.model, Name = c[1], Value = c[2] })
+            pcall(function()
+                appendfile("Pollenix_tds/options_log.txt", ("%s %s %s=%s -> %s %s\n"):format(os.date("%d.%m %H:%M"),
+                    t.name, tostring(c[1]), tostring(c[2]), tostring(ok), tostring(msg)))
+            end)
+            if ok == true then got = c break end
+            task.wait(0.05)
+        end
+        if got or a.tries >= 3 then self.planIndex = self.planIndex + 1 end
+        return true
     elseif a.kind == "sellall" then
         -- the strategy ends the run here (gem grind: everything sold once wave 29 is skipped)
         for _, t in ipairs(self.towers) do

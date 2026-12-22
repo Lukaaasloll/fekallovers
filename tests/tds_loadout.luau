@@ -84,6 +84,11 @@ for _, a in ipairs(bia) do
 end
 assert(places == 9 + 1 + 3 + 4)
 assert(plans2.strat("GemGrindWF") == nil)
+local ace = plans2.pickStrat("Gems", {Farm=true, Boomerang=true, Minigunner=true, ["Crook Boss"]=true, Pyromancer=true, ["Ace Pilot"]=true, ["Military Base"]=true})
+assert(ace.key == "AceGemsOC" and ace.maps[1] == "Outskirts Commune")
+local opt
+for _, a in ipairs(plans2.stratActions(ace)) do if a.kind == "option" then opt = a end end
+assert(opt and #opt.choices > 5 and opt.choices[1][2] == "Reverse")
 local fm = plans2.stratActions(plans2.strat("FrostMelter"))
 local targets = 0
 for _, a in ipairs(fm) do if a.kind == "target" then targets += 1 end end

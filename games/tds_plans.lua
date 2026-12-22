@@ -67,6 +67,29 @@ end
 
 P.strats = {}
 
+-- GEMS - "The EASIEST & FASTEST Solo Gem Grind With BUFFED Ace Pilot" by VexelVee (youtube.com/watch?v=5cZPpRpjkFA,
+-- 20.12.2026): Hardcore on Outskirts Commune, skip every wave until the base falls (the video: wave 23 of 45 in
+-- 2m31s with timescale, 96 gems + 229 XP; ~1.1k gems / hour, 2.2k with timescale). No farms.
+-- Pyro lv 2 on Random > Ace Pilot lv 4 flying in reverse > Ace Pilot lv 3 on Strongest > 5 Military Bases
+-- lv 0 > 1 > 2. Spots: not fitted yet (next to the path's first bend, as in the video) until the map is calibrated.
+do
+    local REVERSE = {}
+    for _, n in ipairs({ "Flight Direction", "Direction", "FlightDirection", "Flight", "Flight Path", "Flight Mode", "Mode" }) do
+        for _, v in ipairs({ "Reverse", "Reversed", "Counter Clockwise", "CounterClockwise" }) do REVERSE[#REVERSE + 1] = { n, v } end
+    end
+    REVERSE[#REVERSE + 1] = { "Reverse", true }
+    local st = {
+        { 1, "place", "Pyromancer", "p", { at = "curve1" } }, { 1, "up", "p", 2 }, { 1, "target", "p", "Random" },
+        { 1, "place", "Ace Pilot", "a1", { near = "p" } }, { 1, "up", "a1", 4 }, { 1, "option", "a1", REVERSE },
+        { 1, "place", "Ace Pilot", "a2", { near = "p" } }, { 1, "up", "a2", 3 }, { 1, "target", "a2", "Strongest" },
+    }
+    for i = 1, 5 do st[#st + 1] = { 1, "place", "Military Base", "m" .. i, { near = "p" } } end
+    for lv = 1, 2 do for i = 1, 5 do st[#st + 1] = { 1, "up", "m" .. i, lv } end end
+    table.insert(P.strats, { key = "AceGemsOC", goal = "Gems", title = "VexelVee Ace Pilot gems (Outskirts Commune)",
+        mode = "hardcore", maps = { "Outskirts Commune" }, towers = { "Pyromancer", "Ace Pilot", "Military Base" },
+        skipFrom = 1, note = "~1.1k gems / hour (2.2k with timescale), dies around wave 23 (reported)", steps = st })
+end
+
 -- GEMS - "solo farm gems strategy" by Biaroslav (youtube.com/watch?v=WHhUpuE7qg8, Nov 2026; doc
 -- docs.google.com/document/d/1HjC-wgC0-RmtsbaME-uafp8CZfD57R0fuyx5t8l_oSc): Hardcore (30 waves) on Wretched Front,
 -- Farm / Boomerang / Crook Boss / Minigunner, skip every wave. ~2.3k gems / hour reported (comments: 2-2.6k).
@@ -198,6 +221,8 @@ function P.stratActions(s)
             acts[#acts + 1] = { kind = "upto", wave = w, idx = idx[step[3]], level = step[4] }
         elseif kind == "target" and idx[step[3]] then
             acts[#acts + 1] = { kind = "target", wave = w, idx = idx[step[3]], mode = step[4] }
+        elseif kind == "option" and idx[step[3]] then
+            acts[#acts + 1] = { kind = "option", wave = w, idx = idx[step[3]], choices = step[4] }
         elseif kind == "sellall" then
             acts[#acts + 1] = { kind = "sellall", wave = w }
         end

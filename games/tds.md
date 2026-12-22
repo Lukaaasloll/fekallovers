@@ -16,7 +16,8 @@ goal's adaptive preset below runs.
 
 | Goal | Strategy (source) | Towers | Queue / map | Ends |
 | --- | --- | --- | --- | --- |
-| Gems | solo farm gems strategy - Biaroslav, youtube.com/watch?v=WHhUpuE7qg8 (Nov 2026, ~2.3k gems/h reported) | Farm, Boomerang, Crook Boss, Minigunner | Hardcore, Wretched Front, skip every wave | plays until the base falls |
+| Gems (first) | Ace Pilot gem grind - VexelVee, youtube.com/watch?v=5cZPpRpjkFA (20.12.2026, ~1.1k gems/h, 2.2k with timescale) | Pyromancer, Ace Pilot, Military Base | Hardcore, Outskirts Commune, skip every wave | dies around wave 23 by design |
+| Gems (without Ace Pilot / Military Base) | solo farm gems strategy - Biaroslav, youtube.com/watch?v=WHhUpuE7qg8 (Nov 2026, ~2.3k gems/h reported) | Farm, Boomerang, Crook Boss, Minigunner | Hardcore, Wretched Front, skip every wave | plays until the base falls |
 | Coins | ASSASSIN Frost Melter - @Lpea42, doc from the same video | Assassin, DJ Booth, Crook Boss, Commander, Turret | Survival Frost, Simplicity, skip only wave 11 | plays to the end; Assassins on Strongest, DJ purple 16 / red 28+, Call To Arms + APC |
 
 A one-map strategy leaves the intermission and queues again when its map isn't among the four offered.
