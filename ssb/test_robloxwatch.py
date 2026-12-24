@@ -28,6 +28,12 @@ class LogTailTests(unittest.TestCase):
         t.feed(REJOIN, now=6)
         self.assertIsNone(t.lost_at)
 
+    def test_teleport_to_lobby_is_not_lost(self):
+        t = rw.LogTail(Path("x"))
+        t.feed(JOIN + LOST, now=0)
+        t.feed("2026-12-24T19:30:05.000Z,9.0,1a2b,6 [FLog::SessionTransitionFSM] Teleported\n", now=1)
+        self.assertIsNone(t.lost_at)
+
     def test_reads_only_finished_lines_incrementally(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "0.1_20261224T185900Z_Player_ab12_last.log"

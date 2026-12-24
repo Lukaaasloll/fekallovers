@@ -70,8 +70,8 @@ class LogTail:
                 if p:
                     self.place = p.group(1)
                 self.lost_at, self.lost_why = None, ""
-            elif "! Joining game" in line:
-                self.lost_at, self.lost_why = None, ""
+            elif "! Joining game" in line or "SessionTransitionFSM] Teleported" in line or "initiateTeleport" in line:
+                self.lost_at, self.lost_why = None, ""     # a teleport (lobby <-> match) is not a lost connection
             elif RE_LOST.search(line) and self.lost_at is None:
                 self.lost_at = _line_time(line, now)
                 m = RE_REASON.search(line)
