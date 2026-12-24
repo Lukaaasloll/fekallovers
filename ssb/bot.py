@@ -1082,6 +1082,8 @@ def open_roblox(name: str, action: str) -> tuple[bool, str]:
         subprocess.Popen([*args, url])
     except OSError:
         return False, "Couldn't start Chrome."
+    if prof == DEDICATED and action in ("launch", "rejoin"):
+        CHROME_OPENED[name.casefold()] = (time.time(), str(directory))   # closed once this account is in game
     return True, f"{page} opened for {name}." + (" Click Play in Chrome." if page == "Game page" else "")
 
 
@@ -1102,6 +1104,59 @@ READER = robloxwatch.Reader()
 WATCH = robloxwatch.Watch()
 USER_NAMES: dict[str, str] = {}      # Roblox user id -> username (heartbeats, then Roblox's public users API)
 ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account (casefolded name), for the app
+CHROME_OPENED: dict[str, tuple[float, str]] = {}   # account -> (when, user-data-dir) of the Vesper Chrome window we opened
+
+
+def profile_chrome(directory: str) -> list:
+    """Chrome processes running with exactly this --user-data-dir (a Vesper profile, never your own Chrome)."""
+    if robloxwatch.psutil is None:
+        return []
+    want = os.path.normcase(os.path.abspath(directory))
+    found = []
+    for p in robloxwatch.psutil.process_iter(["pid", "name", "cmdline"]):
+        try:
+            if (p.info.get("name") or "").lower() != "chrome.exe":
+                continue
+            for a in p.info.get("cmdline") or []:
+                if a.startswith("--user-data-dir=") and \
+                        os.path.normcase(os.path.abspath(a.split("=", 1)[1].strip('"'))) == want:
+                    found.append(p)
+                    break
+        except Exception:
+            continue
+    return found
+
+
+def close_profile_chrome(directory: str) -> int:
+    """Ask the windows of that Chrome profile to close (like clicking X)."""
+    procs = profile_chrome(directory)
+    if not procs or sys.platform != "win32":
+        return len(procs)
+    import ctypes
+    user32 = ctypes.windll.user32
+    pids = {p.pid for p in procs}
+    cbtype = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(hwnd, _):
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids and user32.IsWindowVisible(hwnd):
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)     # WM_CLOSE
+        return True
+
+    user32.EnumWindows(cbtype(cb), 0)
+    return len(procs)
+
+
+async def close_chrome_later(name: str, directory: str) -> None:
+    if await asyncio.to_thread(close_profile_chrome, directory):
+        print(f"Roblox reader: {name} is in game - closing its Chrome window.")
+        await asyncio.sleep(10)
+        for p in await asyncio.to_thread(profile_chrome, directory):   # still open after 10 s: end it
+            try:
+                p.terminate()
+            except Exception:
+                pass
 
 
 BSS_UNIVERSE = 601130232
@@ -1174,9 +1229,19 @@ async def roblox_watch_loop():
                     g = PLACE_GAMES.get(place)
                     bss = (g["universe"] == BSS_UNIVERSE) if g else place == str(BSS_PLACE)
                     fresh[n.casefold()] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at")),
+                                           "started": float(inst.get("started") or 0),
                                            "user": str(inst.get("user")), "bss": bss,
                                            "game": (g or {}).get("name") or ("Bee Swarm Simulator" if bss else "")}
             ROBLOX_STATE = fresh
+            # the Chrome window we opened for an account is done once that account's NEW Roblox is in game
+            for key in list(CHROME_OPENED):
+                when, directory = CHROME_OPENED[key]
+                st = fresh.get(key)
+                if time.time() - when > 900:
+                    CHROME_OPENED.pop(key, None)
+                elif st and not st["hung"] and not st["lost"] and st["started"] >= when - 5:
+                    CHROME_OPENED.pop(key, None)
+                    asyncio.create_task(close_chrome_later(key, directory))
             for act in WATCH.step(snap, time.time(), names):
                 kind = act[0]
                 if kind == "all_closed":

@@ -249,3 +249,6 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   the user, no rejoin. Needs: watchdog on, private link saved, Chrome profile per account.
 - While the reader runs, the heartbeat watchdogs (watchdog_loop / account_watch_loop) stand down (manual trigger file stays).
 - Tests: python -m unittest test_robloxwatch test_watchdog test_hub (in ssb/).
+- 24.12: after Launch / rejoin through a dedicated Vesper profile, the Hub closes that profile's Chrome (WM_CLOSE, then
+  terminate after 10 s) once the account's NEW Roblox (started after the launch) is in game. Own Chrome profiles are
+  never touched. Login keeps its window. Test: test_chromeclose.py.
