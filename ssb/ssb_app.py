@@ -520,6 +520,7 @@ class Api:
             accs.append({
                 "name": a["name"], "honey": ssb.fmt_num(hn) if hn is not None else "\u2014", "honeyN": hn,
                 "farm": bool(a.get("farm")), "pollenix": bool(script), "roblox": bool(rs),
+                "game": (rs.get("game") or "Another game") if rs and not rs.get("bss") else "",
                 "state": state,
                 "seen": ssb.fmt_age(a["age"]), "ageS": int(a["age"]), "watch": c.get("watch", True),
                 "chrome": c.get("chrome_profile") or "", "ownLink": bool(c.get("link")),
@@ -533,6 +534,7 @@ class Api:
             rs = getattr(ssb, "ROBLOX_STATE", {}).get(name.casefold())
             accs.append({"name": name, "honey": "\u2014", "honeyN": None, "farm": False,
                          "pollenix": False, "roblox": bool(rs),
+                         "game": (rs.get("game") or "Another game") if rs and not rs.get("bss") else "",
                          "state": ("frozen" if rs["hung"] else "disconnected" if rs["lost"] else "online") if rs else "offline",
                          "pending": not rs, "seen": "Never", "ageS": None,
                          "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),

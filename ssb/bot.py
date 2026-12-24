@@ -1104,6 +1104,27 @@ USER_NAMES: dict[str, str] = {}      # Roblox user id -> username (heartbeats, t
 ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account (casefolded name), for the app
 
 
+BSS_UNIVERSE = 601130232
+PLACE_GAMES: dict[str, dict] = {}    # place id -> {"universe": id, "name": game name} (Roblox's public APIs)
+
+
+def lookup_game(place: str) -> dict | None:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"https://apis.roblox.com/universes/v1/places/{int(place)}/universe", timeout=10) as r:
+            uni = int(json.loads(r.read().decode("utf-8"))["universeId"])
+        name = None
+        try:
+            with urllib.request.urlopen(f"https://games.roblox.com/v1/games?universeIds={uni}", timeout=10) as r:
+                data = json.loads(r.read().decode("utf-8")).get("data") or []
+                name = data[0].get("name") if data else None
+        except Exception:
+            pass
+        return {"universe": uni, "name": name or ("Bee Swarm Simulator" if uni == BSS_UNIVERSE else f"Place {place}")}
+    except Exception:
+        return None
+
+
 def lookup_username(uid: str) -> str | None:
     import urllib.request
     try:
@@ -1139,12 +1160,22 @@ async def roblox_watch_loop():
                 continue
             names = await watched_names(snap)
             global ROBLOX_STATE
+            for inst in snap:
+                place = str(inst.get("place") or "")
+                if place and place not in PLACE_GAMES:
+                    g = await asyncio.to_thread(lookup_game, place)
+                    if g:
+                        PLACE_GAMES[place] = g
             fresh = {}
             for inst in snap:
                 n = USER_NAMES.get(str(inst.get("user") or ""))
                 if n:
+                    place = str(inst.get("place") or "")
+                    g = PLACE_GAMES.get(place)
+                    bss = (g["universe"] == BSS_UNIVERSE) if g else place == str(BSS_PLACE)
                     fresh[n.casefold()] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at")),
-                                           "user": str(inst.get("user"))}
+                                           "user": str(inst.get("user")), "bss": bss,
+                                           "game": (g or {}).get("name") or ("Bee Swarm Simulator" if bss else "")}
             ROBLOX_STATE = fresh
             for act in WATCH.step(snap, time.time(), names):
                 kind = act[0]

@@ -303,7 +303,8 @@ function portrait(a, size = "") {
 function stateText(a) {
   if (a.pending) return '<span class="offline">Awaiting first connection</span>';
   if (a.state === "frozen") return '<span class="red">Roblox not responding</span>';
-  if (a.state === "online") return a.pollenix === false ? '<span class="mint">Online</span> \u00b7 <span class="offline">no script</span>' : `<span class="mint">Online</span>`;
+  if (a.state === "online") return a.game ? '<span class="mint">Online</span>'
+    : a.pollenix === false ? '<span class="mint">Online</span> \u00b7 <span class="offline">no script</span>' : `<span class="mint">Online</span>`;
   if (a.state === "disconnected" && a.roblox) return '<span class="red">Lost connection</span>';
   if (a.state === "disconnected") return `<span class="red">Disconnected \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
   return `<span class="offline">Offline \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
@@ -434,9 +435,10 @@ function cardHTML(a) {
     <div class="row top">${portrait(a)}<div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
       <button class="iconbtn" data-menu="acc" data-act="menu" title="More" aria-label="More for ${esc(a.name)}">${ico("more")}</button></div>
     <div class="summary">
+      ${a.game ? `<div class="kv"><span class="row">${ico("play")}Playing</span><b class="ellipsis" style="max-width:62%" title="${esc(a.game)}">${esc(a.game)}</b></div>` : `
       <div class="kv"><span class="row">${ico("drop", "gold")}${online ? "Honey" : "Last honey"}</span><b class="gold">${esc(a.honey)}</b></div>
       <div class="kv"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${online ? (a.farm ? "On" : "Off") : "\u2014"}</small>
-        <button class="switch" role="switch" aria-checked="${online && a.farm}" data-act="farm" ${online ? "" : "disabled"} aria-label="Farm ${esc(a.name)}"></button></span></div>
+        <button class="switch" role="switch" aria-checked="${online && a.farm}" data-act="farm" ${online ? "" : "disabled"} aria-label="Farm ${esc(a.name)}"></button></span></div>`}
       <div class="kv"><span class="row">${ico("shield")}Watchdog</span>${a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
     </div>
     <div class="row controls"><button class="btn" data-act="open">${ico("status")}Status</button>
