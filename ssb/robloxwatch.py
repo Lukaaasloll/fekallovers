@@ -190,11 +190,15 @@ class Watch:
        ("gave_up", name, reason)               MAX_TRIES rejoins did not help
        ("ok", name)                            runs fine again after a problem
        ("all_closed",)                         every Roblox closed at once (you closed them): no rejoin
+       ("wrong_account", name, other)          the rejoin for name started Roblox as another account (its Chrome
+                                               profile is signed in to that one): no more rejoins for name
     """
 
     def __init__(self):
         self.acc: dict[str, dict] = {}
         self.all_closed_noted = False
+        self.known_pids: set[int] = set()
+        self.pending: dict[str, float] = {}     # account -> when we rejoined it (waiting for its new Roblox)
 
     def _state(self, name: str) -> dict:
         return self.acc.setdefault(name, {"pid": None, "started": 0.0, "hung_since": None, "gone_since": None,
@@ -211,6 +215,7 @@ class Watch:
             return
         st["tries"] += 1
         st["last_action"] = now
+        self.pending[name] = now
         out.append(("rejoin", name, pid, reason))
 
     def step(self, snap: list[dict], now: float, names: dict[str, str]) -> list[tuple]:
@@ -223,6 +228,24 @@ class Watch:
                 seen[name] = inst
         if snap:
             self.all_closed_noted = False
+        # which account did our rejoin really start? (a Chrome profile signed in to the wrong Roblox account)
+        for inst in snap:
+            if inst["pid"] in self.known_pids or not inst.get("user"):
+                continue
+            self.known_pids.add(inst["pid"])
+            who = names.get(str(inst["user"]))
+            waiting = [n for n, t in self.pending.items() if now - t < GRACE + 120]
+            if who in self.pending:
+                self.pending.pop(who, None)
+            elif waiting and len(waiting) == 1:
+                name = waiting[0]
+                self.pending.pop(name, None)
+                st = self._state(name)
+                st.update(tries=MAX_TRIES, gave_up=True, troubled=True)
+                out.append(("wrong_account", name, who or f"user {inst['user']}"))
+        self.known_pids &= {i["pid"] for i in snap}
+        for n in [n for n, t in self.pending.items() if now - t >= GRACE + 120]:
+            self.pending.pop(n, None)
         for name, inst in seen.items():
             st = self._state(name)
             st["gone_since"] = None

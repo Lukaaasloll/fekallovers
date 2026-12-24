@@ -244,7 +244,8 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   with no join after it.
 - One account frozen 90 s / disconnected 60 s / closed while other Roblox windows run 30 s -> taskkill that PID and open
   the private server link in that account's Chrome profile (rejoin_account). Fresh Roblox gets 4 min to load,
-  10 min between rejoins, 3 tries then gives up (reset once it runs fine). All windows closed at once = closed by
+  10 min between rejoins, 3 tries then gives up (reset once it runs fine). After a rejoin the new Roblox must log in as
+  that account (log userid); another account = "wrong_account" DM, no more rejoins for it. All windows closed at once = closed by
   the user, no rejoin. Needs: watchdog on, private link saved, Chrome profile per account.
 - While the reader runs, the heartbeat watchdogs (watchdog_loop / account_watch_loop) stand down (manual trigger file stays).
 - Tests: python -m unittest test_robloxwatch test_watchdog test_hub (in ssb/).

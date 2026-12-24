@@ -109,6 +109,20 @@ class WatchTests(unittest.TestCase):
             now += 15
         self.assertEqual(acts, [("ok", "AbsoluteLucky")])
 
+    def test_rejoin_that_starts_the_right_account(self):
+        frozen = [inst(10, "1"), inst(20, "2", hung=True)]
+        back = [inst(10, "1"), inst(21, "2", started=2000.0)]
+        acts = self.run_until([[inst(10, "1"), inst(20, "2")]] + [frozen] * 8 + [[inst(10, "1")]] * 3 + [back] * 30)
+        self.assertEqual([a[0] for a in acts], ["rejoin"])
+
+    def test_rejoin_that_starts_another_account_stops(self):
+        frozen = [inst(10, "1"), inst(20, "2", hung=True)]
+        wrong = [inst(11, "1", started=2000.0)]          # profile of JustLukas_cz12 is signed in to AbsoluteLucky
+        acts = self.run_until([[inst(10, "1"), inst(20, "2")]] + [frozen] * 8 + [wrong] * 80)
+        self.assertEqual(acts[:2], [("rejoin", "JustLukas_cz12", 20, "not responding"),
+                                    ("wrong_account", "JustLukas_cz12", "AbsoluteLucky")])
+        self.assertNotIn("rejoin", [a[0] for a in acts[2:]])
+
 
 if __name__ == "__main__":
     unittest.main()

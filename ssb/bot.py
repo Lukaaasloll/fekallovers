@@ -1149,6 +1149,11 @@ async def roblox_watch_loop():
                     print("Roblox reader: every Roblox window closed at once - taken as closed by you, no rejoin.")
                 elif kind == "ok":
                     await bot.dm(f"✅ **{act[1]}** is running again.", ping=False)
+                elif kind == "wrong_account":
+                    prof = account_settings(act[1]).get("chrome_profile") or "?"
+                    await bot.dm(f"⚠️ **{act[1]}**: the rejoin started Roblox as **{act[2]}** - Chrome profile "
+                                 f"{prof} is signed in to the wrong Roblox account. Sign it in to {act[1]} "
+                                 f"(Login in Vesper Hub). No more automatic rejoins for {act[1]} until it runs again.")
                 elif kind == "gave_up":
                     await bot.dm(f"❌ **{act[1]}**: {act[2]} - gave up after {robloxwatch.MAX_TRIES} rejoins.")
                 elif kind == "rejoin":
