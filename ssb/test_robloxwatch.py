@@ -1,0 +1,114 @@
+"""Roblox reader: log parsing and the per-account rejoin decisions (no Windows needed)."""
+import tempfile
+import unittest
+from pathlib import Path
+
+import robloxwatch as rw
+
+JOIN = ("2026-12-24T19:00:00.000Z,1.0,1a2b,6 [FLog::GameJoinLoadTime] Report game_join_loadtime: "
+        "placeid:1537690962, gameid:abc, userid:271936084, loadtime:12.5\n")
+LOST = ("2026-12-24T19:30:00.000Z,2.0,1a2b,7 [FLog::Network] Disconnection Notification. Reason: 277\n")
+REJOIN = "2026-12-24T19:31:00.000Z,3.0,1a2b,6 [FLog::Output] ! Joining game 'x' place 1537690962 at y\n"
+T_LOST = 1798140600.0   # 2026-12-24T19:30:00Z
+
+NAMES = {"1": "AbsoluteLucky", "2": "JustLukas_cz12", "3": "gprim3"}
+
+
+def inst(pid, user, started=0.0, hung=False, lost_at=None, why=""):
+    return {"pid": pid, "user": user, "started": started, "hung": hung, "lost_at": lost_at, "lost_why": why}
+
+
+class LogTailTests(unittest.TestCase):
+    def test_account_disconnect_and_own_rejoin(self):
+        t = rw.LogTail(Path("x"))
+        t.feed(JOIN, now=0)
+        self.assertEqual((t.user, t.place, t.lost_at), ("271936084", "1537690962", None))
+        t.feed(LOST, now=5)
+        self.assertEqual((t.lost_at, t.lost_why), (T_LOST, "277"))
+        t.feed(REJOIN, now=6)
+        self.assertIsNone(t.lost_at)
+
+    def test_reads_only_finished_lines_incrementally(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "0.1_20261224T185900Z_Player_ab12_last.log"
+            p.write_text(JOIN + LOST[:30], encoding="utf-8")
+            t = rw.LogTail(p)
+            t.update(now=1)
+            self.assertEqual(t.user, "271936084")
+            self.assertIsNone(t.lost_at)
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(LOST[30:])
+            t.update(now=2)
+            self.assertEqual(t.lost_why, "277")
+
+    def test_log_matched_by_launch_time(self):
+        logs = [Path("0.1_20261224T185900Z_Player_ab12_last.log"), Path("0.1_20261224T190500Z_Player_cd34_last.log")]
+        self.assertEqual(rw._log_by_time(T_LOST - 25 * 60 + 5, logs), logs[1])   # 19:05:05
+        self.assertIsNone(rw._log_by_time(T_LOST + 3600, logs))
+
+
+class WatchTests(unittest.TestCase):
+    def setUp(self):
+        self.w = rw.Watch()
+
+    def run_until(self, snaps, start=1000.0, step=15.0):
+        acts, now = [], start
+        for snap in snaps:
+            acts += self.w.step(snap, now, NAMES)
+            now += step
+        return acts
+
+    def test_frozen_window_rejoins_that_account_only(self):
+        healthy = [inst(10, "1"), inst(20, "2")]
+        frozen = [inst(10, "1"), inst(20, "2", hung=True)]
+        acts = self.run_until([healthy] * 2 + [frozen] * 8)
+        self.assertEqual(acts, [("rejoin", "JustLukas_cz12", 20, "not responding")])
+
+    def test_short_freeze_is_ignored(self):
+        acts = self.run_until([[inst(10, "1", hung=True)]] * 4 + [[inst(10, "1")]] * 4)
+        self.assertEqual(acts, [])
+
+    def test_lost_connection_rejoins_after_a_minute(self):
+        acts = self.run_until([[inst(10, "1"), inst(20, "3", lost_at=1000.0, why="277")]] * 6)
+        self.assertEqual(acts, [("rejoin", "gprim3", 20, "lost connection (277)")])
+
+    def test_crashed_while_others_run(self):
+        acts = self.run_until([[inst(10, "1"), inst(20, "2")]] + [[inst(10, "1")]] * 4)
+        self.assertEqual(acts, [("rejoin", "JustLukas_cz12", None, "Roblox closed or crashed")])
+
+    def test_everything_closed_together_is_you(self):
+        acts = self.run_until([[inst(10, "1"), inst(20, "2")]] + [[]] * 10)
+        self.assertEqual(acts, [("all_closed",)])
+
+    def test_fresh_roblox_gets_time_to_load(self):
+        acts = self.run_until([[inst(10, "1", started=1000.0, hung=True)]] * 10)   # 135 s < GRACE
+        self.assertEqual(acts, [])
+
+    def test_killing_the_only_window_is_not_all_closed(self):
+        frozen = [inst(10, "1", hung=True)]
+        acts = self.run_until([[inst(10, "1")]] + [frozen] * 8 + [[]] * 8)
+        self.assertEqual(acts, [("rejoin", "AbsoluteLucky", 10, "not responding")])
+
+    def test_unknown_or_unwatched_account_is_left_alone(self):
+        acts = self.run_until([[inst(10, None, hung=True), inst(20, "99", hung=True)]] * 10)
+        self.assertEqual(acts, [])
+
+    def test_retries_spaced_then_gives_up_then_recovers(self):
+        now = 1000.0
+        acts = []
+        for _ in range(int(3 * rw.SPACING / 15) + 200):
+            acts += self.w.step([inst(10, "1", lost_at=900.0)], now, NAMES)
+            now += 15
+        kinds = [a[0] for a in acts]
+        self.assertEqual(kinds, ["rejoin"] * rw.MAX_TRIES + ["gave_up"])
+        rejoin_times = [a for a in acts if a[0] == "rejoin"]
+        self.assertEqual(len(rejoin_times), 3)
+        acts, relaunched = [], now
+        for _ in range(30):
+            acts += self.w.step([inst(11, "1", started=relaunched)], now, NAMES)
+            now += 15
+        self.assertEqual(acts, [("ok", "AbsoluteLucky")])
+
+
+if __name__ == "__main__":
+    unittest.main()

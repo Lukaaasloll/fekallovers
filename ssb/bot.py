@@ -45,6 +45,7 @@ from discord import app_commands
 from dotenv import load_dotenv
 from PIL import Image, ImageChops
 
+import robloxwatch
 import statmonitor
 
 # ---------------------------------------------------------------- settings
@@ -247,6 +248,7 @@ class ScreenBot(discord.Client):
             self.pollenix_task = asyncio.create_task(pollenix_event_loop())
             self.watchdog_task = asyncio.create_task(watchdog_loop())
             self.account_task = asyncio.create_task(account_watch_loop())
+            self.roblox_task = asyncio.create_task(roblox_watch_loop())
             self.statmonitor_task = asyncio.create_task(statmonitor_loop())
         if not self.announced_online:
             self.announced_online = True
@@ -1092,10 +1094,89 @@ async def rejoin_account(name: str, reason: str, announce: bool = True) -> tuple
     return True, msg
 
 
+# ---------------------------------------------------------------- Roblox reader (no Pollenix needed)
+# Reads every Roblox window itself (robloxwatch.py): its account from the game's log, "not responding" from
+# Windows, "lost connection" from the log. One account in trouble -> close that Roblox and open the private
+# server link in the Chrome profile signed in to it. When the reader runs it replaces the heartbeat watchdogs.
+READER = robloxwatch.Reader()
+WATCH = robloxwatch.Watch()
+USER_NAMES: dict[str, str] = {}      # Roblox user id -> username (heartbeats, then Roblox's public users API)
+ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account, for the app
+
+
+def lookup_username(uid: str) -> str | None:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"https://users.roblox.com/v1/users/{int(uid)}", timeout=10) as r:
+            return json.loads(r.read().decode("utf-8")).get("name")
+    except Exception:
+        return None
+
+
+async def watched_names(snap: list[dict]) -> dict[str, str]:
+    for a in accounts():
+        if a.get("user"):
+            USER_NAMES[str(a["user"])] = a["name"]
+    for inst in snap:
+        uid = str(inst.get("user") or "")
+        if uid and uid not in USER_NAMES:
+            name = await asyncio.to_thread(lookup_username, uid)
+            if name:
+                USER_NAMES[uid] = name
+    return {uid: n for uid, n in USER_NAMES.items() if account_settings(n).get("watch", True)}
+
+
+async def roblox_watch_loop():
+    if not READER.available:
+        print("Roblox reader not available (needs Windows + psutil): heartbeat watchdog only.")
+        return
+    print("Roblox reader on: watching every Roblox window.")
+    while True:
+        await asyncio.sleep(15)
+        try:
+            snap = await asyncio.to_thread(READER.snapshot)
+            if snap is None:
+                continue
+            names = await watched_names(snap)
+            ROBLOX_STATE.clear()
+            for inst in snap:
+                n = USER_NAMES.get(str(inst.get("user") or ""))
+                if n:
+                    ROBLOX_STATE[n] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at"))}
+            for act in WATCH.step(snap, time.time(), names):
+                kind = act[0]
+                if kind == "all_closed":
+                    print("Roblox reader: every Roblox window closed at once - taken as closed by you, no rejoin.")
+                elif kind == "ok":
+                    await bot.dm(f"✅ **{act[1]}** is running again.", ping=False)
+                elif kind == "gave_up":
+                    await bot.dm(f"❌ **{act[1]}**: {act[2]} - gave up after {robloxwatch.MAX_TRIES} rejoins.")
+                elif kind == "rejoin":
+                    _, name, pid, reason = act
+                    c = account_settings(name)
+                    print(f"Roblox reader: {name} {reason}")
+                    if not bot.cfg.get("watchdog") or not c.get("chrome_profile"):
+                        need = "turn on the watchdog" if not bot.cfg.get("watchdog") else "set its Chrome profile"
+                        await bot.dm(f"⚠️ **{name}**: {reason}. To rejoin it automatically, {need} in Vesper Hub.")
+                        continue
+                    if pid:
+                        await asyncio.to_thread(subprocess.run, ["taskkill", "/F", "/PID", str(pid)],
+                                                capture_output=True, creationflags=NO_WINDOW)
+                        await asyncio.sleep(5)
+                    ok, msg = await rejoin_account(name, reason)
+                    if not ok:
+                        await bot.dm(f"⚠️ **{name}**: {reason}, but the rejoin failed: {msg}")
+        except Exception as e:
+            print("Roblox reader error:", repr(e))
+
+
 async def account_watch_loop():
     """Per account: alert when one account stops answering while others run, rejoin it if it has a Chrome profile.
-    All accounts silent at once = Roblox itself is gone: watchdog_loop restarts everything."""
+    All accounts silent at once = Roblox itself is gone: watchdog_loop restarts everything.
+    Only when the Roblox reader can't run (it watches the windows themselves)."""
     state: dict[str, dict] = {}
+    if READER.available:
+        return
     while True:
         await asyncio.sleep(30)
         try:
@@ -1138,6 +1219,8 @@ async def watchdog_loop():
                 await rejoin("rejoin asked")
                 last_action, bad_since = time.time(), None
                 continue
+            if READER.available:
+                continue        # the Roblox reader watches every window itself, one account at a time
             if not bot.cfg.get("watchdog"):
                 bad_since, tries = None, 0
                 continue

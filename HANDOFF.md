@@ -236,3 +236,15 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 ## 22.12 Bee Swarm Tasks page
 - Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (Cfg.flags.miniTasks). Not tested in game yet.
 - 23.12: Pollenix is Bee Swarm only now. Removed Tower Defense Simulator, Super Power Training Simulator, Attack on Titan Revolution and the universal menu (games/*.lua, games/lib_ui.lua); the hub loads nothing in other games. Kept: the universal dev tools (universal_scan/capture/decompile, inject_watch) used for BSS research, and ssb/ (Vesper Hub). Earlier note: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.
+
+## 24.12 Vesper Hub: Roblox reader watchdog (ssb/robloxwatch.py)
+- The Hub watches every Roblox window itself, Pollenix not needed: account = userid from the game's log
+  (%LOCALAPPDATA%\Roblox\logs, "Report game_join_loadtime ... userid:"), log file per process via psutil open_files
+  (fallback: launch time in the file name), "not responding" = IsHungAppWindow, "lost connection" = log disconnect line
+  with no join after it.
+- One account frozen 90 s / disconnected 60 s / closed while other Roblox windows run 30 s -> taskkill that PID and open
+  the private server link in that account's Chrome profile (rejoin_account). Fresh Roblox gets 4 min to load,
+  10 min between rejoins, 3 tries then gives up (reset once it runs fine). All windows closed at once = closed by
+  the user, no rejoin. Needs: watchdog on, private link saved, Chrome profile per account.
+- While the reader runs, the heartbeat watchdogs (watchdog_loop / account_watch_loop) stand down (manual trigger file stays).
+- Tests: python -m unittest test_robloxwatch test_watchdog test_hub (in ssb/).
