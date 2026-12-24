@@ -511,10 +511,16 @@ class Api:
             seen.add(key)
             c = ssb.account_settings(a["name"])
             hn = _num(a.get("honey"))
+            script = not a.get("disconnected") and a["age"] < 120
+            rs = getattr(ssb, "ROBLOX_STATE", {}).get(key)
+            if rs:      # the Roblox reader sees this account's window: that decides, Pollenix or not
+                state = "frozen" if rs["hung"] else ("disconnected" if rs["lost"] else "online")
+            else:
+                state = "disconnected" if a.get("disconnected") else ("online" if script else "offline")
             accs.append({
                 "name": a["name"], "honey": ssb.fmt_num(hn) if hn is not None else "\u2014", "honeyN": hn,
-                "farm": bool(a.get("farm")),
-                "state": "disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),
+                "farm": bool(a.get("farm")), "pollenix": bool(script), "roblox": bool(rs),
+                "state": state,
                 "seen": ssb.fmt_age(a["age"]), "ageS": int(a["age"]), "watch": c.get("watch", True),
                 "chrome": c.get("chrome_profile") or "", "ownLink": bool(c.get("link")),
                 "userId": str(a.get("user") or ""),
@@ -524,10 +530,13 @@ class Api:
         for name, c in cfg.get("accounts", {}).items():
             if not c.get("managed") or name.casefold() in hidden_keys or name.casefold() in seen:
                 continue
+            rs = getattr(ssb, "ROBLOX_STATE", {}).get(name.casefold())
             accs.append({"name": name, "honey": "\u2014", "honeyN": None, "farm": False,
-                         "state": "offline", "pending": True, "seen": "Never", "ageS": None,
+                         "pollenix": False, "roblox": bool(rs),
+                         "state": ("frozen" if rs["hung"] else "disconnected" if rs["lost"] else "online") if rs else "offline",
+                         "pending": not rs, "seen": "Never", "ageS": None,
                          "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),
-                         "ownLink": bool(c.get("link")), "userId": ""})
+                         "ownLink": bool(c.get("link")), "userId": (rs or {}).get("user", "")})
         with _LOG_LOCK:
             total = len(LOG)
             lines = [] if log_from < 0 else (LOG[log_from:] if log_from <= total else LOG[-300:])

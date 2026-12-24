@@ -83,7 +83,7 @@ header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
 .card{cursor:pointer;position:relative;transition:.18s;padding:17px;overflow:hidden;isolation:isolate}
 .card:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 180px 100px at 14% 0%,#8a6cf0,transparent);opacity:.12;z-index:-1}
 .card:hover{border-color:#68558e;box-shadow:0 6px 18px #09091566}
-.card.disc{border-color:#6a394a}
+.card.disc{border-color:#6a394a}.card.on{border-color:#2f5a4a}
 .portrait{position:relative;display:inline-block;flex-shrink:0;width:52px;height:52px}
 .portrait img,.portrait .init{width:100%;height:100%;object-fit:cover;border-radius:29%;background:linear-gradient(130deg,#b2a1ed,#604a92);border:1px solid #ffffff27}
 .portrait .init{display:grid;place-items:center;font-weight:700;font-size:18px;color:#f0eaff}
@@ -295,17 +295,20 @@ document.addEventListener("click", e => { if (!e.target.closest(".menu") && !e.t
 /* ---------------- shared bits */
 function portrait(a, size = "") {
   const url = a.userId && avatars[a.userId];
-  const dot = a.state === "online" ? "mint" : a.state === "disconnected" ? "red" : "offline";
+  const dot = a.state === "online" ? "mint" : (a.state === "disconnected" || a.state === "frozen") ? "red" : "offline";
   const inner = url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'init',textContent:'${esc((a.name || "?")[0].toUpperCase())}'}))">`
                     : `<span class="init">${esc((a.name || "?")[0].toUpperCase())}</span>`;
   return `<span class="portrait" ${size}>${inner}<i class="dot ${dot}"></i></span>`;
 }
 function stateText(a) {
   if (a.pending) return '<span class="offline">Awaiting first connection</span>';
-  if (a.state === "online") return `<span class="mint">Online</span>`;
+  if (a.state === "frozen") return '<span class="red">Roblox not responding</span>';
+  if (a.state === "online") return a.pollenix === false ? '<span class="mint">Online</span> \u00b7 <span class="offline">no script</span>' : `<span class="mint">Online</span>`;
+  if (a.state === "disconnected" && a.roblox) return '<span class="red">Lost connection</span>';
   if (a.state === "disconnected") return `<span class="red">Disconnected \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
   return `<span class="offline">Offline \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
 }
+const live = a => a.state === "online" && a.pollenix !== false;   // Pollenix answers (farm switch, honey)
 const accounts = () => S.accounts;
 const findAcc = n => S.accounts.find(a => a.name === n);
 function askAvatars() {
@@ -426,8 +429,8 @@ function renderAccounts(force) {
   if (focusSearch) { const f = $("#find"); f.focus(); f.setSelectionRange(caret, caret); }
 }
 function cardHTML(a) {
-  const online = a.state === "online";
-  return `<article class="card ${a.state === "disconnected" ? "disc" : ""}" tabindex="0" data-acc="${esc(a.name)}" aria-label="${esc(a.name)}">
+  const online = live(a);
+  return `<article class="card ${a.state === "disconnected" || a.state === "frozen" ? "disc" : a.state === "online" ? "on" : ""}" tabindex="0" data-acc="${esc(a.name)}" aria-label="${esc(a.name)}">
     <div class="row top">${portrait(a)}<div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
       <button class="iconbtn" data-menu="acc" data-act="menu" title="More" aria-label="More for ${esc(a.name)}">${ico("more")}</button></div>
     <div class="summary">
@@ -437,7 +440,7 @@ function cardHTML(a) {
       <div class="kv"><span class="row">${ico("shield")}Watchdog</span>${a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
     </div>
     <div class="row controls"><button class="btn" data-act="open">${ico("status")}Status</button>
-      ${online ? `<button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button>`
+      ${online || a.roblox ? `<button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button>`
         : `<button class="btn soft" data-act="launch">${ico("play")}Launch</button>`}</div>
   </article>`;
 }
@@ -563,7 +566,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("#launchAll")) launchDialog();
 });
 async function toggleFarm(name, el) {
-  const a = findAcc(name); if (!a || a.state !== "online") return;
+  const a = findAcc(name); if (!a || !live(a)) return;
   const want = !(el.getAttribute("aria-checked") === "true");
   el.setAttribute("aria-checked", want); el.disabled = true;
   const r = await api.action(name, "farm", want).catch(e => ({ ok: false, text: String(e) }));
@@ -613,13 +616,13 @@ function renderAccount(force) {
   if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.vacc === acc) return;
   if (!force && ["StatMonitor","Hive","Amulets","Night Report"].includes(tab) && v.dataset.p === "account" && v.dataset.vacc === acc && v.dataset.vtab === tab) { updateHeadOnly(a); return; }
   v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.vacc = acc; v.dataset.vtab = tab;
-  const online = a.state === "online";
+  const online = live(a);
   const keep = v.scrollTop;
   v.innerHTML = `<div class="stack">
     <section class="identity row" id="ident">${portrait(a, 'style="width:65px;height:65px"')}
       <div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
       <button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>
-      ${online ? `<button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>` : `<button class="btn" id="dLaunch">${ico("play")}Launch</button>`}
+      ${online || a.roblox ? `<button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>` : `<button class="btn" id="dLaunch">${ico("play")}Launch</button>`}
       <button class="iconbtn" data-menu="acc" id="dMore" aria-label="More">${ico("more")}</button></section>
     <nav class="tabs" role="tablist">${["Overview","StatMonitor","Night Report","Hive","Amulets","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
     <div id="tabBody">${tabBody(a)}</div></div>`;
@@ -639,16 +642,16 @@ function tabBody(a) {
     const ev = events(acc, 6);
     return `<div class="stack">
       <div class="numbers">
-        <div class="panel"><div class="row">${ico("drop", "gold")}${a.state === "online" ? "Honey" : "Last honey"}</div><b class="gold">${esc(fmt(d.honeyN ?? a.honeyN))}</b></div>
+        <div class="panel"><div class="row">${ico("drop", "gold")}${live(a) ? "Honey" : "Last honey"}</div><b class="gold">${esc(fmt(d.honeyN ?? a.honeyN))}</b></div>
         <button class="panel" id="toChart"><div class="row">${ico("trend")}Earned \u00b7 1 h</div><b class="purple">${esc(fmt(d.earned))}</b></button>
         <div class="panel"><div class="row">${ico("bees")}Bees</div><b class="mint">${esc(f.bees || "\u2014")}</b></div>
       </div>
       <div class="cols">
         <section class="panel"><div class="row"><span class="purple">${ico("status")}</span><h2>Session status</h2></div>
-          <div class="line"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${a.state === "online" ? (a.farm ? "On" : "Off") : "\u2014"}</small>
-            <button class="switch" role="switch" aria-checked="${a.state === "online" && a.farm}" id="dFarmSw" ${a.state === "online" ? "" : "disabled"} aria-label="Farm"></button></span></div>
+          <div class="line"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${live(a) ? (a.farm ? "On" : "Off") : "\u2014"}</small>
+            <button class="switch" role="switch" aria-checked="${live(a) && a.farm}" id="dFarmSw" ${live(a) ? "" : "disabled"} aria-label="Farm"></button></span></div>
           <div class="line"><span class="row">${ico("route")}Route</span><span class="ellipsis" style="max-width:60%">${esc(f.route || "\u2014")}</span></div>
-          <div class="line"><span class="row">${ico("field")}Field</span><span class="ellipsis" style="max-width:60%">${esc(f.field || (a.state === "online" && !status ? "\u2026" : "\u2014"))}</span></div>
+          <div class="line"><span class="row">${ico("field")}Field</span><span class="ellipsis" style="max-width:60%">${esc(f.field || (live(a) && !status ? "\u2026" : "\u2014"))}</span></div>
           <div class="line"><span class="row">${ico("bag")}Backpack</span><span>${esc(bag)}</span></div></section>
         <section class="panel"><div class="row"><span class="purple">${ico("shield")}</span><h2>Connection</h2><span class="grow"></span><button class="textbtn" id="toSettings">Edit${ico("right")}</button></div>
           <div class="line"><span class="row">${ico("clock")}Last heartbeat</span><span>${d.found ? esc(ago(d.ageS || 0)) : "\u2014"}</span></div>

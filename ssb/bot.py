@@ -1101,7 +1101,7 @@ async def rejoin_account(name: str, reason: str, announce: bool = True) -> tuple
 READER = robloxwatch.Reader()
 WATCH = robloxwatch.Watch()
 USER_NAMES: dict[str, str] = {}      # Roblox user id -> username (heartbeats, then Roblox's public users API)
-ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account, for the app
+ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account (casefolded name), for the app
 
 
 def lookup_username(uid: str) -> str | None:
@@ -1138,11 +1138,14 @@ async def roblox_watch_loop():
             if snap is None:
                 continue
             names = await watched_names(snap)
-            ROBLOX_STATE.clear()
+            global ROBLOX_STATE
+            fresh = {}
             for inst in snap:
                 n = USER_NAMES.get(str(inst.get("user") or ""))
                 if n:
-                    ROBLOX_STATE[n] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at"))}
+                    fresh[n.casefold()] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at")),
+                                           "user": str(inst.get("user"))}
+            ROBLOX_STATE = fresh
             for act in WATCH.step(snap, time.time(), names):
                 kind = act[0]
                 if kind == "all_closed":
