@@ -92,13 +92,31 @@ local function body()
 end
 
 -- one step: walk to a point and wait until reached (or a short timeout)
+-- stuck (a rock, a fence): jump; still stuck after two jumps: step sideways and try again
 local function stepTo(h, r, pos, keepGoing)
     h:MoveTo(pos)
-    local t0 = os.clock()
-    while os.clock() - t0 < 3 do
+    local t0, lastPos, lastMove, jumps = os.clock(), r.Position, os.clock(), 0
+    while os.clock() - t0 < 4 do
         if not keepGoing() then return false end
         local flat = Vector3.new(pos.X - r.Position.X, 0, pos.Z - r.Position.Z)
         if flat.Magnitude < 2.5 then return true end
+        local moved = Vector3.new(r.Position.X - lastPos.X, 0, r.Position.Z - lastPos.Z).Magnitude
+        if moved > 0.6 then
+            lastPos, lastMove = r.Position, os.clock()
+        elseif os.clock() - lastMove > 0.5 then
+            jumps = jumps + 1
+            if jumps <= 2 then
+                h.Jump = true
+            else
+                local dir = flat.Unit
+                local side = Vector3.new(-dir.Z, 0, dir.X) * ((jumps % 2 == 0) and 4 or -4)
+                h:MoveTo(r.Position + side)
+                task.wait(0.5)
+                h.Jump = true
+            end
+            h:MoveTo(pos)
+            lastPos, lastMove = r.Position, os.clock()
+        end
         task.wait(0.05)
     end
     return true
@@ -108,7 +126,7 @@ end
 local function walkTo(pos, keepGoing)
     local h, r = body()
     if not h then return false end
-    local path = PFS:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
+    local path = PFS:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
     local ok = pcall(function() path:ComputeAsync(r.Position, pos) end)
     local t0 = os.clock()
     if ok and path.Status == Enum.PathStatus.Success then
