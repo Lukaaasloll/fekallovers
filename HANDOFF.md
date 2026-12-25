@@ -255,7 +255,7 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - 25.12: reader also rejoins an account whose game log shows "not enough memory" (Lua out of memory after hours in one
   instance; seen on user 3100200970 in TDS after 3-7 h). PC-wide memory pressure is gone since the page file went to 16-32 GB.
 
-## 25.12 TDS Christmas ornament collector (tds_ornaments.lua, standalone, not in the hub)
+## 25.12 TDS Christmas ornament collector (REMOVED the same evening at the user's request; code in git history)
 - Server sends RemoteEvent ("ItemPickup","Spawn", id, pos, replicator, landPos, ...), then ("ItemPickup","Pickup", id) when the
   character stands next to it, then "Despawn". No client->server call: the character must walk there.
 - Script walks (raycast straight line, else PathfindingService; jumps / sidesteps when stuck), chains drops, walks back home
