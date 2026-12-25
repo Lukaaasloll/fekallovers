@@ -85,7 +85,12 @@ end
 status()
 
 local function body()
-    local c = lp.Character
+    local me = Players.LocalPlayer
+    if not me then                       -- leaving the server (teleport): this copy is done
+        S.alive = false
+        return
+    end
+    local c = me.Character
     local h = c and c:FindFirstChildOfClass("Humanoid")
     local r = c and c:FindFirstChild("HumanoidRootPart")
     if h and r and h.Health > 0 then return h, r end
