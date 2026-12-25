@@ -1,9 +1,9 @@
 -- Vesper: Christmas ornament collector for Tower Defense Simulator.
 -- When an ornament drops on the map, your character WALKS to it (Roblox pathfinding, no teleport, no flying),
--- picks it up and walks back where it stood.
+-- picks it up and stays where it picked the last one.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v10"
+local VERSION = "v11"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -174,7 +174,7 @@ local function walkTo(pos, keepGoing)
     return true
 end
 
-local home, idleSince = nil, os.clock()
+local idleSince = os.clock()
 local function tick()
     local h, r = body()
     local target, tid, best = nil, nil, math.huge
@@ -187,7 +187,6 @@ local function tick()
         end
     end
     if S.on and h and target then
-        home = home or r.Position
         local function still() return S.alive and S.on and queue[tid] == target and not target.picked end
         local started = os.clock()
         walkTo(target.pos, still)
@@ -213,15 +212,6 @@ local function tick()
         status()
         idleSince = os.clock()
     else
-        if home and h and os.clock() - idleSince > 6 then   -- more drops usually follow: wait a bit before walking back
-            local back = home
-            home = nil
-            walkTo(back, function()
-                if not S.alive then return false end
-                for _, e in pairs(queue) do if not e.skip and not e.picked then return false end end   -- a new drop interrupts the walk back
-                return true
-            end)
-        end
         task.wait(0.15)
     end
 end
