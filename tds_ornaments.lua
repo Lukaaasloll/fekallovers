@@ -3,6 +3,7 @@
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
+local VERSION = "v6"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -36,7 +37,7 @@ local function log(msg)
     logged = logged + 1
     pcall(appendfile, LOG, os.date("%H:%M:%S ") .. msg .. "\n")
 end
-pcall(function() if writefile then writefile(LOG, os.date("%Y-%m-%d %H:%M:%S ") .. "Vesper ornaments started in place " .. game.PlaceId .. "\n") end end)
+pcall(function() if writefile then writefile(LOG, os.date("%Y-%m-%d %H:%M:%S ") .. "Vesper ornaments " .. VERSION .. " started in place " .. game.PlaceId .. "\n") end end)
 
 local function isOrnament(d)
     if not (d:IsA("MeshPart") and d.MeshId == MESH) then return false end
@@ -80,7 +81,7 @@ end)
 local function status()
     if not gui then return end
     local l = gui:FindFirstChild("Status")
-    if l then l.Text = ("Vesper ornaments  ·  %d picked"):format(S.got) end
+    if l then l.Text = ("Vesper ornaments %s  ·  %d picked"):format(VERSION, S.got) end
 end
 status()
 
@@ -127,10 +128,23 @@ local function stepTo(h, r, pos, keepGoing)
     return true
 end
 
--- walk to a position along a computed path; keepGoing() can cancel it
+-- nothing between us and the point (at waist height): walk straight, it's faster than a path
+local function clearLine(r, pos)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { lp.Character, workspace.CurrentCamera }
+    local from = r.Position - Vector3.new(0, 1, 0)
+    local to = pos + Vector3.new(0, 1, 0)
+    return workspace:Raycast(from, to - from, params) == nil
+end
+
+-- walk to a position: straight if clear, else along a computed path; keepGoing() can cancel it
 local function walkTo(pos, keepGoing)
     local h, r = body()
     if not h then return false end
+    if clearLine(r, pos) then
+        return stepTo(h, r, pos, keepGoing)
+    end
     local path = PFS:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
     local ok = pcall(function() path:ComputeAsync(r.Position, pos) end)
     local t0 = os.clock()
@@ -167,7 +181,7 @@ local function tick()
                 pcall(firetouchinterest, r, target, 1)
             end
             local t0 = os.clock()
-            while still() and os.clock() - t0 < 1 do task.wait(0.05) end
+            while still() and os.clock() - t0 < 0.6 do task.wait(0.05) end
             if still() then
                 queue[target] = nil          -- didn't go away: skip it, don't get stuck
                 S.missed = S.missed + 1
@@ -179,7 +193,7 @@ local function tick()
             status()
             idleSince = os.clock()
         else
-            if home and h and os.clock() - idleSince > 3 then
+            if home and h and os.clock() - idleSince > 6 then   -- more drops usually follow: wait a bit before walking back
                 local back = home
                 home = nil
                 walkTo(back, function() return S.alive and next(queue) == nil end)   -- a new ornament interrupts the walk back
