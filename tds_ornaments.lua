@@ -3,7 +3,7 @@
 -- picks it up and stays where it picked the last one.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v12"
+local VERSION = "v13"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -25,7 +25,7 @@ if qot and not env.VesperOrnamentsQueued then
     pcall(qot, ('pcall(function() loadstring(game:HttpGet(%q))() end)'):format(SRC))
 end
 
-local LOG = "Vesper_ornaments_log.txt"
+local LOG = "Vesper_ornaments_" .. lp.Name .. ".txt"     -- one log per account (several accounts can run it)
 local logged, lastLine, lastAt = 0, nil, 0
 local function log(msg)
     if logged > 3000 or not appendfile then return end
