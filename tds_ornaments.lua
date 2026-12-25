@@ -2,13 +2,12 @@
 -- When an ornament drops on the map, your character WALKS to it (Roblox pathfinding, no teleport, no flying),
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
--- F6 turns it on/off. Loading it again replaces the running copy. It reloads itself after every teleport.
+-- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
-local UIS = game:GetService("UserInputService")
 local PFS = game:GetService("PathfindingService")
 local lp = Players.LocalPlayer
 
@@ -67,7 +66,7 @@ pcall(function()
     gui.ResetOnSpawn = false
     local label = Instance.new("TextLabel")
     label.Name = "Status"
-    label.Size = UDim2.fromOffset(250, 26)
+    label.Size = UDim2.fromOffset(200, 26)
     label.Position = UDim2.new(0, 12, 1, -120)
     label.BackgroundColor3 = Color3.fromRGB(18, 18, 29)
     label.BackgroundTransparency = 0.15
@@ -81,15 +80,9 @@ end)
 local function status()
     if not gui then return end
     local l = gui:FindFirstChild("Status")
-    if l then l.Text = ("Vesper ornaments: %s  ·  %d picked  (F6)"):format(S.on and "ON" or "OFF", S.got) end
+    if l then l.Text = ("Vesper ornaments  ·  %d picked"):format(S.got) end
 end
 status()
-S.conns[#S.conns + 1] = UIS.InputBegan:Connect(function(input, typing)
-    if not typing and input.KeyCode == Enum.KeyCode.F6 then
-        S.on = not S.on
-        status()
-    end
-end)
 
 local function body()
     local c = lp.Character
