@@ -252,3 +252,5 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - 24.12: after Launch / rejoin through a dedicated Vesper profile, the Hub closes that profile's Chrome (WM_CLOSE, then
   terminate after 10 s) once the account's NEW Roblox (started after the launch) is in game. Own Chrome profiles are
   never touched. Login keeps its window. Test: test_chromeclose.py.
+- 25.12: reader also rejoins an account whose game log shows "not enough memory" (Lua out of memory after hours in one
+  instance; seen on user 3100200970 in TDS after 3-7 h). PC-wide memory pressure is gone since the page file went to 16-32 GB.

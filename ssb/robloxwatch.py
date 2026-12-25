@@ -5,6 +5,7 @@ For each RobloxPlayerBeta process:
     "Report game_join_loadtime: placeid:..., userid:...")
   * "not responding": Windows marks the window hung (IsHungAppWindow)
   * "lost connection": the log has a disconnect line and no join after it
+  * "out of memory": the game's scripts fail with "not enough memory" (after hours; only a restart helps)
 Watch turns those snapshots into actions (rejoin one account, alerts) with grace periods and retry limits.
 Nothing here prints server addresses or links.
 """
@@ -60,6 +61,7 @@ class LogTail:
         self.place: str | None = None
         self.lost_at: float | None = None
         self.lost_why = ""
+        self.oom_at: float | None = None      # the game's Lua ran out of memory (only a restart clears it)
 
     def feed(self, text: str, now: float) -> None:
         for line in text.splitlines():
@@ -72,6 +74,8 @@ class LogTail:
                 self.lost_at, self.lost_why = None, ""
             elif "! Joining game" in line or "SessionTransitionFSM] Teleported" in line or "initiateTeleport" in line:
                 self.lost_at, self.lost_why = None, ""     # a teleport (lobby <-> match) is not a lost connection
+            elif "not enough memory" in line and self.oom_at is None:
+                self.oom_at = _line_time(line, now)
             elif RE_LOST.search(line) and self.lost_at is None:
                 self.lost_at = _line_time(line, now)
                 m = RE_REASON.search(line)
@@ -178,7 +182,8 @@ class Reader:
                 tail.update(now)
             out.append({"pid": pid, "started": created, "hung": pid in hung,
                         "user": tail.user if tail else None, "place": tail.place if tail else None,
-                        "lost_at": tail.lost_at if tail else None, "lost_why": tail.lost_why if tail else ""})
+                        "lost_at": tail.lost_at if tail else None, "lost_why": tail.lost_why if tail else "",
+                        "oom_at": tail.oom_at if tail else None})
         for pid in [k for k in self.pid_log if k not in alive]:
             self.tails.pop(self.pid_log.pop(pid), None)
         return out
@@ -260,6 +265,8 @@ class Watch:
             else:
                 st["hung_since"] = None
             lost = inst.get("lost_at")
+            if not problem and inst.get("oom_at"):
+                problem = "out of memory"
             if not problem and lost and now - lost >= LOST_AFTER:
                 problem = "lost connection" + (f" ({inst.get('lost_why')})" if inst.get("lost_why") else "")
             if problem and not loading:

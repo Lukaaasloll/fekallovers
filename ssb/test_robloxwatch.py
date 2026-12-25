@@ -78,6 +78,15 @@ class WatchTests(unittest.TestCase):
         acts = self.run_until([[inst(10, "1"), inst(20, "3", lost_at=1000.0, why="277")]] * 6)
         self.assertEqual(acts, [("rejoin", "gprim3", 20, "lost connection (277)")])
 
+    def test_out_of_memory_rejoins_right_away(self):
+        acts = self.run_until([[inst(10, "1"), dict(inst(20, "3"), oom_at=1000.0)]] * 3)
+        self.assertEqual(acts, [("rejoin", "gprim3", 20, "out of memory")])
+
+    def test_log_marks_out_of_memory(self):
+        t = rw.LogTail(Path("x"))
+        t.feed(JOIN + "2026-12-25T09:58:05.459Z,1.0,5ae0,6,Error [FLog::CreatorError] Error: not enough memory\n", now=0)
+        self.assertIsNotNone(t.oom_at)
+
     def test_crashed_while_others_run(self):
         acts = self.run_until([[inst(10, "1"), inst(20, "2")]] + [[inst(10, "1")]] * 4)
         self.assertEqual(acts, [("rejoin", "JustLukas_cz12", None, "Roblox closed or crashed")])
