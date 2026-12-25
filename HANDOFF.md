@@ -254,3 +254,11 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   never touched. Login keeps its window. Test: test_chromeclose.py.
 - 25.12: reader also rejoins an account whose game log shows "not enough memory" (Lua out of memory after hours in one
   instance; seen on user 3100200970 in TDS after 3-7 h). PC-wide memory pressure is gone since the page file went to 16-32 GB.
+
+## 25.12 TDS Christmas ornament collector (tds_ornaments.lua, standalone, not in the hub)
+- Server sends RemoteEvent ("ItemPickup","Spawn", id, pos, replicator, landPos, ...), then ("ItemPickup","Pickup", id) when the
+  character stands next to it, then "Despawn". No client->server call: the character must walk there.
+- Script walks (raycast straight line, else PathfindingService; jumps / sidesteps when stuck), chains drops, walks back home
+  after 6 s idle. Status line shows real ornaments gained this match (Christmas Incident counter) and total. Re-queues itself
+  on teleport (waits for LocalPlayer). Log: workspace/Vesper_ornaments_log.txt. v9 test: 16/16 drops picked, +206 in 2.5 min.
+- Workspace.Camera "Ornament" MeshParts are only the pickup animation (spawn at the player when collected).
