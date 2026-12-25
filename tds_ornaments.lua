@@ -3,7 +3,7 @@
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v8"
+local VERSION = "v9"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -25,13 +25,6 @@ if qot and not env.VesperOrnamentsQueued then
     pcall(qot, ('pcall(function() loadstring(game:HttpGet(%q))() end)'):format(SRC))
 end
 
--- the dropped ornament uses the mesh of the game's own pickup model
-local MESH = "rbxassetid://130604309349596"
-pcall(function()
-    local m = RS:WaitForChild("Assets", 10):WaitForChild("ItemPickups", 10):WaitForChild("Models", 10):FindFirstChild("Ornament")
-    if m and m.MeshId ~= "" then MESH = m.MeshId end
-end)
-
 local LOG = "Vesper_ornaments_log.txt"
 local logged, lastLine, lastAt = 0, nil, 0
 local function log(msg)
@@ -46,25 +39,30 @@ pcall(function()   -- keep the log across servers (it restarts after 300 KB)
     if isfile and isfile(LOG) and appendfile and #readfile(LOG) < 300000 then appendfile(LOG, line) elseif writefile then writefile(LOG, line) end
 end)
 
-local function isOrnament(d)
-    if not (d:IsA("MeshPart") and d.MeshId == MESH) then return false end
-    if not d:IsDescendantOf(workspace) or d.Size.Magnitude > 4 then return false end   -- the big enemy ornaments are not pickups
-    local model = d:FindFirstAncestorOfClass("Model")
-    if model and model:FindFirstChildOfClass("Humanoid") then return false end
-    return true
+-- The server announces every dropped ornament: RemoteEvent ("ItemPickup", "Spawn", id, pos, replicator, landPos, ...),
+-- then ("ItemPickup", "Pickup", id) once you walked into it and ("ItemPickup", "Despawn", id). Nothing is sent back:
+-- the server only checks that your character is next to it, so the character has to walk there.
+local queue = {}        -- id -> { pos = Vector3, alt = Vector3?, t = os.clock() }
+local remote = RS:WaitForChild("RemoteEvent", 30)
+if remote then
+    S.conns[#S.conns + 1] = remote.OnClientEvent:Connect(function(kind, action, id, a, _, b)
+        if kind ~= "ItemPickup" or id == nil then return end
+        if action == "Spawn" then
+            local land = typeof(b) == "Vector3" and b or nil
+            local at = typeof(a) == "Vector3" and a or nil
+            if land or at then
+                queue[id] = { pos = land or at, alt = land and at or nil, t = os.clock() }
+                log(("drop %s at %s"):format(tostring(id), tostring(land or at)))
+            end
+        elseif action == "Pickup" then
+            if queue[id] then queue[id].picked = true end
+        elseif action == "Despawn" then
+            queue[id] = nil
+        end
+    end)
+else
+    log("RemoteEvent not found")
 end
-
-local queue = {}
-local function consider(d)
-    if S.alive and isOrnament(d) then
-        if not queue[d] then log(("seen %s @ %s"):format(d:GetFullName(), tostring(d.Position))) end
-        queue[d] = os.clock()
-    end
-end
-for _, d in ipairs(workspace:GetDescendants()) do consider(d) end
-S.conns[#S.conns + 1] = workspace.DescendantAdded:Connect(function(d)
-    if d:IsA("MeshPart") then task.defer(consider, d) end
-end)
 
 -- small status line
 local gui
@@ -172,56 +170,54 @@ end
 
 local home, idleSince = nil, os.clock()
 local function tick()
-        local h, r = body()
-        local target, best = nil, math.huge
-        for p in pairs(queue) do
-            if not p.Parent or not p:IsDescendantOf(workspace) then
-                queue[p] = nil
-            elseif r then
-                local d = (p.Position - r.Position).Magnitude
-                if d < best then target, best = p, d end
-            end
+    local h, r = body()
+    local target, tid, best = nil, nil, math.huge
+    for id, e in pairs(queue) do
+        if e.picked or os.clock() - e.t > 120 then
+            queue[id] = nil
+        elseif r and not e.skip then
+            local d = (e.pos - r.Position).Magnitude
+            if d < best then target, tid, best = e, id, d end
         end
-        if S.on and h and target then
-            home = home or r.Position
-            local function still() return S.alive and S.on and target.Parent ~= nil and target:IsDescendantOf(workspace) end
-            local startDist, started, near = best, os.clock(), false
-            local watchNear = task.spawn(function()
-                while still() do
-                    if (target.Position - r.Position).Magnitude < 7 then near = true end
-                    task.wait(0.05)
-                end
-            end)
-            walkTo(target.Position, still)
-            if still() and (target.Position - r.Position).Magnitude < 5 and firetouchinterest then
-                pcall(firetouchinterest, r, target, 0)       -- standing on it: make sure the touch registers
-                pcall(firetouchinterest, r, target, 1)
-            end
-            local t0 = os.clock()
-            while still() and os.clock() - t0 < 0.6 do task.wait(0.05) end
-            pcall(task.cancel, watchNear)
-            local took = os.clock() - started
-            if still() then
-                queue[target] = nil          -- didn't go away: skip it, don't get stuck
-                S.missed = S.missed + 1
-                log(("MISS stood next to it but it stayed (%s, %.0f studs, %.1fs, gap %.1f)"):format(S.method or "?", startDist, took, (target.Position - r.Position).Magnitude))
-            elseif near then
-                S.got = S.got + 1
-                log(("got #%d (%s, %.0f studs, %.1fs)"):format(S.got, S.method or "?", startDist, took))
-            else
-                S.late = (S.late or 0) + 1
-                log(("GONE before we got there (%s, %.0f studs, %.1fs) - late %d"):format(S.method or "?", startDist, took, S.late))
-            end
-            status()
-            idleSince = os.clock()
+    end
+    if S.on and h and target then
+        home = home or r.Position
+        local function still() return S.alive and S.on and queue[tid] == target and not target.picked end
+        local started = os.clock()
+        walkTo(target.pos, still)
+        local t0 = os.clock()
+        while still() and os.clock() - t0 < 0.8 do task.wait(0.05) end
+        if still() and target.alt then          -- not taken where it landed: try where it dropped
+            walkTo(target.alt, still)
+            t0 = os.clock()
+            while still() and os.clock() - t0 < 0.8 do task.wait(0.05) end
+        end
+        local took = os.clock() - started
+        if target.picked then
+            S.got = S.got + 1
+            log(("got #%d (%s, %.0f studs, %.1fs)"):format(S.got, S.method or "?", best, took))
+        elseif queue[tid] ~= target then
+            S.late = (S.late or 0) + 1
+            log(("GONE before we got there (%.0f studs, %.1fs)"):format(best, took))
         else
-            if home and h and os.clock() - idleSince > 6 then   -- more drops usually follow: wait a bit before walking back
-                local back = home
-                home = nil
-                walkTo(back, function() return S.alive and next(queue) == nil end)   -- a new ornament interrupts the walk back
-            end
-            task.wait(0.15)
+            target.skip = true          -- stood there and it stayed: leave it, don't get stuck
+            S.missed = S.missed + 1
+            log(("MISS at %s (%s, %.0f studs, %.1fs, gap %.1f)"):format(tostring(target.pos), S.method or "?", best, took, (target.pos - r.Position).Magnitude))
         end
+        status()
+        idleSince = os.clock()
+    else
+        if home and h and os.clock() - idleSince > 6 then   -- more drops usually follow: wait a bit before walking back
+            local back = home
+            home = nil
+            walkTo(back, function()
+                if not S.alive then return false end
+                for _, e in pairs(queue) do if not e.skip and not e.picked then return false end end   -- a new drop interrupts the walk back
+                return true
+            end)
+        end
+        task.wait(0.15)
+    end
 end
 
 task.spawn(function()
@@ -240,7 +236,7 @@ function S.stop()
     if gui then pcall(function() gui:Destroy() end) end
 end
 
-log("watching for ornaments (mesh " .. MESH .. ")")
+log("listening for ornament drops (ItemPickup)")
 task.spawn(function()                     -- the event counter (top right), to see the real rate
     task.wait(5)
     pcall(function()
