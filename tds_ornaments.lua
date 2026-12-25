@@ -3,7 +3,7 @@
 -- picks it up and stays where it picked the last one.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v11"
+local VERSION = "v12"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -55,7 +55,13 @@ if remote then
                 log(("drop %s at %s"):format(tostring(id), tostring(land or at)))
             end
         elseif action == "Pickup" then
-            if queue[id] then queue[id].picked = true end
+            local e = queue[id]
+            if e and not e.picked then
+                e.picked = true
+                S.got = S.got + 1
+                log(("got #%d (%.1fs after the drop)"):format(S.got, os.clock() - e.t))
+                status()
+            end
         elseif action == "Despawn" then
             queue[id] = nil
         end
@@ -116,7 +122,7 @@ local function stepTo(h, r, pos, keepGoing)
     while os.clock() - t0 < 4 do
         if not keepGoing() then return false end
         local flat = Vector3.new(pos.X - r.Position.X, 0, pos.Z - r.Position.Z)
-        if flat.Magnitude < 2.5 then return true end
+        if flat.Magnitude < 2 then return true end
         local moved = Vector3.new(r.Position.X - lastPos.X, 0, r.Position.Z - lastPos.Z).Magnitude
         if moved > 0.6 then
             lastPos, lastMove = r.Position, os.clock()
@@ -175,13 +181,22 @@ local function walkTo(pos, keepGoing)
 end
 
 local idleSince = os.clock()
+-- Several ornaments on the map: walk from one straight to the next. Reaching one is enough, the server's
+-- confirmation comes a moment later; one not confirmed within 1.5 s gets a second visit, then it is skipped.
 local function tick()
     local h, r = body()
     local target, tid, best = nil, nil, math.huge
+    local now = os.clock()
     for id, e in pairs(queue) do
-        if e.picked or os.clock() - e.t > 120 then
+        if e.picked or now - e.t > 120 then
             queue[id] = nil
-        elseif r and not e.skip then
+        elseif e.visits and e.visits >= 2 and now - (e.visitedAt or 0) > 1.5 then
+            if not e.skip then
+                e.skip = true
+                S.missed = S.missed + 1
+                log(("MISS at %s (visited twice, not taken)"):format(tostring(e.pos)))
+            end
+        elseif r and not e.skip and not (e.visitedAt and now - e.visitedAt < 1.5) then
             local d = (e.pos - r.Position).Magnitude
             if d < best then target, tid, best = e, id, d end
         end
@@ -189,30 +204,16 @@ local function tick()
     if S.on and h and target then
         local function still() return S.alive and S.on and queue[tid] == target and not target.picked end
         local started = os.clock()
-        walkTo(target.pos, still)
-        local t0 = os.clock()
-        while still() and os.clock() - t0 < 0.8 do task.wait(0.05) end
-        if still() and target.alt then          -- not taken where it landed: try where it dropped
-            walkTo(target.alt, still)
-            t0 = os.clock()
-            while still() and os.clock() - t0 < 0.8 do task.wait(0.05) end
+        local goal = (target.visits == 1 and target.alt) or target.pos   -- second visit: where it dropped instead
+        walkTo(goal, still)
+        target.visits = (target.visits or 0) + 1
+        target.visitedAt = os.clock()
+        if still() then
+            log(("reached %s (%s, %.0f studs, %.1fs)"):format(tostring(tid), S.method or "?", best, os.clock() - started))
         end
-        local took = os.clock() - started
-        if target.picked then
-            S.got = S.got + 1
-            log(("got #%d (%s, %.0f studs, %.1fs)"):format(S.got, S.method or "?", best, took))
-        elseif queue[tid] ~= target then
-            S.late = (S.late or 0) + 1
-            log(("GONE before we got there (%.0f studs, %.1fs)"):format(best, took))
-        else
-            target.skip = true          -- stood there and it stayed: leave it, don't get stuck
-            S.missed = S.missed + 1
-            log(("MISS at %s (%s, %.0f studs, %.1fs, gap %.1f)"):format(tostring(target.pos), S.method or "?", best, took, (target.pos - r.Position).Magnitude))
-        end
-        status()
         idleSince = os.clock()
     else
-        task.wait(0.15)
+        task.wait(0.1)
     end
 end
 
