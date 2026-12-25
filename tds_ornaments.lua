@@ -3,11 +3,13 @@
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v6"
+local VERSION = "v7"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
+if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
+while not Players.LocalPlayer do task.wait(0.1) end      -- after a teleport the script can start before the player exists
 local RS = game:GetService("ReplicatedStorage")
 local PFS = game:GetService("PathfindingService")
 local lp = Players.LocalPlayer
