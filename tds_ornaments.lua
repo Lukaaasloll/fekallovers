@@ -123,9 +123,8 @@ local function walkTo(pos, keepGoing)
     return true
 end
 
-task.spawn(function()
-    local home, idleSince = nil, os.clock()
-    while S.alive do
+local home, idleSince = nil, os.clock()
+local function tick()
         local h, r = body()
         local target, best = nil, math.huge
         for p in pairs(queue) do
@@ -163,6 +162,15 @@ task.spawn(function()
                 walkTo(back, function() return S.alive and next(queue) == nil end)   -- a new ornament interrupts the walk back
             end
             task.wait(0.15)
+        end
+end
+
+task.spawn(function()
+    while S.alive do
+        local ok, err = xpcall(tick, debug.traceback)
+        if not ok then
+            log("error: " .. tostring(err):gsub("\n", " | "))
+            task.wait(1)            -- never let one error stop the collector
         end
     end
 end)
