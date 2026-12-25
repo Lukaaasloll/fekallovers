@@ -3,7 +3,7 @@
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v9"
+local VERSION = "v10"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -72,7 +72,7 @@ pcall(function()
     gui.ResetOnSpawn = false
     local label = Instance.new("TextLabel")
     label.Name = "Status"
-    label.Size = UDim2.fromOffset(200, 26)
+    label.Size = UDim2.fromOffset(330, 26)
     label.Position = UDim2.new(0, 12, 1, -120)
     label.BackgroundColor3 = Color3.fromRGB(18, 18, 29)
     label.BackgroundTransparency = 0.15
@@ -86,7 +86,13 @@ end)
 local function status()
     if not gui then return end
     local l = gui:FindFirstChild("Status")
-    if l then l.Text = ("Vesper ornaments %s  ·  %d picked"):format(VERSION, S.got) end
+    if l then
+        if S.total then
+            l.Text = ("Vesper ornaments %s  ·  +%s this match  ·  %s total"):format(VERSION, tostring(S.total - (S.startTotal or S.total)), tostring(S.total))
+        else
+            l.Text = ("Vesper ornaments %s  ·  %d picked"):format(VERSION, S.got)
+        end
+    end
 end
 status()
 
@@ -242,9 +248,18 @@ task.spawn(function()                     -- the event counter (top right), to s
     pcall(function()
         for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
             if d:IsA("TextLabel") and d.Parent and d.Parent.Name == "Christmas Incident" then
-                log("counter " .. d.Text)
+                local function read()
+                    local n = tonumber((d.Text:gsub("[^%d]", "")))
+                    if n and n > 0 then
+                        S.startTotal = S.startTotal or n
+                        S.total = n
+                        status()
+                    end
+                    log("counter " .. d.Text)
+                end
+                read()
                 local c = S.conns
-                c[#c + 1] = d:GetPropertyChangedSignal("Text"):Connect(function() log("counter " .. d.Text) end)
+                c[#c + 1] = d:GetPropertyChangedSignal("Text"):Connect(read)
                 break
             end
         end
