@@ -3,7 +3,7 @@
 -- picks it up and walks back where it stood.
 -- Load:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_ornaments.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v7"
+local VERSION = "v8"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -33,9 +33,11 @@ pcall(function()
 end)
 
 local LOG = "Vesper_ornaments_log.txt"
-local logged = 0
+local logged, lastLine, lastAt = 0, nil, 0
 local function log(msg)
-    if logged > 200 or not appendfile then return end
+    if logged > 3000 or not appendfile then return end
+    if msg == lastLine and os.clock() - lastAt < 30 then return end   -- no spam of the same line
+    lastLine, lastAt = msg, os.clock()
     logged = logged + 1
     pcall(appendfile, LOG, os.date("%H:%M:%S ") .. msg .. "\n")
 end
@@ -113,6 +115,7 @@ local function stepTo(h, r, pos, keepGoing)
             lastPos, lastMove = r.Position, os.clock()
         elseif os.clock() - lastMove > 0.5 then
             jumps = jumps + 1
+            log(("stuck at %s (try %d)"):format(tostring(Vector3.new(math.floor(r.Position.X), math.floor(r.Position.Y), math.floor(r.Position.Z))), jumps))
             if jumps <= 2 then
                 h.Jump = true
             else
@@ -145,11 +148,13 @@ local function walkTo(pos, keepGoing)
     local h, r = body()
     if not h then return false end
     if clearLine(r, pos) then
+        S.method = "straight"
         return stepTo(h, r, pos, keepGoing)
     end
     local path = PFS:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6 })
     local ok = pcall(function() path:ComputeAsync(r.Position, pos) end)
     local t0 = os.clock()
+    S.method = (ok and path.Status == Enum.PathStatus.Success) and "path" or "no path"
     if ok and path.Status == Enum.PathStatus.Success then
         for _, wp in ipairs(path:GetWaypoints()) do
             if not keepGoing() or os.clock() - t0 > 25 then return false end
@@ -177,6 +182,13 @@ local function tick()
         if S.on and h and target then
             home = home or r.Position
             local function still() return S.alive and S.on and target.Parent ~= nil and target:IsDescendantOf(workspace) end
+            local startDist, started, near = best, os.clock(), false
+            local watchNear = task.spawn(function()
+                while still() do
+                    if (target.Position - r.Position).Magnitude < 7 then near = true end
+                    task.wait(0.05)
+                end
+            end)
             walkTo(target.Position, still)
             if still() and (target.Position - r.Position).Magnitude < 5 and firetouchinterest then
                 pcall(firetouchinterest, r, target, 0)       -- standing on it: make sure the touch registers
@@ -184,13 +196,18 @@ local function tick()
             end
             local t0 = os.clock()
             while still() and os.clock() - t0 < 0.6 do task.wait(0.05) end
+            pcall(task.cancel, watchNear)
+            local took = os.clock() - started
             if still() then
                 queue[target] = nil          -- didn't go away: skip it, don't get stuck
                 S.missed = S.missed + 1
-                log("could not pick up " .. target:GetFullName())
-            else
+                log(("MISS stood next to it but it stayed (%s, %.0f studs, %.1fs, gap %.1f)"):format(S.method or "?", startDist, took, (target.Position - r.Position).Magnitude))
+            elseif near then
                 S.got = S.got + 1
-                log("picked up #" .. S.got)
+                log(("got #%d (%s, %.0f studs, %.1fs)"):format(S.got, S.method or "?", startDist, took))
+            else
+                S.late = (S.late or 0) + 1
+                log(("GONE before we got there (%s, %.0f studs, %.1fs) - late %d"):format(S.method or "?", startDist, took, S.late))
             end
             status()
             idleSince = os.clock()
@@ -221,3 +238,16 @@ function S.stop()
 end
 
 log("watching for ornaments (mesh " .. MESH .. ")")
+task.spawn(function()                     -- the event counter (top right), to see the real rate
+    task.wait(5)
+    pcall(function()
+        for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
+            if d:IsA("TextLabel") and d.Parent and d.Parent.Name == "Christmas Incident" then
+                log("counter " .. d.Text)
+                local c = S.conns
+                c[#c + 1] = d:GetPropertyChangedSignal("Text"):Connect(function() log("counter " .. d.Text) end)
+                break
+            end
+        end
+    end)
+end)
