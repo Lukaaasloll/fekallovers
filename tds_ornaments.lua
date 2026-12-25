@@ -41,7 +41,10 @@ local function log(msg)
     logged = logged + 1
     pcall(appendfile, LOG, os.date("%H:%M:%S ") .. msg .. "\n")
 end
-pcall(function() if writefile then writefile(LOG, os.date("%Y-%m-%d %H:%M:%S ") .. "Vesper ornaments " .. VERSION .. " started in place " .. game.PlaceId .. "\n") end end)
+pcall(function()   -- keep the log across servers (it restarts after 300 KB)
+    local line = "\n" .. os.date("%Y-%m-%d %H:%M:%S ") .. "Vesper ornaments " .. VERSION .. " started in place " .. game.PlaceId .. "\n"
+    if isfile and isfile(LOG) and appendfile and #readfile(LOG) < 300000 then appendfile(LOG, line) elseif writefile then writefile(LOG, line) end
+end)
 
 local function isOrnament(d)
     if not (d:IsA("MeshPart") and d.MeshId == MESH) then return false end
