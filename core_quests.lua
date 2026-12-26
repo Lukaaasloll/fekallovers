@@ -277,7 +277,7 @@ local function questTasksData()
     return prioOut
 end
 local UNFARMABLE = { "hive combo", "anomal", "bamboo shoot", "sunflower beam", "bramble", "rosebud", " lob",
-    "deliver", "catalog", "sticker", "mutation", "rocket launcher", "damage", "rune", "slot swapper" }
+    "deliver", "catalog", "sticker", "mutation", "rocket launcher", "damage", "rune", "slot swapper", "challenge", " quests" }
 local function questTasks()
     if os.clock() - questCacheAt < 8 and questCache then return questCache end
     local out = questTasksData()
