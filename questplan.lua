@@ -39,6 +39,7 @@ function Q.choose(goals, current, itemField, inspect)
         for _,goal in ipairs(goals) do
             if goal.field==field or (goal.colour and colours[goal.colour]) then
                 row.count+=1
+                if goal.cost and (not row.cost or goal.cost < row.cost) then row.cost = goal.cost; row.easiest = goal.desc end
                 if goal.goo then row.goo=field end
                 if not row.task or (goal.preferred and not row.preferred) then row.task=goal.desc end
                 if goal.preferred then row.preferred=true end
@@ -50,6 +51,8 @@ function Q.choose(goals, current, itemField, inspect)
         local function better()
             if not best then return true end
             if row.preferred~=best.preferred then return row.preferred end
+            -- easiest first (asked 26.12): the field whose closest-to-done task is smallest
+            if row.cost and best.cost and row.cost~=best.cost then return row.cost<best.cost end
             if itemField and row.count~=best.count then return row.count>best.count end
             if field==itemField or best.field==itemField then return field==itemField end
             if field==current or best.field==current then return field==current end
@@ -57,6 +60,7 @@ function Q.choose(goals, current, itemField, inspect)
             if distance~=best.distance then return distance<best.distance end
             return field<best.field
         end
+        if row.easiest and (not row.preferred or row.task==nil) then row.task = row.easiest end
         if better() then best=row end
     end
     if best then return best.field,best.goo,best.task end
@@ -119,6 +123,19 @@ function Q.tasks(def, stats)
         tasks = result
     end
     if type(tasks) == "table" then return tasks end
+end
+
+-- how much is left of a task, in "pollen" units, so tasks can be done easiest first. A token / petal / monster
+-- counts like 50,000 pollen (a main gathers millions of pollen a minute and a few dozen tokens).
+local PER_THING = 50000
+function Q.cost(desc, task, progress)
+    local need = progress and tonumber(progress[3]) or tonumber(task and task.Amount)
+    local have = progress and tonumber(progress[2]) or 0
+    if not need then return nil end
+    local left = math.max(0, need - (have or 0))
+    local d = tostring(desc):lower()
+    if d:find("pollen", 1, true) or d:find("goo", 1, true) or d:find("honey", 1, true) then return left end
+    return left * PER_THING
 end
 
 function Q.description(mod, task, stats, progress)

@@ -115,3 +115,19 @@ route.itemGoalByRoute=false
 Q.balance(farm,route,"Pumpkin",1220)
 assert(not farm.fieldTurn,"manual goals retain their priority")
 print("Shared colour tasks and alternating route gathering passed")
+
+-- easiest first: the field whose smallest remaining task is smallest wins over a field with more tasks
+do
+    local QP = require("../questplan")()
+    local goals = {
+        {field="Pine Tree Forest", desc="Collect 4,000,000,000 White Pollen.", cost=4e9},
+        {field="Pine Tree Forest", desc="Collect 2,500,000 Blue Pollen.", cost=2.5e6},
+        {field="Clover Field", desc="Collect 25 Tokens in the Clover Field.", cost=25*50000},
+    }
+    local field, _, text = QP.choose(goals, "Pine Tree Forest", nil, function() return 10, {} end)
+    assert(field == "Clover Field" and text:find("Clover"), "easiest task first")
+    assert(QP.cost("Collect 1,000 Pollen.", {Amount=1000}, {0.5, 500, 1000}) == 500)
+    assert(QP.cost("Defeat 5 Ladybugs.", {Amount=5}, nil) == 5*50000)
+    print("Quest easiest-first passed: smallest remaining task picks the field")
+end
+

@@ -229,7 +229,7 @@ local function questTasksData()
     end
     local ok, st = pcall(A.getStats)
     if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
-    local out, prioOut = {}, {}
+    local out, prioOut, cost = {}, {}, {}
     local f_prio = Cfg.flags.questNPC
     -- quest turned in = it left the Active list (webhook "Send on quest complete")
     local nowActive = {}
@@ -262,6 +262,8 @@ local function questTasksData()
                         if desc then
                             local into = prio and prioOut or out
                             into[#into + 1] = desc
+                            local c = QuestPlan.cost(desc, t, p)
+                            if c and (not cost[desc] or c < cost[desc]) then cost[desc] = c end
                         end
                     end
                 end
@@ -271,6 +273,7 @@ local function questTasksData()
     -- Auto Quest Priority: the chosen NPC's tasks come first (the farm picks the first task it can do)
     prioOut.preferred = #prioOut
     for i, d in ipairs(out) do prioOut[#prioOut + 1] = d end
+    prioOut.cost = cost
     return prioOut
 end
 local function questTasks()
@@ -392,7 +395,8 @@ loop(function()
                     or ((d:find("pollen") or d:find("tokens")) and f["qtask_Collect Pollen"])) then
                     local fld,_,colour = fieldForTask(desc)
                     if fld then
-                        goals[#goals+1]={field=fld,desc=desc,colour=colour,goo=goo,preferred=i<=(tasks.preferred or 0)}
+                        goals[#goals+1]={field=fld,desc=desc,colour=colour,goo=goo,preferred=i<=(tasks.preferred or 0),
+                            cost=tasks.cost and tasks.cost[desc]}
                     end
                 end
             end
