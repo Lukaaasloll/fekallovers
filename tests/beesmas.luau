@@ -60,22 +60,23 @@ setfenv(build, setmetatable({
     end,
 }, {__index = getfenv()}))
 local B = build(function(k) return deps[k] end)
+B.home = "Open"
 local function yes() return true end
 local function safe(n) return n ~= "Closed" end
 local function nextJob() clock += 2; return B.next(yes, safe) end
 
 -- nothing unlocked, no snowflakes
 assert(nextJob() == nil)
--- snowflakes: nearest one in an open field; the closed field is skipped; other tokens are ignored
+-- snowflakes: only in the farmed field, only while standing in it; other tokens are ignored
 tokens[1], tokens[2], tokens[3], tokens[4] = token("6087969886", 2), token("6087969886", 410), token("6087969886", 105), token("1471882621", 95)
 local j = nextJob()
-assert(j and j.part == tokens[3] and j.zone.Name == "Open", "nearest open snowflake")
-table.remove(tokens, 3)
-assert(nextJob() == nil, "a far field is skipped when Nearby")
-flags.snowMode = "Anywhere"
+assert(j and j.part == tokens[3] and j.zone.Name == "Open", "the snowflake in the farmed field")
+B.home = "Far"
+assert(nextJob() == nil, "not standing in the farmed field: ignored")
+here = v(400, 3, 0)
 j = nextJob()
-assert(j and j.part == tokens[2], "Anywhere takes the far one")
-flags.snowMode = nil
+assert(j and j.part == tokens[2], "in the new field")
+B.home, here = "Open", v(90, 3, 0)
 flags.snowflakes = false
 assert(nextJob() == nil, "snowflakes off")
 flags.snowflakes = nil
@@ -106,4 +107,4 @@ assert(j and j.toy == box, "box opens at 5")
 stats.ToyTimes["Lilac Gift Box"] = now
 now += 4000
 assert(nextJob() == nil or nextJob().toy ~= box, "an opened box is never used again")
-print("Beesmas passed: snowflakes (nearest, closed field, nearby/anywhere, off), machines (quest unlock, cooldown), gift boxes")
+print("Beesmas passed: snowflakes (farmed field only, while in it, off), machines (quest unlock, cooldown), gift boxes")

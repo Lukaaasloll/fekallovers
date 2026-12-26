@@ -17,9 +17,10 @@ B.MACHINES = { "Gingerbread House", "Stockings", "Beesmas Feast", "Samovar", "On
     "Snow Machine" }
 local GINGER_RETRY = 900          -- the Gingerbread House bakes by play time: just look every 15 min
 local LOOT_RADIUS, LOOT_TIME = 45, 12
--- Snowflakes fall all the time (4-8 on the map at once): chasing every one across the map left no time to farm
--- (tested 26.12: 9 trips in 2 min, +4 Snowflakes, no honey). "Nearby" = this field or one within NEAR studs.
-local NEAR = 160
+-- Snowflakes fall all the time (4-8 on the map at once). Chasing them across the map (26.12: 9 trips in 2 min,
+-- +4 Snowflakes, no honey) and then "within 160 studs" (walked field to field) were both bad. Owner, 26.12: only in
+-- the field you are farming right now (B.home, set by the farm loop), and only while you are in it - travelling,
+-- converting or anything else: ignore them.
 
 local ignore = setmetatable({}, { __mode = "k" })
 local tried = {}                  -- toy -> os.time() of the last attempt
@@ -97,21 +98,19 @@ local function readyToy(st)
     end
 end
 
--- nearest Snowflake in a safe field ("Nearby": this field or a close one, "Anywhere": the whole map)
-local function snowflake(safeField)
+-- nearest Snowflake in the field you are farming, only while you stand in it
+local function snowflake()
     local here = S.position()
-    local anywhere = Cfg.flags.snowMode == "Anywhere"
-    local hereZone = here and zoneAt(here)
     local drops = workspace:FindFirstChild("Collectibles")
-    if not here or not drops then return end
+    local zones = workspace:FindFirstChild("FlowerZones")
+    local home = B.home and zones and zones:FindFirstChild(B.home)
+    if not here or not drops or not home or not inside(here, home) then return end
     local now, best, bestD = os.clock()
     for _, c in ipairs(drops:GetChildren()) do
-        if c.Name == "C" and c:IsA("BasePart") and Tok.id(c) == SNOW and Tok.available(c) and now >= (ignore[c] or 0) then
-            local zone = zoneAt(c.Position)
+        if c.Name == "C" and c:IsA("BasePart") and Tok.id(c) == SNOW and Tok.available(c) and now >= (ignore[c] or 0)
+            and inside(c.Position, home) then
             local dist = (c.Position - here).Magnitude
-            if zone and safeField(zone.Name) and (anywhere or zone == hereZone or dist <= NEAR) then
-                if not bestD or dist < bestD then best, bestD = { part = c, zone = zone }, dist end
-            end
+            if not bestD or dist < bestD then best, bestD = { part = c, zone = home }, dist end
         end
     end
     return best
@@ -129,7 +128,7 @@ function B.next(canRun, safeField)
     end
     if st and B.snowStart == nil then B.snowStart = tonumber(st.Eggs and st.Eggs.Snowflake) or 0 end
     if st then B.snowGained = (tonumber(st.Eggs and st.Eggs.Snowflake) or 0) - (B.snowStart or 0) end
-    if Cfg.flags.snowflakes ~= false and Cfg.flags.snowMode ~= "Off" then return snowflake(safeField) end
+    if Cfg.flags.snowflakes ~= false then return snowflake() end
 end
 
 local function sweep(center, canRun)
@@ -176,14 +175,8 @@ function B.step(job, canRun)
     end
     local part, zone = job.part, job.zone
     local here = S.position()
-    if not here or not part.Parent then return end
-    if not inside(here, zone) then
-        B.status = os.date("%H:%M ") .. "Snowflake in " .. zone.Name
-        if not Move.tweenTo(Vector3.new(part.Position.X, zone.Position.Y + 3, part.Position.Z)) then
-            ignore[part] = os.clock() + 4
-            return
-        end
-    end
+    if not here or not part.Parent or not inside(here, zone) then return end
+    B.status = os.date("%H:%M ") .. "Snowflake in " .. zone.Name
     local _, _, hum = S.char()
     local deadline = os.clock() + 3
     while canRun() and part.Parent and Tok.available(part) and os.clock() < deadline do

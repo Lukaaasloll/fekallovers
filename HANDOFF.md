@@ -319,13 +319,18 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   Before Deadline and the Bee Bear 2026 chain (BeeBear26_1, _2, _3: NPC "Bee Bear 2026"), hands in what
   CanComplete says is done. doStory still skips event quests (old seasons stay in Active). questWantedName lets the
   farm work on their tasks. Verified: all 15 Xmas26 quests became active.
-- Farm loop diversion after fireflies: Beesmas.next(canDivert, safeField) / Beesmas.step. Snowflakes flag
-  snowflakes (default on), snowMode "Nearby" (this field or <=160 studs; default) / "Anywhere". Anywhere chased 9
-  snowflakes in 2 min for +4 and no honey, so Nearby is the default. Machines (flag beesmasToys): Gingerbread House
-  (tried every 15 min, it bakes by play time), Stockings, Beesmas Feast, Samovar, Onett's Lid Art, Honeyday
-  Candles, Snow Machine - fly to the Platform, ToyEvent, sweep tokens within 45 studs for 12 s. Not used on
-  purpose: Snowbear (boss), Gummy Beacon / Robo Party Cake / Festive Nymphs (start events), Galentines Shrine.
-  Gift Boxes flag beesmasBoxes. UI: Field Events > Beesmas (4 toggles, Snowflakes dropdown, status line).
+- Farm loop diversion after fireflies: Beesmas.next(canDivert, safeField) / Beesmas.step. Snowflakes (flag
+  snowflakes, default on): ONLY in the field being farmed (Beesmas.home = Core.farmField() result) and only while
+  standing in it - never a trip for one (owner 26.12; whole-map chasing gave +4 in 2 min and no honey, a 160-stud
+  radius walked field to field). Machines (flag beesmasToys): Gingerbread House (tried every 15 min, it bakes by
+  play time), Stockings, Beesmas Feast, Samovar, Onett's Lid Art, Honeyday Candles, Snow Machine - go to the
+  Platform, ToyEvent, sweep tokens within 45 studs for 12 s. Not used on purpose: Snowbear (boss), Gummy Beacon /
+  Robo Party Cake / Festive Nymphs (start events), Galentines Shrine. Gift Boxes flag beesmasBoxes.
+  UI: Field Events > Beesmas (4 toggles + status line); Tasks card has a Beesmas row; the card is draggable
+  (tasksX/tasksY, right-click resets).
+- Quest fields: with Auto Quest OFF the Beesmas quests alone steer the farm field (questWantedName returns only
+  Beesmas there; the task loop runs when beesmasquests is on). Auto Quest on = as before plus Beesmas.
+  "Use a Royal Jelly" tasks are NOT automated (it would reroll a bee) - left for the owner.
 - Royal Jelly works only at your own hive now: Hive.nearHive() guards the Bee Selector roll and advance.rollJelly
   (which now also runs every 5 s while at the hive, i.e. during converts).
 - Hidden Gingerbread pickups: not found as objects in workspace (maybe already taken on the main). Anomalies and

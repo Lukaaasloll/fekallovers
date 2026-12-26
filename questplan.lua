@@ -91,7 +91,7 @@ end
 function Q.awaitField(core, flags, live)
     local deadline = os.clock() + 6
     while live() and not core.questFieldReady and not core.questField and not core.roboRound
-        and (flags.autoquests or flags.repeatquests or flags.autoprog)
+        and (flags.autoquests or flags.repeatquests or flags.autoprog or flags.beesmasquests ~= false)
         and (flags.autoprog or flags["qtask_Collect Pollen"] or flags["qtask_Collect Goo"] or flags["qtask_Farm Blooms"])
         and os.clock() < deadline do
         task.wait(0.1)

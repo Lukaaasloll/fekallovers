@@ -968,6 +968,7 @@ function Core.run()
             continue
         end
         Core.targetField, Core.targetReason = Core.farmField()
+        Beesmas.home = Core.targetField
         local fld = Core.targetField
         if not fld then task.wait(2); continue end
         local center, size = fieldInfo(fld)

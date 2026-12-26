@@ -208,8 +208,11 @@ local QuestPlan = req("questplan")
 Core.awaitQuestField = QuestPlan.awaitField
 local function questWantedName(title)
     local f = Cfg.flags
-    if f.acceptall then return true end
-    if f.beesmasquests ~= false and (title:find("Xmas26", 1, true) or title:find("Bee Bear 2026", 1, true)) then return true end
+    local beesmas = f.beesmasquests ~= false and (title:find("Xmas26", 1, true) or title:find("Bee Bear 2026", 1, true))
+    -- Auto Quest off: only the Beesmas quests steer the farm (asked for 26.12: "why doesn't it farm the fields
+    -- the quests need" - Beesmas Quests is on by default, Auto Quest isn't)
+    if not (f.autoquests or f.repeatquests) then return beesmas and true or false end
+    if f.acceptall or beesmas then return true end
     for _, npc in ipairs(NPCS) do
         if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
     end
@@ -367,7 +370,7 @@ loop(function()
                 for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
             end
             QuestPlan.publishField(Core,qField,nil,false)
-        elseif f.autoquests or f.repeatquests then
+        elseif f.autoquests or f.repeatquests or f.beesmasquests ~= false then
             local tasks = questTasks()
             -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
             local shown
