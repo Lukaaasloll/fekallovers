@@ -308,3 +308,26 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   snapshot (or a small "_ornOnly" one when tds_stats.lua is not running); Tracker counts ornaments like coins:
   ornamentsH / ornamentsDay / ornamentsMatch. Card row "Ornaments +x/h total", 4th number on the TDS page, hero
   "+x ornaments / h". KryStof linked: user_id 354659043, roblox_name krystof_29 (checked in notify.json).
+
+## 26.12 Beesmas 2026 (beesmas.lua, core_quests.lua, hive.lua/advance.lua) - tested on AbsoluteLucky
+- Beesmas reached the main game 25.12. Scanned live: Snowflake = normal token (Collectibles "C", FrontDecal
+  6087969886) falling into fields, 4-8 on the map at once. Machines = workspace.Toys[name] with QuestName (the
+  "<NPC>Xmas26" quest that unlocks it), Cooldown/CooldownReal, Platform; last use = stats.ToyTimes[name]. Gift Boxes
+  need stats.Eggs.Xmas2026Tracker >= N ("Help N Characters Decorate") and open once. Inventory: Eggs.Snowflake,
+  Eggs.GingerbreadBear (start at 0 this year; old ones are AgedGingerbreadBear).
+- Quests: doBeesmas() (own 30 s loop, flag beesmasquests, default on) takes every "...Xmas26" quest with a future
+  Before Deadline and the Bee Bear 2026 chain (BeeBear26_1, _2, _3: NPC "Bee Bear 2026"), hands in what
+  CanComplete says is done. doStory still skips event quests (old seasons stay in Active). questWantedName lets the
+  farm work on their tasks. Verified: all 15 Xmas26 quests became active.
+- Farm loop diversion after fireflies: Beesmas.next(canDivert, safeField) / Beesmas.step. Snowflakes flag
+  snowflakes (default on), snowMode "Nearby" (this field or <=160 studs; default) / "Anywhere". Anywhere chased 9
+  snowflakes in 2 min for +4 and no honey, so Nearby is the default. Machines (flag beesmasToys): Gingerbread House
+  (tried every 15 min, it bakes by play time), Stockings, Beesmas Feast, Samovar, Onett's Lid Art, Honeyday
+  Candles, Snow Machine - fly to the Platform, ToyEvent, sweep tokens within 45 studs for 12 s. Not used on
+  purpose: Snowbear (boss), Gummy Beacon / Robo Party Cake / Festive Nymphs (start events), Galentines Shrine.
+  Gift Boxes flag beesmasBoxes. UI: Field Events > Beesmas (4 toggles, Snowflakes dropdown, status line).
+- Royal Jelly works only at your own hive now: Hive.nearHive() guards the Bee Selector roll and advance.rollJelly
+  (which now also runs every 5 s while at the hive, i.e. during converts).
+- Hidden Gingerbread pickups: not found as objects in workspace (maybe already taken on the main). Anomalies and
+  runes (Bamboo Shoots, Sunflower Beams, Rose Bud Brambles; Rune* / *AnomalyEvent remotes) are NOT done yet.
+- Test: luau tests/beesmas.luau
