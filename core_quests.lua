@@ -432,6 +432,8 @@ loop(function()
                 local d = desc:lower()
                 if f["qtask_Defeat Monsters"] then
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
+                    -- "Defeat 5 Vicious Bees" (Panda Bear's Snowbear): switch Auto Vicious on while the quest needs it
+                    if d:find("vicious bee", 1, true) then want.vicious = true end
                 end
                 -- whole word: "Defeat Mantises" contains "ant" and used to start the Ant Challenge (spends a pass)
                 if AntPlan.antTask(d) then needsAnt = true end
