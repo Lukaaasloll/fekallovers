@@ -206,6 +206,22 @@ class StateTests(unittest.TestCase):
         a = ssb_app.Api().state(-1)["accounts"][0]
         self.assertEqual((a["state"], a["farm"]), ("disconnected", True))
 
+    def test_tds_account_gets_tds_look_and_numbers(self):
+        cfg = {"accounts": {"Riczi234": {"managed": True, "chrome_profile": "Vesper"}}, "hidden_accounts": []}
+        self.enterContext(patch.object(ssb.bot, "cfg", cfg))
+        self.enterContext(patch.object(ssb, "ROBLOX_STATE", {"riczi234": {"pid": 1, "hung": False, "lost": False,
+                                                                            "bss": False, "tds": True, "user": "5",
+                                                                            "game": "Tower Defense Simulator"}}))
+        (self.bridge / "tds_Riczi234.json").write_text(json.dumps({"player": "Riczi234", "where": "lobby", "job": "x",
+                                                                   "coins": 5404, "gems": 1762, "level": 443,
+                                                                   "triumphs": 437, "loses": 838}), encoding="utf-8")
+        a = ssb_app.Api().state(-1)["accounts"][0]
+        self.assertEqual(a["gameKey"], "tds")
+        self.assertEqual((a["tds"]["coins"], a["tds"]["gems"], a["tds"]["running"]), (5404, 1762, True))
+        self.hb("main", 22.13e9, 5, 271936084)
+        main = next(x for x in ssb_app.Api().state(-1)["accounts"] if x["name"] == "main")
+        self.assertEqual((main["gameKey"], main["tds"]), ("bss", None))
+
     def test_rejoin_one_account_uses_only_that_account(self):
         seen = []
 

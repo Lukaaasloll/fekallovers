@@ -273,3 +273,23 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   os.environ), breaks away from the job when allowed, and when the Hub is elevated uses Explorer's token
   (CreateProcessWithTokenW). Used by open_roblox() and the legacy rejoin(). Tests: test_cleanlaunch.py.
 - A Chrome window already open for a Vesper profile keeps the old environment: close those once after updating.
+
+## 26.12 Hub follows the game: TDS look + TDS numbers (tds_stats.lua, ssb/tdsstats.py)
+- User asked: Hub recognises the game per account; BSS keeps the old look, TDS gets its own look and numbers
+  (coins, gems, current match, wins/losses, event + level, hourly earnings). Theme follows the OPENED account; other
+  games keep the normal look (user: "Jen BSS a TDS").
+- Game: reader marks ROBLOX_STATE[...]["tds"] (universe 1176784616 / lobby place 3260590327). ssb_app.game_info()
+  -> per account "gameKey" ("tds" | "bss" | "") + "tds" summary in state() and account_detail(); LAST_GAME keeps the
+  last known game for offline accounts.
+- In-game: tds_stats.lua (read-only) writes Pollenix_bridge/tds_<Name>.json every 5 s: coins, gems, level, xp,
+  xpNeed (rewards GUI), triumphs/loses (lifetime counters on the player), other numeric player values + attributes
+  (tickets, event currency), Nights attrs (Christmas2026 = nights), match: State.Mode/Difficulty/Map/Wave/Health/
+  Timer, GUI "wave x / y", Cash, workspace.Triumph, game-over screen. Re-queues itself with queue_on_teleport.
+  Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_stats.lua"))()
+  TDS data found with workspace/Vesper_tds_scan.lua (match scan 26.12 03:46).
+- Hub: tdsstats.Tracker keeps tds_hist_<Name>.json (26 h of 1-min samples + last 200 matches keyed by match JobId).
+  Hourly = sum of increases in the last 60 min (spending ignored; >= 5 min of data). Wins/losses = deltas of
+  Triumphs/Loses. Match result = counter delta, else game-over screen + workspace.Triumph.
+- UI: [data-theme=tds] (gunmetal + hazard orange) on the account page of a TDS account; TDS cards on the grid
+  (coins/gems per hour, wave or lobby); TDS tabs = Overview/Activity/Settings; hero line "N in TDS · +X coins / h".
+  Without the script the TDS page shows the loader line with a Copy button.

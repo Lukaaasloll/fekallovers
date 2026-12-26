@@ -48,6 +48,7 @@ sys.stdout = _Tee(sys.stdout)
 sys.stderr = _Tee(sys.stderr)
 
 import bot as ssb  # noqa: E402
+import tdsstats  # noqa: E402
 
 APP_DIR = ssb.HERE
 SETTINGS = APP_DIR / "settings.txt"
@@ -405,6 +406,38 @@ class Activity:
 ACTIVITY = Activity()
 
 
+# ---------------------------------------------------------------- which game an account is in (theme + TDS numbers)
+_TDS: dict[str, "tdsstats.Tracker"] = {}
+LAST_GAME: dict[str, str] = {}
+
+
+def tds_tracker() -> "tdsstats.Tracker":
+    key = str(ssb.POLLENIX_BRIDGE)
+    if key not in _TDS:
+        _TDS[key] = tdsstats.Tracker(ssb.POLLENIX_BRIDGE)
+    return _TDS[key]
+
+
+def game_info(name: str, rs: dict | None, script: bool) -> tuple[str, dict | None]:
+    """("tds" | "bss" | "", TDS numbers or None). "" = another game or not known: the normal look."""
+    g = tdsstats.read_game(ssb.POLLENIX_BRIDGE, name)
+    tr = tds_tracker()
+    tr.update(name, g)
+    live_tds = bool(g) and g.get("_age", 1e9) <= tdsstats.FRESH_S
+    key = name.casefold()
+    if (rs and rs.get("tds")) or (live_tds and not (rs and rs.get("bss"))):
+        gk = "tds"
+    elif (rs and rs.get("bss")) or (script and not rs):
+        gk = "bss"
+    elif rs:
+        gk = ""
+    else:
+        gk = LAST_GAME.get(key, "")
+    if rs or script or live_tds:
+        LAST_GAME[key] = gk
+    return gk, (tr.summary(name, g) if gk == "tds" else None)
+
+
 def _activity_loop():
     while True:
         try:
@@ -517,8 +550,10 @@ class Api:
                 state = "frozen" if rs["hung"] else ("disconnected" if rs["lost"] else "online")
             else:
                 state = "disconnected" if a.get("disconnected") else ("online" if script else "offline")
+            gk, tds = game_info(a["name"], rs, script)
             accs.append({
                 "name": a["name"], "honey": ssb.fmt_num(hn) if hn is not None else "\u2014", "honeyN": hn,
+                "gameKey": gk, "tds": tds,
                 "farm": bool(a.get("farm")), "pollenix": bool(script), "roblox": bool(rs),
                 "game": (rs.get("game") or "Another game") if rs and not rs.get("bss") else "",
                 "state": state,
@@ -532,7 +567,8 @@ class Api:
             if not c.get("managed") or name.casefold() in hidden_keys or name.casefold() in seen:
                 continue
             rs = getattr(ssb, "ROBLOX_STATE", {}).get(name.casefold())
-            accs.append({"name": name, "honey": "\u2014", "honeyN": None, "farm": False,
+            gk, tds = game_info(name, rs, False)
+            accs.append({"name": name, "honey": "\u2014", "honeyN": None, "farm": False, "gameKey": gk, "tds": tds,
                          "pollenix": False, "roblox": bool(rs),
                          "game": (rs.get("game") or "Another game") if rs and not rs.get("bss") else "",
                          "state": ("frozen" if rs["hung"] else "disconnected" if rs["lost"] else "online") if rs else "offline",
@@ -608,6 +644,8 @@ class Api:
         out = {"name": name, "found": a is not None, "watch": c.get("watch", True), "chrome": c.get("chrome_profile", ""),
                "ownLink": bool(c.get("link")), "server": ("Own private server" if c.get("link") else
                                                           ("Private server" if ssb.bot.cfg.get("private_link") else None))}
+        rs = getattr(ssb, "ROBLOX_STATE", {}).get(name.casefold())
+        out["gameKey"], out["tds"] = game_info(name, rs, bool(a) and not a.get("disconnected") and a["age"] < 120)
         if a:
             out["nights"] = _night_reports(ssb.POLLENIX_BRIDGE, name)
             out.update(state="disconnected" if a.get("disconnected") else ("online" if a["age"] < 120 else "offline"),

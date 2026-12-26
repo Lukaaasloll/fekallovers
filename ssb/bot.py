@@ -1162,6 +1162,8 @@ async def close_chrome_later(name: str, directory: str) -> None:
 
 
 BSS_UNIVERSE = 601130232
+TDS_UNIVERSE = 1176784616
+TDS_LOBBY = 3260590327
 PLACE_GAMES: dict[str, dict] = {}    # place id -> {"universe": id, "name": game name} (Roblox's public APIs)
 
 
@@ -1233,6 +1235,7 @@ async def roblox_watch_loop():
                     fresh[n.casefold()] = {"pid": inst["pid"], "hung": inst["hung"], "lost": bool(inst.get("lost_at")),
                                            "started": float(inst.get("started") or 0),
                                            "user": str(inst.get("user")), "bss": bss,
+                                           "tds": bool(g and g["universe"] == TDS_UNIVERSE) or place == str(TDS_LOBBY),
                                            "game": (g or {}).get("name") or ("Bee Swarm Simulator" if bss else "")}
             ROBLOX_STATE = fresh
             # the Chrome window we opened for an account is done once that account's NEW Roblox is in game

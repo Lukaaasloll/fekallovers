@@ -198,6 +198,39 @@ pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;pad
 @media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}.numbers b{font-size:19px}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}}
 /* dashboard styles */
+/* ---------------- TDS look: gunmetal + hazard orange (account in Tower Defense Simulator) */
+.cyan{color:#6fd3ff}
+.card.tds:before{background:radial-gradient(ellipse 180px 100px at 14% 0%,#ff9f2e,transparent);opacity:.13}
+.card.tds{border-color:#3a3427}.card.tds.on{border-color:#5b4a22}
+.tdsbar{height:6px;border-radius:4px;background:#2a2f28;overflow:hidden;margin-top:8px}.tdsbar i{display:block;height:100%;background:linear-gradient(90deg,#ff9f2e,#ffd166)}
+.res{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:650;letter-spacing:.3px}
+.res.win{background:#1d3a24;color:#8fe3a0}.res.loss{background:#3d1f22;color:#ff9a8c}
+code.cmd{display:block;background:#0c0f0d;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;font:12px/1.5 "Cascadia Mono",Consolas,monospace;color:#ffd9a6;white-space:pre-wrap;word-break:break-all;user-select:text}
+:root[data-theme=tds]{--bg:#0e110f;--card:#171c18;--nav:#121613;--border:#2b342c;--muted:#98a394;--lilac:#ff9f2e;--gold:#ffd166;--mint:#7fd88a;--red:#ff8a7a;--text:#eef3ea}
+[data-theme=tds] ::-webkit-scrollbar-thumb{background:#3b4436}
+[data-theme=tds] .btn,[data-theme=tds] select,[data-theme=tds] input{background:#1f2620;border-color:#364036}
+[data-theme=tds] .btn:hover:not(:disabled){background:#283128}
+[data-theme=tds] .primary{background:#ff9f2e;color:#1d1307;border-color:transparent}[data-theme=tds] .primary:hover:not(:disabled){background:#ffb455}
+[data-theme=tds] .soft{background:#3a2b14;border-color:#6b4c1d;color:#ffcf8f}
+[data-theme=tds] .nav.active{color:#ffd9a6;background:linear-gradient(100deg,#4a3517,#2b2618);box-shadow:inset 0 0 0 1px #ff9f2e40}
+[data-theme=tds] .nav.active .ico{color:#ffb455}
+[data-theme=tds] .count{background:#5a3f16;color:#ffd9a6}
+[data-theme=tds] .word span,[data-theme=tds] .textbtn{color:#ffb455}
+[data-theme=tds] .segment{background:#141915;border-color:#2b342c}[data-theme=tds] .segment .on{background:#3d2c14;color:#ffd9a6}
+[data-theme=tds] .switch[aria-checked=true]{background:#ff9f2e}
+[data-theme=tds] .tabs button.active{border-color:#ff9f2e;color:#ffc27a}
+[data-theme=tds] .card:before{background:radial-gradient(ellipse 180px 100px at 14% 0%,#ff9f2e,transparent)}
+[data-theme=tds] .card:hover{border-color:#6b5426}
+[data-theme=tds] .portrait img,[data-theme=tds] .portrait .init{background:linear-gradient(130deg,#ffb455,#7a4a12)}
+[data-theme=tds] .portrait .dot{border-color:#1a1f1b}
+[data-theme=tds] .identity{background:repeating-linear-gradient(-45deg,#ffffff05 0 14px,transparent 14px 28px),linear-gradient(105deg,#2a2416,#1a201b 60%,#14201a)}
+[data-theme=tds] .identity .btn{background:#201d15}[data-theme=tds] .identity .primary{background:#ff9f2e;color:#1d1307}
+[data-theme=tds] .chip{background:#252c25;color:#c4ccbf}[data-theme=tds] .chip.yes{background:#1d3324}
+[data-theme=tds] .dialog{background:#171c18;border-color:#3a4436}
+[data-theme=tds] .line{border-top-color:#2b342c}
+[data-theme=tds] button.panel:hover{border-color:#ff9f2e}
+[data-theme=tds] .bot{background:#171c18;border-color:#2b342c}[data-theme=tds] .botinit{background:#3a2b14;color:#ffd9a6}
+[data-theme=tds] aside{border-right-color:#222a23}
 </style>
 </head>
 <body>
@@ -256,10 +289,18 @@ const P = {
   server:"M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2M6 17.5h2", chrome:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 8h9M8.5 14 4 6M15.5 14 11 22",
   pause:"M9 6v12M15 6v12", play:"M7 5v14l12-7Z", search:"M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4", download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   eye:"M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z", hide:"M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12a18 18 0 0 1-3 3.6M6.6 6.6A18 18 0 0 0 2 12q10 16 17 4", gear:"M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4",
+  coin:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v10M9.5 9.5Q12 8 14.5 9.5M9.5 14.5Q12 16 14.5 14.5", gem:"M6 3h12l4 6-10 12L2 9ZM2 9h20M9 3l3 18 3-18",
+  star:"m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z", sword:"M14.5 3H21v6.5L9 21l-6-6ZM6 15l3 3M3 18l3 3", pin:"M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12ZM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+  wave:"M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0M2 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0", heart:"M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11Z", trophy:"M8 4h8v5a4 4 0 0 1-8 0ZM8 6H4a4 4 0 0 0 4 4M16 6h4a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6",
   log:"M4 4h16v16H4zM8 9l2 2-2 2M12 14h4", power:"M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0", edit:"m9 6 6 6-6 6", stop:"M5 5h14v14H5Z"
 };
 const ico = (k, cl = "") => `<svg class="ico ${cl}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === "more" ? 3.3 : (k === "pause" ? 3 : 1.75)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k] || ""}"/></svg>`;
 const fmt = n => { if (n === null || n === undefined || !isFinite(n)) return "\u2014"; for (const [d, s] of [[1e15,"Qa"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]]) if (Math.abs(n) >= d) return (n / d).toFixed(2) + s; return Math.round(n).toLocaleString("en-US"); };
+const num = n => (n === null || n === undefined || !isFinite(n)) ? "\u2014" : Math.round(n).toLocaleString("en-US");
+const mmss = s => (s === null || s === undefined || !isFinite(s)) ? "\u2014" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const isTds = a => !!a && a.gameKey === "tds";
+const accTds = a => (a && a.gameKey !== undefined) ? a.gameKey === "tds" : !!(detail && detail.gameKey === "tds");
+const TDS_CMD = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_stats.lua"))()';
 const ago = s => s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 
 let api = null, S = { accounts: [], hidden: [], bot: "stopped", botName: "", botAvatar: "", botId: "", hasToken: true };
@@ -389,7 +430,14 @@ function visibleAccounts() {
 
 /* ---------------- render */
 let lastSig = "";
+function applyTheme() {
+  let gk = "";
+  if (page === "account") { const a = findAcc(acc); gk = a && a.gameKey !== undefined ? a.gameKey : ((detail && detail.gameKey) || ""); }
+  const root = document.documentElement, want = gk === "tds" ? "tds" : "";
+  if ((root.dataset.theme || "") !== want) { if (want) root.dataset.theme = want; else delete root.dataset.theme; }
+}
 function render(force) {
+  applyTheme();
   if (page === "accounts") renderAccounts(force);
   else if (page === "account") renderAccount(force);
   else if (page === "watchdog") renderWatchdog(force);
@@ -408,6 +456,8 @@ function renderAccounts(force) {
   const nums = on.map(a => a.honeyN).filter(v => typeof v === "number" && isFinite(v));
   const total = nums.length ? fmt(nums.reduce((x, y) => x + y, 0)) : "\u2014";
   const farming = on.filter(a => a.farm).length, off = S.accounts.length - on.length;
+  const tdsOn = on.filter(a => isTds(a) && a.tds && a.tds.running);
+  const tdsH = tdsOn.map(a => a.tds.coinsH).filter(v => typeof v === "number");
   const list = visibleAccounts();
   const sig = JSON.stringify([S.accounts, filter, query, Object.keys(avatars).length, logLines.length, logCleared, (S.events || []).length]);
   if (!force && sig === lastSig && $("#view").dataset.p === "accounts") return;
@@ -418,7 +468,7 @@ function renderAccounts(force) {
   v.innerHTML = `<div class="stack">
     <section class="hero"><div class="overline row">${ico("drop", "gold")}Honey across online accounts</div>
       <div class="balance">${esc(total)}</div>
-      <div class="details row"><span class="row"><i class="dot mint"></i>${on.length} online</span><i></i><span class="row">${ico("leaf")}${farming} farming</span><i></i><span class="row"><i class="dot offline"></i>${off} offline</span></div></section>
+      <div class="details row"><span class="row"><i class="dot mint"></i>${on.length} online</span><i></i><span class="row">${ico("leaf")}${farming} farming</span><i></i><span class="row"><i class="dot offline"></i>${off} offline</span>${tdsOn.length ? `<i></i><span class="row">${ico("coin", "gold")}${tdsOn.length} in TDS${tdsH.length ? ` \u00b7 +${fmt(tdsH.reduce((x, y) => x + y, 0))} coins / h` : ""}</span>` : ""}</div></section>
     <div class="row filters"><div class="segment" id="seg">${["All","Online","Offline"].map(f => `<button class="${f === filter ? "on" : ""}" data-f="${f}">${f}</button>`).join("")}</div>
       <span class="grow"></span><label class="search">${ico("search")}<input id="find" placeholder="Find account" value="${esc(query)}" autocomplete="off"></label></div>
     <div class="grid" id="grid">${list.length ? list.map(cardHTML).join("") : (S.accounts.length
@@ -431,11 +481,11 @@ function renderAccounts(force) {
 }
 function cardHTML(a) {
   const online = live(a);
-  return `<article class="card ${a.state === "disconnected" || a.state === "frozen" ? "disc" : a.state === "online" ? "on" : ""}" tabindex="0" data-acc="${esc(a.name)}" aria-label="${esc(a.name)}">
+  return `<article class="card ${a.state === "disconnected" || a.state === "frozen" ? "disc" : a.state === "online" ? "on" : ""}${isTds(a) ? " tds" : ""}" tabindex="0" data-acc="${esc(a.name)}" aria-label="${esc(a.name)}">
     <div class="row top">${portrait(a)}<div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
       <button class="iconbtn" data-menu="acc" data-act="menu" title="More" aria-label="More for ${esc(a.name)}">${ico("more")}</button></div>
     <div class="summary">
-      ${a.game ? `<div class="kv"><span class="row">${ico("play")}Playing</span><b class="ellipsis" style="max-width:62%" title="${esc(a.game)}">${esc(a.game)}</b></div>` : `
+      ${isTds(a) ? tdsCardRows(a) : a.game ? `<div class="kv"><span class="row">${ico("play")}Playing</span><b class="ellipsis" style="max-width:62%" title="${esc(a.game)}">${esc(a.game)}</b></div>` : `
       <div class="kv"><span class="row">${ico("drop", "gold")}${online ? "Honey" : "Last honey"}</span><b class="gold">${esc(a.honey)}</b></div>
       <div class="kv"><span class="row">${ico("leaf")}Farm</span><span class="row"><small>${online ? (a.farm ? "On" : "Off") : "\u2014"}</small>
         <button class="switch" role="switch" aria-checked="${online && a.farm}" data-act="farm" ${online ? "" : "disabled"} aria-label="Farm ${esc(a.name)}"></button></span></div>`}
@@ -445,6 +495,18 @@ function cardHTML(a) {
       ${online || a.roblox ? `<button class="btn soft" data-act="rejoin">${ico("rejoin")}Rejoin</button>`
         : `<button class="btn soft" data-act="launch">${ico("play")}Launch</button>`}</div>
   </article>`;
+}
+function tdsCardRows(a) {
+  const t = a.tds;
+  if (!t || (!t.running && t.coins == null))
+    return `<div class="kv"><span class="row">${ico("play")}Playing</span><b>Tower Defense</b></div>
+      <div class="kv"><span class="row">${ico("activity")}Stats</span><small>Run the TDS stats script</small></div>`;
+  const m = t.match;
+  const where = !t.running ? "Script not running" : t.where === "match" && m ? (m.over ? "Match over" : `Wave ${m.wave ?? "?"}${m.maxWave ? " / " + m.maxWave : ""}`) : t.where === "lobby" ? "In lobby" : "In TDS";
+  const ph = v => v == null ? "" : `+${fmt(v)}/h`;
+  return `<div class="kv"><span class="row">${ico("coin", "gold")}Coins</span><span class="row"><small>${ph(t.coinsH)}</small><b class="gold">${num(t.coins)}</b></span></div>
+    <div class="kv"><span class="row">${ico("gem", "cyan")}Gems</span><span class="row"><small>${ph(t.gemsH)}</small><b class="cyan">${num(t.gems)}</b></span></div>
+    <div class="kv"><span class="row">${ico("sword")}${t.where === "match" ? "Match" : "Status"}</span><span class="ellipsis" style="max-width:62%" title="${esc(m && m.map || "")}">${esc(where)}</span></div>`;
 }
 $("#view").addEventListener("input", e => {
   if (e.target.id === "find") { query = e.target.value; renderAccounts(); }
@@ -618,15 +680,18 @@ function renderAccount(force) {
   if (!force && tab === "Settings" && v.dataset.p === "account" && v.dataset.vacc === acc) return;
   if (!force && ["StatMonitor","Hive","Amulets","Night Report"].includes(tab) && v.dataset.p === "account" && v.dataset.vacc === acc && v.dataset.vtab === tab) { updateHeadOnly(a); return; }
   v.dataset.sig = sig; v.dataset.p = "account"; v.dataset.vacc = acc; v.dataset.vtab = tab;
-  const online = live(a);
+  const online = live(a), tds = accTds(a);
+  const tabs = tds ? ["Overview","Activity","Settings"] : ["Overview","StatMonitor","Night Report","Hive","Amulets","Activity","Settings"];
+  if (!tabs.includes(tab)) tab = "Overview";
+  applyTheme();
   const keep = v.scrollTop;
   v.innerHTML = `<div class="stack">
     <section class="identity row" id="ident">${portrait(a, 'style="width:65px;height:65px"')}
       <div class="grow"><h2 class="ellipsis">${esc(a.name)}</h2><div class="state">${stateText(a)}</div></div>
-      <button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>
+      ${tds ? "" : `<button class="btn primary" id="dFarm" ${online ? "" : "disabled"}>${ico(online && a.farm ? "pause" : "play")}${online && a.farm ? "Pause farm" : "Resume farm"}</button>`}
       ${online || a.roblox ? `<button class="btn" id="dRejoin">${ico("rejoin")}Rejoin</button>` : `<button class="btn" id="dLaunch">${ico("play")}Launch</button>`}
       <button class="iconbtn" data-menu="acc" id="dMore" aria-label="More">${ico("more")}</button></section>
-    <nav class="tabs" role="tablist">${["Overview","StatMonitor","Night Report","Hive","Amulets","Activity","Settings"].map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
+    <nav class="tabs" role="tablist">${tabs.map(t => `<button class="${t === tab ? "active" : ""}" data-tab="${t}" role="tab">${t}</button>`).join("")}</nav>
     <div id="tabBody">${tabBody(a)}</div></div>`;
   v.scrollTop = keep;
   if (tab === "StatMonitor") drawChart();
@@ -635,10 +700,62 @@ function renderAccount(force) {
 function updateHeadOnly(a) {
   const st = $("#ident .state"); if (st) st.innerHTML = stateText(a);
 }
+function tdsView(a, d) {
+  const t = (d && d.tds) || a.tds;
+  const ev = events(acc, 6);
+  const recent = `<section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="toActivity">All events${ico("right")}</button></div>
+    ${ev.map(eventHTML).join("") || `<div class="muted">Nothing logged for ${esc(acc)} yet.</div>`}</section>`;
+  if (!t) return `<div class="stack"><section class="panel"><div class="row"><span class="purple">${ico("sword")}</span><h2>Tower Defense Simulator</h2></div>
+      <p class="muted">${esc(a.name)} is in TDS. To see coins, gems, level and matches here, run this once in Synapse. It follows the account through lobby and match teleports by itself.</p>
+      <code class="cmd">${esc(TDS_CMD)}</code><button class="btn soft" id="copyTds">Copy</button></section>${recent}</div>`;
+  const m = t.match, need = t.xpNeed, pct = need ? Math.min(100, 100 * (t.xp || 0) / need) : null;
+  const items = Object.entries(t.items || {}).filter(([, v]) => v).sort((x, y) => x[0].localeCompare(y[0]));
+  const nights = Object.entries(t.nights || {});
+  const label = k => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/(\D)(\d{4})$/, "$1 $2");
+  const status = !t.running ? '<span class="offline">Stats script not running</span>' : m ? (m.over ? "Match over" : '<span class="mint">In match</span>') : t.where === "lobby" ? "In lobby" : "In TDS";
+  const mode = m ? [m.difficulty, m.mode].filter((x, i, arr) => x && arr.indexOf(x) === i).join(" \u00b7 ") : "";
+  return `<div class="stack">
+    <div class="numbers">
+      <div class="panel"><div class="row">${ico("coin", "gold")}Coins</div><b class="gold">${num(t.coins)}</b><small>${t.coinsH != null ? `+${num(t.coinsH)} per hour` : "Per hour after 5 min"}</small></div>
+      <div class="panel"><div class="row">${ico("gem", "cyan")}Gems</div><b class="cyan">${num(t.gems)}</b><small>${t.gemsH != null ? `+${num(t.gemsH)} per hour` : "Per hour after 5 min"}</small></div>
+      <div class="panel"><div class="row">${ico("star", "purple")}Level</div><b class="purple">${num(t.level)}</b>${pct != null
+        ? `<div class="tdsbar"><i style="width:${pct.toFixed(1)}%"></i></div><small>${num(t.xp)} / ${num(need)} XP</small>` : `<small>${num(t.xp)} XP</small>`}</div>
+    </div>
+    <div class="cols">
+      <section class="panel"><div class="row"><span class="purple">${ico("sword")}</span><h2>${m ? "Current match" : "Game"}</h2></div>
+        <div class="line"><span class="row">${ico("status")}Status</span><span>${status}</span></div>
+        ${m ? `<div class="line"><span class="row">${ico("sword")}Mode</span><span class="ellipsis" style="max-width:60%">${esc(mode || "\u2014")}</span></div>
+        <div class="line"><span class="row">${ico("pin")}Map</span><span class="ellipsis" style="max-width:60%">${esc(m.map || "\u2014")}</span></div>
+        <div class="line"><span class="row">${ico("wave")}Wave</span><b>${m.wave ?? "\u2014"}${m.maxWave ? ` / ${m.maxWave}` : ""}</b></div>
+        <div class="line"><span class="row">${ico("heart")}Base health</span><span>${m.hpMax ? `${num(m.hp)} / ${num(m.hpMax)}` : "\u2014"}</span></div>
+        <div class="line"><span class="row">${ico("clock")}Match time</span><span>${mmss(m.elapsedS)}</span></div>`
+        : `<div class="line"><span class="row">${ico("clock")}Average match</span><span>${mmss(t.avgMatchS)}</span></div>
+        <div class="line"><span class="row">${ico("trophy")}Last result</span><span>${t.lastMatches && t.lastMatches[0] ? `<span class="res ${t.lastMatches[0].result}">${t.lastMatches[0].result === "win" ? "WIN" : "LOSS"}</span>` : "\u2014"}</span></div>`}
+      </section>
+      <section class="panel"><div class="row"><span class="purple">${ico("trophy")}</span><h2>Results \u00b7 24 h</h2></div>
+        <div class="line"><span class="row">${ico("trophy")}Wins / losses</span><span><b class="mint">${num(t.winsDay)}</b> <span class="muted">/</span> <b class="red">${num(t.lossesDay)}</b></span></div>
+        <div class="line"><span class="row">${ico("trend")}Win rate</span><b>${t.winRate != null ? t.winRate + " %" : "\u2014"}</b></div>
+        <div class="line"><span class="row">${ico("clock")}Last hour</span><span><span class="mint">${num(t.winsH)}</span> W \u00b7 <span class="red">${num(t.lossesH)}</span> L</span></div>
+        <div class="line"><span class="row">${ico("clock")}Average match</span><span>${mmss(t.avgMatchS)}</span></div>
+        <div class="line"><span class="row">${ico("coin", "gold")}Earned today</span><span><b class="gold">+${num(t.coinsDay)}</b> \u00b7 <b class="cyan">+${num(t.gemsDay)}</b></span></div>
+      </section>
+    </div>
+    <div class="cols">
+      <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent matches</h2></div>
+        ${(t.lastMatches || []).map(x => `<div class="event"><span class="res ${x.result}">${x.result === "win" ? "WIN" : "LOSS"}</span><span class="txt">${esc([x.mode, x.map].filter(Boolean).join(" \u00b7 ") || "Match")}${x.wave ? ` \u00b7 wave ${x.wave}${x.maxWave ? "/" + x.maxWave : ""}` : ""}</span><time>${mmss(x.lengthS)}</time></div>`).join("")
+          || `<div class="muted">No finished match seen yet.</div>`}</section>
+      <section class="panel"><div class="row"><span class="purple">${ico("star")}</span><h2>Event &amp; items</h2></div>
+        ${nights.map(([k, v]) => `<div class="line"><span class="row">${ico("star")}${esc(label(k))} \u00b7 nights</span><b>${num(v)}</b></div>`).join("")}
+        ${items.map(([k, v]) => `<div class="line"><span class="row">${ico("bag")}${esc(label(k))}</span><b>${num(v)}</b></div>`).join("") || (nights.length ? "" : `<div class="muted">Nothing yet.</div>`)}</section>
+    </div>
+    ${recent}
+  </div>`;
+}
 function tabBody(a) {
   const d = detail || {}, f = (status && status.fields) || {};
   if (tab === "Night Report") return nightView(d.nights);
   if (tab === "Hive" || tab === "Amulets") return profileView(d, tab);
+  if (tab === "Overview" && accTds(a)) return tdsView(a, d);
   if (tab === "Overview") {
     const bag = d.capacity ? `${fmt(d.pollen)} / ${fmt(d.capacity)}` : "\u2014";
     const ev = events(acc, 6);
@@ -685,6 +802,7 @@ function tabBody(a) {
 }
 $("#view").addEventListener("click", async e => {
   if (page !== "account") return;
+  if (e.target.closest("#copyTds")) { try { await navigator.clipboard.writeText(TDS_CMD); notice("Copied. Paste it into Synapse and Execute."); } catch { const c = $(".cmd"); if (c) { const r = document.createRange(); r.selectNodeContents(c); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } notice("Selected - press Ctrl+C.", true); } return; }
   const t = e.target.closest(".tabs [data-tab]"); if (t) { tab = t.dataset.tab; renderAccount(true); if (tab === "StatMonitor") loadChart(); return; }
   const h = e.target.closest("#hrs [data-h]"); if (h) { hours = +h.dataset.h; chart = null; renderAccount(true); loadChart(); return; }
   const af = e.target.closest("#actSeg [data-af]"); if (af) { actFilter = af.dataset.af; renderAccount(true); return; }
