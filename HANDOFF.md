@@ -326,6 +326,9 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   play time), Stockings, Beesmas Feast, Samovar, Onett's Lid Art, Honeyday Candles, Snow Machine - go to the
   Platform, ToyEvent, sweep tokens within 45 studs for 12 s. Not used on purpose: Snowbear (boss), Gummy Beacon /
   Robo Party Cake / Festive Nymphs (start events), Galentines Shrine. Gift Boxes flag beesmasBoxes.
+  Use order: ToyEvent from where we stand first, walk to the Platform only if that didn't register; the
+  Gingerbread House is never walked to (play-time cooldown, HONZE2222 got stuck under its platform every 15 min).
+  Tokens are swept only after Feast / Samovar / Lid Art / Candles / Stockings.
   UI: Field Events > Beesmas (4 toggles + status line); Tasks card has a Beesmas row; the card is draggable
   (tasksX/tasksY, right-click resets).
 - Quest fields: with Auto Quest OFF the Beesmas quests alone steer the farm field (questWantedName returns only
