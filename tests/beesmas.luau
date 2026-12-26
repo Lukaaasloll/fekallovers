@@ -70,6 +70,12 @@ assert(nextJob() == nil)
 tokens[1], tokens[2], tokens[3], tokens[4] = token("6087969886", 2), token("6087969886", 410), token("6087969886", 105), token("1471882621", 95)
 local j = nextJob()
 assert(j and j.part == tokens[3] and j.zone.Name == "Open", "nearest open snowflake")
+table.remove(tokens, 3)
+assert(nextJob() == nil, "a far field is skipped when Nearby")
+flags.snowMode = "Anywhere"
+j = nextJob()
+assert(j and j.part == tokens[2], "Anywhere takes the far one")
+flags.snowMode = nil
 flags.snowflakes = false
 assert(nextJob() == nil, "snowflakes off")
 flags.snowflakes = nil
@@ -100,4 +106,4 @@ assert(j and j.toy == box, "box opens at 5")
 stats.ToyTimes["Lilac Gift Box"] = now
 now += 4000
 assert(nextJob() == nil or nextJob().toy ~= box, "an opened box is never used again")
-print("Beesmas passed: snowflakes (nearest, closed field, off), machines (quest unlock, cooldown), gift boxes")
+print("Beesmas passed: snowflakes (nearest, closed field, nearby/anywhere, off), machines (quest unlock, cooldown), gift boxes")

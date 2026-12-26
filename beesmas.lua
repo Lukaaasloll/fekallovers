@@ -17,6 +17,9 @@ B.MACHINES = { "Gingerbread House", "Stockings", "Beesmas Feast", "Samovar", "On
     "Snow Machine" }
 local GINGER_RETRY = 900          -- the Gingerbread House bakes by play time: just look every 15 min
 local LOOT_RADIUS, LOOT_TIME = 45, 12
+-- Snowflakes fall all the time (4-8 on the map at once): chasing every one across the map left no time to farm
+-- (tested 26.12: 9 trips in 2 min, +4 Snowflakes, no honey). "Nearby" = this field or one within NEAR studs.
+local NEAR = 160
 
 local ignore = setmetatable({}, { __mode = "k" })
 local tried = {}                  -- toy -> os.time() of the last attempt
@@ -94,17 +97,19 @@ local function readyToy(st)
     end
 end
 
--- nearest Snowflake in a safe field
+-- nearest Snowflake in a safe field ("Nearby": this field or a close one, "Anywhere": the whole map)
 local function snowflake(safeField)
     local here = S.position()
+    local anywhere = Cfg.flags.snowMode == "Anywhere"
+    local hereZone = here and zoneAt(here)
     local drops = workspace:FindFirstChild("Collectibles")
     if not here or not drops then return end
     local now, best, bestD = os.clock()
     for _, c in ipairs(drops:GetChildren()) do
         if c.Name == "C" and c:IsA("BasePart") and Tok.id(c) == SNOW and Tok.available(c) and now >= (ignore[c] or 0) then
             local zone = zoneAt(c.Position)
-            if zone and safeField(zone.Name) then
-                local dist = (c.Position - here).Magnitude
+            local dist = (c.Position - here).Magnitude
+            if zone and safeField(zone.Name) and (anywhere or zone == hereZone or dist <= NEAR) then
                 if not bestD or dist < bestD then best, bestD = { part = c, zone = zone }, dist end
             end
         end
@@ -122,7 +127,9 @@ function B.next(canRun, safeField)
         local t = readyToy(st)
         if t then return { toy = t } end
     end
-    if Cfg.flags.snowflakes ~= false then return snowflake(safeField) end
+    if st and B.snowStart == nil then B.snowStart = tonumber(st.Eggs and st.Eggs.Snowflake) or 0 end
+    if st then B.snowGained = (tonumber(st.Eggs and st.Eggs.Snowflake) or 0) - (B.snowStart or 0) end
+    if Cfg.flags.snowflakes ~= false and Cfg.flags.snowMode ~= "Off" then return snowflake(safeField) end
 end
 
 local function sweep(center, canRun)
@@ -183,7 +190,6 @@ function B.step(job, canRun)
         if hum then hum:MoveTo(part.Position) end
         task.wait(0.08)
     end
-    if not part.Parent or not Tok.available(part) then B.caught = (B.caught or 0) + 1 end
     ignore[part] = os.clock() + 5
 end
 

@@ -2000,13 +2000,14 @@ dropdown(pGather,"Follow Player",function() local t={"Off"} for _,pl in ipairs(g
 section(pEvents,"Beesmas")
 ft(pEvents,"Beesmas Quests","beesmasquests",true)
 ft(pEvents,"Collect Snowflakes","snowflakes",true)
+dropdown(pEvents,"Snowflakes",{"Nearby","Anywhere"},Cfg.flags.snowMode or "Nearby",function(v) Cfg.flags.snowMode=v end)
 ft(pEvents,"Use Beesmas Machines","beesmasToys",true)
 ft(pEvents,"Open Gift Boxes","beesmasBoxes",true)
 local lBeesmas=info(pEvents,"Beesmas: idle")
 task.spawn(function()
     while lBeesmas.Parent do
         local b=Core.beesmas
-        if b then lBeesmas.Text="Beesmas: "..tostring(b.status).."  |  Snowflakes caught this session: "..tostring(b.caught or 0) end
+        if b then lBeesmas.Text="Beesmas: "..tostring(b.status).."  |  Snowflakes this session: +"..tostring(b.snowGained or 0) end
         task.wait(3)
     end
 end)
