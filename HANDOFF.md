@@ -344,6 +344,10 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   field). "Collect N Pollen with the <collector>" equips that collector if owned (Core.questTool), the previous one
   goes back when no such task is left. Not done: cannons x25, sticker hand-ins, Jelly Bean sharing, Star Jelly
   donation, Rocket Launcher damage, anomalies, combos, lobs.
+- Combat travel (27.12, owner): on a Walk account the trip TO a boss spawner (generic bosses, Mondo) and to a mob
+  field walks (Move.walkFor = tweenTo past the combat blocker; the walk uses the Red Cannon / glider for far or high
+  places), then the last studs the exact way (flyBoss/flyTo). In-fight moves, Crab, Tunnel Bear, Commando and loot
+  pickup still fly. Tween accounts unchanged.
 - Royal Jelly works only at your own hive now: Hive.nearHive() guards the Bee Selector roll and advance.rollJelly
   (which now also runs every 5 s while at the hive, i.e. during converts).
 - Hidden Gingerbread pickups: not found as objects in workspace (maybe already taken on the main). Anomalies and

@@ -744,6 +744,18 @@ return function(req)
         return runTrip(goal, M._gen, false)
     end
 
+    -- A fight's own walk: Walk accounts walk to the boss / mob field (Red Cannon and the glider included, like
+    -- every walk) instead of flying there (owner, 27.12). The blocker that keeps ordinary trips away while a
+    -- fight owns the character must not stop this one.
+    function M.walkFor(goal)
+        if M.stopped then return false end
+        local b = M.blocker
+        M.blocker = nil
+        local ok, res = pcall(M.tweenTo, goal)
+        M.blocker = b
+        return ok and res
+    end
+
     -- Boss travel only. Both points are exact HRP positions, without the field standing offset.
     function M.flyDirect(goal, via, active, pause)
         if M.stopped then return false end

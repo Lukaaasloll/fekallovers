@@ -4,7 +4,8 @@
 return function(req)
 local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
--- combat always flies (see Move.fly), whatever the Movement Method
+-- in-fight moves always fly (see Move.fly), whatever the Movement Method; the trip TO a fight walks on Walk
+-- accounts (approach below)
 local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local Report = req("nightreport")
@@ -21,6 +22,27 @@ local function flyBoss(goal, via, name)
     return Move.flyDirect(goal, via, function()
         return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
     end, name == "Crab" and via and 1.5 or 0)
+end
+-- the trip TO a fight: a Walk account walks there (the walk uses the Red Cannon and the glider when the place is
+-- far or up high, owner 27.12: "ať tam chodí, i kdyby to mělo být někde, kam se nedostane, použije cannon"),
+-- then the last few studs the exact way (spawners sit in the air). Tween accounts fly as before.
+local function groundUnder(p)
+    local params = RaycastParams.new()
+    local char = game:GetService("Players").LocalPlayer.Character
+    params.FilterDescendantsInstances = { char, workspace:FindFirstChild("Collectibles"), workspace:FindFirstChild("Monsters") }
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local hit = workspace:Raycast(p + Vector3.new(0, 2, 0), Vector3.new(0, -120, 0), params)
+    return hit and (hit.Position + Vector3.new(0, 3, 0)) or p
+end
+local function approach(goal, name)
+    if Move.method == "Walk" and Move.walkFor then
+        Move.walkFor(groundUnder(goal))
+        if not on() or not S.alive() then return false end
+        local p = S.position()
+        if p and (p - goal).Magnitude < 4 then return true end
+    end
+    if name then return flyBoss(goal, nil, name) end
+    return flyTo(goal)
 end
 local lastStinger = 0
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
@@ -1082,7 +1104,7 @@ local function visitMondo(list)
     if not mt then return false end
     nextTry.Mondo = os.clock() + 120
     C.busy = true
-    if not flyBoss(mt.Position + Vector3.new(0, 7, 0), nil, "Mondo Chick") then C.busy = false; return false end
+    if not approach(mt.Position + Vector3.new(0, 7, 0), "Mondo Chick") then C.busy = false; return false end
     local t0 = os.clock()
     while on() and os.clock() - t0 < 10 do
         for _, m in ipairs(monsters()) do if has(m.name, "Mondo") then return true end end
@@ -1147,7 +1169,7 @@ local function visitSpawner(list)
                     elseif name == "Commando Chick" then
                         okFly = flyBoss(Commando.arena().entry, nil, name)
                     else
-                        okFly = flyBoss(pos + Vector3.new(0, 7, 0), nil, name)
+                        okFly = approach(pos + Vector3.new(0, 7, 0), name)
                     end
                     C.visitLog = ("%s %s: flew ok=%s in %.1fs"):format(os.date("%H:%M:%S"), name, tostring(okFly), os.clock() - tf)
                     if okFly and waitForSpawn(name) then
@@ -1200,7 +1222,7 @@ function mobFieldVisit(fieldName)
     local center = f.Position
     local _, root = S.char()
     if not root then return end
-    if flat(root.Position, center) > 6 then flyTo(center) end
+    if flat(root.Position, center) > 6 then approach(center) end
     local t0, lastSeen, sawAny, jumpAt = os.clock(), os.clock(), false, 0
     local stall, moveAt = {}, 0
     while on() and S.alive() and os.clock() - t0 < 120 do
