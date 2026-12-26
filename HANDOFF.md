@@ -262,3 +262,14 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   after 6 s idle. Status line shows real ornaments gained this match (Christmas Incident counter) and total. Re-queues itself
   on teleport (waits for LocalPlayer). Log: workspace/Vesper_ornaments_log.txt. v9 test: 16/16 drops picked, +206 in 2.5 min.
 - Workspace.Camera "Ornament" MeshParts are only the pickup animation (spawn at the player when collected).
+
+## 26.12 Hub-started Chrome could not start Roblox (ssb/cleanlaunch.py)
+- Symptom: Join opened Chrome, site showed "Roblox is now loading", Chrome logged "Launched external handler for
+  'roblox-player:'", but Roblox exited before writing a log. Same link from Chrome/Opera started by hand worked,
+  and Win+R roblox-player: worked. (Earlier the same night a third-party anticheat also blocked every Roblox start.)
+- Cause: Chrome started by the Hub inherits the Hub's process: packaged-app environment (_MEI/_PYI/WEBVIEW2 keys,
+  PATH with the _MEI temp dir), the Hub's job object, and admin rights if the Hub runs elevated; Roblox inherits it.
+- Fix: cleanlaunch.launch() starts Chrome with the user's fresh environment (CreateEnvironmentBlock, fallback filtered
+  os.environ), breaks away from the job when allowed, and when the Hub is elevated uses Explorer's token
+  (CreateProcessWithTokenW). Used by open_roblox() and the legacy rejoin(). Tests: test_cleanlaunch.py.
+- A Chrome window already open for a Vesper profile keeps the old environment: close those once after updating.

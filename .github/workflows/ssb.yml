@@ -27,7 +27,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed --name VesperHub
           --collect-submodules winrt --collect-submodules pystray
-          --hidden-import statmonitor --hidden-import robloxwatch --hidden-import psutil --hidden-import bot --hidden-import ssb_tk
+          --hidden-import statmonitor --hidden-import robloxwatch --hidden-import cleanlaunch --hidden-import psutil --hidden-import bot --hidden-import ssb_tk
           --collect-all webview --add-data "ui.html;." --add-data "mini.html;." --add-data "build_id.txt;."
           --add-data "dashboard.css;." --add-data "dashboard.js;."
           --add-data "vesper_sky.svg;." --add-data "vesper_mark.svg;." --add-data "VesperMacro.png;."

@@ -45,6 +45,7 @@ from discord import app_commands
 from dotenv import load_dotenv
 from PIL import Image, ImageChops
 
+import cleanlaunch
 import robloxwatch
 import statmonitor
 
@@ -989,7 +990,7 @@ async def rejoin(reason: str) -> bool:
     chrome = next((c for c in CHROME_PATHS if os.path.isfile(os.path.expandvars(c))), None)
     try:
         if web.startswith("http") and chrome:
-            subprocess.Popen([os.path.expandvars(chrome), web])
+            cleanlaunch.launch([os.path.expandvars(chrome), web])
         elif web.startswith("http"):
             os.startfile(web)
         else:
@@ -1079,7 +1080,8 @@ def open_roblox(name: str, action: str) -> tuple[bool, str]:
     else:
         return False, "No private server link saved."
     try:
-        subprocess.Popen([*args, url])
+        how = cleanlaunch.launch([*args, url])
+        print(f"Chrome for {name} started ({how}).")
     except OSError:
         return False, "Couldn't start Chrome."
     if prof == DEDICATED and action in ("launch", "rejoin"):

@@ -34,7 +34,7 @@ class AccountLauncherTests(unittest.TestCase):
             self.enterContext(patch.object(ssb, attr, path))
         self.enterContext(patch.object(ssb_app.IDENTITY, "get", return_value={}))
         self.enterContext(patch.object(ssb, "chrome_exe", return_value="chrome.exe"))
-        self.start = self.enterContext(patch.object(ssb.subprocess, "Popen"))
+        self.start = self.enterContext(patch.object(ssb.cleanlaunch, "launch", return_value="clean-env"))
 
     def add(self, name, profile="Vesper", link=""):
         return self.api.add_account(name, {"chrome": profile, "link": link, "watch": True})
