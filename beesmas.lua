@@ -15,6 +15,10 @@ local SNOW = "6087969886"
 -- Nymphs (start an event), Galentines Shrine (Spirit Bear's shrine, not checked yet).
 B.MACHINES = { "Gingerbread House", "Stockings", "Beesmas Feast", "Samovar", "Onett's Lid Art", "Honeyday Candles",
     "Snow Machine" }
+-- machines that scatter tokens around themselves (worth the walk after using them); the others put their
+-- reward straight into the inventory or are a buff
+local SWEEP = { ["Beesmas Feast"] = true, ["Samovar"] = true, ["Onett's Lid Art"] = true, ["Honeyday Candles"] = true,
+    ["Stockings"] = true }
 local GINGER_RETRY = 900          -- the Gingerbread House bakes by play time: just look every 15 min
 local LOOT_RADIUS, LOOT_TIME = 45, 12
 -- Snowflakes fall all the time (4-8 on the map at once). Chasing them across the map (26.12: 9 trips in 2 min,
@@ -161,16 +165,31 @@ function B.step(job, canRun)
         local t, name = job.toy, job.toy.Name
         tried[name] = os.time()
         local pos = platformPos(t)
-        if not pos then return end
-        B.status = os.date("%H:%M ") .. "going to " .. name
-        if not Move.tweenTo(pos) or not canRun() then return end
-        task.wait(0.4)
+        local function used(before)
+            local after = ((Hive.stats(0) or {}).ToyTimes or {})[name]
+            return after ~= nil and after ~= before
+        end
+        -- from where we stand first: toys usually work from anywhere (the dispensers do). On HONZE2222 the walk to
+        -- the Gingerbread House platform got stuck under it every time (26.12), so the house was never used.
         local before = ((Hive.stats(0) or {}).ToyTimes or {})[name]
         pcall(A.useToy, name)
         task.wait(1.5)
-        local after = ((Hive.stats(0) or {}).ToyTimes or {})[name]
-        B.status = os.date("%H:%M ") .. name .. (after ~= before and " used" or " - nothing happened")
-        if after ~= before then sweep(pos, canRun) end
+        if not used(before) and pos then
+            B.status = os.date("%H:%M ") .. "going to " .. name
+            Move.tweenTo(pos)          -- even a stuck walk usually ends next to it
+            if not canRun() then return end
+            task.wait(0.4)
+            before = ((Hive.stats(0) or {}).ToyTimes or {})[name]
+            pcall(A.useToy, name)
+            task.wait(1.5)
+        end
+        local ok = used(before)
+        B.status = os.date("%H:%M ") .. name .. (ok and " used" or " - didn't work (locked or too far)")
+        -- the machines drop their tokens around the platform: go and pick them up
+        if ok and pos and SWEEP[name] then
+            if (S.position() and (S.position() - pos).Magnitude > 30) then Move.tweenTo(pos) end
+            if canRun() then sweep(pos, canRun) end
+        end
         return
     end
     local part, zone = job.part, job.zone
