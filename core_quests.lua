@@ -119,6 +119,11 @@ local function doBeesmas()
         if isBeesmasQuest(q, now) then list[#list + 1] = q end
     end
     table.sort(list, function(a, b) return (a.ID or 0) < (b.ID or 0) end)
+    local nOpen, nDone = 0, 0
+    for _, q in ipairs(list) do
+        if active[q.Name] then nOpen += 1 elseif done[q.Name] then nDone += 1 end
+    end
+    Core.beesmasQuests = ("%d quests open, %d done"):format(nOpen, nDone)
     for _, q in ipairs(list) do
         if active[q.Name] then
             local ok, can = pcall(function() return QMod:CanComplete(q.Name, st) end)

@@ -1233,6 +1233,16 @@ do
         end},
         {"Robo Bear","shield",function() return on(Core.roboRound), Core.roboRound and "Playing a Robo Bear round" or "Not in a round" end},
         {"Quests","quest",function() local o=on(Cfg.flags.autoquests or Cfg.flags.repeatquests) return o, o and strip(Core.questStatus or "None") or "Off" end},
+        {"Beesmas","box",function()
+            local f=Cfg.flags
+            local o=on((Core.running or Core.farmOn) and (f.beesmasquests~=false or f.snowflakes~=false or f.beesmasToys~=false or f.beesmasBoxes~=false))
+            local b=Core.beesmas or {}
+            local parts={}
+            if f.beesmasquests~=false and Core.beesmasQuests then parts[#parts+1]=Core.beesmasQuests end
+            if b.status and b.status~="idle" then parts[#parts+1]=strip(b.status) end
+            if f.snowflakes~=false then parts[#parts+1]="+"..tostring(b.snowGained or 0).." Snowflakes" end
+            return o, #parts>0 and table.concat(parts," \u{00B7} ") or "Off"
+        end},
         {"Route","route",function() local o=on(Cfg.flags.routeRun) return o, o and strip(Route and Route.status or "Starting") or "Off" end},
         {"Progression","chart",function() local o=on(Cfg.flags.autoprog) return o, o and strip(Prog and Prog.status or "Starting") or "Off" end},
         {"Item Goal","target",function() local o=on(Cfg.flags.itemGoalOn) return o, o and strip(Goals and Goals.status or "Starting") or "Off" end},
@@ -1245,6 +1255,7 @@ do
     }
     info(pTasks,"What every part of the script is doing right now. Green = working, grey = off or idle; the time is how long ago its status last changed.")
     if Cfg.flags.miniTasks==nil then Cfg.flags.miniTasks=true end
+    info(pTasks,"The small task card can be dragged anywhere; right-click it to put it back under the round button.")
     toggle(pTasks,"Show running tasks under the button when the menu is minimised",Cfg.flags.miniTasks,function(v) Cfg.flags.miniTasks=v end,function() return Cfg.flags.miniTasks end)
     -- the minimised view: a small glass card under the round button with only the tasks that are working
     local float=make("Frame",{Name="VesperTasks",Size=UDim2.fromOffset(330,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Color3.fromRGB(18,18,21),
@@ -1261,10 +1272,41 @@ do
     end
     local function esc(x) return (tostring(x):gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;")) end
     local function placeTasks()
-        local p=mini.AbsolutePosition
         local vp=gui.AbsoluteSize
+        local sx,sy=tonumber(Cfg.flags.tasksX),tonumber(Cfg.flags.tasksY)
+        if sx and sy then   -- moved by hand: stays there (right-click puts it back under the button)
+            float.Position=UDim2.fromOffset(math.clamp(sx,0,math.max(0,vp.X-330)),math.clamp(sy,0,math.max(0,vp.Y-40)))
+            return
+        end
+        local p=mini.AbsolutePosition
         local x=math.clamp(p.X,6,math.max(6,vp.X-336))
         float.Position=UDim2.fromOffset(x,p.Y+MINI+8)
+    end
+    -- drag the card anywhere; the spot is saved (tasksX/tasksY). Right-click = back under the round button.
+    float.Active=true
+    do
+        local down,moved,sp,so
+        float.InputBegan:Connect(function(i)
+            if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+                down,moved,sp,so=true,false,i.Position,float.Position
+            elseif i.UserInputType==Enum.UserInputType.MouseButton2 then
+                Cfg.flags.tasksX,Cfg.flags.tasksY=nil,nil
+                placeTasks()
+            end
+        end)
+        bind(UIS.InputChanged,function(i)
+            if down and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+                local d=i.Position-sp
+                if d.Magnitude>4 then moved=true end
+                if moved then
+                    float.Position=UDim2.fromOffset(so.X.Offset+d.X,so.Y.Offset+d.Y)
+                    Cfg.flags.tasksX,Cfg.flags.tasksY=float.Position.X.Offset,float.Position.Y.Offset
+                end
+            end
+        end)
+        bind(UIS.InputEnded,function(i)
+            if down and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then down=false end
+        end)
     end
     local rows={}
     for i,task in ipairs(TASKS) do
