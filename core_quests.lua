@@ -276,6 +276,8 @@ local function questTasksData()
     prioOut.cost = cost
     return prioOut
 end
+local UNFARMABLE = { "hive combo", "anomal", "bamboo shoot", "sunflower beam", "bramble", "rosebud", " lob",
+    "deliver", "catalog", "sticker", "mutation", "rocket launcher", "damage", "rune", "slot swapper" }
 local function questTasks()
     if os.clock() - questCacheAt < 8 and questCache then return questCache end
     local out = questTasksData()
@@ -389,8 +391,12 @@ loop(function()
             local goals = {}
             for i, desc in ipairs(tasks) do
                 local d = desc:lower()
-                local goo = d:find("goo",1,true)
-                if not d:find("planter",1,true) and ((goo and f["qtask_Collect Goo"])
+                local goo = d:find("goo from",1,true) or d:find("goo in",1,true) or d:match("^collect [%d,]+ goo")
+                -- tasks farming can't finish must never pick the field (with easiest-first a "Discover the Goo Unit
+                -- Hive Combo" won as a 1-step goo task): Hive Combos, anomalies, lobs, deliveries, stickers...
+                local cannot = false
+                for _, k in ipairs(UNFARMABLE) do if d:find(k, 1, true) then cannot = true break end end
+                if not cannot and not d:find("planter",1,true) and ((goo and f["qtask_Collect Goo"])
                     or (d:find("bloom") and f["qtask_Farm Blooms"])
                     or ((d:find("pollen") or d:find("tokens")) and f["qtask_Collect Pollen"])) then
                     local fld,_,colour = fieldForTask(desc)
