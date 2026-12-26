@@ -4,7 +4,7 @@
 -- Load (always the newest commit):
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_load.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v14"
+local VERSION = "v15"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -49,6 +49,7 @@ end)
 -- then ("ItemPickup", "Pickup", id) once you walked into it and ("ItemPickup", "Despawn", id). Nothing is sent back:
 -- the server only checks that your character is next to it, so the character has to walk there.
 local queue = {}        -- id -> { pos = Vector3, alt = Vector3?, t = os.clock() }
+local status            -- the status line is built below; declared here so the pickup handler can update it
 local remote = RS:WaitForChild("RemoteEvent", 30)
 if remote then
     S.conns[#S.conns + 1] = remote.OnClientEvent:Connect(function(kind, action, id, a, _, b)
@@ -95,7 +96,7 @@ pcall(function()
     Instance.new("UICorner", label).CornerRadius = UDim.new(0, 8)
     gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 end)
-local function status()
+function status()
     if not gui then return end
     local l = gui:FindFirstChild("Status")
     if l then
