@@ -4,7 +4,7 @@
 -- Load (always the newest commit):
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_load.lua"))()
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
-local VERSION = "v15"
+local VERSION = "v16"
 local env = (getgenv and getgenv()) or _G
 if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
 
@@ -96,7 +96,22 @@ pcall(function()
     Instance.new("UICorner", label).CornerRadius = UDim.new(0, 8)
     gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 end)
+local lastOrn = 0
+local function writeOrn()               -- for Vesper Hub: ornaments per account and per hour
+    if not writefile or os.clock() - lastOrn < 2 then return end
+    lastOrn = os.clock()
+    pcall(function()
+        local me = Players.LocalPlayer
+        if not me then return end
+        if isfolder and not isfolder("Pollenix_bridge") then makefolder("Pollenix_bridge") end
+        writefile("Pollenix_bridge/orn_" .. me.Name .. ".json", game:GetService("HttpService"):JSONEncode({
+            player = me.Name, version = VERSION, total = S.total, startTotal = S.startTotal, got = S.got,
+            missed = S.missed, place = game.PlaceId, job = game.JobId, t = os.time(),
+        }))
+    end)
+end
 function status()
+    writeOrn()
     if not gui then return end
     local l = gui:FindFirstChild("Status")
     if l then
@@ -108,6 +123,13 @@ function status()
     end
 end
 status()
+task.spawn(function()                     -- keep the Hub's file fresh between pickups
+    while S.alive do
+        lastOrn = 0
+        writeOrn()
+        task.wait(15)
+    end
+end)
 
 local function body()
     local me = Players.LocalPlayer

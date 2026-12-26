@@ -15,7 +15,7 @@ TDS_LOBBY = 3260590327
 FRESH_S = 60            # a game file older than this is "not running"
 KEEP_S = 26 * 3600      # history kept
 SAMPLE_EVERY = 60       # one history point per minute
-COUNTERS = ("coins", "gems", "triumphs", "loses", "level", "xp")
+COUNTERS = ("coins", "gems", "triumphs", "loses", "level", "xp", "ornaments")
 
 
 def _num(x):
@@ -32,6 +32,33 @@ def read_game(bridge: Path, name: str) -> dict | None:
         return d
     except (OSError, ValueError):
         return None
+
+
+def read_orn(bridge: Path, name: str) -> dict | None:
+    """orn_<Name>.json from the ornament collector (tds_ornaments.lua v16+)."""
+    try:
+        p = Path(bridge) / f"orn_{name}.json"
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(d, dict) or str(d.get("player", "")).casefold() != name.casefold():
+            return None
+        d["_age"] = max(0.0, time.time() - p.stat().st_mtime)
+        return d
+    except (OSError, ValueError):
+        return None
+
+
+def merge_orn(game: dict | None, orn: dict | None, name: str) -> dict | None:
+    """Put the collector's ornament total into the game snapshot (or make a small one when only the collector runs)."""
+    if not orn or orn.get("_age", 1e9) > FRESH_S or _num(orn.get("total")) is None:
+        return game
+    if game and game.get("_age", 1e9) <= FRESH_S:
+        game = dict(game)
+    else:
+        game = {"player": name, "_age": orn["_age"], "_ornOnly": True, "where": None, "job": orn.get("job")}
+    game["ornaments"] = orn["total"]
+    if _num(orn.get("startTotal")) is not None:
+        game["ornamentsMatch"] = orn["total"] - orn["startTotal"]
+    return game
 
 
 class Tracker:
@@ -138,14 +165,16 @@ class Tracker:
             return None
         last = h["samples"][-1] if h["samples"] else {}
         g = game if running else {}
-        out = {"running": running, "where": g.get("where") if running else None}
+        out = {"running": running and not g.get("_ornOnly"), "where": g.get("where") if running else None,
+               "collector": running and _num(g.get("ornaments")) is not None}
         for k in COUNTERS:
             out[k] = g.get(k) if _num(g.get(k)) is not None else last.get(k)
         out["xpNeed"] = g.get("xpNeed")
         out["items"] = g.get("items") or {}
         out["nights"] = g.get("nights") or {}
         # per hour: last 60 min, or the shorter time we have (at least 5 min) scaled to an hour
-        for k in ("coins", "gems"):
+        out["ornamentsMatch"] = g.get("ornamentsMatch")
+        for k in ("coins", "gems", "ornaments"):
             gain, span = self._earned(h["samples"], k, now - 3600)
             out[k + "H"] = round(gain * 3600 / span) if span >= 300 else None
             out[k + "Day"] = round(self._earned(h["samples"], k, now - 86400)[0])

@@ -202,6 +202,7 @@ pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;pad
 .cyan{color:#6fd3ff}
 .card.tds:before{background:radial-gradient(ellipse 180px 100px at 14% 0%,#ff9f2e,transparent);opacity:.13}
 .card.tds{border-color:#3a3427}.card.tds.on{border-color:#5b4a22}
+.numbers.four{grid-template-columns:repeat(4,1fr)}
 .tdsbar{height:6px;border-radius:4px;background:#2a2f28;overflow:hidden;margin-top:8px}.tdsbar i{display:block;height:100%;background:linear-gradient(90deg,#ff9f2e,#ffd166)}
 .res{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:650;letter-spacing:.3px}
 .res.win{background:#1d3a24;color:#8fe3a0}.res.loss{background:#3d1f22;color:#ff9a8c}
@@ -457,7 +458,9 @@ function renderAccounts(force) {
   const total = nums.length ? fmt(nums.reduce((x, y) => x + y, 0)) : "\u2014";
   const farming = on.filter(a => a.farm).length, off = S.accounts.length - on.length;
   const tdsOn = on.filter(a => isTds(a) && a.tds && a.tds.running);
+  const tdsAll = on.filter(a => isTds(a) && a.tds && (a.tds.running || a.tds.collector));
   const tdsH = tdsOn.map(a => a.tds.coinsH).filter(v => typeof v === "number");
+  const ornH = tdsAll.map(a => a.tds.ornamentsH).filter(v => typeof v === "number");
   const list = visibleAccounts();
   const sig = JSON.stringify([S.accounts, filter, query, Object.keys(avatars).length, logLines.length, logCleared, (S.events || []).length]);
   if (!force && sig === lastSig && $("#view").dataset.p === "accounts") return;
@@ -468,7 +471,7 @@ function renderAccounts(force) {
   v.innerHTML = `<div class="stack">
     <section class="hero"><div class="overline row">${ico("drop", "gold")}Honey across online accounts</div>
       <div class="balance">${esc(total)}</div>
-      <div class="details row"><span class="row"><i class="dot mint"></i>${on.length} online</span><i></i><span class="row">${ico("leaf")}${farming} farming</span><i></i><span class="row"><i class="dot offline"></i>${off} offline</span>${tdsOn.length ? `<i></i><span class="row">${ico("coin", "gold")}${tdsOn.length} in TDS${tdsH.length ? ` \u00b7 +${fmt(tdsH.reduce((x, y) => x + y, 0))} coins / h` : ""}</span>` : ""}</div></section>
+      <div class="details row"><span class="row"><i class="dot mint"></i>${on.length} online</span><i></i><span class="row">${ico("leaf")}${farming} farming</span><i></i><span class="row"><i class="dot offline"></i>${off} offline</span>${tdsAll.length ? `<i></i><span class="row">${ico("coin", "gold")}${tdsAll.length} in TDS${tdsH.length ? ` \u00b7 +${fmt(tdsH.reduce((x, y) => x + y, 0))} coins / h` : ""}${ornH.length ? ` \u00b7 +${fmt(ornH.reduce((x, y) => x + y, 0))} ornaments / h` : ""}</span>` : ""}</div></section>
     <div class="row filters"><div class="segment" id="seg">${["All","Online","Offline"].map(f => `<button class="${f === filter ? "on" : ""}" data-f="${f}">${f}</button>`).join("")}</div>
       <span class="grow"></span><label class="search">${ico("search")}<input id="find" placeholder="Find account" value="${esc(query)}" autocomplete="off"></label></div>
     <div class="grid" id="grid">${list.length ? list.map(cardHTML).join("") : (S.accounts.length
@@ -498,14 +501,17 @@ function cardHTML(a) {
 }
 function tdsCardRows(a) {
   const t = a.tds;
-  if (!t || (!t.running && t.coins == null))
+  if (!t || (!t.running && t.coins == null && t.ornaments == null))
     return `<div class="kv"><span class="row">${ico("play")}Playing</span><b>Tower Defense</b></div>
       <div class="kv"><span class="row">${ico("activity")}Stats</span><small>Run the TDS stats script</small></div>`;
   const m = t.match;
-  const where = !t.running ? "Script not running" : t.where === "match" && m ? (m.over ? "Match over" : `Wave ${m.wave ?? "?"}${m.maxWave ? " / " + m.maxWave : ""}`) : t.where === "lobby" ? "In lobby" : "In TDS";
+  const where = !t.running ? (t.collector ? "Collecting ornaments" : "Script not running")
+    : t.where === "match" && m ? (m.over ? "Match over" : `Wave ${m.wave ?? "?"}${m.maxWave ? " / " + m.maxWave : ""}`)
+    : t.where === "lobby" ? "In lobby" : "In TDS";
   const ph = v => v == null ? "" : `+${fmt(v)}/h`;
-  return `<div class="kv"><span class="row">${ico("coin", "gold")}Coins</span><span class="row"><small>${ph(t.coinsH)}</small><b class="gold">${num(t.coins)}</b></span></div>
-    <div class="kv"><span class="row">${ico("gem", "cyan")}Gems</span><span class="row"><small>${ph(t.gemsH)}</small><b class="cyan">${num(t.gems)}</b></span></div>
+  const row = (icon, cls, label, total, perH) => `<div class="kv"><span class="row">${ico(icon, cls)}${label}</span><span class="row"><small>${ph(perH)}</small><b class="${cls}">${num(total)}</b></span></div>`;
+  return `${row("coin", "gold", "Coins", t.coins, t.coinsH)}${row("gem", "cyan", "Gems", t.gems, t.gemsH)}
+    ${t.ornaments != null ? row("star", "red", "Ornaments", t.ornaments, t.ornamentsH) : ""}
     <div class="kv"><span class="row">${ico("sword")}${t.where === "match" ? "Match" : "Status"}</span><span class="ellipsis" style="max-width:62%" title="${esc(m && m.map || "")}">${esc(where)}</span></div>`;
 }
 $("#view").addEventListener("input", e => {
@@ -715,15 +721,17 @@ function tdsView(a, d) {
   const status = !t.running ? '<span class="offline">Stats script not running</span>' : m ? (m.over ? "Match over" : '<span class="mint">In match</span>') : t.where === "lobby" ? "In lobby" : "In TDS";
   const mode = m ? [m.difficulty, m.mode].filter((x, i, arr) => x && arr.indexOf(x) === i).join(" \u00b7 ") : "";
   return `<div class="stack">
-    <div class="numbers">
+    <div class="numbers${t.ornaments != null ? " four" : ""}">
       <div class="panel"><div class="row">${ico("coin", "gold")}Coins</div><b class="gold">${num(t.coins)}</b><small>${t.coinsH != null ? `+${num(t.coinsH)} per hour` : "Per hour after 5 min"}</small></div>
       <div class="panel"><div class="row">${ico("gem", "cyan")}Gems</div><b class="cyan">${num(t.gems)}</b><small>${t.gemsH != null ? `+${num(t.gemsH)} per hour` : "Per hour after 5 min"}</small></div>
       <div class="panel"><div class="row">${ico("star", "purple")}Level</div><b class="purple">${num(t.level)}</b>${pct != null
         ? `<div class="tdsbar"><i style="width:${pct.toFixed(1)}%"></i></div><small>${num(t.xp)} / ${num(need)} XP</small>` : `<small>${num(t.xp)} XP</small>`}</div>
+      ${t.ornaments != null ? `<div class="panel"><div class="row">${ico("star", "red")}Ornaments</div><b class="red">${num(t.ornaments)}</b><small>${[t.ornamentsH != null ? `+${num(t.ornamentsH)} per hour` : "Per hour after 5 min", t.ornamentsMatch != null ? `+${num(t.ornamentsMatch)} this match` : ""].filter(Boolean).join(" \u00b7 ")}</small></div>` : ""}
     </div>
     <div class="cols">
       <section class="panel"><div class="row"><span class="purple">${ico("sword")}</span><h2>${m ? "Current match" : "Game"}</h2></div>
         <div class="line"><span class="row">${ico("status")}Status</span><span>${status}</span></div>
+        ${!t.running ? `<p class="muted" style="margin:10px 0 0">Coins, gems, level and matches update while the TDS stats script runs:</p><code class="cmd">${esc(TDS_CMD)}</code><button class="btn soft" id="copyTds">Copy</button>` : ""}
         ${m ? `<div class="line"><span class="row">${ico("sword")}Mode</span><span class="ellipsis" style="max-width:60%">${esc(mode || "\u2014")}</span></div>
         <div class="line"><span class="row">${ico("pin")}Map</span><span class="ellipsis" style="max-width:60%">${esc(m.map || "\u2014")}</span></div>
         <div class="line"><span class="row">${ico("wave")}Wave</span><b>${m.wave ?? "\u2014"}${m.maxWave ? ` / ${m.maxWave}` : ""}</b></div>
@@ -737,7 +745,7 @@ function tdsView(a, d) {
         <div class="line"><span class="row">${ico("trend")}Win rate</span><b>${t.winRate != null ? t.winRate + " %" : "\u2014"}</b></div>
         <div class="line"><span class="row">${ico("clock")}Last hour</span><span><span class="mint">${num(t.winsH)}</span> W \u00b7 <span class="red">${num(t.lossesH)}</span> L</span></div>
         <div class="line"><span class="row">${ico("clock")}Average match</span><span>${mmss(t.avgMatchS)}</span></div>
-        <div class="line"><span class="row">${ico("coin", "gold")}Earned today</span><span><b class="gold">+${num(t.coinsDay)}</b> \u00b7 <b class="cyan">+${num(t.gemsDay)}</b></span></div>
+        <div class="line"><span class="row">${ico("coin", "gold")}Earned today</span><span><b class="gold">+${num(t.coinsDay)}</b> \u00b7 <b class="cyan">+${num(t.gemsDay)}</b>${t.ornaments != null ? ` \u00b7 <b class="red">+${num(t.ornamentsDay)}</b>` : ""}</span></div>
       </section>
     </div>
     <div class="cols">

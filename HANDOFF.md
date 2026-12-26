@@ -301,3 +301,10 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   Roblox user that matches no Hub account starts after it, that user is linked: cfg accounts[name].user_id and
   .roblox_name (saved). watched_names maps user_id / roblox_name -> Hub name. game_info reads tds_<roblox_name>.json.
 - Needs one Launch/Rejoin of that account from the updated Hub to learn the link.
+
+## 26.12 Ornaments in the Hub (tds_ornaments.lua v16 -> orn_<Name>.json)
+- Collector writes Pollenix_bridge/orn_<Name>.json (total from the "Christmas Incident" counter, startTotal, got,
+  missed, job, t) on every status change and every 15 s. tdsstats.read_orn/merge_orn put "ornaments" into the TDS
+  snapshot (or a small "_ornOnly" one when tds_stats.lua is not running); Tracker counts ornaments like coins:
+  ornamentsH / ornamentsDay / ornamentsMatch. Card row "Ornaments +x/h total", 4th number on the TDS page, hero
+  "+x ornaments / h". KryStof linked: user_id 354659043, roblox_name krystof_29 (checked in notify.json).

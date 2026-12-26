@@ -48,3 +48,20 @@ def test_loss_from_counter(tmp_path):
     s = tr.summary("A", None, now=t + 700)
     assert s["lastMatches"][0]["result"] == "loss" and s["lastMatches"][0]["wave"] == 12
     assert s["running"] is False
+
+
+def test_ornaments_from_collector_only(tmp_path):
+    tr = tdsstats.Tracker(tmp_path)
+    t = 3_000_000.0
+    for i, total in enumerate((1000, 1030, 1030, 1090)):
+        g = tdsstats.merge_orn(None, {"player": "A", "total": total, "startTotal": 1000, "_age": 1, "job": "J"}, "A")
+        tr.update("A", g, now=t + 300 * i)
+    s = tr.summary("A", g, now=t + 900)
+    assert s["ornaments"] == 1090 and s["ornamentsMatch"] == 90
+    assert s["ornamentsH"] == round(90 * 3600 / 900)
+    assert s["running"] is False and s["collector"] is True      # stats script not running, collector is
+
+
+def test_merge_keeps_stats_snapshot(tmp_path):
+    g = tdsstats.merge_orn({"player": "A", "_age": 2, "coins": 5}, {"player": "A", "total": 7, "_age": 1}, "A")
+    assert g["coins"] == 5 and g["ornaments"] == 7 and not g.get("_ornOnly")

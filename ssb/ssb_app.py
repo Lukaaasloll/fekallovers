@@ -424,6 +424,10 @@ def game_info(name: str, rs: dict | None, script: bool) -> tuple[str, dict | Non
     roblox = str(ssb.account_settings(name).get("roblox_name") or "")
     if g is None and roblox and roblox.casefold() != name.casefold():
         g = tdsstats.read_game(ssb.POLLENIX_BRIDGE, roblox)      # the game writes files under the Roblox name
+    orn = tdsstats.read_orn(ssb.POLLENIX_BRIDGE, name)
+    if orn is None and roblox and roblox.casefold() != name.casefold():
+        orn = tdsstats.read_orn(ssb.POLLENIX_BRIDGE, roblox)
+    g = tdsstats.merge_orn(g, orn, name)
     tr = tds_tracker()
     tr.update(name, g)
     live_tds = bool(g) and g.get("_age", 1e9) <= tdsstats.FRESH_S
