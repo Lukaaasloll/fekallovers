@@ -174,7 +174,9 @@ function B.step(job, canRun)
         local before = ((Hive.stats(0) or {}).ToyTimes or {})[name]
         pcall(A.useToy, name)
         task.wait(1.5)
-        if not used(before) and pos then
+        -- the Gingerbread House bakes by play time (cooldown not readable): a refused use there just means "not
+        -- baked yet" - never walk for it (HONZE2222 walked there every 15 min and got stuck under the platform)
+        if not used(before) and pos and name ~= "Gingerbread House" then
             B.status = os.date("%H:%M ") .. "going to " .. name
             Move.tweenTo(pos)          -- even a stuck walk usually ends next to it
             if not canRun() then return end
@@ -184,7 +186,8 @@ function B.step(job, canRun)
             task.wait(1.5)
         end
         local ok = used(before)
-        B.status = os.date("%H:%M ") .. name .. (ok and " used" or " - didn't work (locked or too far)")
+        B.status = os.date("%H:%M ") .. name .. (ok and " used"
+            or (name == "Gingerbread House" and " - nothing baked yet" or " - didn't work (locked or too far)"))
         -- the machines drop their tokens around the platform: go and pick them up
         if ok and pos and SWEEP[name] then
             if (S.position() and (S.position() - pos).Magnitude > 30) then Move.tweenTo(pos) end
