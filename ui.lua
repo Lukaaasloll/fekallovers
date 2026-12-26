@@ -1997,6 +1997,19 @@ end)
 ft(pGather,"Smart Precise Crosshair","smartcross")
 dropdown(pGather,"Smart Crosshair Farm",{"Off","Nearest Token","Densest"},Cfg.flags.crosshairMode,function(v) Cfg.flags.crosshairMode=v end)
 dropdown(pGather,"Follow Player",function() local t={"Off"} for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do if pl~=plr then t[#t+1]=pl.Name end end return t end,Cfg.flags.followPlayer,function(v) Cfg.flags.followPlayer=v end)
+section(pEvents,"Beesmas")
+ft(pEvents,"Beesmas Quests","beesmasquests",true)
+ft(pEvents,"Collect Snowflakes","snowflakes",true)
+ft(pEvents,"Use Beesmas Machines","beesmasToys",true)
+ft(pEvents,"Open Gift Boxes","beesmasBoxes",true)
+local lBeesmas=info(pEvents,"Beesmas: idle")
+task.spawn(function()
+    while lBeesmas.Parent do
+        local b=Core.beesmas
+        if b then lBeesmas.Text="Beesmas: "..tostring(b.status).."  |  Snowflakes caught this session: "..tostring(b.caught or 0) end
+        task.wait(3)
+    end
+end)
 section(pEvents,"Puffshrooms")
 ft(pEvents,"Farm Puffshrooms","puffshrooms")
 fs(pEvents,"Minimum Level",1,16,1,"puffMin")

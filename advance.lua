@@ -77,6 +77,8 @@ local wearsSupreme   -- set each loop
 local function rollJelly()
     local have = Hive.count("RoyalJelly") or 0
     if have <= 0 then return end
+    -- Royal Jelly works only at your own hive since the Beesmas 2026 update: wait for the next convert
+    if Hive.nearHive and not Hive.nearHive() then return end
     -- after the Supreme Star Amulet: convert to your colour - roll Common/Rare/Epic bees of the other colours
     -- (gifted ones too) until they are your colour; Legendary / Mythic / Event bees stay
     local core = getgenv and getgenv().Pollenix
@@ -348,6 +350,15 @@ function X.checkAnt()
     return confirmAnt(offer,st)
 end
 
+-- Royal Jelly only works at the hive: check every 5 s while we're there (converting), not once a minute
+task.spawn(function()
+    task.wait(25)
+    while not getgenv or getgenv().PollenixSID == SID do
+        if on() and not Cfg.flags.amuletRun and Hive.nearHive() then pcall(rollJelly) end
+        task.wait(5)
+    end
+end)
+
 task.spawn(function()
     task.wait(20)
     while not getgenv or getgenv().PollenixSID == SID do
@@ -356,7 +367,6 @@ task.spawn(function()
             if X.status == "off" then X.status = "running" end
             if st then
                 wearsSupreme = (starTier(st) or 0) >= #TIERS
-                pcall(rollJelly)
                 pcall(feedTreats)
                 pcall(starAmulet, st)
                 pcall(moonAmulet, st)

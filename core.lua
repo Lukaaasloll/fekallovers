@@ -910,6 +910,14 @@ local function fireflyTarget()
     if canChase() then return Fireflies.find(safeField, isToken) end
     if not Cfg.flags.fireflies and Goals.missingMoonCharms() == 0 then Fireflies.reset() end
 end
+-- Beesmas (beesmas.lua): Snowflakes, machines, Gift Boxes - same rules as the firefly chase, minus its flag
+local Beesmas = req("beesmas")
+Core.beesmas = Beesmas
+local function canDivert()
+    return live() and S.alive() and not Core.paused and not Core.roboRound
+        and not Core.converting and not Combat.busy and not Combat.fieldOverride and not Combat.snail
+        and not (Cfg.autoConvert and S.bagFull(Cfg.convertAt))
+end
 
 Core._id = tostring(SID) .. "/" .. tostring(math.random(1, 1e6))
 function Core.run()
@@ -942,6 +950,14 @@ function Core.run()
             Core.targetField, Core.targetReason = chase.zone.Name, " (fireflies)"
             Core._fieldBox = {chase.zone.Position, chase.zone.Size}
             Fireflies.step(chase, canChase, moveTo)
+            task.wait(0.1)
+            continue
+        end
+        local bjob = Beesmas.next(canDivert, safeField)
+        if bjob then
+            Core.targetReason = bjob.toy and (" (" .. bjob.toy.Name .. ")") or " (Snowflake)"
+            if bjob.zone then Core.targetField = bjob.zone.Name end
+            Beesmas.step(bjob, canDivert)
             task.wait(0.1)
             continue
         end

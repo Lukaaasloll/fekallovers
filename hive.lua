@@ -22,6 +22,15 @@ function H.stats(maxAge)
     end
     return statsCache
 end
+-- Since the Beesmas 2026 update Royal Jelly works only at your own hive (the game refuses it anywhere else)
+function H.nearHive(radius)
+    local ok, near = pcall(function()
+        local S = req("state")
+        local hp, p = S.hivePosition(), S.position()
+        return hp and p and (p - hp).Magnitude <= (radius or 40)
+    end)
+    return ok and near == true
+end
 function H.count(item)
     local st = H.stats(5)
     local eggs = st and st.Eggs
@@ -132,6 +141,11 @@ local function roll(flagName, item, stop, label)
     while Cfg.flags[flagName] do
         local have = H.count(item)
         if have ~= nil and have <= 0 then H.status = "Out of " .. item; break end
+        if item == "RoyalJelly" and not H.nearHive() then
+            H.status = label .. ": waiting until you are at your hive (Royal Jelly works only there)"
+            task.wait(2)
+            continue
+        end
         pcall(A.feedBee, x, y, H.key(item), 1, false)
         task.wait(1.6)
         local info = H.cellInfo(x, y)

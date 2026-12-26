@@ -90,6 +90,64 @@ local function doStory(npc)
         end
     end
 end
+-- Beesmas 2026: every character's "...Xmas26" quest (a deadline in the future, unlocks its Beesmas machine) and
+-- the Bee Bear 2026 chain (BeeBear26_1, _2, ...). Event quests are skipped by doStory on purpose (old seasons stay
+-- in the list), so they get their own pass: hand in what is done, take what is open. The server refuses one whose
+-- requirements (Have Flags, items) aren't met - each name is retried at most every 10 min.
+local function isBeesmasQuest(q, now)
+    if type(q) ~= "table" or q.Repeatable or q.Pool then return false end
+    if tostring(q.NPC or "") == "Bee Bear 2026" then return true end
+    for _, r in ipairs(q.Requirements or {}) do
+        if type(r) == "table" and r.Type == "Before Deadline" and (tonumber(r.Deadline) or 0) > now
+            and tostring(q.Name):find("Xmas26", 1, true) then return true end
+    end
+    return false
+end
+Core.isBeesmasQuest = isBeesmasQuest
+local beesmasTried = {}
+local function doBeesmas()
+    local st = Hive.stats(0)
+    local qs = st and st.Quests
+    if not qs then return end
+    QMod = QMod or require(game:GetService("ReplicatedStorage"):WaitForChild("Quests", 5))
+    local now = os.time()
+    local done, active = {}, {}
+    for _, n in pairs(qs.Completed or {}) do done[tostring(n)] = true end
+    for _, a in ipairs(qs.Active or {}) do active[a.Name] = true end
+    local list = {}
+    for _, q in pairs(QMod:GetAllQuests()) do
+        if isBeesmasQuest(q, now) then list[#list + 1] = q end
+    end
+    table.sort(list, function(a, b) return (a.ID or 0) < (b.ID or 0) end)
+    for _, q in ipairs(list) do
+        if active[q.Name] then
+            local ok, can = pcall(function() return QMod:CanComplete(q.Name, st) end)
+            if ok and can then pcall(A.completeStory, q.Name); done[q.Name] = true; task.wait(0.5) end
+        end
+    end
+    for _, q in ipairs(list) do
+        if not done[q.Name] and not active[q.Name] and now - (beesmasTried[q.Name] or 0) >= 600 then
+            local ready = true
+            for _, r in ipairs(q.Requirements or {}) do
+                if r.Type == "Completed Quests" then
+                    for _, need in ipairs(r.Quests or {}) do if not done[need] then ready = false end end
+                end
+            end
+            if ready then
+                beesmasTried[q.Name] = now
+                pcall(A.giveStory, q.Name)
+                task.wait(0.5)
+            end
+        end
+    end
+end
+loop(function()
+    while (not getgenv or getgenv().PollenixSID == SID) do
+        if Cfg.flags.beesmasquests ~= false then pcall(doBeesmas) end
+        task.wait(30)
+    end
+end)
+
 loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         if Cfg.flags.autoquests then
@@ -146,6 +204,7 @@ Core.awaitQuestField = QuestPlan.awaitField
 local function questWantedName(title)
     local f = Cfg.flags
     if f.acceptall then return true end
+    if f.beesmasquests ~= false and (title:find("Xmas26", 1, true) or title:find("Bee Bear 2026", 1, true)) then return true end
     for _, npc in ipairs(NPCS) do
         if f["quest_" .. npc] and title:find(npc, 1, true) then return true end
     end
