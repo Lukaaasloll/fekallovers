@@ -333,7 +333,9 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   "Use a Royal Jelly" tasks are NOT automated (it would reroll a bee) - left for the owner.
   Field choice = easiest first (owner 26.12): QuestPlan.cost(desc, task, progress) = what's left (pollen/goo/honey
   as is, a token/petal/monster = 50,000), QuestPlan.choose prefers the field whose smallest task is smallest (after
-  the preferred Bee Bear 2026 / Quest NPC tasks; count/current/distance only break ties).
+  the preferred Bee Bear 2026 / Quest NPC tasks; count/current/distance only break ties). Tasks farming can't finish
+  never pick a field (UNFARMABLE in core_quests: hive combo, anomalies, lobs, deliver, catalog, stickers, challenge
+  "complete N quests"...) - easiest-first otherwise chose "Discover the Goo Unit Hive Combo" and a Robo Bear task.
 - Royal Jelly works only at your own hive now: Hive.nearHive() guards the Bee Selector roll and advance.rollJelly
   (which now also runs every 5 s while at the hive, i.e. during converts).
 - Hidden Gingerbread pickups: not found as objects in workspace (maybe already taken on the main). Anomalies and
