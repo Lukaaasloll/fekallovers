@@ -365,6 +365,7 @@ loop(function()
     while (not getgenv or getgenv().PollenixSID == SID) do
         local f = Cfg.flags
         local want = {}
+        local toolWant      -- "Collect 400,000 Pollen with the Pulsar": the collector that task needs
         local needsAnt = false
         local qField, gooField
         -- a Robo Bear Challenge round in progress takes priority over normal quests
@@ -396,7 +397,8 @@ loop(function()
                 -- Hive Combo" won as a 1-step goo task): Hive Combos, anomalies, lobs, deliveries, stickers...
                 local cannot = false
                 for _, k in ipairs(UNFARMABLE) do if d:find(k, 1, true) then cannot = true break end end
-                if not cannot and not d:find("planter",1,true) and ((goo and f["qtask_Collect Goo"])
+                local puff = d:find("puffshroom",1,true) and f["qtask_Defeat Monsters"]
+                if not cannot and not d:find("planter",1,true) and (puff or (goo and f["qtask_Collect Goo"])
                     or (d:find("bloom") and f["qtask_Farm Blooms"])
                     or ((d:find("pollen") or d:find("tokens")) and f["qtask_Collect Pollen"])) then
                     local fld,_,colour = fieldForTask(desc)
@@ -434,6 +436,18 @@ loop(function()
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                     -- "Defeat 5 Vicious Bees" (Panda Bear's Snowbear): switch Auto Vicious on while the quest needs it
                     if d:find("vicious bee", 1, true) then want.vicious = true end
+                    -- same for Beesmas tasks: "Collect 1,100 Tokens from Wild Windy Bee", "Chase 77 Fireflies",
+                    -- "Pop 10 Puffshrooms in the Pumpkin Patch"
+                    if d:find("windy bee", 1, true) then want.windy = true end
+                    if d:find("firefl", 1, true) then want.fireflies = true end
+                    if d:find("puffshroom", 1, true) then want.puffshrooms = true end
+                end
+                if f["qtask_Collect Pollen"] and not toolWant then
+                    local tool = desc:match("[Pp]ollen with the (.-)%.")
+                    if tool then
+                        local okO, own = pcall(function() return req("route").owned(tool) end)
+                        if okO and own then toolWant = tool end
+                    end
                 end
                 -- whole word: "Defeat Mantises" contains "ant" and used to start the Ant Challenge (spends a pass)
                 if AntPlan.antTask(d) then needsAnt = true end
@@ -498,6 +512,17 @@ loop(function()
             QuestPlan.publishField(Core,nil,nil,false)
         end
         ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false
+        -- wear the collector a task asks for while it's open, then put the old one back
+        if toolWant and Core.questTool ~= toolWant then
+            if not Core.questToolPrev then
+                local okC, cur = pcall(A.getCollector)
+                Core.questToolPrev = okC and type(cur) == "string" and cur or nil
+            end
+            if pcall(A.equip, toolWant, "Collector") then Core.questTool = toolWant end
+        elseif not toolWant and Core.questTool then
+            if Core.questToolPrev then pcall(A.equip, Core.questToolPrev, "Collector") end
+            Core.questTool, Core.questToolPrev = nil, nil
+        end
         -- switch quest-driven flags on, and off again once the quest no longer needs them
         for k in pairs(want) do
             if not f[k] then f[k] = true; questOn[k] = true end
