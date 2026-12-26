@@ -245,7 +245,10 @@ local function questTasksData()
         local okd, def = pcall(QuestMod.Get, QuestMod, name)
         if okd and QuestPlan.available(def, os.time()) then
             local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
-            local prio = f_prio and title:find(f_prio, 1, true)
+            -- the Bee Bear 2026 chain goes first: short tasks that unlock the next Beesmas quests (asked 26.12: it
+            -- farmed 4B white pollen for a big quest while "25 tokens in the Clover Field" waited)
+            local prio = (f_prio and title:find(f_prio, 1, true))
+                or (Cfg.flags.beesmasquests ~= false and title:find("Bee Bear 2026", 1, true))
             if questWantedName(title) then
                 local tasks = QuestPlan.tasks(def, st)
                 if not tasks then continue end
