@@ -1193,16 +1193,51 @@ def lookup_username(uid: str) -> str | None:
         return None
 
 
+def link_launched_accounts(snap: list[dict]) -> list[tuple[str, str, str]]:
+    """A Hub account named differently from its Roblox user (KryStof = krystof_29) is linked to the Roblox user
+    that starts right after the Hub launched that account's Chrome. Saved as user_id / roblox_name."""
+    linked = []
+    accs = bot.cfg.get("accounts", {})
+    known = {n.casefold() for n in accs} | {a["name"].casefold() for a in accounts()}
+    for key, (when, _directory) in list(CHROME_OPENED.items()):
+        name = account_key(key)
+        st = accs.get(name)
+        if st is None or st.get("user_id") or any(n.casefold() == key for n in USER_NAMES.values()):
+            continue
+        new = [i for i in snap if float(i.get("started") or 0) >= when - 5 and str(i.get("user") or "")
+               and USER_NAMES.get(str(i["user"]), "").casefold() not in known]
+        if len(new) == 1:
+            uid = str(new[0]["user"])
+            roblox = USER_NAMES.get(uid) or ""
+            USER_NAMES[uid] = name
+            st["user_id"] = uid
+            if roblox:
+                st["roblox_name"] = roblox
+            linked.append((name, uid, roblox))
+    if linked:
+        save_config(bot.cfg)
+    return linked
+
+
 async def watched_names(snap: list[dict]) -> dict[str, str]:
     for a in accounts():
         if a.get("user"):
             USER_NAMES[str(a["user"])] = a["name"]
+    hub = {}
+    for name, st in bot.cfg.get("accounts", {}).items():
+        hub[name.casefold()] = name
+        if st.get("roblox_name"):
+            hub[str(st["roblox_name"]).casefold()] = name
+        if st.get("user_id"):
+            USER_NAMES[str(st["user_id"])] = name
     for inst in snap:
         uid = str(inst.get("user") or "")
         if uid and uid not in USER_NAMES:
             name = await asyncio.to_thread(lookup_username, uid)
             if name:
-                USER_NAMES[uid] = name
+                USER_NAMES[uid] = hub.get(name.casefold(), name)
+    for name, uid, roblox in link_launched_accounts(snap):
+        print(f"{name} runs as Roblox user {roblox or uid} - linked, so its card, watchdog and rejoin follow it.")
     return {uid: n for uid, n in USER_NAMES.items() if account_settings(n).get("watch", True)}
 
 

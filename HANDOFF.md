@@ -293,3 +293,11 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - UI: [data-theme=tds] (gunmetal + hazard orange) on the account page of a TDS account; TDS cards on the grid
   (coins/gems per hour, wave or lobby); TDS tabs = Overview/Activity/Settings; hero line "N in TDS · +X coins / h".
   Without the script the TDS page shows the loader line with a Copy button.
+
+## 26.12 Hub account named differently from its Roblox user (KryStof = krystof_29)
+- Symptom: KryStof card said "Awaiting first connection" while it was in game; the reader keyed it as "krystof_29"
+  (lookup_username of the log's userid), so card, watchdog and rejoin did not reach the Hub account "KryStof".
+- Fix: bot.link_launched_accounts(): when the Hub launched an account's Chrome (CHROME_OPENED) and exactly one new
+  Roblox user that matches no Hub account starts after it, that user is linked: cfg accounts[name].user_id and
+  .roblox_name (saved). watched_names maps user_id / roblox_name -> Hub name. game_info reads tds_<roblox_name>.json.
+- Needs one Launch/Rejoin of that account from the updated Hub to learn the link.

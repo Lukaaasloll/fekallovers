@@ -141,3 +141,20 @@ class WatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_hub_account_linked_to_roblox_user_after_launch(monkeypatch):
+    import time as _t
+    import bot as b
+    cfg = {"accounts": {"KryStof": {"managed": True, "watch": True}}}
+    monkeypatch.setattr(b.bot, "cfg", cfg)
+    monkeypatch.setattr(b, "accounts", lambda: [])
+    monkeypatch.setattr(b, "save_config", lambda c: None)
+    now = _t.time()
+    monkeypatch.setattr(b, "CHROME_OPENED", {"krystof": (now - 30, "dir")})
+    monkeypatch.setattr(b, "USER_NAMES", {"777": "krystof_29", "5": "AbsoluteLucky"})
+    snap = [{"user": "777", "started": now - 10}, {"user": "5", "started": now - 3600}]
+    assert b.link_launched_accounts(snap) == [("KryStof", "777", "krystof_29")]
+    assert b.USER_NAMES["777"] == "KryStof"
+    assert cfg["accounts"]["KryStof"]["user_id"] == "777" and cfg["accounts"]["KryStof"]["roblox_name"] == "krystof_29"
+    assert b.link_launched_accounts(snap) == []       # already linked
