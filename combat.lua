@@ -485,6 +485,30 @@ local function releaseFlight(root, hum)
     end
     root.AssemblyLinearVelocity = Vector3.zero
 end
+-- on the crab platform: walk over the tokens next to you (owner 27.12: "dá se ten avatar dát ještě trošku k těm
+-- tokenům" - they popped up a few studs away and stayed there). Only tokens at platform height, inside the field box,
+-- within 30 studs and off warning disks, so you never step off the pad or out of the field.
+local TokMod
+local function crabTokens(root, hum, box)
+    if Cfg.flags.crabTokens == false or not (root and hum and box) then return end
+    TokMod = TokMod or req("tokens")
+    local col = workspace:FindFirstChild("Collectibles")
+    if not col then return end
+    local cur = C.crabTokPart
+    if cur and cur.Parent and TokMod.available(cur) and os.clock() - (C.crabTokAt or 0) < 2.5 then return end
+    local best, bd
+    for _, c in ipairs(col:GetChildren()) do
+        local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart")
+        if part and TokMod.available(part) and math.abs(part.Position.Y - root.Position.Y) < 9
+            and math.abs(part.Position.X - box[1].X) <= box[2].X - 2 and math.abs(part.Position.Z - box[1].Z) <= box[2].Z - 2
+            and safe(part.Position, 2) then
+            local d = flat(part.Position, root.Position)
+            if d < 30 and (not bd or d < bd) then best, bd = part, d end
+        end
+    end
+    C.crabTokPart, C.crabTokAt = best, os.clock()
+    if best then hum:MoveTo(Vector3.new(best.Position.X, root.Position.Y, best.Position.Z)) end
+end
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -614,7 +638,7 @@ local function attack(mon, maxTime, noLoot, force)
         if onPad and not crabSpot then
             hold(root, true)                   -- hovering still above the mob
         elseif onPad then
-            -- Stop once at the centre. Leave token collection until the kill.
+            -- Stop at the centre, then walk over the tokens that pop up on the platform (crabTokens).
             local padY = C.crabPadY
             local standY = padY + (hum and hum.HipHeight or 2) + root.Size.Y / 2
             if root.Position.Y < standY - 1 then
@@ -625,6 +649,8 @@ local function attack(mon, maxTime, noLoot, force)
                 C.crabReleased = false
             elseif not C.crabReleased then
                 releaseFlight(root, hum); C.crabReleased = true
+            else
+                crabTokens(root, hum, box)
             end
         elseif (root.Position - goal).Magnitude > 120 then
             hold(root, false)

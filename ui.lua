@@ -2289,6 +2289,7 @@ for _,b in ipairs({"Crab","Commando Chick","King Beetle","Tunnel Bear","Mondo Ch
 ft(pCombat,"Convert Honey (When killing Snail)","convertsnail")
 Cfg.flags.crabStyle="Above"   -- the only crab style now (Circle + Dodge removed, asked for)
 fs(pCombat,"Crab Platform Height (studs over the crab)",3,25,10,"crabPadHeight")
+ft(pCombat,"Collect tokens on the crab platform","crabTokens",true)
 ft(pCombat,"Use Stingers on Bosses","stingerboss")
 -- bosses only (Werewolf is an ordinary mob - it was in this list by mistake)
 if Cfg.flags.stingerBoss=="Werewolf" then Cfg.flags.stingerBoss="Tunnel Bear" end

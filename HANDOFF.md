@@ -362,3 +362,4 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Test: luau tests/beesmas.luau
 
 - 27.12 19:40 Vicious Bee: fought ON FOOT (`viciousFight`): runs a circle in its field, skips points within 9 studs of a fresh `Particles.Thorn` spike or a warning disk, leaves under 25 % HP (15 min skip), tooStrong still applies. Hovering over it did 0 damage (bees only hit what attacks you). `visitVicious` now walks to the floor 10 studs before the WaitingThorn (`floorAt` ignores Particles), drops all flight (`releaseFlight`) and walks across the thorn - before, it flew over it and never woke it.
+- 27.12 20:55 Coconut Crab: once landed on the platform, `crabTokens` walks to tokens at platform height within 30 studs, inside the field box and off warning disks (toggle "Collect tokens on the crab platform", flag crabTokens, default on). Before, it stood still at the centre until the kill.
