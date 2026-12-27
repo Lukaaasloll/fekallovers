@@ -276,6 +276,7 @@ local function questTasksData()
     prioOut.cost = cost
     return prioOut
 end
+local VICIOUS_FIELDS = { "Clover Field", "Spider Field", "Cactus Field", "Rose Field", "Mountain Top Field", "Pepper Patch" }
 local UNFARMABLE = { "hive combo", "anomal", "bamboo shoot", "sunflower beam", "bramble", "rosebud", " lob",
     "deliver", "catalog", "sticker", "mutation", "rocket launcher", "damage", "rune", "slot swapper", "challenge", " quests" }
 local function questTasks()
@@ -390,17 +391,41 @@ loop(function()
             end
             Core.questStatus = shown or tasks[1] or "None"
             local goals = {}
+            -- Auto Quest off: the list holds only Beesmas tasks (questWantedName), and their farmable kinds run
+            -- without the Quests-page task toggles (HONZE2222 27.12: all off, so no quest field and no Auto
+            -- Vicious for "Defeat 5 Vicious Bees"). Spending tasks (feed, items, shrine) still need their toggle.
+            local onlyBeesmas = not (f.autoquests or f.repeatquests) and f.beesmasquests ~= false
+            local function qt(name)
+                return f["qtask_" .. name] or (onlyBeesmas and (name == "Collect Pollen" or name == "Defeat Monsters"
+                    or name == "Farm Blooms" or name == "Collect Goo"))
+            end
+            local night = (function()
+                local h = game:GetService("Lighting").ClockTime
+                return h >= 18.5 or h < 5.5
+            end)()
             for i, desc in ipairs(tasks) do
                 local d = desc:lower()
+                -- Rogue Vicious Bee spawns only in Clover, Spider, Cactus, Rose, Mountain Top, Pepper, mostly when
+                -- night starts: with a Vicious task open, farm one of those at night (Auto Vicious fights it)
+                if night and d:find("vicious bee", 1, true) and qt("Defeat Monsters") then
+                    for _, vf in ipairs(VICIOUS_FIELDS) do
+                        local fld = fieldForTask(vf)
+                        if fld then
+                            goals[#goals+1] = {field=fld, desc=desc, preferred=i<=(tasks.preferred or 0),
+                                cost=tasks.cost and tasks.cost[desc]}
+                            break
+                        end
+                    end
+                end
                 local goo = d:find("goo from",1,true) or d:find("goo in",1,true) or d:match("^collect [%d,]+ goo")
                 -- tasks farming can't finish must never pick the field (with easiest-first a "Discover the Goo Unit
                 -- Hive Combo" won as a 1-step goo task): Hive Combos, anomalies, lobs, deliveries, stickers...
                 local cannot = false
                 for _, k in ipairs(UNFARMABLE) do if d:find(k, 1, true) then cannot = true break end end
-                local puff = d:find("puffshroom",1,true) and f["qtask_Defeat Monsters"]
-                if not cannot and not d:find("planter",1,true) and (puff or (goo and f["qtask_Collect Goo"])
-                    or (d:find("bloom") and f["qtask_Farm Blooms"])
-                    or ((d:find("pollen") or d:find("tokens")) and f["qtask_Collect Pollen"])) then
+                local puff = d:find("puffshroom",1,true) and qt("Defeat Monsters")
+                if not cannot and not d:find("planter",1,true) and (puff or (goo and qt("Collect Goo"))
+                    or (d:find("bloom") and qt("Farm Blooms"))
+                    or ((d:find("pollen") or d:find("tokens")) and qt("Collect Pollen"))) then
                     local fld,_,colour = fieldForTask(desc)
                     if fld then
                         goals[#goals+1]={field=fld,desc=desc,colour=colour,goo=goo,preferred=i<=(tasks.preferred or 0),
@@ -432,7 +457,7 @@ loop(function()
             QuestPlan.balance(Core,f,gathering,os.clock())
             for _, desc in ipairs(tasks) do
                 local d = desc:lower()
-                if f["qtask_Defeat Monsters"] then
+                if qt("Defeat Monsters") then
                     for _, m in ipairs(QUEST_MOBS) do if d:find(m:lower(), 1, true) then want["mob_" .. m] = true end end
                     -- "Defeat 5 Vicious Bees" (Panda Bear's Snowbear): switch Auto Vicious on while the quest needs it
                     if d:find("vicious bee", 1, true) then want.vicious = true end
@@ -442,7 +467,7 @@ loop(function()
                     if d:find("firefl", 1, true) then want.fireflies = true end
                     if d:find("puffshroom", 1, true) then want.puffshrooms = true end
                 end
-                if f["qtask_Collect Pollen"] and not toolWant then
+                if qt("Collect Pollen") and not toolWant then
                     local tool = desc:match("[Pp]ollen with the (.-)%.")
                     if tool then
                         local okO, own = pcall(function() return req("route").owned(tool) end)

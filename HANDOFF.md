@@ -342,7 +342,10 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   Quest-driven switches (on while a task needs them, off after, via questOn): Vicious Bee -> vicious, Wild Windy
   Bee -> windy, Fireflies -> fireflies, Puffshrooms -> puffshrooms (and "Pop N Puffshrooms in <field>" picks the
   field). "Collect N Pollen with the <collector>" equips that collector if owned (Core.questTool), the previous one
-  goes back when no such task is left. Not done: cannons x25, sticker hand-ins, Jelly Bean sharing, Star Jelly
+  goes back when no such task is left. Auto Quest OFF + Beesmas Quests on: Collect Pollen / Defeat Monsters / Farm
+  Blooms / Collect Goo count as on for the (Beesmas-only) task list (qt() in core_quests; HONZE2222 had them all
+  off). "Defeat N Vicious Bees" at night (ClockTime >= 18.5 or < 5.5) picks the first open field of Clover /
+  Spider / Cactus / Rose / Mountain Top / Pepper (the only Vicious spawn fields). Not done: cannons x25, sticker hand-ins, Jelly Bean sharing, Star Jelly
   donation, Rocket Launcher damage, anomalies, combos, lobs.
 - Combat travel (27.12, owner): on a Walk account the trip TO a boss spawner (generic bosses, Mondo) and to a mob
   field walks (Move.walkFor = tweenTo past the combat blocker; the walk uses the Red Cannon / glider for far or high
