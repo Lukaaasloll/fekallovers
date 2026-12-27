@@ -276,7 +276,6 @@ local function questTasksData()
     prioOut.cost = cost
     return prioOut
 end
-local VICIOUS_FIELDS = { "Clover Field", "Spider Field", "Cactus Field", "Rose Field", "Mountain Top Field", "Pepper Patch" }
 local UNFARMABLE = { "hive combo", "anomal", "bamboo shoot", "sunflower beam", "bramble", "rosebud", " lob",
     "deliver", "catalog", "sticker", "mutation", "rocket launcher", "damage", "rune", "slot swapper", "challenge", " quests" }
 local function questTasks()
@@ -399,24 +398,8 @@ loop(function()
                 return f["qtask_" .. name] or (onlyBeesmas and (name == "Collect Pollen" or name == "Defeat Monsters"
                     or name == "Farm Blooms" or name == "Collect Goo"))
             end
-            local night = (function()
-                local h = game:GetService("Lighting").ClockTime
-                return h >= 18.5 or h < 5.5
-            end)()
             for i, desc in ipairs(tasks) do
                 local d = desc:lower()
-                -- Rogue Vicious Bee spawns only in Clover, Spider, Cactus, Rose, Mountain Top, Pepper, mostly when
-                -- night starts: with a Vicious task open, farm one of those at night (Auto Vicious fights it)
-                if night and d:find("vicious bee", 1, true) and qt("Defeat Monsters") then
-                    for _, vf in ipairs(VICIOUS_FIELDS) do
-                        local fld = fieldForTask(vf)
-                        if fld then
-                            goals[#goals+1] = {field=fld, desc=desc, preferred=i<=(tasks.preferred or 0),
-                                cost=tasks.cost and tasks.cost[desc]}
-                            break
-                        end
-                    end
-                end
                 local goo = d:find("goo from",1,true) or d:find("goo in",1,true) or d:match("^collect [%d,]+ goo")
                 -- tasks farming can't finish must never pick the field (with easiest-first a "Discover the Goo Unit
                 -- Hive Combo" won as a 1-step goo task): Hive Combos, anomalies, lobs, deliveries, stickers...

@@ -1134,7 +1134,59 @@ local function waitForSpawn(name)
     return spawned
 end
 
+-- Rogue Vicious Bee waits under a small thorn (Particles.WTs.WaitingThorn, seen 27.12 in Pepper Patch, the paused
+-- "Vicious Bee (Lvl N)" model right above it) in Clover / Spider / Cactus / Rose / Mountain Top / Pepper. It only
+-- wakes when a player steps on the thorn (owner 27.12). With Auto Vicious on: go there, stand on it, and the fight
+-- loop takes the bee once it targets us.
+local VICIOUS_LVL = { ["Clover Field"] = 3, ["Spider Field"] = 4, ["Cactus Field"] = 7, ["Rose Field"] = 7,
+    ["Mountain Top Field"] = 8, ["Pepper Patch"] = 12 }
+local function visitVicious(list)
+    local f = Cfg.flags
+    if not f.vicious or os.clock() < (nextTry.Vicious or 0) then return false end
+    local parts = workspace:FindFirstChild("Particles")
+    local wts = parts and parts:FindFirstChild("WTs")
+    if not wts then return false end
+    local core = getgenv and getgenv().Pollenix
+    for _, t in ipairs(wts:GetChildren()) do
+        if t:IsA("BasePart") and t.Name == "WaitingThorn" then
+            local pos = t.Position
+            local field = fieldOf and fieldOf(pos)
+            local lvl
+            for _, m in ipairs(list) do
+                if has(m.name, "Vicious") and (m.root.Position - pos).Magnitude < 30 then lvl = m.lvl end
+            end
+            lvl = lvl or (field and VICIOUS_LVL[field])
+            local open = true
+            if field and core and core.fieldOpen then
+                local okO, o = pcall(core.fieldOpen, field); open = not okO or o ~= false
+            end
+            if field and open and inRange(lvl, f.viciousMin, f.viciousMax) then
+                nextTry.Vicious = os.clock() + 45
+                C.busy = true
+                C.visitLog = ("%s Vicious (Lvl %s): going to its thorn in %s"):format(os.date("%H:%M:%S"), tostring(lvl), field)
+                approach(pos + Vector3.new(0, 3, 0))
+                local t0 = os.clock()
+                while on() and S.alive() and os.clock() - t0 < 8 do
+                    for _, m in ipairs(monsters()) do
+                        if has(m.name, "Vicious") and S.mobTarget(m.model) then
+                            C.visitLog = C.visitLog .. ", it woke up"
+                            return true
+                        end
+                    end
+                    local _, _, hum = S.char()
+                    if hum then hum:MoveTo(pos) end
+                    task.wait(0.3)
+                end
+                C.busy = false
+                return false
+            end
+        end
+    end
+    return false
+end
+
 local function visitSpawner(list)
+    if visitVicious(list) then return true end
     if visitMondo(list) then return true end
     C.spawnInfo = C.spawnInfo or {}
     for _, b in ipairs(SPAWNERS) do
