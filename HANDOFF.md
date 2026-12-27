@@ -360,3 +360,5 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Hidden Gingerbread pickups: not found as objects in workspace (maybe already taken on the main). Anomalies and
   runes (Bamboo Shoots, Sunflower Beams, Rose Bud Brambles; Rune* / *AnomalyEvent remotes) are NOT done yet.
 - Test: luau tests/beesmas.luau
+
+- 27.12 19:40 Vicious Bee: fought ON FOOT (`viciousFight`): runs a circle in its field, skips points within 9 studs of a fresh `Particles.Thorn` spike or a warning disk, leaves under 25 % HP (15 min skip), tooStrong still applies. Hovering over it did 0 damage (bees only hit what attacks you). `visitVicious` now walks to the floor 10 studs before the WaitingThorn (`floorAt` ignores Particles), drops all flight (`releaseFlight`) and walks across the thorn - before, it flew over it and never woke it.

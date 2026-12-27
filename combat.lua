@@ -990,6 +990,92 @@ end
 -- the cave roof was asked to go, 14.12.)
 -- Mondo Chick: on foot again, but BEHIND it and further out (in front, inside its reach, it killed you:
 -- 2 hits, 100 -> 0 HP); no hovering over it (asked for)
+-- the floor under/near a point, ignoring Particles (the thorn itself), tokens, monsters and you (+3 = standing HRP)
+local function floorAt(p)
+    local params = RaycastParams.new()
+    params.FilterDescendantsInstances = { game:GetService("Players").LocalPlayer.Character, workspace:FindFirstChild("Particles"),
+        workspace:FindFirstChild("Collectibles"), workspace:FindFirstChild("Monsters") }
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local hit = workspace:Raycast(p + Vector3.new(0, 15, 0), Vector3.new(0, -80, 0), params)
+    return hit and (hit.Position + Vector3.new(0, 3, 0)) or p
+end
+-- Vicious Bee: fought ON FOOT, always moving (owner 27.12: "přece se jí má vyhýbat"). Hovering out of its reach did
+-- no damage at all (HONZE 27.12 16:39: 40 s over a Lvl 6, 0 HP off it -> "too strong ~? min"): the bees only hit what
+-- is attacking you. Its spikes (Particles.Thorn) come up where you stand, so never stand still: run around a circle
+-- in its field, skipping points next to a fresh spike or a warning disk.
+local function viciousFight(mon, maxTime)
+    local t0 = os.clock()
+    maxTime = maxTime or 300
+    local _, root, hum = S.char()
+    if not (root and hum) then return end
+    local fname = fieldOf and fieldOf(mon.root.Position)
+    local fz = workspace:FindFirstChild("FlowerZones")
+    local zone = fname and fz and fz:FindFirstChild(fname)
+    local centre = zone and zone.Position or root.Position
+    local rad = zone and math.clamp(math.min(zone.Size.X, zone.Size.Z) / 2 - 8, 8, 24) or 18
+    if flat(root.Position, centre) > rad + 40 then
+        if Move.method == "Walk" and Move.walkFor then Move.walkFor(floorAt(centre)) end
+        local p = S.position()
+        if on() and S.alive() and (not p or flat(p, centre) > rad + 40) then flyTo(floorAt(centre)) end
+    end
+    _, root, hum = S.char()
+    if not (root and hum) then return end
+    releaseFlight(root, hum)
+    local spikes, conn = {}, nil
+    local parts = workspace:FindFirstChild("Particles")
+    if parts then
+        conn = parts.ChildAdded:Connect(function(c)
+            if c.Name == "Thorn" and c:IsA("BasePart") then spikes[#spikes + 1] = { part = c, t = os.clock() } end
+        end)
+    end
+    local function clear(p)
+        if not safe(p, 4) then return false end
+        for i = #spikes, 1, -1 do
+            local sp = spikes[i]
+            if os.clock() - sp.t > 4 or not sp.part.Parent then table.remove(spikes, i)
+            elseif flat(p, sp.part.Position) < 9 then return false end
+        end
+        return true
+    end
+    local ang = math.atan2(root.Position.Z - centre.Z, root.Position.X - centre.X)
+    local dir, st, why = 1, {}, "time limit"
+    while on() and S.alive() and wanted(mon) do
+        if not alive(mon) then why = "it died"; break end
+        if os.clock() - t0 > maxTime then break end
+        local _, r, h = S.char()
+        if not (r and h) then break end
+        local goal
+        for _, step in ipairs({ 0.7, 1.2, -0.7, -1.2, 1.8, -1.8 }) do
+            local a = ang + dir * step
+            local p = Vector3.new(centre.X + math.cos(a) * rad, r.Position.Y, centre.Z + math.sin(a) * rad)
+            if clear(p) then
+                goal, ang = p, a
+                if step < 0 then dir = -dir end
+                break
+            end
+        end
+        if not goal then   -- boxed in: straight away from the bee
+            local away = Vector3.new(r.Position.X - mon.root.Position.X, 0, r.Position.Z - mon.root.Position.Z)
+            goal = r.Position + (away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)) * 14
+        end
+        h:MoveTo(goal)
+        local w0 = os.clock()
+        while os.clock() - w0 < 1.2 and flat(r.Position, goal) > 4 and alive(mon) do task.wait(0.1) end
+        if tooStrong(mon, st) then why = "too strong"; break end
+        if h.Health < h.MaxHealth * 0.25 then
+            C.skipUntil["Vicious Bee"] = os.clock() + 900
+            C.lastError = os.date("%H:%M ") .. "Vicious Bee: low health, leaving it for 15 min"
+            why = "low health"
+            break
+        end
+    end
+    if conn then conn:Disconnect() end
+    local _, r, h = S.char()
+    if h and r then h:MoveTo(r.Position) end
+    C.lastExit = os.date("%H:%M ") .. mon.name .. ": " .. why .. " (on foot)"
+    if C.running and S.alive() and mon.root and not alive(mon) then afterKill(mon, mon.root.Position) end
+end
+
 local function dodges(mon) return has(mon.name, "Commando Chick") or has(mon.name, "Mondo") or has(mon.name, "King Beetle") end
 
 -- simple mobs: no fighting moves at all - just farm the field they live in; they spawn when you
@@ -1164,18 +1250,32 @@ local function visitVicious(list)
                 nextTry.Vicious = os.clock() + 45
                 C.busy = true
                 C.visitLog = ("%s Vicious (Lvl %s): going to its thorn in %s"):format(os.date("%H:%M:%S"), tostring(lvl), field)
-                approach(pos + Vector3.new(0, 3, 0))
-                local t0 = os.clock()
-                while on() and S.alive() and os.clock() - t0 < 8 do
+                -- the thorn has to be TOUCHED on foot. Before: the ground ray hit the thorn itself, the last studs
+                -- were flown and the flight hold kept you floating over it, so it never woke (owner 27.12).
+                -- Now: land on the floor 10 studs before it, drop every flight, and walk across it.
+                local floor = floorAt(pos)
+                local _, r0 = S.char()
+                local from = r0 and Vector3.new(r0.Position.X - pos.X, 0, r0.Position.Z - pos.Z)
+                from = (from and from.Magnitude > 0.1) and from.Unit or Vector3.new(1, 0, 0)
+                local spot = floorAt(pos + from * 10)
+                if Move.method == "Walk" and Move.walkFor then Move.walkFor(spot) end
+                local p = S.position()
+                if on() and S.alive() and (not p or flat(p, spot) > 12) then flyTo(spot) end
+                local _, root, hum = S.char()
+                if root then releaseFlight(root, hum) end
+                local across = { floor - from * 5, floor + from * 5 }
+                local k, t0 = 1, os.clock()
+                while on() and S.alive() and os.clock() - t0 < 10 do
                     for _, m in ipairs(monsters()) do
                         if has(m.name, "Vicious") and S.mobTarget(m.model) then
                             C.visitLog = C.visitLog .. ", it woke up"
                             return true
                         end
                     end
-                    local _, _, hum = S.char()
-                    if hum then hum:MoveTo(pos) end
-                    task.wait(0.3)
+                    local _, _, h = S.char()
+                    if h then h:MoveTo(across[k]) end
+                    k = k % 2 + 1
+                    task.wait(0.8)
                 end
                 C.busy = false
                 return false
@@ -1358,6 +1458,7 @@ function C.run()
             local began = os.clock()
             if dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
+            elseif has(target.name, "Vicious") then viciousFight(target)
             else attack(target) end
             Report.record("bosses", base, "seconds", os.clock()-began)
             if alive(target) and os.clock() - C.fightStart > 720 and not has(target.name, "Coconut Crab") then
