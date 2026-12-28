@@ -26,17 +26,17 @@ local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
 -- one look: Astra (the old theme picker is gone - asked for)
 local THEMES = {
-    ["Astra"]        = {"0D0B17","171428","302943","1B192C","393650","F3F1FF","B8B4D1","CBB6FF","A18AF5","47465F"},
+    ["Astra"]        = {"0C0D12","12131A","22232E","171820","35333F","F0EFF7","A09CAA","B9AAE8","8975C0","393540"},
 }
 local DEFAULT_THEME = "Astra"
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
     local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
     for i, k in ipairs(KEYS) do t[k] = hex(src[i]) end
-    t.on = hex("9980F2")
+    t.on = hex("8975C0")
     return t
 end
-Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 3
+Cfg.flags.theme = DEFAULT_THEME; Cfg.flags.themeV = 4
 local T = palette(Cfg.flags.theme)
 local FONT, FONTB = Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
 local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 10); c.Parent=i; return c end
@@ -303,8 +303,9 @@ end
 local W, H, NAV, HEAD, PAD = Vs.window.X, Vs.window.Y, Vs.rail, 68, 23
 local win = make("Frame",{Name="Window",Size=UDim2.fromOffset(W,H),Position=UDim2.fromScale(0.5,0.5),
     AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=T.panel,BorderSizePixel=0},gui)
-corner(win,19); stroke(win,hex("414259"))
-Vs.veil(win,gui,.31,Cfg)
+corner(win,19); do local rim=stroke(win,hex("BFB0E9"),1.4); rim.Transparency=.24 end
+win.BackgroundTransparency=.08
+Vs.veil(win,gui,.84,Cfg)
 local uiScale = make("UIScale", {}, win)
 
 -- NAVIGATION COLUMN: the star + Astra on top, the pages in two groups, Settings and your profile at the bottom
@@ -402,7 +403,12 @@ end
 local function paintNav(rec, on)
     rec.btn.BackgroundColor3 = Color3.new(1,1,1)
     tw(rec.btn,.13,{BackgroundTransparency=on and 0 or 1})
+    local wasSelected=rec.bar.Visible
     rec.bar.Visible = on
+    if on and not wasSelected then
+        rec.bar.Size=UDim2.fromOffset(3,0)
+        tw(rec.bar,0.22,{Size=UDim2.fromOffset(3,18)},Enum.EasingStyle.Sine)
+    end
     rec.icon.setColor(on and T.accent or T.sub)
     rec.lbl.TextColor3 = on and T.text or T.sub
     rec.lbl.Font = on and FONTB or FONT
@@ -457,7 +463,7 @@ local function navButton(name, icon, order)
     local group=make("Frame",{Name=name,Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,ClipsDescendants=true,LayoutOrder=order},navList)
     local btn=make("TextButton",{Name="Header",Size=UDim2.new(1,0,0,36),BackgroundColor3=T.text,BackgroundTransparency=1,AutoButtonColor=false,Text="",BorderSizePixel=0},group)
     corner(btn,9)
-    grad(btn,hex("403566"),hex("2A2846"),8)
+    grad(btn,hex("312D40"),hex("24222F"),8)
     local bar=make("Frame",{Position=UDim2.fromOffset(0,9),Size=UDim2.fromOffset(3,18),BackgroundColor3=T.accent,BorderSizePixel=0,Visible=false},btn)
     corner(bar,2)
     local ic=drawIcon(btn,icon,18,T.sub,UDim2.fromOffset(12,9))
@@ -491,9 +497,9 @@ end
 for i,it in ipairs(NAV_ITEMS) do navButton(it[1],it[2],i) end
 
 -- profile: initial in a circle, name (or the anonymous name), hive colour; the dot shows whether it farms
-local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,24),BackgroundColor3=Vs.hex("413565"),BorderSizePixel=0},navBottom)
+local avatar = make("Frame",{Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(6,24),BackgroundColor3=Vs.hex("332D45"),BorderSizePixel=0},navBottom)
 corner(avatar,17)
-local avLetter = make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",TextColor3=Vs.hex("DFCFFF"),Font=FONTB,TextSize=14},avatar)
+local avLetter = make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",TextColor3=Vs.hex("EEE8FF"),Font=FONTB,TextSize=14},avatar)
 local liveDot = make("Frame",{Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-9,1,-9),BackgroundColor3=Vs.C.live,BorderSizePixel=0},avatar)
 corner(liveDot,5); make("UIStroke",{Color=T.nav,Thickness=2},liveDot)
 local profName = make("TextLabel",{Size=UDim2.new(1,-56,0,18),Position=UDim2.fromOffset(51,24),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},navBottom)
@@ -786,8 +792,8 @@ local function toast(title, body, kind)
     toastN = toastN + 1
     local accent = (kind == "warn" and Vs.C.honey) or (kind == "good" and Vs.C.live) or Vs.C.accent
     local holder = make("Frame",{Size=UDim2.fromOffset(300,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,LayoutOrder=toastN},toastHolder)
-    local card = make("CanvasGroup",{Size=UDim2.fromScale(1,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Vs.hex("171726"),BorderSizePixel=0,GroupTransparency=1,Position=UDim2.fromOffset(24,0)},holder)
-    corner(card,12); make("UIStroke",{Color=Vs.hex("46405A"),Thickness=1},card)
+    local card = make("CanvasGroup",{Size=UDim2.fromScale(1,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Vs.hex("17161E"),BorderSizePixel=0,GroupTransparency=1,Position=UDim2.fromOffset(24,0)},holder)
+    corner(card,12); make("UIStroke",{Color=Vs.hex("494252"),Thickness=1},card)
     make("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,14)},card)
     make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},card)
     make("TextLabel",{Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text=tostring(title),TextColor3=accent,Font=FONTB,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,LayoutOrder=1},card)
@@ -1086,7 +1092,7 @@ local function fd(page,text,vals,def,key) return dropdown(page,text,vals,def,fun
 local pHome=addTab("Overview")
 local function hms(s) s=math.floor(s) return ("%02d:%02d:%02d"):format(math.floor(s/3600),math.floor(s/60)%60,s%60) end
 local t0=os.clock()
-local HONEY, LIVE, INK = Vs.C.honey, Vs.C.live, Vs.hex("1B132E")
+local HONEY, LIVE, INK = Vs.C.honey, Vs.C.live, Vs.hex("18151F")
 -- Stop Everything: a pause switch. ON = every feature off and all movement blocked (the speed hack,
 -- walk/tween speed and the safety/cosmetic settings stay as they are); OFF = everything you had on comes back.
 -- While stopped nothing is auto-saved, so the stop never overwrites your config.
@@ -1144,11 +1150,11 @@ local function spaced(k) return (tostring(k):gsub("(%l)(%u)","%1 %2")) end
 local function cap(s) s=tostring(s or ""); return s:sub(1,1):upper()..s:sub(2) end
 
 -- HERO: the illustration with what it does right now, the field and why, Pause / Resume and Stop all
-local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("120E22"),BorderSizePixel=0},pHome)
+local hero=make("Frame",{Size=UDim2.new(1,0,0,198),BackgroundColor3=Vs.hex("101116"),BorderSizePixel=0},pHome)
 local syncWave
-corner(hero,16); make("UIStroke",{Color=Vs.hex("D3B3FF"),Transparency=0.85,Thickness=1},hero)
+corner(hero,16); make("UIStroke",{Color=Vs.hex("C2B2F1"),Transparency=0.85,Thickness=1},hero)
 do
-    local art=Vs.asset("violet_wave.jpg")
+    local art=Vs.asset("panel_stars.png")
     if art then
         -- Keep the full 3:1 artwork on the right and fade it under long quest text.
         local img=make("ImageLabel",{AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),
@@ -1157,14 +1163,14 @@ do
         syncWave=Vs.wave(img,pHome,win,gui,Cfg)
     else
         hero.BackgroundColor3=Color3.new(1,1,1)
-        make("UIGradient",{Name="VKeep",Color=ColorSequence.new(Vs.hex("211D37"),Vs.hex("4A3468")),Rotation=0},hero)
+        make("UIGradient",{Name="VKeep",Color=ColorSequence.new(Vs.hex("191720"),Vs.hex("272230")),Rotation=0},hero)
     end
 end
 local eyeDot=make("Frame",{Size=UDim2.fromOffset(7,7),Position=UDim2.fromOffset(26,32),BackgroundColor3=LIVE,BorderSizePixel=0},hero); corner(eyeDot,4)
 local eyebrow=txt(hero,{Size=UDim2.fromOffset(300,14),Position=UDim2.fromOffset(40,29),Text="",TextColor3=Vs.hex("84EFD2"),Font=FONTB,TextSize=11})
 local heroTitle=txt(hero,{Size=UDim2.new(0.6,0,0,42),Position=UDim2.fromOffset(25,47),Text="\u{2014}",TextColor3=Color3.new(1,1,1),Font=FONTB,TextSize=32,TextTruncate=Enum.TextTruncate.AtEnd})
-local heroSub=txt(hero,{Size=UDim2.new(0.56,0,0,18),Position=UDim2.fromOffset(26,92),Text="",TextColor3=Vs.hex("D2CDE4"),TextSize=14,TextTruncate=Enum.TextTruncate.AtEnd})
-local farmBtn=make("TextButton",{Size=UDim2.fromOffset(126,35),Position=UDim2.fromOffset(26,134),BackgroundColor3=Vs.hex("EEE7FF"),Text="",AutoButtonColor=true,BorderSizePixel=0},hero)
+local heroSub=txt(hero,{Size=UDim2.new(0.56,0,0,18),Position=UDim2.fromOffset(26,92),Text="",TextColor3=Vs.hex("B8B2C6"),TextSize=14,TextTruncate=Enum.TextTruncate.AtEnd})
+local farmBtn=make("TextButton",{Size=UDim2.fromOffset(126,35),Position=UDim2.fromOffset(26,134),BackgroundColor3=Vs.hex("DFD5F5"),Text="",AutoButtonColor=true,BorderSizePixel=0},hero)
 corner(farmBtn,9)
 local fIcoPause=drawIcon(farmBtn,"pause",14,INK,UDim2.fromOffset(16,10.5))
 local fIcoPlay=drawIcon(farmBtn,"play",14,INK,UDim2.fromOffset(16,10.5))
@@ -1408,7 +1414,7 @@ local function sparkline(parent,color)
     end
 end
 local sparkHoney=sparkline(mHoneyCol,HONEY)
-local sparkRate=sparkline(mRateCol,Vs.hex("A98BFF"))
+local sparkRate=sparkline(mRateCol,Vs.hex("B7A2DE"))
 
 -- ROUTE + ITEM GOAL: two cards side by side
 local pair=make("Frame",{Size=UDim2.new(1,0,0,203),BackgroundTransparency=1},pHome)
@@ -1418,13 +1424,13 @@ local function cardHead(c,icon,title,linkText,onLink)
     drawIcon(c,icon,18,T.accent,UDim2.fromOffset(20,19))
     local t=txt(c,{Size=UDim2.new(1,-160,0,20),Position=UDim2.fromOffset(46,18),Text=title,TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
     local l=make("TextButton",{Size=UDim2.fromOffset(110,20),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,18),BackgroundTransparency=1,
-        Text=linkText.."  \u{203A}",TextColor3=Vs.hex("BFA5FF"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},c)
+        Text=linkText.."  \u{203A}",TextColor3=Vs.hex("B9AAE8"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right},c)
     l.MouseButton1Click:Connect(onLink)
     return t,l
 end
 local function badge(c,icon)
-    local b=make("Frame",{Size=UDim2.fromOffset(44,44),Position=UDim2.fromOffset(20,56),BackgroundColor3=Vs.hex("373053"),BorderSizePixel=0},c); corner(b,11)
-    drawIcon(b,icon,24,Vs.hex("BDA4FF"),UDim2.fromOffset(10,10))
+    local b=make("Frame",{Size=UDim2.fromOffset(44,44),Position=UDim2.fromOffset(20,56),BackgroundColor3=Vs.hex("30293E"),BorderSizePixel=0},c); corner(b,11)
+    drawIcon(b,icon,24,Vs.hex("D0C4EE"),UDim2.fromOffset(10,10))
 end
 -- "Details" / "View route" jump to the matching part of Progression
 local function jump(pageName, sectionText)
@@ -1443,10 +1449,10 @@ local rTitle=cardHead(routeCard,"route","Route","View route",function() jump("Ro
 badge(routeCard,"hive")
 local rStep=txt(routeCard,{Size=UDim2.new(1,-96,0,20),Position=UDim2.fromOffset(77,58),Text="\u{2014}",TextColor3=T.text,Font=FONTB,TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
 local rSub=txt(routeCard,{Size=UDim2.new(1,-96,0,16),Position=UDim2.fromOffset(77,81),Text="",TextColor3=T.sub,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd})
-local rFill=meter(routeCard,UDim2.fromOffset(20,129),UDim2.new(1,-150,0,6),Vs.hex("885BEA"),Vs.hex("C3A5FF"))
+local rFill=meter(routeCard,UDim2.fromOffset(20,129),UDim2.new(1,-150,0,6),Vs.hex("8873BC"),Vs.hex("CDBDEB"))
 local rCount=txt(routeCard,{Size=UDim2.fromOffset(110,18),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,123),Text="",TextColor3=T.text,Font=FONTB,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right})
 drawIcon(routeCard,"drop",14,T.sub,UDim2.fromOffset(20,163))
-local rHint=txt(routeCard,{Size=UDim2.new(1,-62,0,18),Position=UDim2.fromOffset(41,161),Text="",TextColor3=Vs.hex("AAA9BC"),TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
+local rHint=txt(routeCard,{Size=UDim2.new(1,-62,0,18),Position=UDim2.fromOffset(41,161),Text="",TextColor3=Vs.hex("A09CAA"),TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
 
 local _,gLink=cardHead(goalCard,"target","Item goal","Details",function() jump("Item Goals","Item Goals") end)
 badge(goalCard,"box")
@@ -1456,8 +1462,8 @@ local gRows={}
 for i=1,3 do
     local y=114+(i-1)*27
     local nm=txt(goalCard,{Size=UDim2.new(0.44,-20,0,18),Position=UDim2.fromOffset(20,y),Text="",TextColor3=T.text,TextSize=13,TextTruncate=Enum.TextTruncate.AtEnd})
-    local fl=meter(goalCard,UDim2.new(0.44,6,0,y+6),UDim2.new(0.33,0,0,5),Vs.hex("885BEA"),Vs.hex("C3A5FF"))
-    local ct=txt(goalCard,{Size=UDim2.fromOffset(84,18),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,y),Text="",TextColor3=Vs.hex("CEB8FF"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
+    local fl=meter(goalCard,UDim2.new(0.44,6,0,y+6),UDim2.new(0.33,0,0,5),Vs.hex("8873BC"),Vs.hex("CDBDEB"))
+    local ct=txt(goalCard,{Size=UDim2.fromOffset(84,18),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,y),Text="",TextColor3=Vs.hex("D3C2EF"),Font=FONTB,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
     gRows[i]={nm=nm,fl=fl,ct=ct}
 end
 
@@ -1468,11 +1474,11 @@ local function inlineSwitch(xScale,xOff,text,get,set)
     local holder=make("TextButton",{Size=UDim2.fromOffset(170,58),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(xScale,xOff,0,0),BackgroundTransparency=1,Text="",AutoButtonColor=false},quick)
     txt(holder,{Size=UDim2.new(1,-46,1,0),Text=text,TextColor3=T.text,TextSize=13,TextXAlignment=Enum.TextXAlignment.Right})
     local tr=make("Frame",{Size=UDim2.fromOffset(35,20),Position=UDim2.new(1,-35,0.5,-10),BackgroundColor3=T.off,BorderSizePixel=0},holder); corner(tr,10)
-    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=UDim2.fromOffset(3,3),BackgroundColor3=Vs.hex("DBD9E8"),BorderSizePixel=0},tr); corner(dot,7)
+    local dot=make("Frame",{Size=UDim2.fromOffset(14,14),Position=UDim2.fromOffset(3,3),BackgroundColor3=Vs.hex("E3DDED"),BorderSizePixel=0},tr); corner(dot,7)
     local st
     local function show(v)
         st=v
-        tw(tr,0.15,{BackgroundColor3=v and Vs.hex("AA87FA") or T.off}); tw(dot,0.15,{Position=UDim2.fromOffset(v and 18 or 3,3),BackgroundColor3=v and Color3.new(1,1,1) or Vs.hex("DBD9E8")})
+        tw(tr,0.15,{BackgroundColor3=v and Vs.hex("8975C0") or T.off}); tw(dot,0.15,{Position=UDim2.fromOffset(v and 18 or 3,3),BackgroundColor3=v and Color3.new(1,1,1) or Vs.hex("E3DDED")})
     end
     show(get() and true or false)
     holder.MouseButton1Click:Connect(function() local v=not st; show(v); task.spawn(set,v) end)
@@ -1594,7 +1600,7 @@ task.spawn(function()
                             r.nm.Text=e[1]
                             r.fl.Size=UDim2.fromScale(math.clamp((tonumber(e[2]) or 0)/math.max(1,tonumber(e[3]) or 1),0,1),1)
                             r.ct.Text=e[4] and (short(e[2]).." / "..short(e[3])) or (tostring(math.floor(e[2])).." / "..tostring(math.floor(e[3])))
-                            r.ct.TextColor3=e[4] and HONEY or Vs.hex("CEB8FF")
+                            r.ct.TextColor3=e[4] and HONEY or Vs.hex("D3C2EF")
                         else r.nm.Text=""; r.ct.Text="" end
                     end
                     gLink.Text=(#rows>3) and ("Details ("..#rows..")  \u{203A}") or "Details  \u{203A}"
@@ -2873,8 +2879,8 @@ bind(UIS.InputBegan,function(i,gp) if gp then return end if i.KeyCode==Enum.KeyC
 -- loader: the menu fades in while the intro leaves
 local function reveal()
     local base=uiScale.Scale
-    uiScale.Scale=base*0.94
-    tw(uiScale,0.5,{Scale=base},Enum.EasingStyle.Back)
+    uiScale.Scale=base*0.985
+    tw(uiScale,0.4,{Scale=base},Enum.EasingStyle.Sine)
 end
 return { gui=gui, win=win, drawIcon=drawIcon, icons=ICONS, reveal=reveal, show=setMode, toast=toast, page=showPage }
 end

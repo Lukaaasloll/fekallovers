@@ -7,15 +7,15 @@ local V = {}
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)) end
 V.hex = hex
 V.C = {
-    void = hex("010107"), haze = hex("271948"), haze2 = hex("130E28"),
-    panel = hex("12121C"), nav = hex("181823"), card = hex("1B1B28"), line = hex("30303E"),
-    text = hex("F5F4FF"), sub = hex("A19FB6"), accent = hex("B49AFF"), honey = hex("FFCD79"), live = hex("77DBC5"),
-    wingA = hex("B69AFF"), wingB = hex("7540E7"), lav = hex("C9B8FF"), gold = hex("FFD58A"),
+    void = hex("07080B"), haze = hex("22202D"), haze2 = hex("101116"),
+    panel = hex("0C0D12"), nav = hex("12131A"), card = hex("171820"), line = hex("35333F"),
+    text = hex("F0EFF7"), sub = hex("A09CAA"), accent = hex("B9AAE8"), honey = hex("F3CC8F"), live = hex("8DE7D0"),
+    wingA = hex("E2D9F5"), wingB = hex("9B87C8"), lav = hex("CDC1EC"), gold = hex("B9AAE8"),
 }
 
 local BASE = (getgenv and (getgenv().AstraBase or (getgenv().AstraHub and getgenv().AstraHub.base)))
     or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
-local DIR = "Astra_assets/astra1/"     -- bump the folder name when an image changes
+local DIR = "Astra_assets/astra4/"     -- bump the folder name when an image changes
 local cache = {}
 -- content id for one of the images, or nil (no getcustomasset / download failed)
 function V.asset(name)
@@ -25,7 +25,7 @@ function V.asset(name)
         if not (getcustomasset and writefile and isfile) then return end
         local path = DIR .. name
         if not isfile(path) then
-            pcall(function() if makefolder then makefolder("Astra_assets"); makefolder("Astra_assets/astra1") end end)
+            pcall(function() if makefolder then makefolder("Astra_assets"); makefolder("Astra_assets/astra4") end end)
             local body = game:HttpGet(BASE .. "assets/astra/" .. name)
             if type(body) ~= "string" or #body < 64 or body:sub(1, 1) == "<" or body:find("^404") then return end
             writefile(path, body)
@@ -66,9 +66,9 @@ function V.refreshers()
     return add,run
 end
 
--- Sweep light over the existing wave texture without a render-step loop.
+-- Sweep light over the constellation artwork without a render-step loop.
 function V.wave(img, page, window, gui, cfg)
-    local shade = hex("AA9DDF")
+    local shade = hex("C2BBD1")
     local gradient = make("UIGradient", {
         Name = "VKeep", Offset = Vector2.new(-0.12, 0),
         Color = ColorSequence.new({
@@ -161,67 +161,55 @@ function V.search(entries, query, limit)
     return results
 end
 
--- A single 8 x 12 atlas shared by the splash and the menu. Inset each tile
--- by one texel so filtering cannot pull in pixels from the next frame.
+-- Native stars replace the old animated texture sheet. Hidden windows and
+-- performance mode pause the six twinkles; destroying the GUI releases them.
 function V.veil(window, gui, transparency, cfg)
-    local veil = make("ImageLabel", {
-        Name = "Veil", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-        ImageTransparency = transparency, ImageRectSize = Vector2.new(126, 79), ZIndex = 0,
-    }, window)
-    make("UICorner", { CornerRadius = UDim.new(0, 19) }, veil)
-    task.spawn(function()
-        local id = V.asset("veil.jpg")
-        if not veil.Parent then return end
-        if not id then veil:Destroy(); return end
-        veil.Image = id
-        -- The client can rescale the entire sheet to 1024 px wide. Derive
-        -- both strides from the loaded size, keeping fractional tile edges.
-        local dx, dy = 128, 1024 * 152 / 1920
-        local function measure()
-            if not veil.IsLoaded then return end
-            local ok, size = pcall(function() return veil.ContentImageSize end)
-            if ok and size.X > 0 and size.Y > 0 then
-                dx, dy = size.X / 8, size.Y / 12
-                veil.ImageRectSize = Vector2.new(dx - 2, dy - 2)
-            end
+    local veil=make("Frame",{Name="AstraSky",BackgroundColor3=V.C.haze2,
+        BackgroundTransparency=transparency or 0.3,Size=UDim2.fromScale(1,1),
+        BorderSizePixel=0,ClipsDescendants=true,ZIndex=0},window)
+    make("UICorner",{CornerRadius=UDim.new(0,19)},veil)
+    make("UIGradient",{Color=ColorSequence.new(V.C.haze,V.C.void),Rotation=24},veil)
+    local tweens={}
+    for i=1,28 do
+        local x,y=(i*37%97)/100,(i*53%89)/100
+        local size=i%5==0 and 3 or 2
+        local dot=make("Frame",{Name="Star",Position=UDim2.fromScale(x,y),Size=UDim2.fromOffset(size,size),
+            BackgroundColor3=i%5==0 and V.C.text or V.C.sub,BackgroundTransparency=0.76,
+            BorderSizePixel=0,ZIndex=0},veil)
+        make("UICorner",{CornerRadius=UDim.new(1,0)},dot)
+        if i%5==0 or i==28 then
+            tweens[#tweens+1]=game:GetService("TweenService"):Create(dot,
+                TweenInfo.new(2.4+i%4,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+                {BackgroundTransparency=0.18})
         end
-        veil:GetPropertyChangedSignal("IsLoaded"):Connect(measure)
-        measure()
-        local thread
-        local function stop()
-            if thread and coroutine.status(thread) == "suspended" then task.cancel(thread) end
-            thread = nil
-        end
-        local function sync()
-            if not (window.Visible and gui.Enabled and veil.Parent) then stop(); return end
-            if thread then return end
-            thread = task.spawn(function()
-                while veil.Parent do
-                    if cfg and cfg.flags.savecpu then task.wait(1); continue end
-                    local i = math.floor(os.clock() * 12) % 96
-                    veil.ImageRectOffset = Vector2.new(1 + i % 8 * dx, 1 + math.floor(i / 8) * dy)
-                    task.wait(1 / 12)
-                end
-            end)
-        end
-        local enabled = gui:GetPropertyChangedSignal("Enabled"):Connect(sync)
-        local visible = window:GetPropertyChangedSignal("Visible"):Connect(sync)
-        veil.Destroying:Connect(function()
-            enabled:Disconnect()
-            visible:Disconnect()
-            stop()
-        end)
-        sync()
+    end
+    local running=false
+    local function sync()
+        local visible=veil.Parent~=nil and window.Visible and gui.Enabled
+            and not (cfg and cfg.flags and cfg.flags.savecpu)
+        if visible==running then return end
+        running=visible
+        for _,tween in ipairs(tweens) do if visible then tween:Play() else tween:Pause() end end
+    end
+    local enabled=gui:GetPropertyChangedSignal("Enabled"):Connect(sync)
+    local visible=window:GetPropertyChangedSignal("Visible"):Connect(sync)
+    veil.Destroying:Connect(function()
+        enabled:Disconnect(); visible:Disconnect()
+        for _,tween in ipairs(tweens) do tween:Destroy() end
     end)
-    return veil
+    task.spawn(function()
+        while veil.Parent do sync(); task.wait(1) end
+    end)
+    sync()
+    return veil,sync
 end
 
--- The five-point star uses four layers so the intro can assemble the mark.
+-- The hollow four-point star uses four layers so the intro can reveal its light.
 -- Returns { frame = holder, ml = , mr = , v = , spark = , image = true/false }
 function V.starPoints()
     local points = {}
-    for i = 0, 9 do
-        local angle, radius = i * math.pi / 5, i % 2 == 0 and 42 or 18
+    for i = 0, 7 do
+        local angle, radius = i * math.pi / 4, i % 2 == 0 and 42 or 16
         points[#points + 1] = {50 + math.sin(angle) * radius, 52 - math.cos(angle) * radius}
     end
     return points
@@ -230,11 +218,15 @@ function V.mark(parent, size, props)
     local holder = make("Frame", { Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Name = "AstraMark" }, parent)
     for k, v in pairs(props or {}) do holder[k] = v end
     local out = { frame = holder, image = true }
-    local ids = { ml = V.asset("star_left.png"), mr = V.asset("star_right.png"), v = V.asset("star_core.png"), spark = V.asset("star_spark.png") }
-    if ids.ml and ids.mr and ids.v and ids.spark then
-        for _, n in ipairs({ "ml", "mr", "v", "spark" }) do
-            out[n] = make("ImageLabel", { Name = n, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5),
-                BackgroundTransparency = 1, Image = ids[n], ScaleType = Enum.ScaleType.Fit }, holder)
+    local id = V.asset("star_mark.png")
+    if id then
+        -- Keep the intro layer API while showing the complete glass ribbon image.
+        -- Splitting the bitmap made tiny seams visible during the reveal.
+        for _, name in ipairs({"ml","mr","v","spark"}) do
+            local props = {Name=name,Size=UDim2.fromScale(1,1),Position=UDim2.fromScale(0.5,0.5),
+                AnchorPoint=Vector2.new(0.5,0.5),BackgroundTransparency=1}
+            if name=="v" then props.Image=id; props.ScaleType=Enum.ScaleType.Fit end
+            out[name]=make(name=="v" and "ImageLabel" or "Frame",props,holder)
         end
         return out
     end
@@ -257,11 +249,7 @@ function V.mark(parent, size, props)
         local target = middle < 41 and layers.ml or middle > 59 and layers.mr or layers.v
         bar(target, point[1], point[2], nextPoint[1], nextPoint[2], 4.5, Color3.new(1, 1, 1), V.C.accent)
     end
-    local sp = layer("spark")
-    for _, rot in ipairs({ 0, 90 }) do
-        make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(84 * s, 18 * s), Size = UDim2.fromOffset(3 * s, 16 * s),
-            Rotation = rot, BackgroundColor3 = V.C.gold, BorderSizePixel = 0 }, sp)
-    end
+    layer("spark")
     return out
 end
 

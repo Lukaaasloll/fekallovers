@@ -372,8 +372,17 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 
 ## Astra update
 
-- Public branding and Lua globals now use Astra; the menu, intro, desktop UI and native release use the new star. `vesper.lua` delegates to `astra.lua`; old console names remain aliases. Persistent bridge/dump/main-account paths keep their old names so the desktop hub and executor still share existing data.
+- Public branding and Lua globals now use Astra; the menu, intro, desktop UI and native release use the new hollow ribbon star. `vesper.lua` delegates to `astra.lua`; old console names remain aliases. Persistent bridge/dump/main-account paths keep their old names so the desktop hub and executor still share existing data.
 - Config migrates each account's saved settings to Astra_acct_<name>.json once; existing Astra settings win. Legacy presets, dedicated Chrome profiles, startup entries and updater asset names remain compatible.
 - Added opt-in ordered farm activities and token priorities, current-player-speed tween segments, a bounded local console and an optional session/bag/FPS/ping tracker. Custom activity ordering does not replace Ant/Robo collection behavior.
 - Reference loader inspection stopped at an inaccessible astragum.com target; no reference code was executed. No competitor telemetry or new reporting endpoint was added.
 - The supplied feature list is audited in BSS_FEATURE_REVIEW.md. Sparkling-flower quests, anomaly/rune automation and full seasonal parity remain incomplete. Offline regression coverage does not establish current live-game compatibility.
+
+## Astra visual refresh: existing layout retained
+
+- Window/sidebar dimensions, tab order, card arrangement and control names remain unchanged. The update changes colors, decorative artwork, visual transitions and loading-screen presentation.
+- The supplied video was inspected in the browser. The observed Astra treatment is charcoal glass panels, a thin lavender border, a hollow four-point ribbon star and small white particles. This treatment replaces the earlier unshipped cosmic interpretation.
+- The logo was refined from the video reference using built-in image generation and is recreated artwork, not the original source asset. A single transparent PNG avoids seams; the layered intro API stays compatible. Desktop PNG, SVG wrapper and ICO use the same mark. Native GUI/tray fallbacks remain simple hollow outlines.
+- Native background stars replace the old texture sheet. Only six stars animate; hidden windows and Save CPU pause them, and GUI destruction releases them.
+- Loading reveals the star and Astra wordmark with descriptive module labels and a shimmering bar. Skip, failed-load Close, monotonic progress and successful-only 100% remain supported.
+- Cache is Astra_assets/astra4. Focused offline checks: tests/astra.luau and tests/intro.luau. Browser-rendered previews use sample values and are not captures of a live Roblox session.

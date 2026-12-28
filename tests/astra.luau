@@ -5,10 +5,10 @@ setfenv(build, setmetatable({
 }, {__index = getfenv()}))
 local V = build()
 local points=V.starPoints()
-assert(#points==10 and points[1][1]==50 and points[1][2]==10)
+assert(#points==8 and points[1][1]==50 and points[1][2]==10)
 for i,point in ipairs(points) do
     local radius=math.sqrt((point[1]-50)^2+(point[2]-52)^2)
-    assert(math.abs(radius-(i%2==1 and 42 or 18))<0.00001)
+    assert(math.abs(radius-(i%2==1 and 42 or 16))<0.00001)
 end
 local keys = {"Gathering", "Planters", "Items"}
 local anchors = {}
@@ -123,3 +123,30 @@ pages[2].Visible=true
 refresh(pages[1]); refresh(pages[2])
 assert(updates==11)
 print("Astra refresh passed: hidden pages and removed rows skipped")
+
+-- Background animation owns six tweens, pauses when hidden, and cleans up on reload.
+local skyWindow,skyGui=widget(),widget()
+local skyCfg={flags={}}
+local created,played,paused,released=0,0,0,0
+env.Instance={new=function() return widget() end}
+env.UDim2={new=args,fromScale=args,fromOffset=args}
+env.UDim={new=args}
+env.task={spawn=function() end}
+env.game={GetService=function() return {Create=function()
+    created+=1
+    return {Play=function() played+=1 end,Pause=function() paused+=1 end,Destroy=function() released+=1 end}
+end} end}
+local sky,syncSky=V.veil(skyWindow,skyGui,0.3,skyCfg)
+assert(created==6 and played==6)
+assert(V.window.X==896 and V.window.Y==570 and V.rail==183,"the skin preserves the menu footprint")
+skyWindow.Visible=false; skyWindow.VisibleChanged()
+assert(paused==6)
+skyWindow.Visible=true; skyWindow.VisibleChanged()
+assert(played==12)
+skyCfg.flags.savecpu=true; syncSky()
+assert(paused==12)
+skyCfg.flags.savecpu=false; syncSky()
+assert(played==18)
+sky.Parent=nil; sky.DestroyingChanged()
+assert(released==6 and not skyGui.EnabledChanged and not skyWindow.VisibleChanged)
+print("Astra sky passed: native twinkles, hidden/performance pause, cleanup and unchanged menu dimensions")

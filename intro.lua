@@ -1,4 +1,4 @@
--- intro.lua - Astra's star assembly over a softly lit violet backdrop.
+-- intro.lua - Astra-style hollow-star reveal over a charcoal particle backdrop.
 -- Progress is driven by the loader. Only a successful load reaches 100%.
 -- API: local I = Intro.new(); I.progress(p, text); I.finish(true) / I.finish(false, "why"); I.skip(); I.destroy()
 return function(req)
@@ -36,7 +36,7 @@ function Intro.new()
     local card = make("CanvasGroup", { Size = UDim2.fromOffset(width, height), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
         BackgroundColor3 = C.void, BorderSizePixel = 0, GroupTransparency = 1 }, gui)
     make("UICorner", { CornerRadius = UDim.new(0, 19) }, card)
-    make("UIStroke", { Color = V.hex("39384D"), Thickness = 1 }, card)
+    make("UIStroke", { Color = C.line, Thickness = 1 }, card)
     local fit = math.max(0.45, math.min(1, (screen.X - 24) / width, (screen.Y - 24) / height))
     local cardScale = make("UIScale", { Scale = fit * 0.96 }, card)
     tw(card, 0.35, { GroupTransparency = 0 }); tw(cardScale, 0.45, { Scale = fit })
@@ -44,51 +44,47 @@ function Intro.new()
     local stage = make("Frame", { Size = UDim2.fromOffset(1280, 720), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 5 }, card)
     make("UIScale", { Scale = height / 720 }, stage)
-    local MCX, MCY, MS = 640, 275, 160
-    -- A quiet orbit around the mark. The small gold satellite moves with a
-    -- native tween, independent of the loader's actual progress.
-    local orbit = make("Frame", { Size = UDim2.fromOffset(272, 272), AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(MCX, MCY), BackgroundTransparency = 1, Rotation = 32, ZIndex = 4 }, stage)
-    make("UICorner", { CornerRadius = UDim.new(1, 0) }, orbit)
-    make("UIStroke", { Color = C.lav, Transparency = 0.79, Thickness = 1 }, orbit)
-    local satellite = make("Frame", { Size = UDim2.fromOffset(7, 7), AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(1, 0.5), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, orbit)
-    make("UICorner", { CornerRadius = UDim.new(1, 0) }, satellite)
-    V.glow(satellite, C.gold, 0.32, { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromScale(0.5, 0.5) })
-    local spin = TweenService:Create(orbit, TweenInfo.new(12, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 392 })
-    spin:Play()
-    local halo = V.glow(stage, V.hex("7D4CFF"), 1, { Size = UDim2.fromOffset(MS * 2.6, MS * 2.6), Position = UDim2.fromOffset(MCX, MCY + 10), ZIndex = 5 })
+    local MCX, MCY, MS = 520, 300, 120
+    local halo = V.glow(stage, C.accent, 1, { Size = UDim2.fromOffset(MS * 2.6, MS * 2.6), Position = UDim2.fromOffset(MCX, MCY + 10), ZIndex = 5 })
     local mark = V.mark(stage, MS, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(MCX, MCY), ZIndex = 6 })
     for _, k in ipairs({ "ml", "mr", "v", "spark" }) do
         local p = mark[k]
         for _, d in ipairs({ p, table.unpack(p:GetDescendants()) }) do pcall(function() d.ZIndex = 6 end) end
     end
     mark.v.ZIndex = 7; mark.spark.ZIndex = 8
-    local sparkGlow = V.glow(stage, V.hex("FFCC78"), 1, { Size = UDim2.fromOffset(MS * 0.55, MS * 0.55), Position = UDim2.fromOffset(MCX + MS * 0.34, MCY - MS * 0.32), ZIndex = 7 })
-    local name = make("TextLabel", { Size = UDim2.fromOffset(400, 64), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(MCX, MCY + 161),
-        BackgroundTransparency = 1, Text = "Astra", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.BuilderSansBold, TextSize = 56,
-        TextTransparency = 1, ZIndex = 6 }, stage)
+    local markScale=make("UIScale",{Scale=0.84},mark.frame)
+    mark.frame.Rotation=-7
+    local name = make("TextLabel", { Size=UDim2.fromOffset(330,90),AnchorPoint=Vector2.new(0,0.5),
+        Position=UDim2.fromOffset(604,MCY),BackgroundTransparency=1,Text="Astra",TextColor3=C.text,
+        Font=Enum.Font.BuilderSansBold,TextSize=64,TextTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=6 },stage)
+    local logoLight=make("UIGradient",{Color=ColorSequence.new(C.lav,C.text),Offset=Vector2.new(-0.3,0)},mark.v)
+    local spin=TweenService:Create(logoLight,TweenInfo.new(3.2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+        {Offset=Vector2.new(0.3,0)})
+    spin:Play()
     -- progress: a narrow bar (centered under the wordmark) with the phase on the left, percent on the right
     local BW = 402
-    local prog = make("CanvasGroup", { Size = UDim2.fromOffset(BW, 40), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(MCX, 580),
+    local prog = make("CanvasGroup", { Size = UDim2.fromOffset(BW, 40), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 430),
         BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 6 }, stage)
     local track = make("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.83, BorderSizePixel = 0, ZIndex = 6 }, prog)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
     local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 7 }, track)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
-    make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, V.hex("845AF8")), ColorSequenceKeypoint.new(0.84, V.hex("D5C6FF")),
-        ColorSequenceKeypoint.new(1, V.hex("FFE4A8")) }) }, fill)
+    local fillGradient=make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, V.hex("8975C0")), ColorSequenceKeypoint.new(0.66, C.lav),
+        ColorSequenceKeypoint.new(1, C.text) }),Offset=Vector2.new(-0.2,0) }, fill)
+    local shine=TweenService:Create(fillGradient,TweenInfo.new(2.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+        {Offset=Vector2.new(0.2,0)})
+    shine:Play()
     local tip = make("Frame", { Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
-        BackgroundColor3 = V.hex("FFF1CF"), BorderSizePixel = 0, ZIndex = 8 }, fill)
+        BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 8 }, fill)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, tip)
     local phase = make("TextLabel", { Size = UDim2.new(1, -60, 0, 24), Position = UDim2.fromOffset(0, 14), BackgroundTransparency = 1, Text = "Starting Astra",
-        TextColor3 = V.hex("C3BFD8"), Font = Enum.Font.BuilderSansMedium, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+        TextColor3 = C.sub, Font = Enum.Font.BuilderSansMedium, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, prog)
     local pct = make("TextLabel", { Size = UDim2.new(0, 60, 0, 24), Position = UDim2.new(1, -60, 0, 14), BackgroundTransparency = 1, Text = "0%",
-        TextColor3 = V.hex("E1DBFF"), Font = Enum.Font.BuilderSansMedium, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 }, prog)
+        TextColor3 = C.text, Font = Enum.Font.BuilderSansMedium, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 }, prog)
     -- skip: leaves only a small status chip (the load itself always runs to the end)
     local skipBtn = make("TextButton", { Size = UDim2.fromOffset(100, 30), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -18),
-        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.955, Text = "Skip intro", TextColor3 = V.hex("C2B9DE"),
+        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.955, Text = "Skip intro", TextColor3 = C.sub,
         Font = Enum.Font.BuilderSansMedium, TextSize = 14, AutoButtonColor = false, ZIndex = 20 }, card)
     make("UICorner", { CornerRadius = UDim.new(0, 7) }, skipBtn)
     local closeBtn   -- shown only on an error
@@ -99,8 +95,7 @@ function Intro.new()
         if chip then chip.lbl.Text = phase.Text .. "   " .. pct.Text end
     end
 
-    -- assembly (times from the reference video): wings fly in at 110 ms, V drops at 390 ms, the name at 700 ms,
-    -- the star lights at 830 ms, complete at ~1.4 s. After that only the sky and the bar move.
+    -- The hollow star resolves first; its wordmark follows with a short, soft reveal.
     for _, k in ipairs({ "ml", "mr", "v", "spark" }) do
         if mark[k]:IsA("ImageLabel") then mark[k].ImageTransparency = 1 end
     end
@@ -108,32 +103,30 @@ function Intro.new()
         if layer:IsA("ImageLabel") then tw(layer, t, { ImageTransparency = 0 })
         else for _, d in ipairs(layer:GetDescendants()) do if d:IsA("Frame") then d.BackgroundTransparency = 1; tw(d, t, { BackgroundTransparency = 0 }) end end end
     end
-    mark.ml.Position = UDim2.new(0.5, -70, 0.5, 6); mark.mr.Position = UDim2.new(0.5, 70, 0.5, 6)
-    mark.v.Position = UDim2.new(0.5, 0, 0.5, -80)
-    mark.spark.Size = UDim2.fromScale(0.2, 0.2); mark.spark.Position = UDim2.new(0.5, 0, 0.5, -48)
+    mark.spark.Size = UDim2.fromScale(0.8, 0.8)
     if not mark.image then for _, k in ipairs({ "ml", "mr", "v", "spark" }) do for _, d in ipairs(mark[k]:GetDescendants()) do if d:IsA("Frame") then d.BackgroundTransparency = 1 end end end end
     local seq = {}
-    seq[#seq + 1] = task.delay(0.11, function()
+    seq[#seq + 1] = task.delay(0.08, function()
         if not self.alive then return end
         show(mark.ml, 0.45); show(mark.mr, 0.45)
-        tw(mark.ml, 0.5, { Position = UDim2.fromScale(0.5, 0.5) }); tw(mark.mr, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
-        fadeTo(halo, 1.2, 0.62)
+        tw(markScale,0.8,{Scale=1},Enum.EasingStyle.Sine)
+        tw(mark.frame,0.8,{Rotation=0},Enum.EasingStyle.Sine)
+        fadeTo(halo, 1.2, 0.7)
     end)
-    seq[#seq + 1] = task.delay(0.39, function()
+    seq[#seq + 1] = task.delay(0.2, function()
         if not self.alive then return end
-        show(mark.v, 0.4); tw(mark.v, 0.5, { Position = UDim2.fromScale(0.5, 0.5) })
+        show(mark.v, 0.45)
     end)
-    seq[#seq + 1] = task.delay(0.58, function() if self.alive then tw(prog, 0.45, { GroupTransparency = 0 }) end end)
-    seq[#seq + 1] = task.delay(0.7, function()
+    seq[#seq + 1] = task.delay(0.3, function() if self.alive then tw(prog, 0.45, { GroupTransparency = 0 }) end end)
+    seq[#seq + 1] = task.delay(0.32, function()
         if not self.alive then return end
-        name.Position = UDim2.fromOffset(MCX, MCY + 174)
-        tw(name, 0.45, { TextTransparency = 0, Position = UDim2.fromOffset(MCX, MCY + 161) })
+        name.Position = UDim2.fromOffset(604, MCY + 12)
+        tw(name, 0.45, { TextTransparency = 0, Position = UDim2.fromOffset(604, MCY) })
     end)
-    seq[#seq + 1] = task.delay(0.83, function()
+    seq[#seq + 1] = task.delay(0.46, function()
         if not self.alive then return end
         show(mark.spark, 0.3)
-        tw(mark.spark, 0.55, { Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Back)
-        fadeTo(sparkGlow, 0.4, 0.45)
+        tw(mark.spark, 0.65, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine)
     end)
 
     local shownP = 0
@@ -151,6 +144,7 @@ function Intro.new()
         if not self.alive then return end
         self.alive = false
         spin:Cancel()
+        shine:Cancel()
         for _, th in ipairs(seq) do pcall(task.cancel, th) end
         pcall(function() gui:Destroy() end)
     end
@@ -159,6 +153,7 @@ function Intro.new()
         if not self.alive or chip then return end
         -- only the picture goes: a small chip keeps showing the load until it's done
         spin:Cancel()
+        shine:Cancel()
         card.Visible = false
         local f = make("Frame", { Size = UDim2.fromOffset(260, 34), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24),
             BackgroundColor3 = C.nav, BorderSizePixel = 0 }, gui)

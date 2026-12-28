@@ -2,7 +2,7 @@
 
 ## Reference and scope
 
-The supplied feature list is the comparison target. The [showcase](https://www.youtube.com/watch?v=xpshycAMsJI) could not be inspected, so an exact visual match has not been established.
+The supplied feature list is the functional comparison target. The [showcase](https://www.youtube.com/watch?v=xpshycAMsJI&t=26s) was inspected in the browser for the visual refresh: charcoal/translucent panels, lavender borders, a hollow four-point ribbon star and small white particles. The existing menu layout is intentionally retained. The logo is recreated from the visible reference; the original logo source asset was not obtained.
 
 The supplied [ScriptBlox endpoint](https://scriptblox.com/raw/Bee-Swarm-Simulator-Astra-243406) returned only `loadstring(game:HttpGet("https://astragum.com/script.lua"))()`. Retrieving its target failed DNS resolution in this session. Neither loader was executed. This update adds original code to the existing repository; it does not integrate an uninspected remote script or add reporting to astragum.com.
 
@@ -14,7 +14,7 @@ The public [Atlas repository](https://github.com/Chris12089/atlasbss/tree/main/s
 
 | Requested area | Implementation and limits |
 | --- | --- |
-| Astra name and star logo | Updated menu, splash, notifications, desktop hub, native icon and release naming. Original star sprites, SVG and GUI fallback. Legacy files and console aliases retained for compatibility. |
+| Astra name and star logo | Updated menu, splash, notifications, desktop hub, native icon and release naming. Refined transparent ribbon-star sprite, SVG wrapper and GUI fallback. Legacy files and console aliases retained for compatibility. |
 | Field farming, patterns, Auto Dig, sprinklers, honey and balloon conversion | Existing `core.lua`, `patterns.lua`, `dig.lua`, `sprinklers.lua`, `balloon.lua`. Offline scenarios cover patterns, pickup, conversion interruption and sprinklers. Field progression and routes already exist. |
 | Custom farm activity order including duplicated tokens | Added `priorities.lua` and Auto Farm > Priorities. Opt-in, with cancellation checks between activities. Existing switches and field bounds still apply. Challenge modes retain their existing collection flow. |
 | Editable token priorities | Added ordered recognized-token selection. Original defaults remain when disabled. Catalog is the actual `tokens.lua` names, not an asserted 126-item catalog. |
@@ -39,7 +39,7 @@ The public [Atlas repository](https://github.com/Chris12089/atlasbss/tree/main/s
 
 Offline tests cover collision restoration, failed tweens, Stop/Resume, overlapping flights, respawn, current-speed travel, settings migration, ordered activities, cancellation, token scoring and console filtering. Existing gameplay regression scripts and desktop tests are also run for this update.
 
-Live game validation remains required for movement, GUI interaction on PC/phone, quests, bosses, planters and event mechanics. New sparkle/anomaly workflows need observed current-game object data and successful completion traces before they can be implemented reliably. Exact video appearance and complete feature parity remain unverified.
+Live game validation remains required for movement, GUI interaction on PC/phone, quests, bosses, planters and event mechanics. New sparkle/anomaly workflows need observed current-game object data and successful completion traces before they can be implemented reliably. Pixel-for-pixel video appearance and complete functional feature parity remain unverified.
 
 Run checks from the repository root with Luau CLI installed:
 

@@ -860,10 +860,10 @@ def make_tray(window, api=None):
         import math
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        points = [(32 + (27 if i % 2 == 0 else 12) * math.cos(-math.pi / 2 + i * math.pi / 5),
-                   33 + (27 if i % 2 == 0 else 12) * math.sin(-math.pi / 2 + i * math.pi / 5))
-                  for i in range(10)]
-        d.polygon(points, fill=(203, 182, 255))
+        points = [(32 + (27 if i % 2 == 0 else 10) * math.cos(-math.pi / 2 + i * math.pi / 4),
+                   33 + (27 if i % 2 == 0 else 10) * math.sin(-math.pi / 2 + i * math.pi / 4))
+                  for i in range(8)]
+        d.line(points + [points[0]], fill=(218, 207, 240), width=3, joint="curve")
 
     def quit_all(icon=None, item=None):
         try:

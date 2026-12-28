@@ -10,7 +10,9 @@ Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide 
 
 ### Astra update
 
-The menu, splash screen, desktop hub and release assets now use Astra and an original five-point star. Existing account settings, preset files, browser profiles and bridge data remain compatible. Older `Pollenix*` console names remain aliases for the new `Astra*` names.
+The menu, splash screen, desktop hub and release assets now use Astra and a hollow four-point ribbon star. Existing account settings, preset files, browser profiles and bridge data remain compatible. Older `Pollenix*` console names remain aliases for the new `Astra*` names.
+
+The Astra visual refresh preserves the existing 896 x 570 menu, 183-pixel sidebar, tab order, cards and controls. Its charcoal glass panels, thin lavender rim, hollow white/lilac ribbon star and subtle white particles follow the visual treatment observed in the supplied Astra showcase. The opening and selection transitions are cosmetic. Native background twinkles pause when hidden or when Save CPU is enabled. The loading screen reveals the star and Astra wordmark above a shimmering progress bar; its status labels describe the module being loaded, and only successful completion reaches 100%.
 
 - **Auto Farm > Priorities:** enable a custom activity order (including Duped Tokens), then select activities and use Add / Earlier / Later / Remove. Their individual Gathering switches still control whether they run. Missing activities follow the custom entries in their normal order. Ant Challenge and Robo Bear keep their existing collection behavior.
 - **Priority Tokens:** choose and order recognized tokens for nearby in-field detours. The menu shows the actual catalog size; it does not claim support for 126 tokens. With custom priorities disabled, the original rare-item priorities apply.
