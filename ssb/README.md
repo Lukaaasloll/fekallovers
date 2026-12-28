@@ -1,5 +1,7 @@
 # Astra Hub (SSB)
 
+The desktop Hub, mini window and fallback window use the same charcoal panels, lavender accents and star as the in-game Astra menu. Startup shows the star above a bright, gently pulsing Astra name. Skip hides the animation; controls wait for the first account-state response. Reduced-motion settings disable the animations, and hidden windows pause the splash canvas.
+
 ## Roblox accounts
 
 Open **Accounts → Add Account**, enter the Roblox username and choose **Save & sign in**.
@@ -20,10 +22,10 @@ stopped. Automatic rejoin requires the running bot, watchdog and a private serve
 
 ## Discord and monitoring
 
-`SSB.exe` = the bot with a window: Start / Stop, every Roblox account running Astra (online, honey, farm),
+`AstraHub.exe` = the bot with a window: Start / Stop, every Roblox account running Astra (online, honey, farm),
 per-account watchdog with its own Chrome profile + rejoin, settings and the log. Closing the window keeps it in the
 tray. Download: the `ssb-latest` release of this repo. Put `SSB.exe` next to `settings.txt` and `notify.json`
-(your old bot folder) - the token stays in `settings.txt` on your PC.
+(your old bot folder) - the token stays in `settings.txt` on your PC. The `VesperHub.exe` and `SSB.exe` release assets contain the same build for older updaters.
 
 Multi-account: every account running Astra writes `Pollenix_bridge/heartbeat[_<name>].json` and answers the
 bot's fixed commands (`status`, `farm`, `stats`) from `ssb_cmd_<name>.json` - no file bridge needed. In Discord:

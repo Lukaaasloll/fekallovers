@@ -5,25 +5,25 @@
 <title>Astra Hub mini</title>
 <style>
   *{box-sizing:border-box}
-  :root{color-scheme:dark;--lilac:#c0a6ff;--gold:#ffce7e;--mint:#78e1be;--red:#ff9ea9;--muted:#a19fb8}
-  html,body{margin:0;height:100%;background:#171724;color:#f6f5ff;overflow:hidden;font:12.5px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none}
-  body{border:1px solid #3a384e;border-radius:16px;display:flex;flex-direction:column}
+  /* astra styles */
+  html,body{margin:0;height:100%;background:#12131a;color:#f0eff7;overflow:hidden;font:12.5px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none}
+  body{border:1px solid #35333f;border-radius:16px;display:flex;flex-direction:column}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
   button:focus-visible{outline:2px solid var(--lilac);outline-offset:1px}
-  .head{height:46px;padding:0 8px 0 12px;border-bottom:1px solid #373447;display:flex;align-items:center;gap:6px;flex-shrink:0;cursor:move}
-  .head img.vm{width:23px;height:23px}
+  .head{height:46px;padding:0 8px 0 12px;border-bottom:1px solid #35333f;display:flex;align-items:center;gap:6px;flex-shrink:0;cursor:move}
+  .head .astra-mark{width:23px;height:23px}
   .word{font-weight:650;font-size:15px;letter-spacing:-.3px;white-space:nowrap;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif}.word span{color:var(--lilac);font-weight:550}
   .botw{display:flex;align-items:center;gap:5px;min-width:0;flex:1;justify-content:flex-end;margin-right:2px}
   .botw b{max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-  .botw .pic,.botw .bi{width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;background:#373158;display:grid;place-items:center;font-size:10px;font-weight:700}
+  .botw .pic,.botw .bi{width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;background:#302c3f;display:grid;place-items:center;font-size:10px;font-weight:700}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
   .ib{width:25px;height:25px;border-radius:7px;color:#b8b5cc}.ib:hover{background:#ffffff10;color:#fff}.ib svg{width:15px;height:15px}
   #list{flex:1;overflow:auto}
   .r{display:flex;width:100%;height:54px;padding:7px 13px;justify-content:flex-start;text-align:left;border-bottom:1px solid #ffffff0c;gap:9px;align-items:center}
   .r:hover{background:#ffffff07}
   .pt{position:relative;width:32px;height:32px;flex-shrink:0}
-  .pt img,.pt .i{width:100%;height:100%;border-radius:29%;object-fit:cover;background:linear-gradient(130deg,#b2a1ed,#604a92);display:grid;place-items:center;font-weight:700}
-  .pt .dot{position:absolute;right:-2px;bottom:-1px;width:10px;height:10px;border:2px solid #171724}
+  .pt img,.pt .i{width:100%;height:100%;border-radius:29%;object-fit:cover;background:linear-gradient(130deg,#b9aae8,#514762);display:grid;place-items:center;font-weight:700}
+  .pt .dot{position:absolute;right:-2px;bottom:-1px;width:10px;height:10px;border:2px solid #12131a}
   .nm{flex:1;min-width:0}.nm b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm small{font-size:11px;color:var(--muted);display:block}
   .h{color:var(--gold);font-weight:650;font-size:14px;font-variant-numeric:tabular-nums}
   .mint{color:var(--mint)}.red{color:var(--red)}.off{color:#83819b}
@@ -33,7 +33,7 @@
 </head>
 <body>
 <div class="head pywebview-drag-region">
-  <img class="vm" src="__VM_SVG__" alt=""><span class="word">Astra <span>Hub</span></span>
+  <span class="astra-mark" aria-hidden="true"></span><span class="word">Astra <span>Hub</span></span>
   <span class="botw" id="bot"></span>
   <button class="ib" id="open" title="Open Astra Hub" aria-label="Open Astra Hub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
   <button class="ib" id="close" title="Hide" aria-label="Hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>

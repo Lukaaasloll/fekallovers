@@ -25,6 +25,9 @@ class WatchdogTests(unittest.IsolatedAsyncioTestCase):
         self.restart = self.enterContext(patch.object(bot, "rejoin", AsyncMock()))
         self.single = self.enterContext(patch.object(bot, "rejoin_account", AsyncMock()))
         self.running = self.enterContext(patch.object(bot, "roblox_running", Mock(return_value=True)))
+        # These tests cover the heartbeat fallback, regardless of whether the
+        # machine running them has the optional native window reader installed.
+        self.enterContext(patch.object(bot, "READER", Mock(available=False)))
 
     def heartbeat(self, name, age=0, disconnected=False):
         filename = "heartbeat.json" if name == "main" else f"heartbeat_{name}.json"

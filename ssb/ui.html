@@ -5,7 +5,7 @@
 <title>Astra Hub</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--bg:#12121d;--card:#1b1b2a;--nav:#171722;--border:#303043;--muted:#a19fb8;--lilac:#c0a6ff;--gold:#ffce7e;--mint:#78e1be;--red:#ff9ea9;--text:#f6f5ff}
+/* astra styles */
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0;transition:.16s}
@@ -26,17 +26,17 @@ small,.muted{color:var(--muted);font-size:12.5px}small{display:block}
 .dot.mint{box-shadow:0 0 9px #67e5c357}
 .offline{color:#aaa7bb}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#3a3550;border-radius:9px;border:2px solid var(--bg)}
-.btn,.iconbtn,select,input{border-radius:9px;border:1px solid #3b394d;background:#252536;padding:8px 13px;font-size:13px;font-weight:550;min-height:35px}
+.btn,.iconbtn,select,input{border-radius:9px;border:1px solid #35333f;background:#20212a;padding:8px 13px;font-size:13px;font-weight:550;min-height:35px}
 .btn .ico{width:15px;height:15px}
-.btn:hover:not(:disabled),.iconbtn:hover{background:#323047}
-.primary{background:#bda4ff;color:#201734;border-color:transparent}.primary:hover:not(:disabled){background:#cfbaff}
-.soft{background:#32284a;border-color:#51416e;color:#d7c3ff}
+.btn:hover:not(:disabled),.iconbtn:hover{background:#2b2a35}
+.primary{background:#cdc1ec;color:#1a1623;border-color:transparent}.primary:hover:not(:disabled){background:#e2d9f5}
+.soft{background:#25232f;border-color:#494254;color:#d7c3ff}
 .danger{color:#ffb4bc;background:#451e30;border-color:#6a394a}
 .iconbtn{width:32px;height:32px;padding:0;border:0;min-height:30px;background:none;color:#b8b5cc}
 .textbtn{color:#c6abff;font-size:13px;font-weight:550;gap:5px}.textbtn:hover{text-decoration:underline}.textbtn .ico{width:15px;height:15px}
-.segment{padding:3px;display:inline-flex;align-items:center;gap:2px;border-radius:10px;background:#1a1928;border:1px solid #2c2b40}
+.segment{padding:3px;display:inline-flex;align-items:center;gap:2px;border-radius:10px;background:#12131a;border:1px solid #35333f}
 .segment button{color:#aeabc1;font-size:12.5px;font-weight:550;border-radius:7px;padding:5px 12px}
-.segment button:hover{background:#252334}.segment .on{background:#393050;color:#d9c8ff}
+.segment button:hover{background:#252334}.segment .on{background:#302c3f;color:#e2d9f5}
 .chip{padding:3px 8px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-size:12px;background:#2c293d;color:#bbb8d2;white-space:nowrap}
 .chip.yes{background:#1b3533;color:var(--mint)}.chip.bad{background:#3d1f2b;color:var(--red)}.chip .ico{width:14px;height:14px}
 .switch{width:34px;height:20px;border-radius:15px;background:#414156;padding:3px;flex-shrink:0;justify-content:flex-start;min-height:0}
@@ -44,25 +44,25 @@ small,.muted{color:var(--muted);font-size:12.5px}small{display:block}
 .switch[aria-checked=true]{background:#ab88f8}.switch[aria-checked=true]:after{transform:translateX(14px);background:#fff}
 /* window */
 #app{display:grid;grid-template-columns:202px minmax(0,1fr);height:100vh}
-aside{background:var(--nav);display:flex;flex-direction:column;gap:4px;padding:0 13px 15px;border-right:1px solid #29293b;overflow:auto;min-height:0}
+aside{background:var(--nav);display:flex;flex-direction:column;gap:4px;padding:0 13px 15px;border-right:1px solid #282731;overflow:auto;min-height:0}
 #brand{justify-content:flex-start;gap:9px;height:84px;flex-shrink:0;padding:0 6px;margin-bottom:5px}
-#brand img{width:36px;height:36px}
+#brand .astra-mark{width:36px;height:36px}
 .word{font-size:22px;letter-spacing:-.8px;white-space:nowrap}.word span{color:var(--lilac);font-weight:550}
 .nav{justify-content:flex-start;gap:12px;border-radius:10px;min-height:41px;padding:0 13px;color:#b3b0c7;font-weight:500;margin:1px 0}
 .nav:hover{background:#ffffff08}
-.nav.active{color:#dccdff;background:linear-gradient(100deg,#433462,#302843);box-shadow:inset 0 0 0 1px #976df638}
+.nav.active{color:#dccdff;background:linear-gradient(100deg,#302c3f,#24232e);box-shadow:inset 0 0 0 1px #b9aae826}
 .nav.active .ico{color:#c5a5ff}
 .count{margin-left:auto;font-size:12px;font-weight:600;min-width:20px;text-align:center;padding:1px 5px;color:#d1bfff;border-radius:6px;background:#524071}
 .update{margin:auto 0 0;padding:10px 12px;border:1px solid #6a5a2e;background:#2c2618;border-radius:11px}
 .update b{font-size:13px}.update .btn{min-height:28px;padding:4px 10px;margin-top:8px;width:100%}
-.bot{background:#20202f;border:1px solid #313145;border-radius:13px;padding:13px;margin:12px 0 0}
+.bot{background:#171820;border:1px solid #35333f;border-radius:13px;padding:13px;margin:12px 0 0}
 .bot.first{margin-top:auto}
 .bot b{font-size:15px}.bot small{font-size:12px;display:flex;gap:6px;align-items:center;margin-top:1px}
 .bot .btn{min-height:30px;flex:1;padding:6px;font-size:12px}.bot .btn .ico{width:13px;height:13px}
 .bot .row+.row{margin-top:13px;gap:7px}
-.pic{border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #ffffff18;background:#373158}
+.pic{border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #ffffff18;background:#302c3f}
 .boticon{display:block;width:40px;height:40px;flex-shrink:0}
-.botinit{width:40px;height:40px;border-radius:50%;background:#373158;color:#d6c8ff;display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.botinit{width:40px;height:40px;border-radius:50%;background:#302c3f;color:#d6c8ff;display:grid;place-items:center;font-weight:700;flex-shrink:0}
 .info{min-width:0}.info b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 main{min-width:0;display:flex;flex-direction:column;padding:0 25px 20px;min-height:0}
 header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
@@ -70,22 +70,25 @@ header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
 .stack{display:grid;gap:16px;padding-bottom:4px}
 /* hero banner */
 .hero{height:162px;position:relative;display:flex;justify-content:center;flex-direction:column;align-items:flex-start;border-radius:16px;overflow:hidden;padding:0 25px;
-  background:#211e39 var(--sky) right center/cover no-repeat;box-shadow:inset 0 0 0 1px #aaa1ff29}
+  background:radial-gradient(ellipse at 98% 0%,#b9aae81a,transparent 55%),linear-gradient(115deg,#171820,#101116);box-shadow:inset 0 0 0 1px #b9aae826}
+.hero:before{content:"";position:absolute;right:26px;top:18px;width:126px;height:126px;background:var(--astra-mark) center/contain no-repeat;opacity:.1;pointer-events:none}
+.hero:after{content:"";position:absolute;right:65px;top:24px;width:2px;height:2px;border-radius:50%;background:#fff8;box-shadow:-35px 48px #fff5,-130px 12px #fff4,-200px 75px #fff5,22px 95px #fff3,-76px 106px #fff4,-240px 26px #fff3;pointer-events:none}
+.hero>*{position:relative;z-index:1}
 .hero .overline{font-weight:600;color:#ded6f5;gap:8px;font-size:13px}
 .hero .balance{font-size:39px;letter-spacing:-1.3px;line-height:1.2;margin:5px 0 13px;color:var(--gold);font-weight:650}
 .hero .details{font-size:13px;color:#e5e0f7;gap:13px;font-weight:500}.details .row{gap:7px}.details .ico{width:16px;height:16px}.details>i{height:13px;width:1px;background:#ffffff30}
 .filters{min-height:36px}
-.search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid #323144;background:#1b1b29;border-radius:9px;color:#9b98b3;height:36px;max-width:190px}
+.search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid #35333f;background:#171820;border-radius:9px;color:#9b98b3;height:36px;max-width:190px}
 .search input{padding:0;border:none;background:none;width:100%;min-height:0;font-weight:400}.search input:focus{outline:none}.search:focus-within{border-color:var(--lilac)}.search .ico{width:15px}
 /* cards */
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
 .card,.panel{background:var(--card);border-radius:15px;border:1px solid var(--border);min-width:0}
 .card{cursor:pointer;position:relative;transition:.18s;padding:17px;overflow:hidden;isolation:isolate}
-.card:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 180px 100px at 14% 0%,#8a6cf0,transparent);opacity:.12;z-index:-1}
+.card:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 180px 100px at 14% 0%,#b9aae8,transparent);opacity:.12;z-index:-1}
 .card:hover{border-color:#68558e;box-shadow:0 6px 18px #09091566}
 .card.disc{border-color:#6a394a}.card.on{border-color:#2f5a4a}
 .portrait{position:relative;display:inline-block;flex-shrink:0;width:52px;height:52px}
-.portrait img,.portrait .init{width:100%;height:100%;object-fit:cover;border-radius:29%;background:linear-gradient(130deg,#b2a1ed,#604a92);border:1px solid #ffffff27}
+.portrait img,.portrait .init{width:100%;height:100%;object-fit:cover;border-radius:29%;background:linear-gradient(130deg,#b9aae8,#514762);border:1px solid #ffffff27}
 .portrait .init{display:grid;place-items:center;font-weight:700;font-size:18px;color:#f0eaff}
 .portrait .dot{position:absolute;right:-2px;bottom:-1px;width:14px;height:14px;border:3px solid #222130}
 .card .top{gap:12px}.card .top .iconbtn{margin-right:-7px;align-self:flex-start}
@@ -103,9 +106,9 @@ header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
 .event b{font-weight:600;color:#e7e5f4}
 .empty{padding:28px 18px;text-align:center;grid-column:1/-1;color:var(--muted)}.empty h2{color:#efecfa;margin:0 0 9px}
 /* account page */
-.identity{position:relative;overflow:hidden;background:linear-gradient(105deg,#27213ef2,#30264bdd),var(--sky) right center/cover no-repeat;padding:19px 22px;gap:15px;border-radius:15px}
+.identity{position:relative;overflow:hidden;background:linear-gradient(105deg,#171820,#22202d);padding:19px 22px;gap:15px;border-radius:15px}
 .identity .portrait{width:65px;height:65px}.identity h2{font-size:22px;letter-spacing:-.6px}.identity .state{font-size:13px}
-.identity .btn{background:#251f3d}.identity .primary{background:#ccbbff;color:#201734}
+.identity .btn{background:#251f3d}.identity .primary{background:#ccbbff;color:#1a1623}
 .tabs{gap:22px;display:flex;align-items:center;border-bottom:1px solid var(--border);overflow:auto}
 .tabs button{color:#aeabc5;font-weight:550;font-size:14px;min-height:38px;padding:0 2px 10px;border-bottom:2px solid transparent;white-space:nowrap;border-radius:0}
 .tabs button.active{border-color:var(--lilac);color:#cab5ff}
@@ -117,7 +120,7 @@ header{flex-shrink:0;height:75px}header .btn{min-height:34px;padding:6px 12px}
 .numbers b{font-size:23px;letter-spacing:-.55px}
 button.panel:hover{border-color:var(--lilac)}button.panel{display:block}
 button.panel .row:after{content:"\2197";color:var(--lilac);margin-left:auto}
-.line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;min-height:50px;border-top:1px solid #303043;font-size:13px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;min-height:50px;border-top:1px solid #35333f;font-size:13px}
 .line:first-of-type{border-top:0}
 .line .row{gap:9px;color:#c4c0d7}.line .ico{width:16px;height:16px}
 .line b{font-size:14px}.line small{margin-top:3px}
@@ -129,15 +132,15 @@ button.panel .row:after{content:"\2197";color:var(--lilac);margin-left:auto}
 .chart{width:100%;display:block;height:220px;overflow:visible}
 .chart text{font:12px "Segoe UI";fill:#a19bb6}
 .plot{position:relative}
-.plot .tip{position:absolute;top:2%;font-size:12px;border:1px solid #504761;background:#262338;color:#ffe1a3;padding:6px 9px;border-radius:8px;pointer-events:none;transform:translateX(-50%);white-space:nowrap}
+.plot .tip{position:absolute;top:2%;font-size:12px;border:1px solid #504761;background:#20212a;color:#ffe1a3;padding:6px 9px;border-radius:8px;pointer-events:none;transform:translateX(-50%);white-space:nowrap}
 .bars{height:10px;display:flex;gap:3px;overflow:hidden;border-radius:4px;margin:16px 0 12px;background:#26253a}
 .legend{gap:10px 20px;font-size:12px;color:#bdb9cf;display:flex;flex-wrap:wrap}.legend span{display:inline-flex;align-items:center;gap:6px}.legend b{color:#f4f2ff;font-weight:550}
-pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;padding:14px 16px;margin:0;min-height:300px;max-height:100%;overflow:auto;
+pre.log{background:#0c0d12;border:1px solid var(--border);border-radius:13px;padding:14px 16px;margin:0;min-height:300px;max-height:100%;overflow:auto;
   font:12px/1.55 "Cascadia Mono",Consolas,monospace;color:#c3c0d6;white-space:pre-wrap;user-select:text}
 /* dialogs, menus, notice */
 .veil{position:fixed;inset:0;background:#05040ccc;display:none;align-items:center;justify-content:center;z-index:30;backdrop-filter:blur(4px)}
 .veil.on{display:flex}
-.dialog{background:#1c1c2b;color:#f4f3ff;border-radius:17px;border:1px solid #47425d;padding:22px;width:min(430px,90vw);box-shadow:0 40px 90px #0009}
+.dialog{background:#171820;color:#f4f3ff;border-radius:17px;border:1px solid #47425d;padding:22px;width:min(430px,90vw);box-shadow:0 40px 90px #0009}
 .dialog p{color:#c5c1d9;line-height:1.6;margin-top:8px}.dialog .foot{margin-top:20px;justify-content:flex-end}
 .dialog{max-height:90vh;overflow:auto}
 .dialog:has(.launcher){width:min(490px,92vw)}
@@ -155,41 +158,12 @@ pre.log{background:#101019;border:1px solid var(--border);border-radius:13px;pad
 .launcher .foot .btn{min-width:90px}
 .launcher .foot .grow{min-width:0}
 .launcher .formError:empty{display:none}
-.menu{position:fixed;z-index:25;background:#1f1e2f;border:1px solid #47425d;border-radius:12px;padding:6px;min-width:210px;box-shadow:0 20px 50px #000a}
+.menu{position:fixed;z-index:25;background:#171820;border:1px solid #47425d;border-radius:12px;padding:6px;min-width:210px;box-shadow:0 20px 50px #000a}
 .option{display:flex;width:100%;justify-content:flex-start;min-height:38px;padding:8px 10px;border-radius:8px;font-size:13px;color:#dcd8ee}
 .option:hover{background:#ffffff0a}.option .ico{width:16px;height:16px}.option.danger{background:none;border:0;color:#ffb4bc}
-.notice{position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);z-index:40;padding:12px 18px;border-radius:11px;background:#362f50;box-shadow:0 12px 45px #0009;
+.notice{position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);z-index:40;padding:12px 18px;border-radius:11px;background:#25232f;box-shadow:0 12px 45px #0009;
   border:1px solid #75619d;font-size:13px;pointer-events:none;text-align:center;max-width:70vw}
 .notice.bad{background:#4a2430;border-color:#8a4558}
-/* intro (shooting stars, real progress) */
-#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;overflow:hidden;transition:opacity .45s,visibility .45s;
-  background:radial-gradient(ellipse at 12% 90%,#27154b66,transparent 37%),radial-gradient(ellipse at 96% 0%,#1a245b55,transparent 37%),radial-gradient(ellipse at 50% 46%,#271948 0%,#130e28 21%,#060613 48%,#010107 90%)}
-#intro.gone{opacity:0;visibility:hidden}
-#intro canvas{position:absolute;inset:0;width:100%;height:100%}
-#intro .inner{position:relative;display:flex;flex-direction:column;align-items:center;margin-top:-4vh}
-#imark{width:150px;height:150px;filter:drop-shadow(0 14px 32px #7d4cff55)}
-#imark svg{width:100%;height:100%;overflow:visible}
-#imark .ml,#imark .mr,#imark .v,#imark .spark{transform-box:fill-box;transform-origin:center;opacity:0}
-#intro.play #imark .ml{animation:ml .69s cubic-bezier(.2,.8,.3,1) .11s forwards}
-#intro.play #imark .mr{animation:mr .69s cubic-bezier(.2,.8,.3,1) .11s forwards}
-#intro.play #imark .v{animation:vv .65s cubic-bezier(.2,.8,.3,1) .39s forwards}
-#intro.play #imark .spark{animation:sp .54s cubic-bezier(.3,1.6,.5,1) .83s forwards}
-@keyframes ml{from{opacity:0;transform:translate(-38%,35%)}to{opacity:1;transform:none}}
-@keyframes mr{from{opacity:0;transform:translate(38%,35%)}to{opacity:1;transform:none}}
-@keyframes vv{from{opacity:0;transform:translateY(-52%)}to{opacity:1;transform:none}}
-@keyframes sp{from{opacity:0;transform:scale(.2) rotate(90deg)}to{opacity:1;transform:none}}
-#iname{font:700 54px/1.1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-2px;margin-top:4px;opacity:0}
-#iname span{color:var(--lilac);font-weight:550}
-#intro.play #iname{animation:nm .5s ease-out .7s forwards}
-@keyframes nm{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-#iprogress{width:300px;position:absolute;bottom:9vh;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .45s}
-#intro.play #iprogress{opacity:1;transition-delay:.58s}
-#itrack{height:3px;border-radius:20px;background:#ffffff2b}
-#ifill{height:100%;width:0;background:linear-gradient(90deg,#845af8,#d5c6ff 84%,#ffe4a8);border-radius:20px;position:relative;transition:width .5s ease}
-#ifill:after{content:'';position:absolute;width:6px;height:6px;right:-2px;top:50%;border-radius:50%;transform:translateY(-50%);background:#fff1cf;box-shadow:0 0 9px 3px #ffcc78aa}
-#ilabel{margin-top:13px;display:flex;align-items:center;justify-content:space-between;color:#c3bfd8;font-size:13.5px;gap:12px}
-#icount{color:#e1dbff;font-variant-numeric:tabular-nums}
-#skip{position:absolute;right:22px;bottom:18px;color:#c2b9de;font-size:12px;background:#ffffff0b;padding:7px 14px;border-radius:7px}
 /* responsive */
 @media(max-width:1090px){#app{grid-template-columns:184px minmax(0,1fr)}main{padding:0 18px 16px}.card{padding:13px}.grid{gap:10px}.card .portrait{width:44px;height:44px}.card h2{font-size:15px}.controls button{padding:7px 4px}.word{font-size:20px}.hero{height:148px}.nav{padding:0 10px}.stack{gap:14px}}
 @media(max-width:970px){#app{grid-template-columns:68px minmax(0,1fr)}aside{padding:0 9px 14px}aside .word,.nav span,.nav .count,.bot .btn span,.update{display:none}
@@ -235,19 +209,19 @@ code.cmd{display:block;background:#0c0f0d;border:1px solid var(--border);border-
 </style>
 </head>
 <body>
-<div id="intro">
+<div id="intro" role="status" aria-label="Loading Astra Hub">
   <canvas id="sky"></canvas>
   <div class="inner">
-    <div id="imark"><svg viewBox="0 0 100 100" aria-hidden="true"><image class="v" width="100" height="100" href="__VM_SVG__"/></svg></div>
-    <div id="iname">Astra <span>Hub</span></div>
+    <span id="imark" class="astra-mark" role="img" aria-label="Astra star"></span>
+    <div id="iname">Astra</div><div class="caption">Hub</div>
   </div>
   <div id="iprogress"><div id="itrack"><div id="ifill"></div></div><div id="ilabel"><span id="itext">Starting Astra Hub…</span><span id="icount">0%</span></div></div>
   <button id="skip">Skip intro</button>
 </div>
 
-<div id="app">
+<div id="app" inert aria-busy="true">
   <aside>
-    <div id="brand" class="row"><img src="__VM_SVG__" alt=""><span class="word">Astra <span>Hub</span></span></div>
+    <div id="brand" class="row"><span class="astra-mark" aria-hidden="true"></span><span class="word">Astra <span>Hub</span></span></div>
     <button class="nav active" data-page="accounts" title="Accounts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 4a4 4 0 0 1 0 7m2 4a5 5 0 0 1 4 5"/></svg><span>Accounts</span><em class="count" id="navCount" style="font-style:normal">0</em></button>
     <button class="nav" data-page="watchdog" title="Watchdog"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5c0 5 3 8 9 11 6-3 9-6 9-11V6Z M8.7 12l2 2 4.5-4.5"/></svg><span>Watchdog</span></button>
     <button class="nav" data-page="settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
@@ -270,8 +244,6 @@ code.cmd{display:block;background:#0c0f0d;border:1px solid var(--border);border-
 "use strict";
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const SKY = "__SKY_SVG__";
-if (SKY) document.documentElement.style.setProperty("--sky", `url("${SKY}")`);
 const P = {
   drop:"M12 2.7 6.3 9.4a7 7 0 1 0 11.4 0Z", trend:"M3 17l6-6 4 4 8-8M15 7h6v6", bees:"M8 3.5 11.5 5.5v4L8 11.5 4.5 9.5v-4ZM16 3.5l3.5 2v4l-3.5 2-3.5-2v-4ZM12 10.5l3.5 2v4l-3.5 2-3.5-2v-4Z",
   leaf:"M5 19c0-9 6-14 15-15-1 9-6 15-15 15ZM5 19l8-8", shield:"M12 2 3 6v5c0 5 3 8 9 11 6-3 9-6 9-11V6Z", check:"M5 12l5 5L20 7",
@@ -1041,79 +1013,8 @@ async function detailLoop() {
   setTimeout(detailLoop, 10000);
 }
 
-/* ---------------- intro: shooting stars on a canvas, progress from the real start-up */
-const intro = (() => {
-  const el = $("#intro"), cv = $("#sky"), g = cv.getContext("2d");
-  let W = 0, H = 0, raf = 0, t0 = performance.now(), done = false, shownAt = 0, p = 0;
-  const specks = [], meteors = [];
-  function size() { const d = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); }
-  function seed() {
-    specks.length = 0;
-    for (let i = 0; i < 170; i++) {
-      const glow = Math.random() < .08;
-      specks.push({ x: Math.random(), y: Math.random(), r: glow ? 1.6 + Math.random() : .5 + Math.random() * 1.1, glow, gold: Math.random() < .28, ph: Math.random() * 7, sp: .4 + Math.random() * .9 });
-    }
-  }
-  function launch(t) {
-    const gold = meteors.filter(m => m.gold).length < 1 && Math.random() < .55;
-    for (let k = 0; k < 8; k++) {
-      const x = W * (.25 + Math.random() * .85), y = H * (-.05 + Math.random() * .55), len = 360 + Math.random() * 200;
-      const ex = x - Math.cos(.75) * len, ey = y + Math.sin(.75) * len;
-      // keep them off the name and the progress text
-      const cx = W / 2, cy = H * .56;
-      let hit = false; for (let s = 0; s <= 10; s++) { const px = x + (ex - x) * s / 10, py = y + (ey - y) * s / 10; if (Math.abs(px - cx) < 220 && py > cy - 10 && py < H * .95) hit = true; }
-      if (!hit) { meteors.push({ x, y, ex, ey, t, life: 1300 + Math.random() * 400, gold }); return; }
-    }
-  }
-  let next = 0;
-  function frame(now) {
-    const t = now - t0;
-    g.clearRect(0, 0, W, H);
-    for (const s of specks) {
-      const a = .45 + .55 * (0.5 + 0.5 * Math.sin(t / (330 + s.sp * 400) + s.ph));
-      const x = s.x * W, y = s.y * H;
-      if (s.glow) { const gr = g.createRadialGradient(x, y, 0, x, y, s.r * 7); gr.addColorStop(0, s.gold ? "rgba(255,220,140,.55)" : "rgba(179,155,255,.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.globalAlpha = a; g.fillRect(x - s.r * 7, y - s.r * 7, s.r * 14, s.r * 14); }
-      g.globalAlpha = a; g.fillStyle = s.glow ? "#fffafa" : (s.gold ? "#ffc168" : "#b4a1ff");
-      g.beginPath(); g.arc(x, y, s.r, 0, 7); g.fill();
-    }
-    g.globalAlpha = 1;
-    if (t > next) { if (meteors.length < (Math.random() < .25 ? 3 : 2)) launch(t); next = t + 450 + Math.random() * 400; }
-    for (let i = meteors.length - 1; i >= 0; i--) {
-      const m = meteors[i], f = (t - m.t) / m.life;
-      if (f >= 1) { meteors.splice(i, 1); continue; }
-      const hx = m.x + (m.ex - m.x) * f, hy = m.y + (m.ey - m.y) * f, op = Math.min(1, f * 4, (1 - f) * 3.3);
-      const tl = 150, dx = (m.x - m.ex), dy = (m.y - m.ey), d = Math.hypot(dx, dy), tx = hx + dx / d * tl, ty = hy + dy / d * tl;
-      const gr = g.createLinearGradient(hx, hy, tx, ty);
-      gr.addColorStop(0, `rgba(255,255,255,${op})`); gr.addColorStop(.25, m.gold ? `rgba(255,220,140,${op * .85})` : `rgba(197,175,255,${op * .85})`); gr.addColorStop(1, "rgba(130,90,255,0)");
-      g.strokeStyle = gr; g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.moveTo(hx, hy); g.lineTo(tx, ty); g.stroke();
-      const hg = g.createRadialGradient(hx, hy, 0, hx, hy, 14); hg.addColorStop(0, `rgba(255,255,255,${op})`); hg.addColorStop(.3, m.gold ? `rgba(255,210,120,${op * .6})` : `rgba(180,150,255,${op * .6})`); hg.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = hg; g.fillRect(hx - 14, hy - 14, 28, 28);
-    }
-    if (!done) raf = requestAnimationFrame(frame);
-  }
-  function set(v, text) { p = Math.max(p, v); $("#ifill").style.width = (p * 100) + "%"; $("#icount").textContent = Math.round(p * 100) + "%"; if (text) $("#itext").textContent = text; }
-  function finish(ready) {
-    if (done) return;
-    if (ready) set(1, "Ready");
-    setTimeout(() => { done = true; el.classList.add("gone"); cancelAnimationFrame(raf); setTimeout(() => el.remove(), 500); }, ready ? 380 : 0);
-  }
-  size(); seed(); addEventListener("resize", size);
-  requestAnimationFrame(() => { el.classList.add("play"); shownAt = performance.now(); raf = requestAnimationFrame(frame); });
-  set(.12, "Starting Astra Hub\u2026");
-  $("#skip").onclick = () => finish(false);         // skips the picture only - the app keeps starting
-  return {
-    pageReady() { set(.3, "Reading accounts\u2026"); },
-    step(s) {
-      if (done) return;
-      const waited = performance.now() - shownAt;
-      if (!s.hasToken) { set(1, "Ready"); finish(true); go("settings"); return; }
-      if (S.accounts) set(.55, "Reading accounts\u2026");
-      if (s.bot === "connecting") set(.78, "Connecting to Discord\u2026");
-      if (s.bot === "online") { finish(true); return; }
-      if ((s.bot === "stopped" && waited > 3500) || waited > 14000) { $("#itext").textContent = s.bot === "stopped" ? "Bot stopped \u2014 opening anyway" : "Discord is slow \u2014 opening anyway"; finish(false); }
-    }
-  };
-})();
+/* intro scripts */
+const intro = AstraIntro.create({openSettings: () => go("settings")});
 
 window.addEventListener("pywebviewready", () => {
   api = window.pywebview.api;

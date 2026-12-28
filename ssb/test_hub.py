@@ -202,6 +202,15 @@ class AvatarTests(unittest.TestCase):
 
 
 class StateTests(unittest.TestCase):
+    def test_native_pages_embed_one_star_and_fit_webview_limit(self):
+        for name in ("ui.html", "mini.html"):
+            with self.subTest(page=name):
+                page = ssb_app.with_art((ssb_app.RES_DIR / name).read_text(encoding="utf-8"))
+                self.assertEqual(page.count("data:image/png;base64,"), 1)
+                self.assertLess(len(page.encode("utf-8")), 2 * 1024 * 1024)
+                for token in ("__VM_SVG__", "/* astra styles */", "/* intro scripts */"):
+                    self.assertNotIn(token, page)
+
     def setUp(self):
         self.bridge = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(ssb, "POLLENIX_BRIDGE", self.bridge))

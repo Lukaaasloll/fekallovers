@@ -30,12 +30,17 @@ jobs:
           --hidden-import statmonitor --hidden-import robloxwatch --hidden-import cleanlaunch --hidden-import tdsstats --hidden-import psutil --hidden-import bot --hidden-import ssb_tk
           --collect-all webview --add-data "ui.html;." --add-data "mini.html;." --add-data "build_id.txt;."
           --add-data "dashboard.css;." --add-data "dashboard.js;."
+          --add-data "astra.css;." --add-data "intro.js;." --add-data "astra.ico;."
           --add-data "astra_sky.svg;." --add-data "astra_mark.svg;." --add-data "AstraMacro.png;."
           --icon astra.ico
           ssb_app.py
       - name: Smoke test (imports)
         working-directory: ssb
         run: python -c "import bot, statmonitor; print('ok', len(bot.accounts()))"
+      - name: Test desktop startup and backend
+        run: |
+          node ssb/test_intro.js
+          python -m unittest discover -s ssb
       - uses: actions/upload-artifact@v4
         with:
           name: AstraHub

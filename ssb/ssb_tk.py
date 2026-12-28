@@ -47,6 +47,7 @@ sys.stderr = _Tee(sys.stderr)
 import bot as ssb  # noqa: E402  (after the log redirect: its import prints)
 
 APP_DIR = ssb.HERE
+RES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 SETTINGS = APP_DIR / "settings.txt"
 CHROME_DATA = Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data"))
 
@@ -149,17 +150,37 @@ class App(tk.Tk):
         self.geometry("1040x720")
         self.minsize(720, 440)
         try:
-            self.iconbitmap(default=str(Path(getattr(sys, "_MEIPASS", APP_DIR)) / "ssb.ico"))
+            self.iconbitmap(default=str(RES_DIR / "astra.ico"))
         except Exception:
             pass
         style = ttk.Style(self)
         try:
-            style.theme_use("vista")
+            style.theme_use("clam")
         except Exception:
             pass
+        self.configure(background="#0c0d12")
+        style.configure(".", background="#171820", foreground="#f0eff7", font=("Segoe UI", 10))
+        style.configure("TFrame", background="#0c0d12")
+        style.configure("TLabel", background="#0c0d12")
+        style.configure("TButton", padding=(10, 7), background="#25232f", bordercolor="#35333f")
+        style.map("TButton", background=[("active", "#302c3f")])
+        style.configure("TEntry", fieldbackground="#171820", insertcolor="#f0eff7")
+        style.configure("TNotebook", background="#0c0d12", borderwidth=0)
+        style.configure("TNotebook.Tab", padding=(15, 8), background="#171820")
+        style.map("TNotebook.Tab", background=[("selected", "#302c3f")], foreground=[("selected", "#e2d9f5")])
+        style.configure("Treeview", background="#171820", fieldbackground="#171820", foreground="#f0eff7", rowheight=31)
+        style.configure("Treeview.Heading", background="#20212a", foreground="#cdc1ec", padding=7)
+        style.map("Treeview", background=[("selected", "#302c3f")], foreground=[("selected", "#f0eff7")])
 
         top = ttk.Frame(self, padding=8)
         top.pack(fill="x")
+        try:
+            from PIL import Image, ImageTk
+            self.brand_image = ImageTk.PhotoImage(Image.open(RES_DIR / "AstraMacro.png").convert("RGBA").resize((38, 38)))
+        except Exception:
+            self.brand_image = None
+        ttk.Label(top, text="Astra Hub", image=self.brand_image or "", compound="left", padding=(0, 0, 20, 0),
+                  font=("Segoe UI", 16, "bold")).pack(side="left")
         self.lbl = ttk.Label(top, text="Bot: stopped", font=("Segoe UI", 11, "bold"))
         self.lbl.pack(side="left")
         ttk.Button(top, text="Restart", command=restart_app).pack(side="right", padx=3)
@@ -196,7 +217,7 @@ class App(tk.Tk):
                           ("Farm OFF", lambda: self.acc_farm(False)), ("Rejoin", self.acc_rejoin),
                           ("Account settings...", self.acc_edit), ("Rejoin ALL (restart Roblox)", self.rejoin_all)):
             ttk.Button(b, text=text, command=cmd).pack(side="left", padx=3)
-        ttk.Label(f, foreground="#666", text=(
+        ttk.Label(f, foreground="#a09caa", text=(
             "Accounts appear here once Astra runs in them. Each account can have the Chrome profile that is signed "
             "in to it on roblox.com: the watchdog then rejoins just that account, the other Roblox windows keep running."),
             wraplength=820).pack(fill="x", pady=(6, 0))
@@ -319,7 +340,7 @@ class App(tk.Tk):
         ttk.Button(bar, text="Save PNG...", command=self.sm_save).pack(side="left", padx=6)
         self.sm_auto = tk.BooleanVar(value=True)
         ttk.Checkbutton(bar, text="Auto refresh (1 min)", variable=self.sm_auto).pack(side="left", padx=6)
-        self.sm_info = ttk.Label(bar, foreground="#666")
+        self.sm_info = ttk.Label(bar, foreground="#a09caa")
         self.sm_info.pack(side="right")
         self.sm_canvas = tk.Label(f, background="#1e1f22")
         self.sm_canvas.pack(fill="both", expand=True, pady=(6, 0))
@@ -398,7 +419,7 @@ class App(tk.Tk):
         self.own = tk.StringVar(value=str(ssb.OWNER_ID or ""))
         ttk.Label(f, text="Bot token:").grid(row=r, column=0, sticky="w")
         ttk.Entry(f, textvariable=self.tok, width=50, show="•").grid(row=r, column=1, sticky="w")
-        ttk.Label(f, text="(set)" if ssb.TOKEN else "(missing)", foreground="#666").grid(row=r, column=2, sticky="w"); r += 1
+        ttk.Label(f, text="(set)" if ssb.TOKEN else "(missing)", foreground="#a09caa").grid(row=r, column=2, sticky="w"); r += 1
         ttk.Label(f, text="Your Discord user id:").grid(row=r, column=0, sticky="w")
         ttk.Entry(f, textvariable=self.own, width=50).grid(row=r, column=1, sticky="w"); r += 1
         ttk.Label(f, text="Watchdog", font=("Segoe UI", 10, "bold")).grid(row=r, column=0, sticky="w", pady=(12, 0)); r += 1
@@ -471,7 +492,7 @@ class App(tk.Tk):
     def tick(self):
         st = RUN.status
         self.lbl.configure(text=f"Bot: {st}" + (f"  ·  {ssb.bot.user}" if st == "online" and ssb.bot.user else ""),
-                           foreground={"online": "#1a7f37", "stopped": "#b42318"}.get(st, "#9a6700"))
+                           foreground={"online": "#8de7d0", "stopped": "#f0a2b0"}.get(st, "#f3cc8f"))
         chunks = []
         while not LOG_Q.empty():
             chunks.append(LOG_Q.get_nowait())
@@ -490,17 +511,19 @@ class App(tk.Tk):
             import pystray
             from PIL import Image, ImageDraw
         except Exception:
-            if messagebox.askyesno("Astra Hub", "Quit SSB? (the bot goes offline)"):
+            if messagebox.askyesno("Astra Hub", "Quit Astra Hub? (the bot goes offline)"):
                 self.quit_app()
             return
         if self.tray is None:
             img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            d = ImageDraw.Draw(img)
-            d.ellipse((4, 4, 60, 60), fill=(88, 101, 242))
-            d.text((20, 22), "SSB", fill="white")
+            try:
+                img = Image.open(RES_DIR / "AstraMacro.png").convert("RGBA").resize((64, 64))
+            except Exception:
+                d = ImageDraw.Draw(img)
+                d.polygon([(32,4),(40,24),(60,32),(40,40),(32,60),(24,40),(4,32),(24,24)], fill="#cdc1ec")
             menu = pystray.Menu(pystray.MenuItem("Open", lambda: self.after(0, self.from_tray), default=True),
                                 pystray.MenuItem("Quit", lambda: self.after(0, self.quit_app)))
-            self.tray = pystray.Icon("SSB", img, "SSB - Screen Share Bot", menu)
+            self.tray = pystray.Icon("SSB", img, "Astra Hub", menu)
             threading.Thread(target=self.tray.run, daemon=True).start()
         self.withdraw()
 

@@ -894,15 +894,19 @@ def make_tray(window, api=None):
 def with_art(html: str) -> str:
     """The Astra pictures (banner sky, VM mark) go into the page as data URLs, so the built EXE needs no web
     access for them. A missing file leaves an empty URL and the page's plain gradient shows instead."""
-    for token, name in (("__SKY_SVG__", "astra_sky.svg"), ("__VM_SVG__", "astra_mark.svg")):
+    for token, name in (("/* astra styles */", "astra.css"), ("/* intro scripts */", "intro.js"),
+                        ("/* dashboard styles */", "dashboard.css"), ("/* dashboard scripts */", "dashboard.js")):
+        if token in html:
+            html = html.replace(token, (RES_DIR / name).read_text(encoding="utf-8"))
+    # One shared CSS image per window keeps the page below WebView2's 2 MiB
+    # NavigateToString limit, even with the full-resolution selected star.
+    for token, name, mime in (("__SKY_SVG__", "astra_sky.svg", "image/svg+xml"),
+                              ("__VM_SVG__", "AstraMacro.png", "image/png")):
         try:
-            data = "data:image/svg+xml;base64," + base64.b64encode((RES_DIR / name).read_bytes()).decode()
+            data = "data:" + mime + ";base64," + base64.b64encode((RES_DIR / name).read_bytes()).decode()
         except Exception:
             data = ""
         html = html.replace(token, data)
-    for token, name in (("/* dashboard styles */", "dashboard.css"), ("/* dashboard scripts */", "dashboard.js")):
-        if token in html:
-            html = html.replace(token, (RES_DIR / name).read_text(encoding="utf-8"))
     return html
 
 
@@ -918,7 +922,7 @@ def main():
     api = Api()
     html = with_art((RES_DIR / "ui.html").read_text(encoding="utf-8"))
     window = webview.create_window("Astra Hub", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
-                                   background_color="#12121D", hidden="--autostart" in sys.argv)
+                                   background_color="#0C0D12", hidden="--autostart" in sys.argv)
     api._window = window
     # the mini view: a small always-on-top card (bottom right) - shown when the big window is minimized
     mini_w, mini_h, mx, my = 300, 210, None, None
@@ -929,7 +933,7 @@ def main():
         pass
     mini = webview.create_window("Astra Hub mini", html=with_art((RES_DIR / "mini.html").read_text(encoding="utf-8")), js_api=api,
                                  width=mini_w, height=mini_h, x=mx, y=my, frameless=True, easy_drag=True, on_top=True,
-                                 resizable=False, hidden=True, background_color="#171724")
+                                 resizable=False, hidden=True, background_color="#12131A")
     api._mini = mini
 
     def on_minimized():

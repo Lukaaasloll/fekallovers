@@ -1,0 +1,20 @@
+/* Shared with the main and mini windows; matches the in-game Astra palette. */
+:root{color-scheme:dark;--bg:#0c0d12;--card:#171820;--nav:#12131a;--border:#35333f;--muted:#a09caa;--lilac:#b9aae8;--gold:#f3cc8f;--mint:#8de7d0;--red:#f0a2b0;--text:#f0eff7;--astra-mark:url("__VM_SVG__")}
+.astra-mark{display:inline-block;flex-shrink:0;background:var(--astra-mark) center/contain no-repeat}
+#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#22202d80,transparent 52%),#07080b;transition:opacity .4s,visibility .4s}
+#intro.gone{opacity:0;visibility:hidden;pointer-events:none}
+#intro canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55;pointer-events:none}
+#intro .inner{position:relative;display:flex;flex-direction:column;align-items:center;margin-top:-5vh}
+#imark{display:block;width:144px;height:144px;object-fit:contain;filter:drop-shadow(0 0 24px #b9aae830)}
+#iname{font:700 52px/1.15 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-1.8px;margin-top:22px;color:#f0eff7;text-shadow:0 0 22px #cdc1ec30}
+#intro .caption{margin-top:8px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--muted)}
+#intro.play .inner{animation:astra-reveal .55s ease-out both,astra-pulse 1.4s .55s ease-in-out infinite alternate}
+@keyframes astra-reveal{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes astra-pulse{from{opacity:1}to{opacity:.62}}
+#iprogress{width:min(300px,70vw);position:absolute;bottom:12vh;left:50%;transform:translateX(-50%)}
+#itrack{height:2px;border-radius:20px;background:#35333f}
+#ifill{height:100%;width:0;background:#b9aae8;border-radius:20px;box-shadow:0 0 10px #b9aae82b;transition:width .4s ease}
+#ilabel{margin-top:12px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px;gap:12px}
+#icount{color:#cdc1ec;font-variant-numeric:tabular-nums}
+#skip{position:absolute;right:22px;bottom:18px;color:var(--muted);font-size:12px;background:#ffffff06;border:1px solid #35333f;padding:7px 14px;border-radius:8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#intro .inner{opacity:1;transform:none}}
