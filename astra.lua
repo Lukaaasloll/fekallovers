@@ -15,7 +15,7 @@ V.C = {
 
 local BASE = (getgenv and (getgenv().AstraBase or (getgenv().AstraHub and getgenv().AstraHub.base)))
     or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
-local DIR = "Astra_assets/astra4/"     -- bump the folder name when an image changes
+local DIR = "Astra_assets/astra5/"     -- bump the folder name when an image changes
 local cache = {}
 -- content id for one of the images, or nil (no getcustomasset / download failed)
 function V.asset(name)
@@ -25,7 +25,7 @@ function V.asset(name)
         if not (getcustomasset and writefile and isfile) then return end
         local path = DIR .. name
         if not isfile(path) then
-            pcall(function() if makefolder then makefolder("Astra_assets"); makefolder("Astra_assets/astra4") end end)
+            pcall(function() if makefolder then makefolder("Astra_assets"); makefolder("Astra_assets/astra5") end end)
             local body = game:HttpGet(BASE .. "assets/astra/" .. name)
             if type(body) ~= "string" or #body < 64 or body:sub(1, 1) == "<" or body:find("^404") then return end
             writefile(path, body)
