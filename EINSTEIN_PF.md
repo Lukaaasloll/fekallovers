@@ -10,7 +10,7 @@ Unload the previous script and rejoin before running this version. Old movement 
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/einstein_pf.lua"))()
 ```
 
-RightShift shows or hides the menu. The close button hides it; Configs → unload disconnects this version's events, stops its render callback, restores its hooks, and restores camera, movement, and viewmodel settings.
+RightShift shows or hides the menu. Escape and the × button hide it. Dismissal works even when Roblox marks the key as processed; the menu will not reopen while you are typing in another text box. Opening frees and shows the cursor; hiding or unloading restores its previous lock and visibility. Configs → unload disconnects this version's events, stops its render callbacks, restores its hooks, and restores camera, movement, and viewmodel settings.
 
 ## Menu and team filtering
 

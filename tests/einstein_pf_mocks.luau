@@ -62,7 +62,7 @@ do
         rawset(enums,namespace,items); return items
     end})
     local events={InputBegan=true,InputEnded=true,InputChanged=true,MouseEnter=true,MouseLeave=true,
-        MouseButton1Click=true,CharacterRemoving=true,CharacterAdded=true,PlayerAdded=true,PlayerRemoving=true,
+        MouseButton1Click=true,Activated=true,CharacterRemoving=true,CharacterAdded=true,PlayerAdded=true,PlayerRemoving=true,
         DescendantAdded=true,ChildAdded=true,Destroying=true,HealthChanged=true}
     local methods={}
     local instanceMeta={}
@@ -135,6 +135,7 @@ do
     function methods:GetPivot() return self._props.pivot or CFrame.new() end
     function methods:PivotTo(frame) self._props.pivot=frame; Mock.moves+=1 end
     function methods:Play() end
+    function methods:ReleaseFocus() if Mock.focusedTextBox==self then Mock.focusedTextBox=nil end end
     function methods:GetNetworkPing() return 0.02 end
     function methods:Raycast(origin,direction,parameters) return Mock.raycast and Mock.raycast(origin,direction,parameters) end
     function methods:WorldToViewportPoint(point)
@@ -166,6 +167,9 @@ do
     end
     function services.Teams:GetTeams() return self:GetChildren() end
     function services.UserInputService:IsMouseButtonPressed() return Mock.aiming or false end
+    function services.UserInputService:GetFocusedTextBox() return Mock.focusedTextBox end
+    services.UserInputService.MouseBehavior=Enum.MouseBehavior.LockCenter
+    services.UserInputService.MouseIconEnabled=false
     services.RunService.Heartbeat=Mock.signal(); services.RunService.RenderStepped=Mock.signal()
     function services.RunService:BindToRenderStep(name,priority,callback) Mock.bindings[name]=callback end
     function services.RunService:UnbindFromRenderStep(name) Mock.bindings[name]=nil end

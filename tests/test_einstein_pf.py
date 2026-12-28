@@ -260,8 +260,61 @@ class EinsteinPFTests(unittest.TestCase):
             assert(toggle.Visible)
             cfg.vm_x=-1.3; refreshControls()
             assert(pages.VISUAL.page:FindFirstChild("vm_x",true):FindFirstChildOfClass("TextLabel").Text=="offset x")
-            close.MouseButton1Click:Fire(); assert(not root.Visible)
+            close.Activated:Fire(); assert(not root.Visible)
             UIS.InputBegan:Fire({KeyCode=cfg.ui_key},false); assert(root.Visible)
+        """)
+
+    def test_processed_hotkey_still_closes_and_reopens_menu(self):
+        self.run_luau("""
+            UIS.InputBegan:Fire({KeyCode=cfg.ui_key},true)
+            assert(not root.Visible and not gui.Enabled)
+            UIS.InputBegan:Fire({KeyCode=cfg.ui_key},true)
+            assert(root.Visible and gui.Enabled)
+        """)
+
+    def test_escape_closes_menu_and_releases_search_focus(self):
+        self.run_luau("""
+            Mock.focusedTextBox=search
+            UIS.InputBegan:Fire({KeyCode=Enum.KeyCode.Escape},true)
+            assert(not root.Visible and not gui.Enabled and Mock.focusedTextBox==nil)
+            UIS.InputBegan:Fire({KeyCode=Enum.KeyCode.Escape},false)
+            assert(not root.Visible)
+        """)
+
+    def test_hotkey_does_not_open_menu_while_typing_elsewhere(self):
+        self.run_luau("""
+            close.Activated:Fire()
+            local chat=Instance.new("TextBox",LP:FindFirstChild("PlayerGui"))
+            Mock.focusedTextBox=chat
+            UIS.InputBegan:Fire({KeyCode=cfg.ui_key},true)
+            assert(not root.Visible and Mock.focusedTextBox==chat)
+            Mock.focusedTextBox=nil
+            UIS.InputBegan:Fire({KeyCode=cfg.ui_key},true)
+            assert(root.Visible)
+        """)
+
+    def test_menu_cursor_unlocks_each_frame_and_restores_on_close(self):
+        self.run_luau("""
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.Default and UIS.MouseIconEnabled)
+            UIS.MouseBehavior=Enum.MouseBehavior.LockCenter
+            UIS.MouseIconEnabled=false
+            for _,callback in pairs(Mock.bindings) do callback() end
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.Default and UIS.MouseIconEnabled)
+            assert(close.Modal and close.Active and close.Size.X.Offset>=40)
+            close.Activated:Fire()
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.LockCenter and not UIS.MouseIconEnabled)
+            UIS.MouseBehavior=Enum.MouseBehavior.LockCurrentPosition; UIS.MouseIconEnabled=true
+            UIS.InputBegan:Fire({KeyCode=cfg.ui_key},true)
+            close.Activated:Fire()
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.LockCurrentPosition and UIS.MouseIconEnabled)
+        """)
+
+    def test_unload_restores_cursor_while_menu_open(self):
+        self.run_luau("""
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.Default)
+            getgenv().__einstein_pf_unload()
+            assert(UIS.MouseBehavior==Enum.MouseBehavior.LockCenter and not UIS.MouseIconEnabled)
+            assert(next(Mock.bindings)==nil)
         """)
 
     def test_slider_drag_ends_outside_control(self):

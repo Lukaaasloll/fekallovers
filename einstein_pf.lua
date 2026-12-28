@@ -1341,9 +1341,44 @@ local search=mk("TextBox",{Name="Search",Position=UDim2.new(1,-238,0,23),Size=UD
     TextColor3=GS.text_br,PlaceholderColor3=GS.text_dim,TextSize=11,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},header)
 round(search,7); outline(search)
 mk("UIPadding",{PaddingLeft=UDim.new(0,11),PaddingRight=UDim.new(0,9)},search)
-local close=mk("TextButton",{Name="Close",Position=UDim2.new(1,-40,0,24),Size=UDim2.fromOffset(26,28),
-    BackgroundTransparency=1,Text="×",TextColor3=GS.text_dim,TextSize=22,Font=Enum.Font.Gotham,AutoButtonColor=false},header)
-track(close.MouseButton1Click:Connect(function() root.Visible=false end))
+local menuInput={stepName="einstein_menu_"..randstr(8)}
+function menuInput.updateCursor()
+    if not menuInput.savedMouse then
+        menuInput.savedMouse={behavior=UIS.MouseBehavior,icon=UIS.MouseIconEnabled}
+    end
+    UIS.MouseBehavior=Enum.MouseBehavior.Default
+    UIS.MouseIconEnabled=true
+end
+function menuInput.restoreCursor()
+    local saved=menuInput.savedMouse
+    if not saved then return end
+    UIS.MouseBehavior=saved.behavior
+    UIS.MouseIconEnabled=saved.icon
+    menuInput.savedMouse=nil
+end
+local function setMenuVisible(visible)
+    root.Visible,gui.Enabled=visible,visible
+    if visible then
+        menuInput.updateCursor()
+    else
+        menuInput.restoreCursor()
+        local focused=UIS:GetFocusedTextBox()
+        if focused and focused:IsDescendantOf(root) then focused:ReleaseFocus() end
+    end
+end
+local close=mk("TextButton",{Name="Close",Position=UDim2.new(1,-48,0,18),Size=UDim2.fromOffset(40,40),
+    BackgroundTransparency=1,Text="×",TextColor3=GS.text_br,TextSize=26,Font=Enum.Font.Gotham,
+    AutoButtonColor=false,Active=true,Selectable=true,Modal=true,ZIndex=10},header)
+track(close.Activated:Connect(function() setMenuVisible(false) end))
+RS:BindToRenderStep(menuInput.stepName,Enum.RenderPriority.Last.Value+1,function()
+    if not runtime.active then return end
+    if root.Visible and gui.Enabled then
+        runFeature("Menu cursor",menuInput.updateCursor)
+    else
+        runFeature("Menu cursor",menuInput.restoreCursor)
+    end
+end)
+setMenuVisible(true)
 local content=mk("Frame",{Name="Pages",Position=UDim2.fromOffset(184,76),Size=UDim2.new(1,-204,1,-96),BackgroundTransparency=1},root)
 
 do
@@ -1351,6 +1386,11 @@ do
     track(header.InputBegan:Connect(function(input)
         local kind=input.UserInputType
         if kind==Enum.UserInputType.MouseButton1 or kind==Enum.UserInputType.Touch then
+            for _,control in ipairs({search,close}) do
+                local position,size=control.AbsolutePosition,control.AbsoluteSize
+                if input.Position.X>=position.X and input.Position.X<=position.X+size.X
+                    and input.Position.Y>=position.Y and input.Position.Y<=position.Y+size.Y then return end
+            end
             dragging,dragInput,start,startPosition=true,input,input.Position,root.Position
         end
     end))
@@ -1724,9 +1764,14 @@ track(RS.Heartbeat:Connect(function()
     if next(runtime.errors) then statusLabel.Text="Feature error; check console" end
 end))
 
-track(UIS.InputBegan:Connect(function(input,gp)
-    if gp then return end
-    if input.KeyCode==cfg.ui_key then root.Visible=not root.Visible end
+track(UIS.InputBegan:Connect(function(input)
+    -- Dismissal must still work when the game or the search box processes input.
+    if input.KeyCode==cfg.ui_key then
+        if root.Visible then setMenuVisible(false)
+        elseif not UIS:GetFocusedTextBox() then setMenuVisible(true) end
+    elseif input.KeyCode==Enum.KeyCode.Escape and root.Visible then
+        setMenuVisible(false)
+    end
 end))
 
 getgenv().__einstein_pf_unload=function()
@@ -1734,7 +1779,9 @@ getgenv().__einstein_pf_unload=function()
     runtime.active=false
     getgenv().__einstein_pf_loaded=false
     RS:UnbindFromRenderStep(renderStepName)
+    RS:UnbindFromRenderStep(menuInput.stepName)
     for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    pcall(setMenuVisible,false)
     pcall(restoreMovement); pcall(restoreVM); pcall(restoreAspect)
     for index=#runtime.hooks,1,-1 do
         local hook=runtime.hooks[index]
