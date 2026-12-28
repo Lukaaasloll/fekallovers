@@ -17,8 +17,12 @@ local BASE = (getgenv and (getgenv().AstraBase or (getgenv().AstraHub and getgen
     or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
 -- re-inject safety: stop the previous copy (its loops check AstraSID) and remove its GUI
 pcall(function()
+    local previous=getgenv().AstraStartup
+    if previous and previous.cancel then previous.cancel() end
     local old = getgenv().Astra
     if old and old.stop then old.stop() end
+    local memory=getgenv().AstraMods and getgenv().AstraMods.memory
+    if memory and memory.stopHints then memory.stopHints() end
     local root = (gethui and gethui()) or game:GetService("CoreGui")
     for _, n in ipairs({ "Astra", "Pollenix", "KittySense", "AstraSplash", "PollenixSplash" }) do
         local g = root:FindFirstChild(n); if g then g:Destroy() end
@@ -28,6 +32,7 @@ end)
 local MYSID = tostring(os.clock()) .. "-" .. tostring(math.random(1, 1e9))
 getgenv().AstraSID = MYSID
 env.PollenixSID = MYSID
+env.AstraLoading=MYSID
 -- Two loads at the same time (autoexec + a manual/bridge load, a teleport) used to BOTH run: every module
 -- reads AstraSID when it loads, so the older load picked up the newer ID halfway and kept farming
 -- invisibly next to the new one (Stop / Auto Farm off then did nothing, two copies moved the character).
@@ -35,6 +40,7 @@ env.PollenixSID = MYSID
 local superseded = false
 local function current() return getgenv().AstraSID == MYSID end
 local Modules, Loaded, Loading, Failed, Done = {}, {}, {}, {}, {}
+local Gate
 local function logLoad(msg)
     warn("[Astra] " .. msg)
     pcall(function()
@@ -59,7 +65,13 @@ local function req(name)
     local ok, res = pcall(function()
         if not Modules[name] then
             local src = game:HttpGet(BASE .. name .. ".lua")
-            Modules[name] = loadstring(src, name)()   -- each module = function(req) -> table
+            local chunk=assert(loadstring(src,name))
+            -- Only visual loading modules use the native scheduler before readiness.
+            -- Each other module gets a local task facade; global task stays untouched.
+            if Gate and name~="intro" and name~="astra" and name~="vesper" then
+                setfenv(chunk,setmetatable({task=Gate.task},{__index=getfenv(chunk)}))
+            end
+            Modules[name] = chunk()   -- each module = function(req) -> table
         end
         if not current() then superseded = true; error("[Astra] a newer load started - this one stops", 0) end
         return Modules[name](req)
@@ -73,6 +85,9 @@ local function req(name)
     Loaded[name] = res; Done[name] = true
     return res
 end
+
+Gate=req("startup").new(task,current)
+env.AstraStartup=Gate
 
 ----------------------------------------------------------------------
 -- Astra intro (intro.lua: shooting stars, the star mark, the real load progress). If it can't load,
@@ -122,6 +137,7 @@ for i, s in ipairs(STEPS) do
 end
 
 if superseded or not current() then
+    Gate.cancel()
     if intro then pcall(intro.destroy) end
     pcall(function() if Core then Core.stop() end end)
     return
@@ -144,6 +160,7 @@ if Core then
     getgenv().AstraSSB = {
         game = "Bee Swarm Simulator",
         handle = function(cmd, arg)
+            if not Gate.ready then return {ok=false,text="Astra is still loading; automation is paused"} end
             local Cfg, Combat = Loaded.config, Core.Combat or {}
             if cmd == "status" then
                 local st = {}
@@ -184,7 +201,7 @@ if getgenv().AstraSSB then
     local HS = game:GetService("HttpService")
     local me = plr.Name
     local file = "Pollenix_bridge/ssb_cmd_" .. me .. ".json"
-    task.spawn(function()
+    Gate.task.spawn(function()
         while getgenv().AstraSID == MYSID do
             local ok, body = pcall(function() return isfile(file) and readfile(file) end)
             if ok and body and #body > 0 then
@@ -202,13 +219,37 @@ if getgenv().AstraSSB then
     end)
 end
 
--- intro out: Ready + 100 % only when the menu loaded; otherwise a readable error with a Close button.
--- The menu fades in under it (ui.reveal).
-if okUI then
-    pcall(function() if Loaded.ui and Loaded.ui.reveal then Loaded.ui.reveal() end end)
-    if intro then pcall(intro.finish, true) end
-elseif intro then
-    pcall(intro.finish, false, Core and "Loaded without the menu - farming still works (F9 for details)" or "Couldn't load Astra - see the console (F9)")
+local errors={}
+for name in pairs(Failed) do if name~="intro" then errors[#errors+1]=name end end
+table.sort(errors)
+local loadOk=okUI and Core~=nil and #errors==0
+local function activate()
+    if not current() or Gate.phase~="loading" then Gate.cancel(); return end
+    local ok=pcall(function()
+        if Loaded.ui and Loaded.ui.reveal then Loaded.ui.reveal() end
+        assert(Loaded.ui and Loaded.ui.gui and Loaded.ui.gui.Enabled,"menu is not ready")
+    end)
+    if not ok then
+        Gate.cancel()
+        pcall(function() Loaded.ui.gui.Enabled=false end)
+        logLoad("menu activation failed; automation remains paused")
+        return
+    end
+    env.AstraLoading,env.PollenixLoading=nil,nil
+    Gate.release()
+end
+-- Workers start only after the successful splash has fully closed. Skip hides
+-- the picture but cannot bypass module initialization or unlock the menu early.
+if loadOk then
+    if intro then
+        local ok=pcall(intro.finish,true,nil,activate)
+        if not ok then Gate.cancel(); logLoad("splash completion failed; automation remains paused") end
+    else activate() end
+else
+    Gate.cancel()
+    local why="Couldn't finish loading"..(#errors>0 and (": "..table.concat(errors,", ")) or "")..". Automation is paused (F9 for details)."
+    if intro then pcall(intro.finish,false,why) end
+    logLoad(why)
 end
 
 -- the file bridge (Astra tooling, one per account): when it's switched on for this PC (enabled.txt) but not
@@ -217,7 +258,7 @@ pcall(function()
     local key = "AstraBridge_" .. plr.Name
     local b = getgenv()[key]
     if isfile and isfile("Pollenix_bridge/enabled.txt") and not (b and b.running) then
-        task.spawn(function() pcall(function() loadstring(game:HttpGet(BASE .. "bridge.lua"), "=bridge")() end) end)
+        Gate.task.spawn(function() pcall(function() loadstring(game:HttpGet(BASE .. "bridge.lua"), "=bridge")() end) end)
     end
 end)
 
@@ -226,9 +267,9 @@ for key, value in pairs(env) do
     if type(key) == "string" and key:sub(1, 5) == "Astra" then aliases["Pollenix" .. key:sub(6)] = value end
 end
 for key, value in pairs(aliases) do env[key] = value end
-if okUI then
+if loadOk then
     warn("=== Astra loaded  (press the key right of L to hide/show menu) ===")
 else
-    warn("=== Astra booted (menu failed to load). Use Astra.start() / Astra.stop() ===")
+    warn("=== Astra could not finish loading; automation remains paused (F9 for details) ===")
 end
 return Core

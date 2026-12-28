@@ -32,21 +32,24 @@ The public [Atlas repository](https://github.com/Chris12089/atlasbss/tree/main/s
 | PC and phone menu | Existing responsive menu retained and rebranded. Phone touch behavior needs device testing. |
 | Home stats, current task, timers and planters | Existing Overview dashboard and Planters page retained. |
 | Console categories | Added bounded local client console with Info, Warnings and Errors filters. No log uploads. |
+| Passive loading | Module workers, bridge/SSB work and menu input are held until successful initialization and splash completion. Failure and stale sessions do not start automation. |
+| Memory Match remembered cards | Added an independent, click-through helper for cards visibly revealed by the user or auto-solver. It does not show unturned cards. Board/tile/round changes and disabling the helper clear stale labels. |
 | Live tracker: session, honey per hour, bag, FPS and ping | Added opt-in overlay at Tools > Diagnostics. Uses existing session accounting, including recorded spending, and actual client performance data. |
 | Discord webhook and dashboard | Existing opt-in webhook and local desktop dashboard remain. No competitor web dashboard integration or additional third-party telemetry was added. |
 
 ## Validation and remaining work
 
-Offline tests cover collision restoration, failed tweens, Stop/Resume, overlapping flights, respawn, current-speed travel, settings migration, ordered activities, cancellation, token scoring and console filtering. Existing gameplay regression scripts and desktop tests are also run for this update.
+Offline tests cover collision restoration, failed tweens, Stop/Resume, overlapping flights, respawn, current-speed travel, settings migration, ordered activities, cancellation, token scoring and console filtering. Startup integration now checks seven success/failure/Skip/supersession scenarios, and memory tests verify observed-only faces, click-through overlays and reset behavior. Existing gameplay regression scripts and desktop tests are also run for this update.
 
 Live game validation remains required for movement, GUI interaction on PC/phone, quests, bosses, planters and event mechanics. New sparkle/anomaly workflows need observed current-game object data and successful completion traces before they can be implemented reliably. Pixel-for-pixel video appearance and complete functional feature parity remain unverified.
 
 Run checks from the repository root with Luau CLI installed:
 
 ```powershell
-$tests = Get-ChildItem tests -Filter '*.luau' | Where-Object Name -ne 'einstein_pf_mocks.luau' | ForEach-Object { 'tests/' + $_.Name }
+$tests = Get-ChildItem tests -Filter '*.luau' | Where-Object Name -notlike '*_mocks.luau' | ForEach-Object { 'tests/' + $_.Name }
 luau @tests
 luau-compile --null @(Get-ChildItem -File -Filter '*.lua' | ForEach-Object Name)
 python -m unittest discover -s ssb -v
+python -m unittest discover -s tests -p test_loader.py -v
 git diff --check
 ```

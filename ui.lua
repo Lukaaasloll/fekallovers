@@ -278,14 +278,21 @@ ICONS.menu = function(d) d.line(4, 7, 20, 7); d.line(4, 12, 20, 12); d.line(4, 1
 for _,root in ipairs({(gethui and gethui()) or nil, game:GetService("CoreGui"), plr:FindFirstChild("PlayerGui")}) do
     pcall(function() for _,g in ipairs(root:GetChildren()) do if g:IsA("ScreenGui") and (g.Name=="Astra" or g.Name=="Pollenix" or g.Name=="KittySense") then g:Destroy() end end end)
 end
-local gui = make("ScreenGui",{Name="Astra",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
+local gui = make("ScreenGui",{Name="Astra",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true,
+    Enabled=not (SID~=nil and getgenv and getgenv().AstraLoading==SID)})
 do local sid=getgenv and getgenv().AstraSID
     task.spawn(function() while gui.Parent do if getgenv and getgenv().AstraSID~=sid then gui:Destroy() break end task.wait(2) end end) end
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 -- every connection to a service-wide event goes through `bind`, so a reload (gui destroyed) leaves nothing behind
 local binds = {}
-local function bind(sig, fn) local c=sig:Connect(fn); binds[#binds+1]=c; return c end
+local function bind(sig, fn)
+    local c=sig:Connect(function(...)
+        if SID~=nil and getgenv and (getgenv().AstraSID~=SID or getgenv().AstraLoading==SID) then return end
+        fn(...)
+    end)
+    binds[#binds+1]=c; return c
+end
 gui.Destroying:Connect(function() for _,c in ipairs(binds) do pcall(function() c:Disconnect() end) end end)
 
 local Vs = req("astra")
@@ -1097,7 +1104,7 @@ local HONEY, LIVE, INK = Vs.C.honey, Vs.C.live, Vs.hex("18151F")
 -- walk/tween speed and the safety/cosmetic settings stay as they are); OFF = everything you had on comes back.
 -- While stopped nothing is auto-saved, so the stop never overwrites your config.
 local STOP_KEEP={speedhack=true,autosave=true,hidename=true,anonmode=true,hidefx=true,hidetokens=true,savecpu=true,
-    reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true,themeV=true}
+    reconnect=true,reconnectPublic=true,resumefarm=true,statsDiscord=true,themeV=true,mmHints=true}
 local stopBackup
 local function setStopped(on)
     if on then
@@ -2606,6 +2613,7 @@ task.spawn(function()
     end
 end)
 section(pMisc,"Auto Memory Match")
+ft(pMisc,"Remember Revealed Cards","mmHints",true)
 dropdown(pMisc,"Auto Memory Match",{"Off","Memory Match","Mega Memory Match","Night Memory Match","Extreme Memory Match","All"},Cfg.flags.mmType or "Off",function(v) Cfg.flags.mmType=v; Cfg.flags.memorymatch=(v~="Off") end)
 pMisc=addTab("Shop & Shrine")
 section(pMisc,"Shop")
@@ -2878,6 +2886,7 @@ showPage("Overview")
 bind(UIS.InputBegan,function(i,gp) if gp then return end if i.KeyCode==Enum.KeyCode.Semicolon then setMode(mode=="open" and "mini" or "open") end end)
 -- loader: the menu fades in while the intro leaves
 local function reveal()
+    gui.Enabled=true
     local base=uiScale.Scale
     uiScale.Scale=base*0.985
     tw(uiScale,0.4,{Scale=base},Enum.EasingStyle.Sine)

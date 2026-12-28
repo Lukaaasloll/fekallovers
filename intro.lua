@@ -22,6 +22,7 @@ end
 function Intro.new()
     local self = { alive = true }
     local started=os.clock()
+    local afterFinish
     local gui = make("ScreenGui", { Name = "AstraSplash", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
     pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
@@ -163,6 +164,10 @@ function Intro.new()
         dim:Cancel()
         for _, th in ipairs(seq) do pcall(task.cancel, th) end
         pcall(function() gui:Destroy() end)
+        if self.done and afterFinish then
+            local callback=afterFinish; afterFinish=nil
+            callback()
+        end
     end
 
     function self.skip()
@@ -185,9 +190,10 @@ function Intro.new()
     skipBtn.MouseButton1Click:Connect(self.skip)
 
     -- ok: Ready 100 % then fade out. not ok: a readable error stays with a Close button.
-    function self.finish(ok, why)
-        if not self.alive then return end
+    function self.finish(ok, why, onFinished)
+        if not self.alive then if ok and onFinished then onFinished() end; return end
         if ok then
+            afterFinish=onFinished
             self.done = true
             self.progress(1, "Ready")
             -- Cached loads still show the reveal; Skip always removes the dim immediately.
