@@ -1,4 +1,4 @@
--- intro.lua - Astra-style hollow-star reveal over a charcoal particle backdrop.
+-- intro.lua - dim the game, reveal Astra's star above its name, then gently pulse.
 -- Progress is driven by the loader. Only a successful load reaches 100%.
 -- API: local I = Intro.new(); I.progress(p, text); I.finish(true) / I.finish(false, "why"); I.skip(); I.destroy()
 return function(req)
@@ -21,6 +21,7 @@ end
 
 function Intro.new()
     local self = { alive = true }
+    local started=os.clock()
     local gui = make("ScreenGui", { Name = "AstraSplash", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
     pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
@@ -29,24 +30,27 @@ function Intro.new()
     -- a re-inject removes this gui (loader cleans up AstraSplash): stop the animation with it
     gui.Destroying:Connect(function() if self.destroy then self.destroy() end end)
 
+    local backdrop=make("Frame",{Name="Backdrop",Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),
+        BackgroundTransparency=1,BorderSizePixel=0,Active=true,ZIndex=1},gui)
+    local dim=tw(backdrop,0.35,{BackgroundTransparency=0.28},Enum.EasingStyle.Sine)
+
     -- Match the menu footprint, including its compact layout.
     local screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
     local width = V.window.X - ((screen.X - 24) / V.window.X < 0.72 and V.rail or 0)
     local height = V.window.Y
-    local card = make("CanvasGroup", { Size = UDim2.fromOffset(width, height), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-        BackgroundColor3 = C.void, BorderSizePixel = 0, GroupTransparency = 1 }, gui)
-    make("UICorner", { CornerRadius = UDim.new(0, 19) }, card)
-    make("UIStroke", { Color = C.line, Thickness = 1 }, card)
+    local card = make("CanvasGroup", { Name="LoadingCard",Size = UDim2.fromOffset(width, height), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        BackgroundTransparency=1,BorderSizePixel = 0, GroupTransparency = 1,ZIndex=2 }, gui)
     local fit = math.max(0.45, math.min(1, (screen.X - 24) / width, (screen.Y - 24) / height))
     local cardScale = make("UIScale", { Scale = fit * 0.96 }, card)
     tw(card, 0.35, { GroupTransparency = 0 }); tw(cardScale, 0.45, { Scale = fit })
-    V.veil(card, gui, 0.21)
     local stage = make("Frame", { Size = UDim2.fromOffset(1280, 720), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 5 }, card)
     make("UIScale", { Scale = height / 720 }, stage)
-    local MCX, MCY, MS = 520, 300, 120
-    local halo = V.glow(stage, C.accent, 1, { Size = UDim2.fromOffset(MS * 2.6, MS * 2.6), Position = UDim2.fromOffset(MCX, MCY + 10), ZIndex = 5 })
-    local mark = V.mark(stage, MS, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(MCX, MCY), ZIndex = 6 })
+    local brand=make("CanvasGroup",{Name="AstraBrand",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,
+        GroupTransparency=0,ZIndex=6},stage)
+    local MCX, MCY, MS = 640, 230, 160
+    local halo = V.glow(brand, C.accent, 1, { Size = UDim2.fromOffset(MS * 2.6, MS * 2.6), Position = UDim2.fromOffset(MCX, MCY + 10), ZIndex = 5 })
+    local mark = V.mark(brand, MS, { Name="Star",AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(MCX, MCY), ZIndex = 6 })
     for _, k in ipairs({ "ml", "mr", "v", "spark" }) do
         local p = mark[k]
         for _, d in ipairs({ p, table.unpack(p:GetDescendants()) }) do pcall(function() d.ZIndex = 6 end) end
@@ -54,16 +58,21 @@ function Intro.new()
     mark.v.ZIndex = 7; mark.spark.ZIndex = 8
     local markScale=make("UIScale",{Scale=0.84},mark.frame)
     mark.frame.Rotation=-7
-    local name = make("TextLabel", { Size=UDim2.fromOffset(330,90),AnchorPoint=Vector2.new(0,0.5),
-        Position=UDim2.fromOffset(604,MCY),BackgroundTransparency=1,Text="Astra",TextColor3=C.text,
-        Font=Enum.Font.BuilderSansBold,TextSize=64,TextTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=6 },stage)
+    local nameY=MCY+MS/2+38
+    local name = make("TextLabel", { Name="AstraName",Size=UDim2.fromOffset(400,90),AnchorPoint=Vector2.new(0.5,0),
+        Position=UDim2.fromOffset(MCX,nameY),BackgroundTransparency=1,Text="Astra",TextColor3=Color3.new(1,1,1),
+        TextStrokeColor3=C.lav,TextStrokeTransparency=0.88,
+        Font=Enum.Font.BuilderSansBold,TextSize=64,TextTransparency=1,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=6 },brand)
+    -- One slow pulse keeps the star and name synchronized without flashing black.
+    local pulse=TweenService:Create(brand,TweenInfo.new(1.15,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+        {GroupTransparency=0.24})
     local logoLight=make("UIGradient",{Color=ColorSequence.new(C.lav,C.text),Offset=Vector2.new(-0.3,0)},mark.v)
     local spin=TweenService:Create(logoLight,TweenInfo.new(3.2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
         {Offset=Vector2.new(0.3,0)})
     spin:Play()
     -- progress: a narrow bar (centered under the wordmark) with the phase on the left, percent on the right
     local BW = 402
-    local prog = make("CanvasGroup", { Size = UDim2.fromOffset(BW, 40), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 430),
+    local prog = make("CanvasGroup", { Size = UDim2.fromOffset(BW, 40), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 510),
         BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 6 }, stage)
     local track = make("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.83, BorderSizePixel = 0, ZIndex = 6 }, prog)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
@@ -120,14 +129,21 @@ function Intro.new()
     seq[#seq + 1] = task.delay(0.3, function() if self.alive then tw(prog, 0.45, { GroupTransparency = 0 }) end end)
     seq[#seq + 1] = task.delay(0.32, function()
         if not self.alive then return end
-        name.Position = UDim2.fromOffset(604, MCY + 12)
-        tw(name, 0.45, { TextTransparency = 0, Position = UDim2.fromOffset(604, MCY) })
+        name.Position = UDim2.fromOffset(MCX, nameY + 12)
+        tw(name, 0.45, { TextTransparency = 0, Position = UDim2.fromOffset(MCX, nameY) })
     end)
     seq[#seq + 1] = task.delay(0.46, function()
         if not self.alive then return end
         show(mark.spark, 0.3)
         tw(mark.spark, 0.65, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine)
     end)
+    seq[#seq+1]=task.delay(0.82,function()
+        if self.alive and not chip and not self.leaving and not self.failed then pulse:Play() end
+    end)
+
+    local function stopMotion()
+        spin:Cancel(); shine:Cancel(); pulse:Cancel()
+    end
 
     local shownP = 0
     function self.progress(p, text)
@@ -143,8 +159,8 @@ function Intro.new()
     function self.destroy()
         if not self.alive then return end
         self.alive = false
-        spin:Cancel()
-        shine:Cancel()
+        stopMotion()
+        dim:Cancel()
         for _, th in ipairs(seq) do pcall(task.cancel, th) end
         pcall(function() gui:Destroy() end)
     end
@@ -152,8 +168,9 @@ function Intro.new()
     function self.skip()
         if not self.alive or chip then return end
         -- only the picture goes: a small chip keeps showing the load until it's done
-        spin:Cancel()
-        shine:Cancel()
+        stopMotion()
+        dim:Cancel()
+        backdrop.Visible=false
         card.Visible = false
         local f = make("Frame", { Size = UDim2.fromOffset(260, 34), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24),
             BackgroundColor3 = C.nav, BorderSizePixel = 0 }, gui)
@@ -173,15 +190,22 @@ function Intro.new()
         if ok then
             self.done = true
             self.progress(1, "Ready")
-            task.delay(0.35, function()
+            -- Cached loads still show the reveal; Skip always removes the dim immediately.
+            local hold=chip and 0.1 or math.max(0.35,2-(os.clock()-started))
+            task.delay(hold, function()
                 if not self.alive then return end
                 self.leaving = true
+                stopMotion()
                 tw(card, 0.4, { GroupTransparency = 1 })
+                tw(backdrop,0.4,{BackgroundTransparency=1},Enum.EasingStyle.Sine)
                 if chip then tw(chip.frame, 0.3, { BackgroundTransparency = 1 }); chip.lbl.Visible = false end
                 skipBtn.Visible = false
                 task.delay(0.45, self.destroy)
             end)
         else
+            self.failed=true
+            stopMotion()
+            brand.GroupTransparency=0
             phase.Text = tostring(why or "Couldn't load the menu (see F9)")
             phase.TextColor3 = V.hex("FF9D9D")
             phase.Size = UDim2.new(1, 0, 0, 36); phase.TextWrapped = true
