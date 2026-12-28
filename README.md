@@ -8,6 +8,12 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallove
 ```
 Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide or show the menu.
 
+To unload the current Astra or older Pollenix session before loading an update:
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/unload.lua"))()
+```
+This invalidates the session, cancels pending startup, stops the exposed farm/combat/travel workers and bridge, and removes the menu, splash and remembered-card annotations. Saved settings and executor auto-exec/teleport queues remain intact. Very old builds can leave callbacks or cosmetic changes without a cleanup handle; rejoin once if those persist. Auto-exec or a queued teleport loader can load the hub again in a new session.
+
 ### Astra update
 
 The menu, splash screen, desktop hub and release assets now use Astra and a hollow four-point ribbon star. Existing account settings, preset files, browser profiles and bridge data remain compatible. Older `Pollenix*` console names remain aliases for the new `Astra*` names.
