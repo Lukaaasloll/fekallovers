@@ -1,28 +1,13 @@
---[[  einstein_pf v2.1 — gamesense UI + team check + writememory-ready aspect ]]
+--[[ einstein_pf v2.2 — sidebar menu, team metadata, camera aspect and ballistic guide ]]
 
 if getgenv().__einstein_pf_loaded then
     pcall(getgenv().__einstein_pf_unload)
 end
 getgenv().__einstein_pf_loaded = true
-
--- auto-save a copy to executor workspace on load
-task.spawn(function()
-    local ok, src = pcall(function()
-        return game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/einstein_pf.lua")
-    end)
-    if ok and src and #src > 1000 then
-        local wf = rawget(getfenv(), "writefile")
-        local mf = rawget(getfenv(), "makefolder")
-        local ifolder = rawget(getfenv(), "isfolder")
-        if wf then pcall(function()
-            if mf and ifolder and not ifolder("einstein_pf") then mf("einstein_pf") end
-            wf("einstein_pf/einstein_pf.lua", src)
-            wf("einstein_pf/einstein_pf.txt", src)
-        end) end
-    end
-end)
+local runtime={active=true,hooks={},errors={}}
 
 local Players  = game:GetService("Players")
+local Teams    = game:GetService("Teams")
 local RS       = game:GetService("RunService")
 local UIS      = game:GetService("UserInputService")
 local Workspace= game:GetService("Workspace")
@@ -35,6 +20,7 @@ local E = {
     newcclosure=rawget(getfenv(),"newcclosure") or function(f) return f end,
     hookfunction=rawget(getfenv(),"hookfunction") or rawget(getfenv(),"replaceclosure"),
     getgc=rawget(getfenv(),"getgc"),
+    getrenv=rawget(getfenv(),"getrenv"),
     checkcaller=rawget(getfenv(),"checkcaller") or function() return false end,
     protect_gui=rawget(getfenv(),"protect_gui") or (syn and syn.protect_gui) or function() end,
     clonefunction=rawget(getfenv(),"clonefunction") or function(f) return f end,
@@ -49,6 +35,8 @@ local E = {
 local cfg = {
     aim_enabled=false, aim_wallcheck=false, aim_auto_switch=false,
     aim_fov=100, aim_smoothing=0.25, aim_max_dist=500, aim_max_dist_on=false,
+    prediction_enabled=false, prediction_trail=true, prediction_manual=false,
+    prediction_speed=2000, prediction_gravity=196.2, prediction_time=3,
     silent_enabled=false, silent_fov_deg=12, silent_visible=true,
     silent_hit_rate=0.78, silent_max_range=450, silent_min_shot_ms=55, silent_max_hs=4,
     norecoil=false, nospread=false,
@@ -66,18 +54,30 @@ local cfg = {
     grenades_enabled=false, grenade_blast=15, grenade_warn=25, grenade_sound=true,
     vm_enabled=false, vm_x=0, vm_y=0, vm_z=0, vm_pitch=0, vm_yaw=0, vm_roll=0,
     vm_scale=1, vm_trans=0,
-    aspect_enabled=false, aspect_ratio="4:3", aspect_fov=90, aspect_stretch=true,
+    aspect_enabled=false, aspect_ratio="4:3", aspect_fov=90, aspect_stretch=true, aspect_lock_fov=false,
     skin_enabled=false, skin_preset="chrome", skin_viewmodel=true, skin_worldmodel=true,
-    walkspeed=0, jumppower=50, jump_bypass=false,
+    movement_enabled=false, walkspeed=16, jumppower=50, jump_bypass=false,
     votekick_rejoin=false,
     fov_circle=false, fov_radius=100,
     ui_key=Enum.KeyCode.RightShift,
 }
 
 local conns, drawings_all, instances_all = {}, {}, {}
-local function track(x) if typeof(x)=="RBXScriptConnection" then table.insert(conns,x) end return x end
+local function track(x)
+    if typeof(x)=="RBXScriptConnection" then
+        if runtime.active then table.insert(conns,x) else x:Disconnect() end
+    end
+    return x
+end
 local function trackDraw(d) table.insert(drawings_all,d); return d end
 local function trackInst(i) table.insert(instances_all,i); return i end
+local function runFeature(name,callback,...)
+    local ok,message=pcall(callback,...)
+    if not ok and runtime.errors[name]~=tostring(message) then
+        runtime.errors[name]=tostring(message)
+        warn("[einstein_pf] "..name..": "..tostring(message))
+    end
+end
 
 local function randstr(n)
     local s,chars="","abcdefghijklmnopqrstuvwxyz"
@@ -92,6 +92,51 @@ end
 local function sc_center() local vp=Camera.ViewportSize; return Vector2.new(vp.X/2,vp.Y/2) end
 local function w2s(pos) local v,on=Camera:WorldToViewportPoint(pos); return Vector2.new(v.X,v.Y),on,v.Z end
 
+-- Read available client interfaces without changing engine flags or actor state.
+local PF={nextScan=0,owners=setmetatable({},{__mode="k"}),parts=setmetatable({},{__mode="k"})}
+local function refreshPFModules()
+    if tick()<PF.nextScan then return end
+    PF.nextScan=tick()+5
+    local names={weapon="WeaponControllerInterface",replication="ReplicationInterface",settings="PublicSettings",character="CharacterInterface"}
+    if E.getrenv then
+        local ok,environment=pcall(E.getrenv)
+        local sharedRequire=ok and environment and environment.shared and environment.shared.require
+        if type(sharedRequire)=="function" then
+            for key,name in pairs(names) do
+                if not PF[key] then
+                    local loaded,value=pcall(sharedRequire,name)
+                    if loaded and type(value)=="table" then PF[key]=value end
+                end
+            end
+        end
+    end
+    if PF.weapon and PF.replication and PF.settings and PF.character then return end
+    if not E.getgc then return end
+    local ok,objects=pcall(E.getgc,true)
+    if not ok or type(objects)~="table" then return end
+    for _,object in pairs(objects) do
+        if type(object)=="table" then
+            if type(rawget(object,"getActiveWeaponController"))=="function" or type(rawget(object,"getController"))=="function" then PF.weapon=object end
+            if type(rawget(object,"operateOnAllEntries"))=="function" then PF.replication=object end
+            if typeof(rawget(object,"bulletAcceleration"))=="Vector3" then PF.settings=object end
+            if type(rawget(object,"getCharacterObject"))=="function" then PF.character=object end
+        end
+    end
+end
+local function refreshPlayerMetadata()
+    refreshPFModules()
+    if not PF.replication then return end
+    local owners,parts=setmetatable({},{__mode="k"}),setmetatable({},{__mode="k"})
+    local ok=pcall(PF.replication.operateOnAllEntries,function(player,entry)
+        local third=entry._alive and entry._thirdPersonObject
+        if third and third._characterModel then
+            owners[third._characterModel]=player
+            parts[third._characterModel]=third._characterModelHash
+        end
+    end)
+    if ok then PF.owners,PF.parts=owners,parts else PF.replication=nil end
+end
+
 local HEAD_ID="rbxassetid://6179256256"
 local TORSO_ID="rbxassetid://4049240078"
 local function findMesh(model,meshId)
@@ -103,8 +148,8 @@ local function findMesh(model,meshId)
         end
     end
 end
-local function getHead(m) return findMesh(m,HEAD_ID) end
-local function getTorso(m) return findMesh(m,TORSO_ID) end
+local function getHead(m) return m and ((PF.parts[m] and PF.parts[m].Head) or m:FindFirstChild("Head") or findMesh(m,HEAD_ID)) end
+local function getTorso(m) return m and ((PF.parts[m] and PF.parts[m].Torso) or m:FindFirstChild("Torso") or findMesh(m,TORSO_ID)) end
 
 local function getPlayers()
     local list={}
@@ -118,32 +163,32 @@ local function getPlayers()
     return list
 end
 
--- robust team check with fallbacks for mid-respawn
-local function isAlly(model)
-    if not cfg.team_check then return false end
-    if not model then return false end
-    local myTeam = LP.Team and LP.Team.Name or ""
-    if myTeam == "" then return false end
-    local helmet
-    local folder = model:FindFirstChildWhichIsA("Folder")
-    if folder then helmet = folder:FindFirstChildOfClass("MeshPart") end
-    if not helmet then
-        for _, p in ipairs(model:GetDescendants()) do
-            if p:IsA("MeshPart") and p.BrickColor and
-               (p.BrickColor == BrickColor.new("Black") or
-                p.BrickColor == BrickColor.new("Dirt brown") or
-                p.BrickColor == BrickColor.new("CGA brown") or
-                p.BrickColor == BrickColor.new("Brown")) then
-                helmet = p; break
-            end
+-- Use team metadata rather than clothing colors; unknown models stay unmarked.
+local function getModelTeam(model)
+    if not model then return nil end
+    local owner=PF.owners[model] or Players:GetPlayerFromCharacter(model)
+    if owner then return owner.Team end
+    local root=Workspace:FindFirstChild("Players")
+    local folder=model.Parent
+    if not root or not folder or folder.Parent~=root then return nil end
+    local match
+    for _,team in ipairs(Teams:GetTeams()) do
+        if folder.Name==team.Name or folder.Name==team.TeamColor.Name then
+            if match and match~=team then return nil end
+            match=team
         end
     end
-    if not helmet then return false end
-    if helmet.BrickColor == BrickColor.new("Black") then
-        return myTeam == "Phantoms"
-    else
-        return myTeam == "Ghosts"
-    end
+    return match
+end
+local function isAlly(model)
+    local team=getModelTeam(model)
+    return LP.Team~=nil and team~=nil and team==LP.Team
+end
+local function isEnemy(model)
+    if not model or model==LP.Character then return false end
+    if not cfg.team_check then return true end
+    local team=getModelTeam(model)
+    return LP.Team~=nil and team~=nil and team~=LP.Team
 end
 
 local function isDead(model)
@@ -156,7 +201,7 @@ local function isVisible(part)
     local origin=Camera.CFrame.Position
     local params=RaycastParams.new()
     params.FilterType=Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances={LP.Character,Camera}
+    params.FilterDescendantsInstances=LP.Character and {LP.Character,Camera} or {Camera}
     params.IgnoreWater=true
     local hit=Workspace:Raycast(origin,part.Position-origin,params)
     if not hit then return true end
@@ -168,6 +213,14 @@ local function getWeaponModel(model)
     end
 end
 local function getLocalRootPos()
+    if PF.character then
+        local ok,character=pcall(PF.character.getCharacterObject)
+        if ok and character and character._rootPart then return character._rootPart.Position,character._characterModel end
+    end
+    if LP.Character then
+        local root=LP.Character:FindFirstChild("HumanoidRootPart") or LP.Character:FindFirstChild("Head")
+        if root then return root.Position,LP.Character end
+    end
     local pf=Workspace:FindFirstChild("Players")
     if pf then
         for _,team in ipairs(pf:GetChildren()) do
@@ -188,7 +241,7 @@ end
 local function getClosestTarget(fov_px,respect_wall,respect_dist,max_dist)
     local best,bestD=nil,fov_px
     for _,p in ipairs(getPlayers()) do
-        if not isAlly(p) and not isDead(p) then
+        if isEnemy(p) and not isDead(p) then
             local head=getHead(p)
             if head then
                 local d2c=(head.Position-Camera.CFrame.Position).Magnitude
@@ -206,21 +259,163 @@ local function getClosestTarget(fov_px,respect_wall,respect_dist,max_dist)
     return best
 end
 
+-- Constant-velocity target interception with constant projectile acceleration.
+local function solveIntercept(origin,target,velocity,speed,acceleration,maxTime,alongAcceleration)
+    if speed<=0 or speed~=speed or speed==math.huge or maxTime<=0 or maxTime~=maxTime or maxTime==math.huge then return nil end
+    alongAcceleration=alongAcceleration or 0
+    if alongAcceleration<0 then maxTime=math.min(maxTime,-speed/alongAcceleration) end
+    local displacement=target-origin
+    if displacement.Magnitude<0.001 then return nil end
+    local function errorAt(time)
+        local offset=displacement+velocity*time-acceleration*(0.5*time*time)
+        local distance=speed*time+0.5*alongAcceleration*time*time
+        return offset:Dot(offset)-distance*distance
+    end
+    local left=0
+    for step=1,256 do
+        local right=maxTime*step/256
+        if errorAt(right)<=0 then
+            for _=1,36 do
+                local middle=(left+right)/2
+                if errorAt(middle)>0 then left=middle else right=middle end
+            end
+            local time=(left+right)/2
+            local offset=displacement+velocity*time-acceleration*(0.5*time*time)
+            local direction=offset.Unit
+            return origin+offset,direction*speed,time,acceleration+direction*alongAcceleration
+        end
+        left=right
+    end
+    return nil
+end
+
+local prediction_status="Off"
+local cachedWeaponStats,nextWeaponRead=nil,0
+local function readActiveWeapon(interface)
+    local getter=interface.getActiveWeaponController or interface.getController
+    if type(getter)~="function" then return nil end
+    local controller=getter()
+    if type(controller)~="table" or type(controller.getActiveWeapon)~="function" then return nil end
+    local weapon=controller:getActiveWeapon()
+    if type(weapon)=="table" and type(weapon.getWeaponStat)=="function" then return weapon end
+end
+local function getPredictionStats()
+    if cfg.prediction_manual then
+        return {speed=cfg.prediction_speed,acceleration=Vector3.new(0,-cfg.prediction_gravity,0),name="Manual",source="manual values"}
+    end
+    local now=tick()
+    if now<nextWeaponRead then return cachedWeaponStats end
+    nextWeaponRead=now+0.2
+    refreshPFModules()
+    cachedWeaponStats=nil
+    if not PF.weapon then return nil end
+    local ok,weapon=pcall(readActiveWeapon,PF.weapon)
+    if not ok then PF.weapon=nil; return nil end
+    if not weapon then return nil end
+    local success,speed=pcall(function() return weapon:getWeaponStat("bulletspeed") end)
+    if not success or type(speed)~="number" or speed<=0 or speed~=speed or speed>=math.huge then return nil end
+    local projectileAcceleration=PF.settings and PF.settings.bulletAcceleration
+    local acceleration=projectileAcceleration or Vector3.new(0,-Workspace.Gravity,0)
+    local _,stat=pcall(function() return weapon:getWeaponStat("bulletaccel") end)
+    if typeof(stat)=="Vector3" then acceleration=stat end
+    local along=type(stat)=="number" and stat or (weapon._weaponData and weapon._weaponData.bulletaccel) or 0
+    if type(along)~="number" or along~=along or math.abs(along)==math.huge then along=0 end
+    local barrel=weapon._barrelPart
+    if typeof(barrel)~="Instance" or not barrel:IsA("BasePart") then barrel=nil end
+    cachedWeaponStats={speed=speed,acceleration=acceleration,along=along,barrel=barrel,name=tostring(weapon._weaponName or "Equipped weapon"),
+        source=(projectileAcceleration or typeof(stat)=="Vector3") and "game acceleration" or "world gravity fallback"}
+    return cachedWeaponStats
+end
+local velocitySamples=setmetatable({},{__mode="k"})
+local function sampleVelocity(part)
+    local now,position=tick(),part.Position
+    local previous=velocitySamples[part]
+    local velocity=part.AssemblyLinearVelocity
+    if previous then
+        local elapsed=now-previous.time
+        local delta=position-previous.position
+        if elapsed>0.001 and elapsed<0.3 and delta.Magnitude<math.max(8,elapsed*300) then
+            velocity=previous.velocity:Lerp(delta/elapsed,1-math.exp(-elapsed*18))
+        else velocity=Vector3.zero end
+    end
+    velocitySamples[part]={time=now,position=position,velocity=velocity}
+    return velocity
+end
+local prediction_drawings
+local function hidePrediction()
+    if not prediction_drawings then return end
+    prediction_drawings.marker.Visible=false
+    prediction_drawings.lead.Visible=false
+    prediction_drawings.label.Visible=false
+    for _,line in ipairs(prediction_drawings.path) do line.Visible=false end
+end
+local function updatePrediction()
+    hidePrediction()
+    if not cfg.prediction_enabled then prediction_status="Off"; return end
+    local stats=getPredictionStats()
+    if not stats then prediction_status="Weapon data unavailable; use manual values"; return end
+    prediction_status=string.format("%s · %.0f studs/s · %s",stats.name,stats.speed,stats.source)
+    local target=getClosestTarget(cfg.aim_fov,true,cfg.aim_max_dist_on,cfg.aim_max_dist)
+    if not target then return end
+    local origin=stats.barrel and stats.barrel.Parent and stats.barrel.Position or Camera.CFrame.Position
+    local aimPoint,launch,flightTime,acceleration=solveIntercept(origin,target.Position,sampleVelocity(target),stats.speed,stats.acceleration,cfg.prediction_time,stats.along)
+    if not aimPoint then prediction_status="No intercept within the selected flight time"; return end
+    if not prediction_drawings then
+        local color=Color3.fromRGB(191,160,174)
+        prediction_drawings={
+            marker=newDraw("Circle",{Radius=6,Thickness=2,Filled=false,NumSides=24,Visible=false,Color=color}),
+            lead=newDraw("Line",{Thickness=1,Visible=false,Color=color}),
+            label=newDraw("Text",{Size=12,Center=true,Outline=true,Visible=false,Color=color,Font=Drawing.Fonts.Plex}),path={}}
+    end
+    local drawings=prediction_drawings
+    local screen,on=w2s(aimPoint)
+    local headScreen,headOn=w2s(target.Position)
+    if on then
+        drawings.marker.Position,drawings.marker.Visible=screen,true
+        drawings.label.Position,drawings.label.Text,drawings.label.Visible=screen+Vector2.new(0,10),string.format("%.2fs",flightTime),true
+        if headOn then drawings.lead.From,drawings.lead.To,drawings.lead.Visible=headScreen,screen,true end
+    end
+    if not cfg.prediction_trail then return end
+    local parameters=RaycastParams.new()
+    parameters.FilterType=Enum.RaycastFilterType.Exclude
+    parameters.FilterDescendantsInstances=LP.Character and {Camera,LP.Character} or {Camera}
+    parameters.IgnoreWater=true
+    local previous=origin
+    for segment=1,24 do
+        local time=flightTime*segment/24
+        local point=origin+launch*time+acceleration*(0.5*time*time)
+        local hit=Workspace:Raycast(previous,point-previous,parameters)
+        if hit then point=hit.Position end
+        local a,aOn=w2s(previous)
+        local b,bOn=w2s(point)
+        local line=drawings.path[segment]
+        if not line then
+            line=newDraw("Line",{Thickness=1,Visible=false,Color=Color3.fromRGB(191,160,174)})
+            drawings.path[segment]=line
+        end
+        line.From,line.To,line.Visible=a,b,aOn and bOn
+        previous=point
+        if hit then break end
+    end
+end
+
 local AD={session_variance=0.70+math.random()*0.22}
 math.randomseed(tick()*1e6+math.random(1,999999))
 AD.session_variance=0.70+math.random()*0.22
 
 local function launderHook(target,replacement)
     if not E.hookfunction then return target end
-    local clean=E.clonefunction(target)
-    local wrapped=E.newcclosure(function(...) return replacement(clean,...) end)
-    E.hookfunction(target,wrapped)
+    local clean
+    local wrapped=E.newcclosure(function(...)
+        if not runtime.active then return clean(...) end
+        return replacement(clean,...)
+    end)
+    clean=E.hookfunction(target,wrapped)
+    table.insert(runtime.hooks,{target=target,original=clean})
     return clean
 end
 
-local realPrint,realWarn=print,warn
-getgenv().print=function() end
-getgenv().warn=function() end
+local realPrint=print
 
 local shot_state={last_ms=0,consec_hs=0,engaged_at=0,last_tgt=nil,dropout_until=0}
 
@@ -303,8 +498,9 @@ local function zeroGunTables()
     end
 end
 task.spawn(function()
-    while getgenv().__einstein_pf_loaded do
+    while runtime.active do
         task.wait(1.5+math.random()*2.5)
+        if not runtime.active then break end
         if cfg.norecoil or cfg.nospread then pcall(zeroGunTables) end
     end
 end)
@@ -370,7 +566,7 @@ local function updateESP_one(p)
     local o=esp_cache[p]
     local function hide() if o then for _,d in pairs(o) do d.Visible=false end end end
     if not cfg.esp_enabled then hide(); return end
-    if isAlly(p) or isDead(p) then hide(); return end
+    if not isEnemy(p) or isDead(p) then hide(); return end
     local head,torso=getHead(p),getTorso(p)
     if not head or not torso then hide(); return end
     local dist=(torso.Position-Camera.CFrame.Position).Magnitude
@@ -445,15 +641,14 @@ local function makeChams(model)
     if chams_cache[model] then return chams_cache[model] end
     local h=Instance.new("Highlight")
     h.Name="_"..randstr(8)
-    pcall(function() E.protect_gui(h); h.Parent=CoreGui end)
-    if not h.Parent then h.Parent=model end
+    h.Parent=model
     h.Adornee=model
     trackInst(h); chams_cache[model]=h
     return h
 end
 local function killChams(m) if chams_cache[m] then chams_cache[m]:Destroy(); chams_cache[m]=nil end end
 local function updateChams_one(p)
-    if not cfg.chams_enabled or isAlly(p) or isDead(p) then killChams(p); return end
+    if not cfg.chams_enabled or not isEnemy(p) or isDead(p) then killChams(p); return end
     local head=getHead(p); if not head then killChams(p); return end
     local h=makeChams(p)
     local vis=isVisible(head)
@@ -465,10 +660,17 @@ local function updateChams_one(p)
 end
 
 local arrow_cache={}
+local function killArrow(p)
+    local arrow=arrow_cache[p]
+    if not arrow then return end
+    pcall(function() arrow.tri.Visible=false; arrow.tri:Remove() end)
+    local index=table.find(drawings_all,arrow.tri)
+    if index then table.remove(drawings_all,index) end
+    arrow_cache[p]=nil
+end
 local function updateArrow_one(p)
-    if not cfg.arrow_enabled or isAlly(p) or isDead(p) then
-        if arrow_cache[p] then arrow_cache[p].tri.Visible=false end; return
-    end
+    if arrow_cache[p] then arrow_cache[p].tri.Visible=false end
+    if not cfg.arrow_enabled or not isEnemy(p) or isDead(p) then return end
     local torso=getTorso(p); if not torso then return end
     local _,on,depth=w2s(torso.Position)
     if on and depth>0 then
@@ -517,7 +719,7 @@ local function updateRadar()
     local half,range=sz/2,cfg.radar_range
     local active={}
     for _,p in ipairs(getPlayers()) do
-        if not isAlly(p) and not isDead(p) then
+        if isEnemy(p) and not isDead(p) then
             local torso=getTorso(p)
             if torso then
                 local rel=Camera.CFrame:PointToObjectSpace(torso.Position)
@@ -555,7 +757,11 @@ local function updateHUD()
     local fps=math.floor(sum/math.max(1,#fps_samples))
     local ping=math.floor((LP:GetNetworkPing() or 0)*1000)
     local en,al=0,0
-    for _,p in ipairs(getPlayers()) do if not isDead(p) then if isAlly(p) then al=al+1 else en=en+1 end end end
+    for _,p in ipairs(getPlayers()) do
+        if not isDead(p) then
+            if isAlly(p) then al=al+1 elseif isEnemy(p) then en=en+1 end
+        end
+    end
     hud_text.Text=string.format("fps: %d  ping: %dms\nenemies: %d  friends: %d",fps,ping,en,al)
     hud_text.Visible=true
 end
@@ -631,7 +837,7 @@ end
 local hp_watched=setmetatable({},{__mode="k"})
 local function watchHP()
     for _,p in ipairs(getPlayers()) do
-        if not isAlly(p) and not isDead(p) and not hp_watched[p] then
+        if isEnemy(p) and not isDead(p) and not hp_watched[p] then
             local hum=p:FindFirstChildOfClass("Humanoid")
             if hum then
                 hp_watched[p]=true
@@ -685,6 +891,7 @@ end
 track(Workspace.DescendantAdded:Connect(function(inst)
     if not cfg.bullets_enabled or not isBullet(inst) then return end
     task.defer(function()
+        if not runtime.active then return end
         local origin,dir=getBulletVec(inst); if not origin then return end
         local me=getLocalRootPos()
         if (origin-me).Magnitude<15 then return end
@@ -799,123 +1006,137 @@ local function updateGrenades()
 end
 
 local vm_originals=setmetatable({},{__mode="k"})
-local function findVM()
-    for _,c in ipairs(Camera:GetChildren()) do
-        if c:IsA("Model") and c:FindFirstChildWhichIsA("BasePart") then return c end
-    end
-end
-local function snapshotVM(vm)
-    if vm_originals[vm] then return end
-    local snap={size={},trans={}}
-    for _,p in ipairs(vm:GetDescendants()) do
-        if p:IsA("BasePart") or p:IsA("MeshPart") then
-            snap.size[p]=p.Size; snap.trans[p]=p.LocalTransparencyModifier
-        end
-    end
-    vm_originals[vm]=snap
-end
-local function vm_tick()
-    if not cfg.vm_enabled then return end
-    local vm=findVM(); if not vm then return end
-    snapshotVM(vm)
-    local off=CFrame.new(cfg.vm_x,cfg.vm_y,cfg.vm_z)
-        *CFrame.Angles(math.rad(cfg.vm_pitch),math.rad(cfg.vm_yaw),math.rad(cfg.vm_roll))
-    local root=vm:FindFirstChild("Handle",true) or vm:FindFirstChildWhichIsA("BasePart",true)
-    if root then root.CFrame=root.CFrame*off end
-    for _,p in ipairs(vm:GetDescendants()) do
-        if p:IsA("BasePart") or p:IsA("MeshPart") then
-            p.LocalTransparencyModifier=cfg.vm_trans
-            local os=vm_originals[vm].size[p]
-            if os and cfg.vm_scale~=1 then p.Size=os*cfg.vm_scale end
-        end
-    end
-end
-
--- ASPECT RATIO with writememory stretch framework
-local RATIOS={["4:3"]=4/3,["5:4"]=5/4,["16:10"]=16/10,["21:9"]=21/9}
-local aspect_gui,b_l,b_r,b_t,b_b
-local aspect_was_on=false
-local aspect_orig_fovmode=Camera.FieldOfViewMode
-local aspect_orig_fov=Camera.FieldOfView
-local aspect_orig_mem=nil
-local STRETCH_MEM = { address = nil, type = "float", value_43 = 1.333 }  -- fill with friend's addr
-local wm = rawget(getfenv(),"writememory")
-local rmf = rawget(getfenv(),"readmemoryfloat") or rawget(getfenv(),"readmemory")
-local wmf = rawget(getfenv(),"writememoryfloat") or wm
-
-local function tryMemStretch(enable)
-    if not STRETCH_MEM.address or not wm then return false end
-    if enable then
-        if not aspect_orig_mem and rmf then
-            local ok,cur=pcall(rmf,STRETCH_MEM.address,STRETCH_MEM.type)
-            if ok then aspect_orig_mem=cur end
-        end
-        pcall(function() wmf(STRETCH_MEM.address,STRETCH_MEM.value_43,STRETCH_MEM.type) end)
-    else
-        if aspect_orig_mem then
-            pcall(function() wmf(STRETCH_MEM.address,aspect_orig_mem,STRETCH_MEM.type) end)
-            aspect_orig_mem=nil
+local function safeViewmodel(model)
+    if model==LP.Character or model:FindFirstChildOfClass("Humanoid") then return false end
+    for _,part in ipairs(model:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if part.CanCollide then return false end
+            for _,connected in ipairs(part:GetConnectedParts(true)) do
+                if not connected:IsDescendantOf(model) then return false end
+            end
         end
     end
     return true
 end
+local function findVM()
+    if not Camera then return nil end
+    for _,model in ipairs(Camera:GetChildren()) do
+        if model:IsA("Model") and model:FindFirstChildWhichIsA("BasePart",true) and safeViewmodel(model) then return model end
+    end
+end
+local function snapshotVM(vm)
+    if vm_originals[vm] then return end
+    local snapshot={size={},trans={}}
+    for _,part in ipairs(vm:GetDescendants()) do
+        if part:IsA("BasePart") then
+            snapshot.size[part]=part.Size
+            snapshot.trans[part]=part.LocalTransparencyModifier
+        end
+    end
+    vm_originals[vm]=snapshot
+end
+local function restoreVM()
+    for model,snapshot in pairs(vm_originals) do
+        if model.Parent then
+            if snapshot.appliedPivot and model:GetPivot()==snapshot.appliedPivot and safeViewmodel(model) then model:PivotTo(snapshot.basePivot) end
+            for part,size in pairs(snapshot.size) do
+                if part.Parent then part.Size=size; part.LocalTransparencyModifier=snapshot.trans[part] end
+            end
+        end
+        snapshot.appliedPivot=nil
+    end
+end
+local function vm_tick()
+    restoreVM()
+    if not cfg.vm_enabled then return end
+    local vm=findVM(); if not vm then return end
+    snapshotVM(vm)
+    local snapshot=vm_originals[vm]
+    local offset=CFrame.new(cfg.vm_x,cfg.vm_y,cfg.vm_z)
+        *CFrame.Angles(math.rad(cfg.vm_pitch),math.rad(cfg.vm_yaw),math.rad(cfg.vm_roll))
+    snapshot.basePivot=vm:GetPivot()
+    vm:PivotTo(snapshot.basePivot*offset)
+    snapshot.appliedPivot=vm:GetPivot()
+    for part,size in pairs(snapshot.size) do
+        if part.Parent then part.Size=size*cfg.vm_scale; part.LocalTransparencyModifier=cfg.vm_trans end
+    end
+end
 
+-- Aspect changes affect only the camera. Never move a character or viewmodel here.
+local RATIOS={["4:3"]=4/3,["5:4"]=5/4,["16:10"]=16/10,["21:9"]=21/9}
+local aspect_gui,b_l,b_r,b_t,b_b
+local aspect_state,aspect_status=nil,"Off"
+local function hideAspectBars()
+    for _,bar in ipairs({b_l,b_r,b_t,b_b}) do if bar then bar.Visible=false end end
+end
+local function restoreAspect()
+    if aspect_state then
+        local state=aspect_state
+        pcall(function()
+            state.camera.FieldOfViewMode=state.mode
+            if state.fovChanged then state.camera.FieldOfView=state.fov end
+            if state.stretch~=nil then state.camera.ViewStretch=state.stretch end
+        end)
+        aspect_state=nil
+    end
+    hideAspectBars()
+    aspect_status="Off"
+end
 local function buildAspect()
     if aspect_gui and aspect_gui.Parent then return end
     aspect_gui=Instance.new("ScreenGui")
     aspect_gui.Name,aspect_gui.IgnoreGuiInset,aspect_gui.ResetOnSpawn,aspect_gui.DisplayOrder=
-        "_"..randstr(8),true,false,2147483646
+        "_"..randstr(8),true,false,1
     pcall(function() E.protect_gui(aspect_gui); aspect_gui.Parent=CoreGui end)
     if not aspect_gui.Parent then aspect_gui.Parent=LP:WaitForChild("PlayerGui") end
     trackInst(aspect_gui)
-    local function bar() local f=Instance.new("Frame",aspect_gui)
-        f.BackgroundColor3,f.BorderSizePixel,f.ZIndex=Color3.new(0,0,0),0,1000; return f end
+    local function bar()
+        local frame=Instance.new("Frame",aspect_gui)
+        frame.BackgroundColor3,frame.BorderSizePixel=Color3.new(0,0,0),0
+        return frame
+    end
     b_l,b_r,b_t,b_b=bar(),bar(),bar(),bar()
 end
+local function aspectPadding(width,height,target)
+    if width<=0 or height<=0 then return 0,0 end
+    if width/height>target then return (width-height*target)/2,0 end
+    return 0,(height-width/target)/2
+end
 local function updateAspect()
-    if not cfg.aspect_enabled then
-        if aspect_was_on then
-            pcall(function()
-                Camera.FieldOfViewMode=aspect_orig_fovmode
-                Camera.FieldOfView=aspect_orig_fov
-            end)
-            tryMemStretch(false)
-            aspect_was_on=false
-        end
-        if aspect_gui then for _,b in ipairs({b_l,b_r,b_t,b_b}) do if b then b.Visible=false end end end
-        return
+    local camera=Workspace.CurrentCamera
+    if not cfg.aspect_enabled or not camera then restoreAspect(); return end
+    if aspect_state and aspect_state.camera~=camera then restoreAspect() end
+    if not aspect_state then
+        local supported,value=pcall(function() return camera.ViewStretch end)
+        aspect_state={camera=camera,mode=camera.FieldOfViewMode,fov=camera.FieldOfView,
+            stretch=supported and type(value)=="number" and value or nil}
     end
+    local viewport=camera.ViewportSize
+    if viewport.X<=0 or viewport.Y<=0 then return end
+    local target=RATIOS[cfg.aspect_ratio] or RATIOS["4:3"]
+    hideAspectBars()
+    camera.FieldOfViewMode=Enum.FieldOfViewMode.Vertical
+    if cfg.aspect_lock_fov and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+        camera.FieldOfView=cfg.aspect_fov
+        aspect_state.fovChanged=true
+    elseif not cfg.aspect_lock_fov and aspect_state.fovChanged then
+        camera.FieldOfView=aspect_state.fov
+        aspect_state.fovChanged=false
+    end
+    if cfg.aspect_stretch and aspect_state.stretch~=nil then
+        local applied=pcall(function() camera.ViewStretch=math.clamp((viewport.X/viewport.Y)/target,0.5,2) end)
+        if applied then aspect_status="Stretch · "..cfg.aspect_ratio; return end
+    end
+    if aspect_state.stretch~=nil then camera.ViewStretch=aspect_state.stretch end
     buildAspect()
-    if not aspect_was_on then
-        aspect_was_on=true
-        aspect_orig_fovmode=Camera.FieldOfViewMode
-        aspect_orig_fov=Camera.FieldOfView
-        cfg.vm_enabled=true
-        cfg.vm_x,cfg.vm_y,cfg.vm_z=-1.3,0,0
-        cfg.vm_pitch,cfg.vm_yaw,cfg.vm_roll=0,0,0
-        cfg.vm_scale,cfg.vm_trans=1,0
-        if not tryMemStretch(true) then
-            pcall(function() Camera.FieldOfViewMode=cfg.aspect_stretch and Enum.FieldOfViewMode.MaxAxis or Enum.FieldOfViewMode.Vertical end)
-        end
-    end
-    local vp=Camera.ViewportSize
-    local target=RATIOS[cfg.aspect_ratio] or (4/3)
-    local actual=vp.X/vp.Y
-    b_l.Visible,b_r.Visible,b_t.Visible,b_b.Visible=false,false,false,false
-    if actual>target then
-        local pad=(vp.X-vp.Y*target)/2
-        b_l.Size,b_l.Position=UDim2.new(0,pad,1,0),UDim2.new(0,0,0,0)
-        b_r.Size,b_r.Position=UDim2.new(0,pad,1,0),UDim2.new(1,-pad,0,0)
-        b_l.Visible,b_r.Visible=true,true
-    elseif actual<target then
-        local pad=(vp.Y-vp.X/target)/2
-        b_t.Size,b_t.Position=UDim2.new(1,0,0,pad),UDim2.new(0,0,0,0)
-        b_b.Size,b_b.Position=UDim2.new(1,0,0,pad),UDim2.new(0,0,1,-pad)
-        b_t.Visible,b_b.Visible=true,true
-    end
-    if Camera.FieldOfView>55 and math.abs(Camera.FieldOfView-cfg.aspect_fov)>0.5 then
-        Camera.FieldOfView=cfg.aspect_fov
-    end
+    local horizontal,vertical=aspectPadding(viewport.X,viewport.Y,target)
+    b_l.Size,b_l.Position=UDim2.new(0,horizontal,1,0),UDim2.new()
+    b_r.Size,b_r.Position=UDim2.new(0,horizontal,1,0),UDim2.new(1,-horizontal,0,0)
+    b_t.Size,b_t.Position=UDim2.new(1,0,0,vertical),UDim2.new()
+    b_b.Size,b_b.Position=UDim2.new(1,0,0,vertical),UDim2.new(0,0,1,-vertical)
+    b_l.Visible,b_r.Visible=horizontal>0,horizontal>0
+    b_t.Visible,b_b.Visible=vertical>0,vertical>0
+    aspect_status=cfg.aspect_stretch and "Stretch unavailable · letterbox" or "Letterbox · "..cfg.aspect_ratio
 end
 
 local SKIN_PRESETS={
@@ -960,19 +1181,30 @@ local function skin_tick()
     end
 end
 
-local function getLocalChr() local _,m=getLocalRootPos(); return m end
+local function getLocalChr() return LP.Character end
+local movement_originals=setmetatable({},{__mode="k"})
+local function restoreMovement()
+    for humanoid,original in pairs(movement_originals) do
+        if humanoid.Parent then
+            humanoid.WalkSpeed=original.speed
+            humanoid.JumpPower=original.jump
+        end
+        movement_originals[humanoid]=nil
+    end
+end
 local function startPlayerMods()
     track(RS.Heartbeat:Connect(function()
+        if not cfg.movement_enabled then restoreMovement(); return end
         local chr=getLocalChr(); if not chr then return end
         local hum=chr:FindFirstChildOfClass("Humanoid"); if not hum then return end
+        if not movement_originals[hum] then movement_originals[hum]={speed=hum.WalkSpeed,jump=hum.JumpPower} end
         hum.JumpPower=cfg.jumppower
-        if cfg.walkspeed>0 and hum.MoveDirection.Magnitude>0 then
-            chr:TranslateBy(hum.MoveDirection*cfg.walkspeed)
-        end
+        hum.WalkSpeed=cfg.walkspeed
     end))
+    track(LP.CharacterRemoving:Connect(function() restoreMovement(); restoreVM() end))
     local lastJump=0
     track(UIS.InputBegan:Connect(function(input,gp)
-        if gp or not cfg.jump_bypass then return end
+        if gp or not cfg.movement_enabled or not cfg.jump_bypass then return end
         if input.KeyCode==Enum.KeyCode.Space then
             local now=tick()
             if (now-lastJump)<0.8681 then
@@ -989,7 +1221,7 @@ task.spawn(function()
     local pg=LP:WaitForChild("PlayerGui")
     local chat=pg:WaitForChild("ChatScreenGui",30); if not chat then return end
     local dvk=chat:FindFirstChild("Main") and chat.Main:WaitForChild("DisplayVoteKick",30)
-    if not dvk then return end
+    if not dvk or not runtime.active then return end
     track(dvk:GetPropertyChangedSignal("Visible"):Connect(function()
         if not cfg.votekick_rejoin or not dvk.Visible then return end
         local text=dvk:FindFirstChild("TextTitle") and dvk.TextTitle.Text or ""
@@ -1002,189 +1234,328 @@ task.spawn(function()
 end)
 
 track(RS.RenderStepped:Connect(function()
-    pcall(aim_tick); pcall(vm_tick)
+    runFeature("Aim",aim_tick); runFeature("Viewmodel",vm_tick)
 end))
+local renderStepName="einstein_camera_"..randstr(8)
+RS:BindToRenderStep(renderStepName,Enum.RenderPriority.Last.Value,function()
+    Camera=Workspace.CurrentCamera
+    if not Camera then return end
+    runFeature("Aspect",updateAspect)
+    runFeature("Prediction",updatePrediction)
+end)
 track(RS.Heartbeat:Connect(function()
-    pcall(watchHP)
+    runFeature("Player metadata",refreshPlayerMetadata)
+    runFeature("Health",watchHP)
     local seen={}
     for _,p in ipairs(getPlayers()) do
         seen[p]=true
-        pcall(updateESP_one,p); pcall(updateChams_one,p); pcall(updateArrow_one,p)
+        runFeature("ESP",updateESP_one,p); runFeature("Highlights",updateChams_one,p); runFeature("Arrows",updateArrow_one,p)
     end
     for p in pairs(esp_cache) do if not seen[p] then killESP(p) end end
     for m in pairs(chams_cache) do if not seen[m] then killChams(m) end end
-    pcall(updateRadar); pcall(updateHUD); pcall(updateSpecs); pcall(updateFOVCircle)
-    pcall(updateHitmarker); pcall(updateTracers); pcall(updateGrenades)
-    pcall(updateAspect); pcall(skin_tick)
+    for p in pairs(arrow_cache) do if not seen[p] then killArrow(p) end end
+    runFeature("Radar",updateRadar); runFeature("HUD",updateHUD); runFeature("Spectators",updateSpecs); runFeature("FOV circle",updateFOVCircle)
+    runFeature("Hitmarker",updateHitmarker); runFeature("Tracers",updateTracers); runFeature("Grenades",updateGrenades)
+    runFeature("Skins",skin_tick)
 end))
 startPlayerMods()
 
--- GAMESENSE UI
+-- Sidebar menu, inspired by the supplied dark charcoal and muted pink reference.
 local GS={
-    bg_outer=Color3.fromRGB(23,23,23), bg_inner=Color3.fromRGB(16,16,16),
-    bg_group=Color3.fromRGB(19,19,19), border=Color3.fromRGB(38,38,38),
-    border_lt=Color3.fromRGB(55,55,55), text_br=Color3.fromRGB(220,220,220),
-    text=Color3.fromRGB(170,170,170), text_dim=Color3.fromRGB(100,100,100),
-    accent=Color3.fromRGB(230,200,80), off=Color3.fromRGB(40,40,40),
-    tab_on=Color3.fromRGB(28,28,28), tab_off=Color3.fromRGB(16,16,16),
+    bg_outer=Color3.fromRGB(17,17,20), bg_inner=Color3.fromRGB(21,21,25),
+    bg_group=Color3.fromRGB(29,29,34), border=Color3.fromRGB(43,43,50),
+    border_lt=Color3.fromRGB(57,57,65), text_br=Color3.fromRGB(239,235,239),
+    text=Color3.fromRGB(180,176,185), text_dim=Color3.fromRGB(125,121,133),
+    accent=Color3.fromRGB(191,160,174), off=Color3.fromRGB(46,45,53),
+    tab_on=Color3.fromRGB(191,160,174), tab_off=Color3.fromRGB(21,21,25),
 }
 
 local gui=Instance.new("ScreenGui")
 gui.Name,gui.ResetOnSpawn,gui.IgnoreGuiInset="_"..randstr(12),false,true
+gui.DisplayOrder=20
 gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 pcall(function() E.protect_gui(gui); gui.Parent=CoreGui end)
 if not gui.Parent then gui.Parent=LP:WaitForChild("PlayerGui") end
 trackInst(gui)
 
-local function mk(c,props,parent)
-    local i=Instance.new(c); for k,v in pairs(props) do i[k]=v end
-    if parent then i.Parent=parent end; return i
+local function mk(class,props,parent)
+    local object=Instance.new(class)
+    for key,value in pairs(props) do object[key]=value end
+    if parent then object.Parent=parent end
+    return object
+end
+local function round(object,radius)
+    mk("UICorner",{CornerRadius=UDim.new(0,radius or 8)},object)
+end
+local function outline(object,color)
+    mk("UIStroke",{Color=color or GS.border,Thickness=1},object)
 end
 
-local root=mk("Frame",{Size=UDim2.new(0,600,0,460),Position=UDim2.new(0,60,0,60),
-    BackgroundColor3=GS.bg_outer,BorderSizePixel=0,Active=true},gui)
-mk("UIStroke",{Color=GS.border_lt,Thickness=1},root)
-mk("Frame",{Position=UDim2.new(0,0,0,0),Size=UDim2.new(1,0,0,1),
-    BackgroundColor3=GS.accent,BorderSizePixel=0},root)
-local header=mk("Frame",{Position=UDim2.new(0,0,0,1),Size=UDim2.new(1,0,0,22),
-    BackgroundColor3=GS.bg_inner,BorderSizePixel=0},root)
-mk("TextLabel",{Size=UDim2.new(1,-16,1,0),Position=UDim2.new(0,8,0,0),
-    BackgroundTransparency=1,Text="einstein ~ phantom forces v2",
-    TextColor3=GS.accent,TextSize=11,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},header)
-mk("Frame",{Position=UDim2.new(0,0,0,23),Size=UDim2.new(1,0,0,1),BackgroundColor3=GS.border,BorderSizePixel=0},root)
+local menuWidth,menuHeight=820,590
+local root=mk("Frame",{Name="EinsteinMenu",Size=UDim2.fromOffset(menuWidth,menuHeight),
+    AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),
+    BackgroundColor3=GS.bg_outer,BorderSizePixel=0,ClipsDescendants=true},gui)
+round(root,14); outline(root)
+local menuScale=mk("UIScale",{Scale=1},root)
+local function fitMenu()
+    Camera=Workspace.CurrentCamera
+    if not Camera then return end
+    local viewport=Camera.ViewportSize
+    menuScale.Scale=math.clamp(math.min((viewport.X-24)/menuWidth,(viewport.Y-24)/menuHeight),0.1,1)
+    root.Position=UDim2.fromScale(0.5,0.5)
+end
+local viewportConnection
+local function bindMenuCamera()
+    if viewportConnection then viewportConnection:Disconnect() end
+    Camera=Workspace.CurrentCamera
+    if Camera then viewportConnection=track(Camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMenu)) end
+    fitMenu()
+end
+track(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindMenuCamera))
+bindMenuCamera()
+
+local sidebar=mk("Frame",{Size=UDim2.new(0,164,1,0),BackgroundColor3=GS.bg_inner,BorderSizePixel=0},root)
+mk("Frame",{Size=UDim2.new(0,1,1,0),Position=UDim2.new(1,-1,0,0),BackgroundColor3=GS.border,BorderSizePixel=0},sidebar)
+mk("TextLabel",{Position=UDim2.fromOffset(20,21),Size=UDim2.fromOffset(124,24),BackgroundTransparency=1,
+    Text="einstein",TextColor3=GS.text_br,TextSize=21,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left},sidebar)
+mk("TextLabel",{Position=UDim2.fromOffset(20,49),Size=UDim2.fromOffset(124,16),BackgroundTransparency=1,
+    Text="PHANTOM FORCES",TextColor3=GS.text_dim,TextSize=10,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},sidebar)
+local navigation=mk("ScrollingFrame",{Name="Navigation",Position=UDim2.fromOffset(12,89),Size=UDim2.new(1,-24,1,-164),
+    BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=2,ScrollBarImageColor3=GS.border_lt,
+    CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},sidebar)
+mk("UIListLayout",{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder},navigation)
+mk("Frame",{Position=UDim2.new(0,18,1,-66),Size=UDim2.new(1,-36,0,1),BackgroundColor3=GS.border,BorderSizePixel=0},sidebar)
+local statusLabel=mk("TextLabel",{Position=UDim2.new(0,20,1,-55),Size=UDim2.new(1,-38,0,19),BackgroundTransparency=1,
+    Text="Ready",TextColor3=GS.accent,TextSize=11,Font=Enum.Font.Gotham,TextTruncate=Enum.TextTruncate.AtEnd,
+    TextXAlignment=Enum.TextXAlignment.Left},sidebar)
+local keyHint=mk("TextLabel",{Position=UDim2.new(0,20,1,-32),Size=UDim2.new(1,-38,0,16),BackgroundTransparency=1,
+    Text="RightShift to toggle",TextColor3=GS.text_dim,TextSize=10,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},sidebar)
+
+local header=mk("Frame",{Name="Header",Position=UDim2.fromOffset(164,0),Size=UDim2.new(1,-164,0,76),BackgroundTransparency=1,Active=true},root)
+local pageTitle=mk("TextLabel",{Position=UDim2.fromOffset(22,16),Size=UDim2.fromOffset(250,24),BackgroundTransparency=1,
+    Text="Aim",TextColor3=GS.text_br,TextSize=20,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left},header)
+mk("TextLabel",{Position=UDim2.fromOffset(22,45),Size=UDim2.fromOffset(260,15),BackgroundTransparency=1,
+    Text="Customize your settings",TextColor3=GS.text_dim,TextSize=11,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},header)
+local search=mk("TextBox",{Name="Search",Position=UDim2.new(1,-238,0,23),Size=UDim2.fromOffset(188,30),
+    BackgroundColor3=GS.bg_group,BorderSizePixel=0,Text="",PlaceholderText="Search this page...",ClearTextOnFocus=false,
+    TextColor3=GS.text_br,PlaceholderColor3=GS.text_dim,TextSize=11,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},header)
+round(search,7); outline(search)
+mk("UIPadding",{PaddingLeft=UDim.new(0,11),PaddingRight=UDim.new(0,9)},search)
+local close=mk("TextButton",{Name="Close",Position=UDim2.new(1,-40,0,24),Size=UDim2.fromOffset(26,28),
+    BackgroundTransparency=1,Text="×",TextColor3=GS.text_dim,TextSize=22,Font=Enum.Font.Gotham,AutoButtonColor=false},header)
+track(close.MouseButton1Click:Connect(function() root.Visible=false end))
+local content=mk("Frame",{Name="Pages",Position=UDim2.fromOffset(184,76),Size=UDim2.new(1,-204,1,-96),BackgroundTransparency=1},root)
 
 do
-    local dragging,start,startPos
+    local dragging,dragInput,start,startPosition
     track(header.InputBegan:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-            dragging,start,startPos=true,input.Position,root.Position
+        local kind=input.UserInputType
+        if kind==Enum.UserInputType.MouseButton1 or kind==Enum.UserInputType.Touch then
+            dragging,dragInput,start,startPosition=true,input,input.Position,root.Position
         end
     end))
-    track(header.InputEnded:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-            dragging=false
-        end
+    track(UIS.InputEnded:Connect(function(input)
+        if input==dragInput then dragging=false; dragInput=nil end
     end))
     track(UIS.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
-            local d=input.Position-start
-            root.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
-        end
+        if not dragging or not root.Visible then return end
+        if input.UserInputType~=Enum.UserInputType.MouseMovement and input~=dragInput then return end
+        local delta=input.Position-start
+        local viewport=Camera.ViewportSize
+        local halfWidth=menuWidth*menuScale.Scale/2
+        local halfHeight=menuHeight*menuScale.Scale/2
+        local centerX=startPosition.X.Scale*viewport.X+startPosition.X.Offset+delta.X
+        local centerY=startPosition.Y.Scale*viewport.Y+startPosition.Y.Offset+delta.Y
+        root.Position=UDim2.fromOffset(math.clamp(centerX,halfWidth,viewport.X-halfWidth),
+            math.clamp(centerY,halfHeight,viewport.Y-halfHeight))
     end))
 end
-
-local tabrow=mk("Frame",{Position=UDim2.new(0,0,0,24),Size=UDim2.new(1,0,0,22),
-    BackgroundColor3=GS.bg_inner,BorderSizePixel=0},root)
-mk("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},tabrow)
-mk("Frame",{Position=UDim2.new(0,0,0,46),Size=UDim2.new(1,0,0,1),BackgroundColor3=GS.border,BorderSizePixel=0},root)
-local content=mk("Frame",{Position=UDim2.new(0,10,0,56),Size=UDim2.new(1,-20,1,-66),BackgroundTransparency=1},root)
 
 local pages,currentPage={},nil
-
-local function newTab(name)
-    local btn=mk("TextButton",{Size=UDim2.new(0,68,1,0),BackgroundColor3=GS.tab_off,
-        BorderSizePixel=0,Text=name,TextColor3=GS.text_dim,TextSize=11,
-        Font=Enum.Font.Code,AutoButtonColor=false},tabrow)
-    local ind=mk("Frame",{Position=UDim2.new(0,0,1,0),Size=UDim2.new(1,0,0,1),
-        BackgroundColor3=GS.accent,BorderSizePixel=0,Visible=false},btn)
-    local page=mk("Frame",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Visible=false},content)
-    local leftCol=mk("Frame",{Size=UDim2.new(0.5,-5,1,0),Position=UDim2.new(0,0,0,0),BackgroundTransparency=1},page)
-    mk("UIListLayout",{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder},leftCol)
-    local rightCol=mk("Frame",{Size=UDim2.new(0.5,-5,1,0),Position=UDim2.new(0.5,5,0,0),BackgroundTransparency=1},page)
-    mk("UIListLayout",{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder},rightCol)
-    track(btn.MouseButton1Click:Connect(function()
-        if currentPage then
-            currentPage.page.Visible=false
-            currentPage.btn.BackgroundColor3=GS.tab_off
-            currentPage.btn.TextColor3=GS.text_dim
-            currentPage.ind.Visible=false
-        end
-        page.Visible=true
-        btn.BackgroundColor3=GS.tab_on
-        btn.TextColor3=GS.accent
-        ind.Visible=true
-        currentPage={page=page,btn=btn,ind=ind}
-    end))
-    local tab={page=page,btn=btn,ind=ind,left=leftCol,right=rightCol}
-    pages[name]=tab; return tab
+local controlRefreshers,searchGroups={},{}
+local function refreshControls()
+    for _,refresh in ipairs(controlRefreshers) do refresh() end
+    keyHint.Text=cfg.ui_key.Name.." to toggle"
 end
-
+local function applySearch()
+    local query=search.Text:lower():match("^%s*(.-)%s*$")
+    for _,group in ipairs(searchGroups) do
+        local matchGroup=query=="" or group.title:find(query,1,true)~=nil
+        local count=0
+        for _,entry in ipairs(group.entries) do
+            entry.row.Visible=matchGroup or entry.label:find(query,1,true)~=nil
+            if entry.row.Visible then count=count+1 end
+        end
+        group.frame.Visible=count>0
+    end
+end
+track(search:GetPropertyChangedSignal("Text"):Connect(applySearch))
+local tabLabels={AIM="Aim",WEAPON="Weapon",ESP="Visuals",["ESP+"]="Radar & HUD",HIT="Hit feedback",
+    VISUAL="Viewmodel",SKINS="Skins",PLAYER="Movement",CFG="Configs"}
+local function selectPage(tab)
+    if currentPage then
+        currentPage.page.Visible=false
+        currentPage.btn.BackgroundTransparency=1
+        currentPage.btn.TextColor3=GS.text
+        currentPage.ind.Visible=false
+    end
+    currentPage=tab
+    tab.page.Visible=true
+    tab.btn.BackgroundTransparency=0
+    tab.btn.TextColor3=GS.bg_outer
+    tab.ind.Visible=true
+    pageTitle.Text=tab.label
+    search.Text=""
+    applySearch()
+end
+local function newTab(name)
+    local label=tabLabels[name] or name
+    local btn=mk("TextButton",{Name=name,Size=UDim2.new(1,-2,0,36),BackgroundColor3=GS.accent,
+        BackgroundTransparency=1,BorderSizePixel=0,Text="     "..label,TextColor3=GS.text,TextSize=12,
+        Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false},navigation)
+    round(btn,9)
+    local indicator=mk("Frame",{Size=UDim2.fromOffset(4,4),Position=UDim2.new(1,-16,0.5,-2),
+        BackgroundColor3=GS.bg_outer,BorderSizePixel=0,Visible=false},btn)
+    round(indicator,4)
+    local page=mk("Frame",{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},content)
+    local function column(position)
+        local frame=mk("ScrollingFrame",{Position=position,Size=UDim2.new(0.5,-7,1,0),BackgroundTransparency=1,
+            BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=GS.border_lt,
+            CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},page)
+        mk("UIPadding",{PaddingTop=UDim.new(0,1),PaddingLeft=UDim.new(0,1),
+            PaddingRight=UDim.new(0,6),PaddingBottom=UDim.new(0,8)},frame)
+        mk("UIListLayout",{Padding=UDim.new(0,14),SortOrder=Enum.SortOrder.LayoutOrder},frame)
+        return frame
+    end
+    local tab={page=page,btn=btn,ind=indicator,label=label,left=column(UDim2.new()),right=column(UDim2.new(0.5,7,0,0))}
+    pages[name]=tab
+    track(btn.MouseButton1Click:Connect(function() selectPage(tab) end))
+    return tab
+end
 local function newGroup(tab,title,side)
-    local parent=(side=="right") and tab.right or tab.left
-    local group=mk("Frame",{Size=UDim2.new(1,0,0,0),BackgroundColor3=GS.bg_group,
+    local parent=side=="right" and tab.right or tab.left
+    local group=mk("Frame",{Name=title,Size=UDim2.new(1,0,0,0),BackgroundColor3=GS.bg_group,
         BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.Y},parent)
-    mk("UIStroke",{Color=GS.border,Thickness=1},group)
-    mk("UIPadding",{PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,8),
-        PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},group)
-    mk("TextLabel",{Position=UDim2.new(0,6,0,-5),Size=UDim2.new(0,0,0,10),
-        AutomaticSize=Enum.AutomaticSize.X,BackgroundColor3=GS.bg_outer,BorderSizePixel=0,
-        Text=" "..title:lower().." ",TextColor3=GS.text,TextSize=10,Font=Enum.Font.Code,
-        TextXAlignment=Enum.TextXAlignment.Left},group)
-    local inner=mk("Frame",{Size=UDim2.new(1,0,0,0),BackgroundTransparency=1,
-        AutomaticSize=Enum.AutomaticSize.Y},group)
-    mk("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},inner)
+    round(group,10); outline(group)
+    mk("UIPadding",{PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,14),
+        PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},group)
+    mk("UIListLayout",{Padding=UDim.new(0,12),SortOrder=Enum.SortOrder.LayoutOrder},group)
+    mk("TextLabel",{Size=UDim2.new(1,0,0,17),BackgroundTransparency=1,Text=title:sub(1,1)..title:sub(2):lower(),
+        TextColor3=GS.text_br,TextSize=12,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left},group)
+    local inner=mk("Frame",{Size=UDim2.new(1,0,0,0),BackgroundTransparency=1,AutomaticSize=Enum.AutomaticSize.Y},group)
+    mk("UIListLayout",{Padding=UDim.new(0,9),SortOrder=Enum.SortOrder.LayoutOrder},inner)
+    table.insert(searchGroups,{inner=inner,frame=group,title=title:lower(),entries={}})
     return inner
 end
-
-local function addToggle(parent,label,key)
-    local row=mk("Frame",{Size=UDim2.new(1,0,0,14),BackgroundTransparency=1},parent)
-    local box=mk("Frame",{Size=UDim2.new(0,9,0,9),Position=UDim2.new(0,0,0.5,-4),
-        BackgroundColor3=cfg[key] and GS.accent or GS.off,BorderSizePixel=0},row)
-    mk("UIStroke",{Color=GS.border_lt,Thickness=1},box)
-    local lab=mk("TextLabel",{Position=UDim2.new(0,16,0,0),Size=UDim2.new(1,-16,1,0),
-        BackgroundTransparency=1,Text=label,
-        TextColor3=cfg[key] and GS.text_br or GS.text,TextSize=11,
-        Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},row)
-    local btn=mk("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,Text="",AutoButtonColor=false},row)
-    track(btn.MouseButton1Click:Connect(function()
-        cfg[key]=not cfg[key]
-        box.BackgroundColor3=cfg[key] and GS.accent or GS.off
-        lab.TextColor3=cfg[key] and GS.text_br or GS.text
-    end))
-end
-
-local function addSlider(parent,label,key,min,max,step)
-    local row=mk("Frame",{Size=UDim2.new(1,0,0,24),BackgroundTransparency=1},parent)
-    local lab=mk("TextLabel",{Size=UDim2.new(1,-42,0,11),Position=UDim2.new(0,0,0,0),
-        BackgroundTransparency=1,Text=label,TextColor3=GS.text,TextSize=11,
-        Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left},row)
-    local val=mk("TextLabel",{Size=UDim2.new(0,42,0,11),Position=UDim2.new(1,-42,0,0),
-        BackgroundTransparency=1,
-        Text=(step and step>=1) and tostring(math.floor(cfg[key])) or string.format("%.2f",cfg[key]),
-        TextColor3=GS.accent,TextSize=11,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Right},row)
-    local bar=mk("Frame",{Size=UDim2.new(1,0,0,3),Position=UDim2.new(0,0,0,16),
-        BackgroundColor3=GS.off,BorderSizePixel=0},row)
-    local fill=mk("Frame",{Size=UDim2.new((cfg[key]-min)/(max-min),0,1,0),
-        BackgroundColor3=GS.accent,BorderSizePixel=0},bar)
-    local dragging=false
-    local function set(x)
-        local rel=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
-        local v=min+(max-min)*rel
-        if step then v=math.floor(v/step+0.5)*step end
-        cfg[key]=v
-        fill.Size=UDim2.new(rel,0,1,0)
-        if step and step>=1 then val.Text=tostring(math.floor(v))
-        else val.Text=string.format("%.2f",v) end
+local function searchable(parent,row,label)
+    for _,group in ipairs(searchGroups) do
+        if group.inner==parent then table.insert(group.entries,{row=row,label=label:lower()}); break end
     end
-    track(bar.InputBegan:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 then dragging=true; set(input.Position.X) end
+end
+local function addToggle(parent,label,key)
+    local row=mk("TextButton",{Name=key,Size=UDim2.new(1,0,0,25),BackgroundTransparency=1,Text="",AutoButtonColor=false},parent)
+    local labelObject=mk("TextLabel",{Size=UDim2.new(1,-48,1,0),BackgroundTransparency=1,Text=label,
+        TextColor3=GS.text,TextSize=11,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},row)
+    local switch=mk("Frame",{Size=UDim2.fromOffset(32,18),Position=UDim2.new(1,-32,0.5,-9),BorderSizePixel=0},row)
+    round(switch,12)
+    local knob=mk("Frame",{Size=UDim2.fromOffset(12,12),BorderSizePixel=0},switch)
+    round(knob,12)
+    local function refresh()
+        switch.BackgroundColor3=cfg[key] and GS.accent or GS.off
+        knob.BackgroundColor3=cfg[key] and GS.bg_outer or GS.text_dim
+        knob.Position=UDim2.fromOffset(cfg[key] and 17 or 3,3)
+        labelObject.TextColor3=cfg[key] and GS.text_br or GS.text
+    end
+    table.insert(controlRefreshers,refresh); refresh()
+    searchable(parent,row,label)
+    track(row.MouseButton1Click:Connect(function() cfg[key]=not cfg[key]; refresh() end))
+end
+local function addSlider(parent,label,key,min,max,step)
+    local row=mk("Frame",{Name=key,Size=UDim2.new(1,0,0,42),BackgroundTransparency=1},parent)
+    mk("TextLabel",{Size=UDim2.new(1,-54,0,17),BackgroundTransparency=1,Text=label,
+        TextColor3=GS.text,TextSize=11,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left},row)
+    local valueLabel=mk("TextLabel",{Size=UDim2.fromOffset(54,17),Position=UDim2.new(1,-54,0,0),BackgroundTransparency=1,
+        TextColor3=GS.accent,TextSize=11,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Right},row)
+    local hitbox=mk("TextButton",{Name="SliderInput",Size=UDim2.new(1,0,0,22),Position=UDim2.fromOffset(0,20),
+        BackgroundTransparency=1,Text="",AutoButtonColor=false},row)
+    local bar=mk("Frame",{Size=UDim2.new(1,0,0,4),Position=UDim2.fromOffset(0,9),BackgroundColor3=GS.off,BorderSizePixel=0},hitbox)
+    round(bar,4)
+    local fill=mk("Frame",{Size=UDim2.new(),BackgroundColor3=GS.accent,BorderSizePixel=0},bar)
+    round(fill,4)
+    local thumb=mk("Frame",{Size=UDim2.fromOffset(8,8),AnchorPoint=Vector2.new(0.5,0.5),
+        BackgroundColor3=GS.text_br,BorderSizePixel=0},bar)
+    round(thumb,8)
+    local function refresh()
+        cfg[key]=math.clamp(cfg[key],min,max)
+        local fraction=(cfg[key]-min)/(max-min)
+        fill.Size=UDim2.new(fraction,0,1,0)
+        thumb.Position=UDim2.new(fraction,0,0.5,0)
+        valueLabel.Text=step and step>=1 and tostring(math.floor(cfg[key]+0.5)) or string.format("%.2f",cfg[key])
+    end
+    table.insert(controlRefreshers,refresh); refresh()
+    searchable(parent,row,label)
+    local dragInput
+    local function set(x)
+        if bar.AbsoluteSize.X<=0 then return end
+        local fraction=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
+        local value=min+(max-min)*fraction
+        if step then value=min+math.floor((value-min)/step+0.5)*step end
+        cfg[key]=math.clamp(value,min,max); refresh()
+    end
+    track(hitbox.InputBegan:Connect(function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+            dragInput=input; set(input.Position.X)
+        end
     end))
-    track(bar.InputEnded:Connect(function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 then dragging=false end
-    end))
+    track(UIS.InputEnded:Connect(function(input) if input==dragInput then dragInput=nil end end))
     track(UIS.InputChanged:Connect(function(input)
-        if dragging and input.UserInputType==Enum.UserInputType.MouseMovement then set(input.Position.X) end
+        if dragInput and root.Visible and (input.UserInputType==Enum.UserInputType.MouseMovement or input==dragInput) then set(input.Position.X) end
+    end))
+end
+local function addButton(parent,label,onClick)
+    local button=mk("TextButton",{Name=label,Size=UDim2.new(1,0,0,30),BackgroundColor3=GS.off,
+        BorderSizePixel=0,Text=label,TextColor3=GS.text_br,TextSize=11,Font=Enum.Font.Gotham,AutoButtonColor=false},parent)
+    round(button,6)
+    searchable(parent,button,label)
+    track(button.MouseEnter:Connect(function() button.BackgroundColor3=GS.border_lt end))
+    track(button.MouseLeave:Connect(function() button.BackgroundColor3=GS.off end))
+    track(button.MouseButton1Click:Connect(function()
+        local ok=pcall(onClick)
+        if gui.Parent then
+            if ok then refreshControls() else statusLabel.Text="Action failed" end
+        end
     end))
 end
 
-local function addButton(parent,label,onClick)
-    local btn=mk("TextButton",{Size=UDim2.new(1,0,0,16),BackgroundColor3=GS.bg_inner,
-        BorderSizePixel=0,Text=label:lower(),TextColor3=GS.text,TextSize=11,
-        Font=Enum.Font.Code,AutoButtonColor=false},parent)
-    mk("UIStroke",{Color=GS.border_lt,Thickness=1},btn)
-    track(btn.MouseEnter:Connect(function() btn.BackgroundColor3=GS.tab_on; btn.TextColor3=GS.accent end))
-    track(btn.MouseLeave:Connect(function() btn.BackgroundColor3=GS.bg_inner; btn.TextColor3=GS.text end))
-    track(btn.MouseButton1Click:Connect(onClick))
+local function serializeConfig()
+    local data={}
+    for key,value in pairs(cfg) do
+        if typeof(value)=="Color3" then data[key]={kind="Color3",r=value.R,g=value.G,b=value.B}
+        elseif typeof(value)=="EnumItem" then data[key]={kind="KeyCode",name=value.Name}
+        else data[key]=value end
+    end
+    return data
+end
+local function applySavedConfig(data)
+    local function finite(value) return type(value)=="number" and value==value and math.abs(value)<math.huge end
+    for key,current in pairs(cfg) do
+        local value=data[key]
+        if typeof(current)=="Color3" then
+            if type(value)=="table" and value.kind=="Color3" and finite(value.r) and finite(value.g) and finite(value.b)
+                and value.r>=0 and value.r<=1 and value.g>=0 and value.g<=1 and value.b>=0 and value.b<=1 then
+                cfg[key]=Color3.new(value.r,value.g,value.b)
+            end
+        elseif typeof(current)=="EnumItem" then
+            if type(value)=="table" and value.kind=="KeyCode" and type(value.name)=="string" then
+                local ok,item=pcall(function() return Enum.KeyCode[value.name] end)
+                if ok and item then cfg[key]=item end
+            end
+        elseif type(value)==type(current) then
+            if type(value)~="number" or finite(value) then cfg[key]=value end
+        end
+    end
+    -- Saved configurations never silently reactivate movement changes on spawn.
+    cfg.movement_enabled=false
 end
 
 local tAim=newTab("AIM")
@@ -1203,6 +1574,17 @@ addToggle(gSi,"visible only","silent_visible")
 addSlider(gSi,"silent fov (deg)","silent_fov_deg",3,90,1)
 addSlider(gSi,"hit rate","silent_hit_rate",0.2,1,0.05)
 addSlider(gSi,"max range","silent_max_range",50,1000,10)
+
+local gPrediction=newGroup(tAim,"PREDICTION GUIDE","right")
+addToggle(gPrediction,"Lead marker","prediction_enabled")
+addToggle(gPrediction,"Bullet path preview","prediction_trail")
+addToggle(gPrediction,"Use manual weapon values","prediction_manual")
+addSlider(gPrediction,"Speed (studs/sec)","prediction_speed",100,10000,25)
+addSlider(gPrediction,"Gravity (studs/sec²)","prediction_gravity",0,500,0.1)
+addSlider(gPrediction,"Max flight time (sec)","prediction_time",0.25,5,0.05)
+local predictionInfo=mk("TextLabel",{Name="PredictionStatus",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,
+    Text="Off",TextColor3=GS.text_dim,TextSize=10,Font=Enum.Font.Gotham,TextWrapped=true,
+    TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},gPrediction)
 
 local tWep=newTab("WEAPON")
 local gR=newGroup(tWep,"RECOIL CONTROL","left")
@@ -1282,11 +1664,14 @@ addButton(gV2,"default",function() cfg.vm_x=0 cfg.vm_y=0 cfg.vm_z=0 cfg.vm_pitch
 
 local gV3=newGroup(tVis,"ASPECT RATIO","right")
 addToggle(gV3,"enabled","aspect_enabled")
-addToggle(gV3,"stretch (maxaxis)","aspect_stretch")
+addToggle(gV3,"Stretch view (otherwise bars)","aspect_stretch")
+addToggle(gV3,"Lock FOV outside ADS","aspect_lock_fov")
 addSlider(gV3,"fov lock","aspect_fov",40,110,1)
 for _,r in ipairs({"4:3","5:4","16:10","21:9"}) do
     addButton(gV3,r,function() cfg.aspect_ratio=r end)
 end
+local aspectInfo=mk("TextLabel",{Name="AspectStatus",Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,
+    Text="Off",TextColor3=GS.text_dim,TextSize=10,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},gV3)
 
 local tSkin=newTab("SKINS")
 local gS1=newGroup(tSkin,"CONFIG","left")
@@ -1301,7 +1686,8 @@ end
 
 local tPlr=newTab("PLAYER")
 local gP1=newGroup(tPlr,"MOVEMENT","left")
-addSlider(gP1,"walkspeed","walkspeed",0,0.17,0.01)
+addToggle(gP1,"Enable movement changes","movement_enabled")
+addSlider(gP1,"Walk speed (studs/sec)","walkspeed",8,60,1)
 addSlider(gP1,"jump power","jumppower",30,100,1)
 addToggle(gP1,"jump delay bypass","jump_bypass")
 
@@ -1311,24 +1697,32 @@ addToggle(gP2,"votekick rejoin","votekick_rejoin")
 local tCfg=newTab("CFG")
 local gC1=newGroup(tCfg,"CONFIG","left")
 addButton(gC1,"save config",function()
-    if not E.writefile then return end
-    if E.makefolder and not E.isfolder("einstein_pf") then pcall(E.makefolder,"einstein_pf") end
-    pcall(E.writefile,"einstein_pf/config.json",HTTP:JSONEncode(cfg))
+    if not E.writefile then statusLabel.Text="File saving unavailable"; return end
+    local ok=pcall(function()
+        if E.makefolder and (not E.isfolder or not E.isfolder("einstein_pf")) then E.makefolder("einstein_pf") end
+        E.writefile("einstein_pf/config.json",HTTP:JSONEncode(serializeConfig()))
+    end)
+    statusLabel.Text=ok and "Config saved" or "Save failed"
 end)
 addButton(gC1,"load config",function()
-    if not E.readfile or not E.isfile or not E.isfile("einstein_pf/config.json") then return end
+    if not E.readfile or not E.isfile or not E.isfile("einstein_pf/config.json") then statusLabel.Text="No saved config"; return end
     local ok,data=pcall(function() return HTTP:JSONDecode(E.readfile("einstein_pf/config.json")) end)
     if ok and type(data)=="table" then
-        for k,v in pairs(data) do if cfg[k]~=nil and type(cfg[k])==type(v) then cfg[k]=v end end
-    end
+        applySavedConfig(data)
+        statusLabel.Text="Config loaded"
+    else statusLabel.Text="Invalid config" end
 end)
 addButton(gC1,"unload",function() pcall(getgenv().__einstein_pf_unload) end)
 
-pages["AIM"].btn.BackgroundColor3=GS.tab_on
-pages["AIM"].btn.TextColor3=GS.accent
-pages["AIM"].ind.Visible=true
-pages["AIM"].page.Visible=true
-currentPage={page=pages["AIM"].page,btn=pages["AIM"].btn,ind=pages["AIM"].ind}
+selectPage(pages["AIM"])
+local lastInfoUpdate=0
+track(RS.Heartbeat:Connect(function()
+    if tick()-lastInfoUpdate<0.2 then return end
+    lastInfoUpdate=tick()
+    predictionInfo.Text=prediction_status
+    aspectInfo.Text=aspect_status
+    if next(runtime.errors) then statusLabel.Text="Feature error; check console" end
+end))
 
 track(UIS.InputBegan:Connect(function(input,gp)
     if gp then return end
@@ -1336,11 +1730,18 @@ track(UIS.InputBegan:Connect(function(input,gp)
 end))
 
 getgenv().__einstein_pf_unload=function()
+    if not runtime.active then return end
+    runtime.active=false
     getgenv().__einstein_pf_loaded=false
+    RS:UnbindFromRenderStep(renderStepName)
     for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    pcall(restoreMovement); pcall(restoreVM); pcall(restoreAspect)
+    for index=#runtime.hooks,1,-1 do
+        local hook=runtime.hooks[index]
+        pcall(E.hookfunction,hook.target,hook.original)
+    end
     for _,d in ipairs(drawings_all) do pcall(function() d.Visible=false d:Remove() end) end
     for _,i in ipairs(instances_all) do pcall(function() i:Destroy() end) end
-    getgenv().print,getgenv().warn=realPrint,realWarn
 end
 
-realPrint("[einstein_pf v2.1] loaded — RightShift toggles UI")
+realPrint("[einstein_pf v2.2] loaded — RightShift toggles UI")
