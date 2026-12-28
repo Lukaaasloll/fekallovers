@@ -1,12 +1,12 @@
--- watch.lua — background event logger for KittySense. Run it once, farm normally (macro or by
--- hand), and every NEW kind of event object that shows up gets written to KittySense_watch.txt
+-- watch.lua — background event logger for Astra. Run it once, farm normally (macro or by
+-- hand), and every NEW kind of event object that shows up gets written to Astra_watch.txt
 -- (coconuts, showers, meteors, leaves, puppy ball, crosshairs, boosts, ...). Each kind is
 -- logged once with its details, so the file stays short. Stop: KSWATCH.stop()
 -- Run:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/watch.lua"))()
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local plr = Players.LocalPlayer
-local FILE = "KittySense_watch.txt"
+local FILE = "Astra_watch.txt"
 
 if getgenv().KSWATCH then pcall(getgenv().KSWATCH.stop) end
 local W = { conns = {}, seen = {}, lines = {}, on = true }
@@ -203,6 +203,6 @@ function W.stop()
     print("[KSWATCH] stopped, " .. #W.lines .. " lines in " .. FILE)
 end
 
-add("KittySense watch started " .. os.date("%Y-%m-%d %H:%M:%S"))
+add("Astra watch started " .. os.date("%Y-%m-%d %H:%M:%S"))
 save()
 print("[KSWATCH] running - farm normally, events get logged to " .. FILE .. " (KSWATCH.stop() to stop)")

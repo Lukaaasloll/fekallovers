@@ -1,6 +1,6 @@
-"""Pollenix StatMonitor - a Natro-StatMonitor-style dashboard image from Pollenix's stats log.
+"""Astra StatMonitor - a Natro-StatMonitor-style dashboard image from Astra's stats log.
 
-Pollenix (sessionstats.lua) appends one line every 10 s to Pollenix_bridge/stats_log.csv:
+Astra (sessionstats.lua) appends one line every 10 s to Pollenix_bridge/stats_log.csv:
     t,honey,pollen,capacity,state,comforting,motivating,satisfying,refreshing,invigorating,kills,buffs,activity
 Activity contains ten one-second state codes. Legacy logs only have the final state.
 and writes Pollenix_bridge/stats_extra.json (planters, session start, rejoins, player).
@@ -394,7 +394,7 @@ def render(bridge_dir, hours: float = 1.0, tag: str = "") -> bytes | None:
     y = cv.kv(RX0 + 10, 926, [("Boss / Mob Kills", str(max(0, kills)), None),
                               ("Rejoins", str(extra.get("rejoins", 0)), None),
                               ("Player", str(extra.get("player", "?")), None)], RX1 - RX0 - 20)
-    d.text(((RX0 + RX1) / 2, H - 30), "Pollenix StatMonitor  •  " + datetime.fromtimestamp(t0).strftime("%H:%M")
+    d.text(((RX0 + RX1) / 2, H - 30), "Astra StatMonitor  •  " + datetime.fromtimestamp(t0).strftime("%H:%M")
            + " - " + datetime.fromtimestamp(t1).strftime("%H:%M  %d.%m.%Y"), font=cv.f_small, fill=HONEY, anchor="mm")
 
     out = io.BytesIO()

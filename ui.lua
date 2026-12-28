@@ -1,6 +1,6 @@
--- ui.lua - the Vesper menu (VesperMacro; internal names stay Pollenix): dashboard + settings, outline icons drawn from GUI frames
+-- ui.lua - the Astra menu (AstraMacro; internal names stay Astra): dashboard + settings, outline icons drawn from GUI frames
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local Map, Cfg, Move, Core, Combat, A, State = req("map"), req("config"), req("movement"), req("core"), req("combat"), req("actions"), req("state")
 local RoboBear = req("robobear")
 local Hive = req("hive")
@@ -21,14 +21,14 @@ local function flag(name, on) Cfg.flags[name] = on end
 ----------------------------------------------------------------------
 -- THEME
 ----------------------------------------------------------------------
--- the Vesper palette (the only one)
+-- the Astra palette (the only one)
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)) end
 --            panel    nav      panel2   row      stroke   text     sub      accent   accent2  off
--- one look: Vesper (the old theme picker is gone - asked for)
+-- one look: Astra (the old theme picker is gone - asked for)
 local THEMES = {
-    ["Vesper"]        = {"0D0B17","171428","302943","1B192C","393650","F3F1FF","B8B4D1","CBB6FF","A18AF5","47465F"},
+    ["Astra"]        = {"0D0B17","171428","302943","1B192C","393650","F3F1FF","B8B4D1","CBB6FF","A18AF5","47465F"},
 }
-local DEFAULT_THEME = "Vesper"
+local DEFAULT_THEME = "Astra"
 local KEYS = {"panel","nav","panel2","row","stroke","text","sub","accent","accent2","off"}
 local function palette(name)
     local t, src = {}, THEMES[name] or THEMES[DEFAULT_THEME]
@@ -253,7 +253,7 @@ ICONS.chevron = function(d) d.poly(false, 7, 9.5, 12, 14.5, 17, 9.5) end
 ICONS.search = function(d) d.circle(10.5, 10.5, 6.2); d.line(15.2, 15.2, 20.5, 20.5) end
 ICONS.play = function(d) d.poly(true, 7.5, 5, 18.5, 12, 7.5, 19) end
 ICONS.stop = function(d) d.rect(6, 6, 12, 12, 2) end
--- Vesper set
+-- Astra set
 ICONS.grid = function(d) d.rect(3.5, 3.5, 7.5, 7.5, 2); d.rect(13, 3.5, 7.5, 7.5, 2); d.rect(3.5, 13, 7.5, 7.5, 2); d.rect(13, 13, 7.5, 7.5, 2) end
 ICONS.leaf = function(d) d.poly(true, 5, 19, 5.5, 11, 10, 6, 19.5, 4.5, 18.5, 13, 13.5, 18, 5, 19); d.line(5, 19, 13.5, 10.5) end
 ICONS.chart = function(d) d.line(4, 20, 20, 20); d.line(7.5, 20, 7.5, 15); d.line(12, 20, 12, 11); d.line(16.5, 20, 16.5, 13); d.poly(false, 5, 10.5, 10, 6.5, 14, 8.5, 19, 4.5) end
@@ -276,11 +276,11 @@ ICONS.menu = function(d) d.line(4, 7, 20, 7); d.line(4, 12, 20, 12); d.line(4, 1
 ----------------------------------------------------------------------
 -- a reload must not leave the old menu behind (two menus = two sets of buttons on screen)
 for _,root in ipairs({(gethui and gethui()) or nil, game:GetService("CoreGui"), plr:FindFirstChild("PlayerGui")}) do
-    pcall(function() for _,g in ipairs(root:GetChildren()) do if g:IsA("ScreenGui") and (g.Name=="Pollenix" or g.Name=="KittySense") then g:Destroy() end end end)
+    pcall(function() for _,g in ipairs(root:GetChildren()) do if g:IsA("ScreenGui") and (g.Name=="Astra" or g.Name=="Pollenix" or g.Name=="KittySense") then g:Destroy() end end end)
 end
-local gui = make("ScreenGui",{Name="Pollenix",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
-do local sid=getgenv and getgenv().PollenixSID
-    task.spawn(function() while gui.Parent do if getgenv and getgenv().PollenixSID~=sid then gui:Destroy() break end task.wait(2) end end) end
+local gui = make("ScreenGui",{Name="Astra",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true})
+do local sid=getgenv and getgenv().AstraSID
+    task.spawn(function() while gui.Parent do if getgenv and getgenv().AstraSID~=sid then gui:Destroy() break end task.wait(2) end end) end
 pcall(function() gui.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent=plr:WaitForChild("PlayerGui") end
 -- every connection to a service-wide event goes through `bind`, so a reload (gui destroyed) leaves nothing behind
@@ -288,8 +288,8 @@ local binds = {}
 local function bind(sig, fn) local c=sig:Connect(fn); binds[#binds+1]=c; return c end
 gui.Destroying:Connect(function() for _,c in ipairs(binds) do pcall(function() c:Disconnect() end) end end)
 
-local Vs = req("vesper")
-local VERSION = (tostring((getgenv and getgenv().PollenixHub and getgenv().PollenixHub.base) or (getgenv and getgenv().PollenixBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")
+local Vs = req("astra")
+local VERSION = (tostring((getgenv and getgenv().AstraHub and getgenv().AstraHub.base) or (getgenv and getgenv().AstraBase) or ""):match("/(%x%x%x%x%x%x%x)%x*/$") or "main")
 local function tw(o, t, props, style) local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props); a:Play(); return a end
 local function short(n)
     n = tonumber(n) or 0
@@ -307,13 +307,13 @@ corner(win,19); stroke(win,hex("414259"))
 Vs.veil(win,gui,.31,Cfg)
 local uiScale = make("UIScale", {}, win)
 
--- NAVIGATION COLUMN: the VM mark + Vesper on top, the pages in two groups, Settings and your profile at the bottom
+-- NAVIGATION COLUMN: the star + Astra on top, the pages in two groups, Settings and your profile at the bottom
 local nav = make("Frame",{Name="Nav",Size=UDim2.new(0,NAV,1,0),BackgroundColor3=T.nav,BackgroundTransparency=.32,BorderSizePixel=0,ZIndex=3},win)
 corner(nav,19)
 divider(nav, UDim2.new(0,1,1,0), UDim2.new(1,0,0,0))
 local brand = make("Frame",{Size=UDim2.new(1,0,0,78),BackgroundTransparency=1,Active=true},nav)
 Vs.mark(brand,34,{Position=UDim2.fromOffset(20,22)})
-make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(62,0),BackgroundTransparency=1,Text="Vesper",TextColor3=T.text,Font=FONTB,TextSize=25,TextXAlignment=Enum.TextXAlignment.Left},brand)
+make("TextLabel",{Size=UDim2.fromOffset(120,78),Position=UDim2.fromOffset(62,0),BackgroundTransparency=1,Text="Astra",TextColor3=T.text,Font=FONTB,TextSize=25,TextXAlignment=Enum.TextXAlignment.Left},brand)
 local navList = make("ScrollingFrame",{Name="Sections",Size=UDim2.new(1,-26,1,-(78+82)),Position=UDim2.fromOffset(13,78),BackgroundTransparency=1,BorderSizePixel=0,
     ScrollBarThickness=2,ScrollBarImageColor3=T.stroke,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},nav)
 make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},navList)
@@ -350,11 +350,11 @@ local NAV_ITEMS = {
     {"Combat","shield"},{"Tools","tools"},{"Settings","gear"},
 }
 local panels = {
-    ["Auto Farm"]={"Gathering","Conversion","Field Events","Planters","Items"},
+    ["Auto Farm"]={"Gathering","Priorities","Conversion","Field Events","Planters","Items"},
     Progression={"Route","Quests","Hive","Amulets"},
     ["Item Goals"]={"Blender","Spend Tickets","Dispensers","Shop & Shrine"},
     Combat={"Monsters","Ant Challenge","Robo Bear"},
-    Tools={"Teleports","Server Hop","Stickers","Diagnostics"},
+    Tools={"Teleports","Server Hop","Stickers","Console","Diagnostics"},
     Settings={"Movement","Webhook","Config"},
 }
 local navTree = {owners={},anchors={}}
@@ -590,11 +590,11 @@ local function topbarSpot()
     return best and (best + 12) or 220, cy and math.floor(cy + shift + 0.5) or 34
 end
 local mode = "open"
--- minimised / closed: just the VM mark in a round button next to Roblox's mic, the same size and glass as
+-- minimised / closed: just the star in a round button next to Roblox's mic, the same size and glass as
 -- Roblox's own top-bar buttons (asked for: same height, short). A dot shows whether it farms.
 -- Click = open the menu, drag = move it (the spot is remembered).
 local MINI = 44
-local mini = make("TextButton",{Name="VesperMini",Size=UDim2.fromOffset(MINI,MINI),BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,
+local mini = make("TextButton",{Name="AstraMini",Size=UDim2.fromOffset(MINI,MINI),BackgroundColor3=Color3.fromRGB(18,18,21),BackgroundTransparency=0.28,
     Text="",AutoButtonColor=false,BorderSizePixel=0,Visible=false},gui)
 corner(mini,MINI/2)
 make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.9,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},mini)
@@ -1258,7 +1258,7 @@ do
     info(pTasks,"The small task card can be dragged anywhere; right-click it to put it back under the round button.")
     toggle(pTasks,"Show running tasks under the button when the menu is minimised",Cfg.flags.miniTasks,function(v) Cfg.flags.miniTasks=v end,function() return Cfg.flags.miniTasks end)
     -- the minimised view: a small glass card under the round button with only the tasks that are working
-    local float=make("Frame",{Name="VesperTasks",Size=UDim2.fromOffset(330,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Color3.fromRGB(18,18,21),
+    local float=make("Frame",{Name="AstraTasks",Size=UDim2.fromOffset(330,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=Color3.fromRGB(18,18,21),
         BackgroundTransparency=0.22,BorderSizePixel=0,Visible=false},gui)
     corner(float,12)
     make("UIStroke",{Color=Color3.new(1,1,1),Transparency=0.88,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},float)
@@ -1683,15 +1683,84 @@ local function bossTimer(b)
 end
 
 -- Diagnostics stay at the end of Tools.
+do
+    local page=addTab("Console")
+    section(page,"Client Console")
+    info(page,"Local client messages, including game messages. Keeps the latest 100 entries.")
+    local book=req("logbook").new(100)
+    local filter="All"
+    dropdown(page,"Category",{"All","Info","Warnings","Errors"},filter,function(value) filter=value end)
+    button(page,"Clear Console",book.clear)
+    local output=info(page,"No messages")
+    local function record(message,kind)
+        local category=kind==Enum.MessageType.MessageError and "Errors"
+            or kind==Enum.MessageType.MessageWarning and "Warnings" or "Info"
+        book.append(category,message,os.date("%H:%M:%S"))
+    end
+    local connection
+    local ok=pcall(function()
+        local service=game:GetService("LogService")
+        for _,entry in ipairs(service:GetLogHistory()) do record(entry.message,entry.messageType) end
+        connection=service.MessageOut:Connect(record)
+    end)
+    local function disconnect() if connection then connection:Disconnect(); connection=nil end end
+    gui.Destroying:Connect(disconnect)
+    task.spawn(function()
+        while gui.Parent and (not getgenv or getgenv().AstraSID==SID) do
+            if gui.Enabled and win.Visible and page.Visible then
+                local lines=book.lines(filter)
+                output.Text=#lines>0 and table.concat(lines,"\n") or (ok and "No messages in this category" or "Client logs are unavailable")
+            end
+            task.wait(0.5)
+        end
+        disconnect()
+    end)
+end
 local diag=addTab("Diagnostics")
 section(diag,"Script")
-info(diag,"Script version: Vesper v1 ("..VERSION..")")
+info(diag,"Script version: Astra v1 ("..VERSION..")")
 local lTask=info(diag,"Current Task: Stopped")
 section(diag,"Stats Tracker")
 local lUp=info(diag,"Uptime: 00:00:00")
 local lSrv=info(diag,"Server Uptime: 00:00:00")
 local lDaily=info(diag,"Daily Honey: ?")
 local lHourly=info(diag,"Hourly Honey: ?")
+do
+    toggle(diag,"Show Live Tracker",Cfg.flags.trackerOn==true,function(on) Cfg.flags.trackerOn=on end,
+        function() return Cfg.flags.trackerOn==true end)
+    local tracker=make("Frame",{Name="AstraTracker",Size=UDim2.fromOffset(250,122),AnchorPoint=Vector2.new(1,0),
+        Position=UDim2.new(1,-14,0,70),BackgroundColor3=T.panel,BorderSizePixel=0,Visible=false},gui)
+    corner(tracker,10); stroke(tracker)
+    local text=make("TextLabel",{Size=UDim2.new(1,-20,1,-16),Position=UDim2.fromOffset(10,8),
+        BackgroundTransparency=1,Text="Astra",TextColor3=T.text,Font=FONT,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},tracker)
+    local frames,elapsed,fps=0,0,0
+    local connection=game:GetService("RunService").RenderStepped:Connect(function(dt)
+        if not tracker.Visible then return end
+        frames+=1; elapsed+=dt
+        if elapsed>=1 then fps=math.floor(frames/elapsed+0.5); frames,elapsed=0,0 end
+    end)
+    gui.Destroying:Connect(function() connection:Disconnect() end)
+    task.spawn(function()
+        while gui.Parent and (not getgenv or getgenv().AstraSID==SID) do
+            tracker.Visible=Cfg.flags.trackerOn==true
+            if tracker.Visible then
+                local ok=pcall(function()
+                    local lines=Stats and Stats.lines() or {}
+                    local current,capacity=State.pollen()
+                    local bag=current and capacity and capacity>0 and ("%.0f%%"):format(current/capacity*100) or "?"
+                    local ping="?"
+                    pcall(function() ping=tostring(math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()+0.5)) end)
+                    text.Text="Astra  |  "..tostring(Core.targetField or Cfg.field).."\n"..(lines[1] or "Session: starting")
+                        .."\n"..(lines[2] or "Honey / hour: ?").."\nBag: "..bag.."  |  FPS: "..fps.."  |  Ping: "..ping.." ms"
+                end)
+                if not ok then text.Text="Astra tracker: waiting for game data" end
+            else frames,elapsed=0,0 end
+            task.wait(1)
+        end
+        connection:Disconnect(); tracker:Destroy()
+    end)
+end
 section(diag,"Debug")
 local lDbgId
 button(diag,"Copy Debug Info",function()
@@ -1967,7 +2036,7 @@ task.spawn(function()
         pcall(function()
             local st=Hive.stats(60)
             local n=0; for _ in pairs(st.DiscGiftTypes or {}) do n=n+1 end
-            local core=getgenv and getgenv().Pollenix
+            local core=getgenv and getgenv().Astra
             local col=core and core.hiveColor and core.hiveColor() or "?"
             lGift.Text=n>=40 and ("Gifted bee types: %d/40 - Supreme Star Amulet unlocked, %s hive route fits"):format(n,col)
                 or ("Gifted bee types: %d/40 - stay with a mixed hive until 40 (unlocks the Supreme Star Amulet), then pick a colour"):format(n)
@@ -2020,6 +2089,42 @@ ft(pGather,"Farm Coconut Combo","coconutcombo")
 dropdown(pGather,"Showers/Coconuts Farm Method",{"Nearest","Stay in Field","Follow"},Cfg.flags.showerMethod,function(v) Cfg.flags.showerMethod=v end)
 ft(pGather,"Farm Duped Tokens","duped")
 ft(pGather,"Allow All Duped Tokens","allduped")
+do
+    local P,Tok=req("priorities"),req("tokens")
+    local page=addTab("Priorities")
+    section(page,"Farm Activity Order")
+    ft(page,"Use Custom Farm Order","farmCustomOrder")
+    info(page,"Earlier activities run first. Activities you omit keep their normal order afterwards. Enable their Gathering switches too.")
+    local function editor(key,title,choices)
+        local allowed={}
+        for _,value in ipairs(choices) do allowed[value]=true end
+        local selected=choices[1]
+        dropdown(page,title,choices,selected,function(value) selected=value end)
+        local caption=info(page,"")
+        local function current()
+            Cfg.flags[key]=P.normalize(Cfg.flags[key],allowed)
+            return Cfg.flags[key]
+        end
+        local function refresh()
+            local list=current()
+            caption.Text=#list>0 and table.concat(list," > ") or "Using the normal order"
+        end
+        local function change(fn) fn(current()); refresh() end
+        button(page,"Add Selected "..title,function() change(function(list) P.add(list,selected) end) end)
+        button(page,"Move Selected Earlier",function() change(function(list) P.move(list,selected,-1) end) end)
+        button(page,"Move Selected Later",function() change(function(list) P.move(list,selected,1) end) end)
+        button(page,"Remove Selected "..title,function() change(function(list) P.remove(list,selected) end) end)
+        navTree.watch(caption,refresh)
+        refresh()
+    end
+    editor("farmOrder","Activity",P.activities)
+    section(page,"Priority Tokens")
+    ft(page,"Use Custom Token Priorities","priorityTokensEnabled")
+    local names={}
+    for _,name in ipairs(Tok.names) do if name~="None" then names[#names+1]=name end end
+    info(page,tostring(#names).." recognized tokens. Custom priorities apply to nearby detours; field and safety limits still apply.")
+    editor("priorityTokens","Token",names)
+end
 local pEvents=addTab("Field Events")
 section(pEvents,"Field Events")
 ft(pEvents,"Farm Sprouts","sprouts")
@@ -2256,7 +2361,7 @@ dropdown(pSt,"Egg",{"Basic Egg","Silver Egg","Gold Egg","Diamond Egg","Mythic Eg
 section(pSt,"Hidden Stickers")
 ft(pSt,"Collect Hidden Stickers","hiddenstickers")
 button(pSt,"Collect Hidden Stickers Now",function()
-    local St=getgenv().Pollenix and getgenv().Pollenix.Stickers
+    local St=getgenv().Astra and getgenv().Astra.Stickers
     if St then task.spawn(St.collectAll) end
 end)
 
@@ -2316,8 +2421,8 @@ section(pCombat,"Robo Bear Challenge")
 ft(pCombat,"Auto Robo Bear Challenge","robobear")
 fs(pCombat,"Max New Challenges (0 = no limit)",0,10,0,"roboMax")
 task.spawn(function() -- keeps the challenge going while the toggle is on (uses Robo Passes)
-    local sid=getgenv and getgenv().PollenixSID
-    while (not getgenv or getgenv().PollenixSID==sid) do
+    local sid=getgenv and getgenv().AstraSID
+    while (not getgenv or getgenv().AstraSID==sid) do
         if Cfg.flags.robobear and not RoboBear.running then RoboBear.start() end
         if not Cfg.flags.robobear and RoboBear.running then RoboBear.stop() end
         task.wait(5)
@@ -2403,7 +2508,7 @@ ft(pAm,"Auto Claim Matching Amulet","amuletAutoClaim")
 -- only when you press Start (an SSA roll costs 10B honey).
 local lAmPreset
 button(pAm,"Set up for my hive colour (SSA)",function()
-    local core=getgenv and getgenv().Pollenix
+    local core=getgenv and getgenv().Astra
     local col=core and core.hiveColor and core.hiveColor() or "blue"
     local pass=({blue="Pop Star",red="Scorching Star",white="Gummy Star"})[col] or "Pop Star"
     local buff=({blue="Blue Pollen",red="Red Pollen",white="White Pollen"})[col] or "Blue Pollen"
@@ -2487,9 +2592,9 @@ end
 button(pMisc,"Run Selected Now",function() runOther() end)
 ft(pMisc,"Repeat Selected Every 10 Min","otherAutoRepeat")
 task.spawn(function()
-    local sid=getgenv and getgenv().PollenixSID
+    local sid=getgenv and getgenv().AstraSID
     local last=-1e9
-    while (not getgenv or getgenv().PollenixSID==sid) do
+    while (not getgenv or getgenv().AstraSID==sid) do
         if Cfg.flags.otherAutoRepeat and os.clock()-last>=600 then last=os.clock(); runOther() end
         task.wait(5)
     end
@@ -2547,7 +2652,7 @@ task.spawn(function()
     -- Speed Hack off: leave the game's own walkspeed alone (gear/haste buffs), reset once
     local was=false
     local hookedHum
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.speedhack then
             setWalk(Cfg.flags.walkspeed or 16)
             -- the game lowers WalkSpeed constantly in some places (Robo Bear upgrades, debuffs):
@@ -2556,7 +2661,7 @@ task.spawn(function()
             if h and h~=hookedHum then
                 hookedHum=h
                 h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-                    if Cfg.flags.speedhack and (not getgenv or getgenv().PollenixSID==SID) then
+                    if Cfg.flags.speedhack and (not getgenv or getgenv().AstraSID==SID) then
                         local want=Cfg.flags.walkspeed or 16
                         if h.WalkSpeed~=want then h.WalkSpeed=want end
                     end
@@ -2569,11 +2674,15 @@ task.spawn(function()
             Move.speed = 70
         end
         Cfg.moveSpeed = Move.speed
+        Move.tweenAtPlayerSpeed = Cfg.flags.tweenAtPlayerSpeed == true
         task.wait(1)
     end
 end)
 section(pSet,"Travel")
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)
+toggle(pSet,"Tween At Player Speed",Cfg.flags.tweenAtPlayerSpeed==true,function(on)
+    Cfg.flags.tweenAtPlayerSpeed=on; Move.tweenAtPlayerSpeed=on
+end,function() return Cfg.flags.tweenAtPlayerSpeed==true end)
 ft(pSet,"Walk: Use Red Cannon (to Mountain Top)","walkCannon",true)
 ft(pSet,"Walk: Glide down to lower places (e.g. back to hive)","walkGlide",true)
 Move.skyRoute=Cfg.flags.skyroute==true
@@ -2601,7 +2710,7 @@ button(pWh,"Test Webhook",function() flag("wh_test",true) end)
 local lWh=info(pWh,"Last send: \u{2014}")
 task.spawn(function()
     while lWh.Parent do
-        local W=getgenv and getgenv().PollenixMods and getgenv().PollenixMods.webhook
+        local W=getgenv and getgenv().AstraMods and getgenv().AstraMods.webhook
         if W and W.last then lWh.Text="Last send: "..W.last end
         task.wait(2)
     end
@@ -2631,30 +2740,30 @@ local function snapshot()
 end
 -- Persist a manual pause and a queue handoff before the next periodic save.
 local function checkpoint()
-    if Cfg.flags.autosave ~= false and not Core.stopped and writefile and getgenv and getgenv().PollenixCfgFile then
-        writefile(getgenv().PollenixCfgFile, HttpSvc:JSONEncode(snapshot()))
+    if Cfg.flags.autosave ~= false and not Core.stopped and writefile and getgenv and getgenv().AstraCfgFile then
+        writefile(getgenv().AstraCfgFile, HttpSvc:JSONEncode(snapshot()))
     end
 end
 Core.checkpoint=checkpoint
 req("itemgoals").checkpoint=checkpoint
 local function saveTo(name)
     if not writefile then return false end
-    return pcall(function() writefile("KittySense_"..name..".json", HttpSvc:JSONEncode(snapshot())) end)
+    return pcall(function() writefile("Astra_"..name..".json", HttpSvc:JSONEncode(snapshot())) end)
 end
 button(pCfg,"Save Config",function() saveTo(cfgName) end)
 -- auto-save: settings survive a restart / teleport / rejoin without pressing Save (loaded back on start;
--- every account has its own file, KittySense_acct_<name>.json); written only when something changed
+-- every account has its own file, Astra_acct_<name>.json); written only when something changed
 ft(pCfg,"Auto Save Settings (this account)","autosave",true)
 local lSaved=info(pCfg,"Last auto-save: \u{2014}")
 task.spawn(function()
-    local sid=getgenv and getgenv().PollenixSID
+    local sid=getgenv and getgenv().AstraSID
     local last
     task.wait(20)   -- let everything load (and a reload restore its flags) first
-    while (not getgenv or getgenv().PollenixSID==sid) do
+    while (not getgenv or getgenv().AstraSID==sid) do
         if Cfg.flags.autosave ~= false and not Core.stopped then
             local ok,js=pcall(function() return HttpSvc:JSONEncode(snapshot()) end)
             if ok and js~=last then
-                if pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", js) end) then
+                if pcall(function() writefile((getgenv and getgenv().AstraCfgFile) or "Astra_default.json", js) end) then
                     last=js; lSaved.Text="Last auto-save: "..os.date("%H:%M:%S")
                 end
             end
@@ -2671,24 +2780,29 @@ button(pCfg,"Import profile",function()
     if not (MW and mwPick and mwPick:sub(1,1)~="(") then lMw.Text="No compatible profile to import." return end
     local n,skipped=MW.apply(mwPick)
     if not n then lMw.Text="Could not read the selected profile." return end
-    pcall(function() writefile((getgenv and getgenv().PollenixCfgFile) or "KittySense_default.json", HttpSvc:JSONEncode(snapshot())) end)
-    lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Vesper: "..table.concat(skipped,", ")..".") or "")
+    pcall(function() writefile((getgenv and getgenv().AstraCfgFile) or "Astra_default.json", HttpSvc:JSONEncode(snapshot())) end)
+    lMw.Text=("Imported %d settings from %s.%s Reloading..."):format(n,mwPick,(#skipped>0) and ("  Not in Astra: "..table.concat(skipped,", ")..".") or "")
     task.delay(4,function()
-        local base=(getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+        local base=(getgenv and getgenv().AstraBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
         pcall(function() loadstring(game:HttpGet(base.."hub.lua"))() end)
     end)
 end)
 section(pCfg,"Load Config")
 local function savedConfigs()
-    local t={}
-    pcall(function() for _,f in ipairs(listfiles("")) do local n=tostring(f):match("KittySense_(.-)%.json$") if n then t[#t+1]=n end end end)
+    local t,seen={},{}
+    pcall(function() for _,f in ipairs(listfiles("")) do
+        local n=tostring(f):match("Astra_(.-)%.json$") or tostring(f):match("KittySense_(.-)%.json$")
+        if n and not seen[n] then t[#t+1]=n; seen[n]=true end
+    end end)
     if #t==0 then t={"default"} end
     table.sort(t); return t
 end
 dropdown(pCfg,"Load Config",savedConfigs,nil,function(v)
-    if readfile and isfile and isfile("KittySense_"..v..".json") then
+    local file="Astra_"..v..".json"
+    if isfile and not isfile(file) then file="KittySense_"..v..".json" end
+    if readfile and isfile and isfile(file) then
         pcall(function()
-            local saved = HttpSvc:JSONDecode(readfile("KittySense_"..v..".json"))
+            local saved = HttpSvc:JSONDecode(readfile(file))
             if type(saved)=="table" then for k,val in pairs(saved) do Cfg[k]=val end end
         end)
     end

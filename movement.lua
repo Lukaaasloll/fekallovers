@@ -24,12 +24,13 @@ return function(req)
             issueLog[#issueLog + 1] = "---- " .. s
             for _, l in ipairs(ring) do issueLog[#issueLog + 1] = l end
             while #issueLog > 400 do table.remove(issueLog, 1) end
-            local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+            local tag = (getgenv and getgenv().AstraAcctTag) or ""
             pcall(writefile, "Pollenix_bridge/move_issues" .. tag .. ".txt", table.concat(issueLog, "\n"))
         end
     end
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
+    M.tweenAtPlayerSpeed = false
     M.skyRoute, M.skyMin, M.skyHeight = false, 180, 45  -- "Fly High On Long Trips" (off: straight line)
     local STAND = 3
 
@@ -39,30 +40,64 @@ return function(req)
     end
 
     -- NOCLIP: automatic — ON while flying, OFF on arrival so you stand on the surface.
-    local noclipConn, active = nil, 0
+    local noclipConn, noclipCharacter
+    local active, originalCollision = {}, {}
+    local function restoreCollision()
+        for part, collide in pairs(originalCollision) do
+            if part.Parent then pcall(function() part.CanCollide = collide end) end
+            originalCollision[part] = nil
+        end
+    end
     local function noclipOn()
         if noclipConn then return end
         noclipConn = RunService.Stepped:Connect(function()
             local c = Players.LocalPlayer.Character
-            if c then
-                for _, p in ipairs(c:GetDescendants()) do
-                    if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+            local ownsCharacter = false
+            for lease in pairs(active) do
+                if lease.character == c then ownsCharacter = true; break end
+            end
+            if not M.noclip or not c or not ownsCharacter then
+                restoreCollision(); noclipCharacter = nil
+                return
+            end
+            if noclipCharacter ~= c then restoreCollision(); noclipCharacter = c end
+            for _, p in ipairs(c:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    if originalCollision[p] == nil then originalCollision[p] = p.CanCollide end
+                    if p.CanCollide then p.CanCollide = false end
                 end
             end
         end)
     end
-    local function noclipOff() if noclipConn then noclipConn:Disconnect(); noclipConn = nil end end
-    local function acquire() if not M.noclip then return end active += 1; noclipOn() end
-    local function release() if not M.noclip then return end active = math.max(0, active - 1); if active == 0 then noclipOff() end end
+    local function noclipOff()
+        if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
+        restoreCollision(); noclipCharacter = nil
+    end
+    local function acquire()
+        if not M.noclip then return nil end
+        noclipOn()
+        local lease = {character = Players.LocalPlayer.Character}
+        active[lease] = true
+        return lease
+    end
+    local function release(lease)
+        -- A stopped flight can return after a new one starts. Release only its own lease,
+        -- including when the noclip setting has been switched off during the flight.
+        if not lease or not active[lease] then return end
+        active[lease] = nil
+        if not next(active) then noclipOff() end
+    end
 
     -- Stop Everything: block every trip and cancel the one in progress
     M.stopped, M._tw = false, nil
     function M.halt(on)
         M.stopped = on and true or false
         if on then
+            M._gen = (M._gen or 0) + 1
             pcall(function() if M._tw then M._tw:Cancel() end end)
+            M._tw = nil
             local root = hrp(); local bv = root and root:FindFirstChild("KSMove"); if bv then bv:Destroy() end
-            active = 0; noclipOff()
+            table.clear(active); noclipOff()
         end
     end
 
@@ -105,9 +140,10 @@ return function(req)
         local bv, cancelled
         local function interrupted()
             return M.stopped or (myGen and M._gen ~= myGen)
+                or hrp() ~= root
                 or (direct and (cancelled or not root.Parent or (direct.active and not direct.active())))
         end
-        acquire()
+        local lease = acquire()
         local ok = pcall(function()
             bv = Instance.new("BodyVelocity")
             bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
@@ -117,7 +153,14 @@ return function(req)
             local keepRot = root.CFrame - root.CFrame.Position
             local function segment(to, maxSec)
                 if interrupted() then cancelled = true; return end
-                local dur = math.clamp((to - root.Position).Magnitude / M.speed, 0.05, maxSec or M.maxSeconds)
+                local speed = M.speed
+                if M.tweenAtPlayerSpeed then
+                    local _, humanoid = hrp()
+                    speed = humanoid and humanoid.WalkSpeed
+                    if type(speed) ~= "number" or speed <= 0 or speed ~= speed or speed == math.huge then cancelled = true; return end
+                end
+                local dur = math.max((to - root.Position).Magnitude / speed, 0.05)
+                if not M.tweenAtPlayerSpeed then dur = math.min(dur, maxSec or M.maxSeconds) end
                 local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(to) * keepRot })
                 M._tw = tw
                 tw:Play()
@@ -170,9 +213,9 @@ return function(req)
                 leg(target)
             end
         end)
-        if bv then bv:Destroy() end
-        release()
-        return ok and not cancelled and not M.stopped and not (myGen and M._gen ~= myGen)
+        if bv then pcall(function() bv:Destroy() end) end
+        release(lease)
+        return ok and not cancelled and not interrupted()
     end
 
     -- Movement Method "Walk": walk there like a player, AROUND the map (PathfindingService + Humanoid:MoveTo).
@@ -185,6 +228,7 @@ return function(req)
     -- trip so a Walk account never approaches Commando through closed vines.
     local Cfg = req("config")
     M.method = (Cfg.flags and Cfg.flags.moveMethod) or "Tween"
+    M.tweenAtPlayerSpeed = Cfg.flags and Cfg.flags.tweenAtPlayerSpeed == true or false
     local tween = M.tweenTo
     local PFS = game:GetService("PathfindingService")
     local PS = game:GetService("PhysicsService")
@@ -204,8 +248,8 @@ return function(req)
                 local ok, r = pcall(function() return PS:CollisionGroupsAreCollidable(g, myGroup) end)
                 col = (not ok) or r; cache[g] = col
             end
-            if not col and not p:FindFirstChild("PollenixPass") then
-                local m = Instance.new("PathfindingModifier"); m.Name = "PollenixPass"; m.PassThrough = true; m.Parent = p
+            if not col and not p:FindFirstChild("AstraPass") then
+                local m = Instance.new("PathfindingModifier"); m.Name = "AstraPass"; m.PassThrough = true; m.Parent = p
             end
         end
         for _, d in ipairs(workspace:GetDescendants()) do pcall(mark, d) end

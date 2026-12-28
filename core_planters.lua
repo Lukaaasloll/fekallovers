@@ -89,7 +89,7 @@ local function plantFor(nectar, mine)
     return placed and okRun
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoplanters and Core.nectarMode() and not Core.roboRound and not Combat.busy
             and not Core.converting and not Core.paused and S.alive() then
             local lv = Core.nectarLevels()
@@ -126,7 +126,7 @@ end)
 
 -- Planters: auto-collect ready planters (slots 1..8)
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoplanters and not Core.roboRound then  -- planters are locked during Robo rounds
             -- harvest only grown planters (growth 0..1; "Harvest At" % if set, default 100 %)
             -- or once it's been out "Harvest Every" hours (placed time = stats.PlayerActiveTimes)

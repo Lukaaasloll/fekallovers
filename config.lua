@@ -26,8 +26,8 @@ return function(req)
         flags = {},                        -- toggles for not-yet-wired features
     }
 
-    -- one settings file per account, KittySense_acct_<name>.json, for every account; the shared
-    -- KittySense_default.json is no longer written (an alt loaded the main's settings from it, 14.12.).
+    -- one settings file per account, Astra_acct_<name>.json, for every account; the shared
+    -- Astra_default.json is no longer written (an alt loaded the main's settings from it, 14.12.).
     -- The main account (Pollenix_main.txt) takes its settings over from it once, the first time.
     local env = (getgenv and getgenv()) or _G
     local plr = game:GetService("Players").LocalPlayer
@@ -37,20 +37,26 @@ return function(req)
         local main
         if isfile and isfile("Pollenix_main.txt") then main = tonumber(readfile("Pollenix_main.txt"):match("%d+")) end
         if not main then writefile("Pollenix_main.txt", tostring(plr.UserId)); main = plr.UserId end
-        isMain = (main == plr.UserId) and not env.PollenixAlt
+        isMain = (main == plr.UserId) and not (env.AstraAlt or env.PollenixAlt)
     end)
     -- session / webhook files: the main account keeps its old names, others get the name tag
-    env.PollenixAcctTag = isMain and "" or tag
-    env.PollenixCfgFile = "KittySense_acct" .. tag .. ".json"
+    env.AstraAcctTag = isMain and "" or tag
+    env.AstraCfgFile = "Astra_acct" .. tag .. ".json"
     pcall(function()
-        if isMain and isfile and not isfile(env.PollenixCfgFile) and isfile("KittySense_default.json") then
-            writefile(env.PollenixCfgFile, readfile("KittySense_default.json"))
+        if not (isfile and readfile and writefile) or isfile(env.AstraCfgFile) then return end
+        local legacy = "KittySense_acct" .. tag .. ".json"
+        if isfile(legacy) then
+            writefile(env.AstraCfgFile, readfile(legacy))
+        elseif isMain then
+            local fallback = isfile("Astra_default.json") and "Astra_default.json" or "KittySense_default.json"
+            if isfile(fallback) then writefile(env.AstraCfgFile, readfile(fallback)) end
         end
     end)
+    env.PollenixAcctTag, env.PollenixCfgFile = env.AstraAcctTag, env.AstraCfgFile
     -- auto-load this account's saved config on startup so the UI reflects it
     pcall(function()
-        if readfile and isfile and isfile(env.PollenixCfgFile) then
-            local saved = game:GetService("HttpService"):JSONDecode(readfile(env.PollenixCfgFile))
+        if readfile and isfile and isfile(env.AstraCfgFile) then
+            local saved = game:GetService("HttpService"):JSONDecode(readfile(env.AstraCfgFile))
             if type(saved) == "table" then
                 for k, v in pairs(saved) do cfg[k] = v end
             end

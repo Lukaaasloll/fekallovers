@@ -1,9 +1,15 @@
-local build = require("../vesper")
+local build = require("../astra")
 setfenv(build, setmetatable({
     Color3 = {fromRGB = function() return {} end},
     Vector2 = {new = function(x, y) return {X = x, Y = y} end},
 }, {__index = getfenv()}))
 local V = build()
+local points=V.starPoints()
+assert(#points==10 and points[1][1]==50 and points[1][2]==10)
+for i,point in ipairs(points) do
+    local radius=math.sqrt((point[1]-50)^2+(point[2]-52)^2)
+    assert(math.abs(radius-(i%2==1 and 42 or 18))<0.00001)
+end
 local keys = {"Gathering", "Planters", "Items"}
 local anchors = {}
 for i, key in ipairs(keys) do anchors[key] = {AbsolutePosition = {Y = i * 300}} end
@@ -43,7 +49,7 @@ end
 assert(#V.search(entries, "planters", 8) == 1)
 assert(V.search(entries, "planters", 8)[1].anchor)
 assert(#V.search(entries, " ", 8) == 0 and #V.search(entries, "%[", 8) == 0)
-print("Vesper passed: scroll tracking, short last section, search ranking, context and duplicates")
+print("Astra passed: scroll tracking, short last section, search ranking, context and duplicates")
 
 -- A single native tween must pause offscreen and release its listeners on reload.
 local function widget()
@@ -97,7 +103,7 @@ assert(starts==4)
 img.DestroyingChanged()
 assert(destroyed and not home.VisibleChanged and not window.VisibleChanged
     and not home.CanvasPositionChanged and not gui.EnabledChanged)
-print("Vesper wave passed: visibility, scrolling, performance mode, cleanup")
+print("Astra wave passed: visibility, scrolling, performance mode, cleanup")
 local watch,refresh=V.refreshers()
 local function row(page)
     return {Parent=true,FindFirstAncestorWhichIsA=function(_,kind)
@@ -116,4 +122,4 @@ r.Parent=nil
 pages[2].Visible=true
 refresh(pages[1]); refresh(pages[2])
 assert(updates==11)
-print("Vesper refresh passed: hidden pages and removed rows skipped")
+print("Astra refresh passed: hidden pages and removed rows skipped")

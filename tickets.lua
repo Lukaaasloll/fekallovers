@@ -1,7 +1,7 @@
 -- All optional Ticket purchases share one balance check and one in-flight request.
 return function(req)
 local Cfg = req("config")
-local sid = getgenv and getgenv().PollenixSID
+local sid = getgenv and getgenv().AstraSID
 return function(A, statsNow, getCost, invoke)
 A.ticketMaterials = table.freeze({ "MagicBean", "Stinger", "Gumdrops" })
 function A.tickets(st)
@@ -57,7 +57,7 @@ end
 
 local busy, spedOrder
 local function enabled(flag)
-    return Cfg.flags[flag] == true and (not getgenv or getgenv().PollenixSID == sid)
+    return Cfg.flags[flag] == true and (not getgenv or getgenv().AstraSID == sid)
 end
 local function transact(flag, run)
     if busy or not enabled(flag) then return end

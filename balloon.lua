@@ -8,10 +8,10 @@ local B = {status = "waiting"}
 -- cooldowns too, and use the live buff to recover the clock on a cold start.
 local env = getgenv and getgenv() or {}
 local user = game and game:GetService("Players").LocalPlayer.UserId
-local timer = env.PollenixBalloonTimer
+local timer = env.AstraBalloonTimer
 if not timer or timer.user ~= user then
     timer = {user=user, at=os.clock()}
-    env.PollenixBalloonTimer = timer
+    env.AstraBalloonTimer = timer
 end
 
 -- The bar also changes after manual conversions. Cache the expiry, not a

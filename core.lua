@@ -1,9 +1,9 @@
 -- core.lua — farm loop (field roam + token collect + convert), built on our map + captured protocol
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local Map, Move, A, S, Cfg, Pat = req("map"), req("movement"), req("actions"), req("state"), req("config"), req("patterns")
 local Core = { running = false, lastDispenser = 0, questStatus = "None", _activeAt = {} }
-local function live() return Core.running and (not getgenv or getgenv().PollenixSID == SID) end
+local function live() return Core.running and (not getgenv or getgenv().AstraSID == SID) end
 local Combat = req("combat")
 local Motion = req("fieldmotion")
 local Sprinklers = req("sprinklers")
@@ -27,22 +27,23 @@ function Core.bestOpenField()
 end
 -- ordinary trips wait while a boss fight owns the character (see Move.blocker)
 Move.blocker = function() return Combat.busy == true end
-Core.Combat = Combat           -- console / bridge diagnostics: Pollenix.Combat.busy, .hazards
+Core.Combat = Combat           -- console / bridge diagnostics: Astra.Combat.busy, .hazards
 
 -- background loops: an error restarts the loop after 3 s instead of silently killing the feature
 local function loop(body)
     task.spawn(function()
-        while (not getgenv or getgenv().PollenixSID == SID) do
+        while (not getgenv or getgenv().AstraSID == SID) do
             local ok, err = pcall(body)
             if ok then break end
             Core.lastError = os.date("%H:%M ") .. "loop: " .. tostring(err)
-            warn("[Pollenix] " .. Core.lastError)
+            warn("[Astra] " .. Core.lastError)
             task.wait(3)
         end
     end)
 end
 local Hive = req("hive")
 local Tok = req("tokens")
+local Priorities = req("priorities")
 local Ev = req("events")
 local Robo = req("robobear")
 local Hook do local ok, w = pcall(req, "webhook"); Hook = ok and w or nil end
@@ -137,7 +138,7 @@ end
 -- (Farm In Field When Full) everything nearby is fair game
 local DETOUR = 30
 local cooldown = setmetatable({}, {__mode="k"})
-local nextDetour = 0
+local nextDetour = {}
 
 local function sortedTokens(list, p, all, folder)
     local out = {}
@@ -147,7 +148,7 @@ local function sortedTokens(list, p, all, folder)
         local delta = o.Position-p
         local d = duplicate and math.sqrt(delta.X^2+delta.Z^2) or delta.Magnitude
         if not (n == "Honey" and Cfg.flags.ignorehoney) then
-            local w = Tok.priority(n)
+            local w = Tok.priority(n, Cfg.flags.priorityTokensEnabled and Cfg.flags.priorityTokens)
             if duplicate then w=math.max(w,(n=="Token Link" or n=="Smile") and 110 or 101) end
             if (all and d<=MAXDIST or not all and w>100 and d<=DETOUR)
                 and (all and not duplicate or os.clock()>=(cooldown[o] or 0)) then
@@ -167,10 +168,11 @@ local function wantedDupe(o)
 end
 
 -- collect all nearby tokens in the field (beecon collectToken)
-local function collectNearby(all)
+local function collectNearby(all, kind)
     if not all then
-        if os.clock()<nextDetour or not Core._fieldBox then return end
-        nextDetour = os.clock() + (Cfg.flags.savecpu and 1.5 or 0.8)
+        local key=kind or "all"
+        if os.clock()<(nextDetour[key] or 0) or not Core._fieldBox then return end
+        nextDetour[key] = os.clock() + (Cfg.flags.savecpu and 1.5 or 0.8)
     end
     local col = workspace:FindFirstChild("Collectibles")
     local p = S.position(); if not p then return end
@@ -184,12 +186,12 @@ local function collectNearby(all)
         return math.abs(o.Position.X - c.X) <= sz.X / 2 + 2 and math.abs(o.Position.Z - c.Z) <= sz.Z / 2 + 2
             and math.abs(o.Position.Y - c.Y) < 12
     end
-    for _, o in ipairs(col and col:GetChildren() or {}) do
+    for _, o in ipairs(kind~="duped" and col and col:GetChildren() or {}) do
         if o:IsA("BasePart") and inBox(o) and (all or (o.Position-p).Magnitude<=DETOUR) and isToken(o) then
             list[#list + 1] = o
         end
     end
-    local cam=Cfg.flags.duped and workspace.CurrentCamera
+    local cam=kind~="normal" and Cfg.flags.duped and workspace.CurrentCamera
     local folder=cam and cam:FindFirstChild("DupedTokens")
     if folder and box then
         for _,o in ipairs(folder:GetChildren()) do
@@ -554,7 +556,7 @@ local PROJ_SKIP = { Orb = true, Star = true, PetalShuriken = true, Bloom = true,
 local projLast, projDodge = {}, nil
 local aimState = {}
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Core.roboRound then
             local me = S.position()
             local char = game:GetService("Players").LocalPlayer.Character
@@ -973,7 +975,7 @@ function Core.run()
         if not fld then task.wait(2); continue end
         local center, size = fieldInfo(fld)
         if not center then
-            warn("[Pollenix] unknown field: " .. tostring(fld)); task.wait(2)
+            warn("[Astra] unknown field: " .. tostring(fld)); task.wait(2)
         else
             local pattern, patternSize = Cfg.pattern, Cfg.patternSize
             local cfg = fieldCfg(fld)
@@ -1088,12 +1090,32 @@ function Core.run()
                     walkStep(pt)
                     if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen ~= trip then break end
                     if not Core.roboRound and Motion.threat(fld) then break end
-                    if not Core.roboRound and not Combat.antPlaying and not S.bagFull(Cfg.convertAt) then
+                    local customOrder=Cfg.flags.farmCustomOrder and not Core.roboRound and not Combat.antPlaying
+                    if customOrder then
+                        local function ready()
+                            return live() and not Core.paused and not Combat.busy and not Core.converting
+                                and not Move.travelGen and Move._gen==trip and S.alive()
+                                and Core.farmField()==fld and not S.bagFull(Cfg.convertAt)
+                                and not Combat.antPlaying and not Core.roboRound
+                        end
+                        local function event(fn) return function() fn(center,size) end end
+                        local completed,err=Priorities.run(Cfg.flags.farmOrder,{
+                            Tokens=function() collectNearby(false,"normal") end,
+                            ["Duped Tokens"]=function() collectNearby(false,"duped") end,
+                            Bubbles=function() collectBubbles(center,size) end,
+                            Coconuts=event(Ev.coconuts),Crosshairs=event(Ev.crosshairs),
+                            ["Fuzzy Bombs"]=event(Ev.fuzzy),Showers=event(Ev.showers),["Puppy Ball"]=event(Ev.puppyball),
+                        },ready)
+                        if err then Core.lastError=err; warn("[Astra] "..err) end
+                        if not completed then break end
+                    elseif not Core.roboRound and not Combat.antPlaying and not S.bagFull(Cfg.convertAt) then
                         collectNearby(false)
                         if not live() or Core.paused or Combat.busy or Core.converting or Move.travelGen or Move._gen~=trip then break end
                     end
-                    collectBubbles(center, size) -- bubbles inside this field only
-                    Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
+                    if not customOrder then
+                        collectBubbles(center, size) -- bubbles inside this field only
+                        Ev.step(center, size) -- coconuts / crosshairs / fuzzy bombs
+                    end
                     if S.bagFull(Cfg.convertAt) then break end
                 end
                 -- during Stump Snail: only leave to convert if "Convert Honey (When killing Snail)" is on
@@ -1146,7 +1168,7 @@ end
 -- the farm loop survives its own errors: log it (status line shows Core.lastError), wait, run again
 local function noteError(where, err)
     Core.lastError = os.date("%H:%M ") .. where .. ": " .. tostring(err)
-    warn("[Pollenix] " .. Core.lastError)
+    warn("[Astra] " .. Core.lastError)
 end
 function Core.start()
     if Core.stopped then return end
@@ -1154,7 +1176,7 @@ function Core.start()
     task.spawn(function()
         while true do
             local ok, err = pcall(Core.run)
-            if ok or not Core.running or (getgenv and getgenv().PollenixSID ~= SID) then break end
+            if ok or not Core.running or (getgenv and getgenv().AstraSID ~= SID) then break end
             Core.converting = false
             noteError("farm", err)
             pcall(function() local _, root = S.char(); local bv = root and root:FindFirstChild("KSMove"); if bv then bv:Destroy() end end)
@@ -1176,7 +1198,7 @@ end
 -- Robo Bear rounds are played by the farm loop even with Auto Farm OFF: start it for the
 -- round, stop it again afterwards (unless you have Auto Farm on yourself)
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Core.roboRound and not live() then
             Core._roboStarted = true; Core.start()
         elseif not Core.roboRound and Core._roboStarted then
@@ -1204,7 +1226,7 @@ local NPCS = { "Black Bear", "Brown Bear", "Mother Bear", "Panda Bear", "Science
 
 -- boosted field, refreshed every 5 s for the farm loop's field choice
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         Core._boostField = Core.boostedField()
         task.wait(5)
     end
@@ -1221,7 +1243,7 @@ for _, part in ipairs({ "core_guard", "core_workers", "core_planters", "core_mem
     local ok, err = pcall(function() req(part)(ctx) end)
     if not ok then
         Core.lastError = os.date("%H:%M ") .. part .. ": " .. tostring(err)
-        warn("[Pollenix] " .. Core.lastError)
+        warn("[Astra] " .. Core.lastError)
     end
 end
 

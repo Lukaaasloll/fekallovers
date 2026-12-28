@@ -1,4 +1,4 @@
--- inject_watch.lua — Pollenix inject watcher (works in any Roblox game)
+-- inject_watch.lua — Astra inject watcher (works in any Roblox game)
 -- Records what OTHER executor scripts do in the game, so their behavior can be rebuilt in our own code.
 -- Run it FIRST, then inject the script you want to study and use its features.
 --
@@ -252,7 +252,7 @@ local function watchGuiRoot(root)
     if not root then return end
     WATCH.conns[#WATCH.conns + 1] = root.ChildAdded:Connect(function(g)
         if not on() then return end
-        if g.Name == "PollenixUniversal" or g.Name:find("^Pollenix") then return end
+        if g.Name == "AstraUniversal" or g.Name:find("^Astra") then return end
         task.wait(2.5)   -- let the menu build itself
         if g.Parent then
             record("GUI", root.Name .. "." .. g.Name .. " [" .. g.ClassName .. "]", "", guiTexts(g))
@@ -346,7 +346,7 @@ pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo
 
 function WATCH.text()
     local out = {}
-    out[#out + 1] = ("Pollenix inject watch — %s (PlaceId %d) — %s"):format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"))
+    out[#out + 1] = ("Astra inject watch — %s (PlaceId %d) — %s"):format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"))
     out[#out + 1] = "Hooks: namecall, newindex" .. (#WATCH.hooks > 0 and (", " .. table.concat(WATCH.hooks, ", ")) or "")
     out[#out + 1] = "MOVE summary: " .. moveSummary()
     out[#out + 1] = ("%d kinds of actions. Format: [first seen] xCOUNT  KIND  what  latest example  <- calling script"):format(WATCH.total)
@@ -396,5 +396,5 @@ end)
 
 print("[WATCH] inject watcher running — now inject the script you want to study. Log: workspace/" .. fileName)
 pcall(function()
-    game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Pollenix", Text = "Inject watcher running — inject the other script now", Duration = 6 })
+    game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Astra", Text = "Inject watcher running — inject the other script now", Duration = 6 })
 end)

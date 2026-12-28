@@ -1,4 +1,4 @@
-# Pollenix — work plan (Bee Swarm Simulator first)
+# Astra — work plan (Bee Swarm Simulator first)
 
 Owner of this list: Claude (autonomous run, 2026-12-10 03:02 Prague). The user is away; the PC, Roblox and the
 file bridge are available. Work top to bottom, push to `main` after each finished item, keep the menu/repo English.
@@ -6,7 +6,7 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 ## How to work without the user
 - Bridge: write `.lua` jobs into `workspace/Pollenix_bridge/` (device_commit_files); results go to files there
   (`log.txt` shows started/finished/ERROR, `status.txt` shows the server). Jobs write their own output files.
-- Load exact versions: `getgenv().PollenixBase = ".../fekallovers/<sha>/"` before loading, raw `main` is cached ~5 min.
+- Load exact versions: `getgenv().AstraBase = ".../fekallovers/<sha>/"` before loading, raw `main` is cached ~5 min.
 - After a teleport `boot.lua` restarts the bridge (if `Pollenix_bridge/enabled.txt` exists) and the hub.
 - If the bridge is dead: full control → F1 in Roblox → "Execute from clipboard" with
   `loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/boot.lua"))()`.
@@ -15,7 +15,7 @@ file bridge are available. Work top to bottom, push to `main` after each finishe
 
 ## 0. Health check (first)
 - [x] `status.txt` / `log.txt`: bridge alive, which server (Bee Swarm, PlaceId 1537690962).
-- [x] Pollenix loaded: `getgenv().Pollenix` (or the global the loader sets) exists, menu exists, no errors in a job
+- [x] Astra loaded: `getgenv().Astra` (or the global the loader sets) exists, menu exists, no errors in a job
       that requires each module (`loader.lua` list) and reports load errors.
 - [x] Auto Farm runs: pollen rises, converts at the hive (log pollen/capacity/honey every 10 s for 5 min).
 
@@ -130,9 +130,9 @@ no errors. Start: user runs hub + bridge on the alt only (main without the bridg
        crash), not a script error. Done (08:20): the bridge writes `last_words_<name>.txt` + a log line on a
        disconnect message, and `bridge_alive.txt` now carries the player name. Check after the next stop.
 2. [ ] SSB watchdog vs. the alt (likely cause of 1.): it read only the main's `heartbeat.json` (stale since 00:35,
-       the main runs no Pollenix) and its rejoin kills EVERY Roblox (`taskkill /IM RobloxPlayerBeta.exe`) and opens
+       the main runs no Astra) and its rejoin kills EVERY Roblox (`taskkill /IM RobloxPlayerBeta.exe`) and opens
        the private link in Chrome. A bot restart resets its 6-try limit -> a few minutes later it kills the running
-       alt. Roblox was "not running" at 07:26 and back at 07:27 without Pollenix: fits. Ask the user whether Discord
+       alt. Roblox was "not running" at 07:26 and back at 07:27 without Astra: fits. Ask the user whether Discord
        got a "Watchdog: restarting Roblox" DM around 07:24.
        Fixed locally (`/mnt/user-data/outputs/bot/bot.py`, deploy to `E:\discord bot\bot.py` + restart the bot):
        the watchdog takes the NEWEST heartbeat of any account (`heartbeat*.json`), acts only when none answers.

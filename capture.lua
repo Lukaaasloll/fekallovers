@@ -1,10 +1,10 @@
--- KittySense capture kit — full remote spy for Bee Swarm Simulator
+-- Astra capture kit — full remote spy for Bee Swarm Simulator
 -- Run it, then let the macro (or you) do EVERYTHING: farm, convert, quests, blender,
 -- planters, challenges... It records every FireServer/InvokeServer on ReplicatedStorage.Events,
 -- deduplicated so it won't spam. Then call KSCAP.summary() and send me the output.
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/capture.lua"))()
 -- Console:  KSCAP.summary()  KSCAP.dump()  KSCAP.clear()  KSCAP.pause()  KSCAP.resume()
--- With writefile support, a live summary is saved to KittySense_capture.txt
+-- With writefile support, a live summary is saved to Astra_capture.txt
 
 local RS = game:GetService("ReplicatedStorage")
 local Events = RS:FindFirstChild("Events")
@@ -44,12 +44,12 @@ end
 local function saveFile()
     if not writefile then return end
     pcall(function()
-        local out = { ("KittySense capture — %d unique calls, %d total\n"):format(#KSCAP.order, KSCAP.total) }
+        local out = { ("Astra capture — %d unique calls, %d total\n"):format(#KSCAP.order, KSCAP.total) }
         for _, k in ipairs(KSCAP.order) do
             local e = KSCAP.seen[k]
             out[#out + 1] = ("x%-5d %s | %s(%s)"):format(e.count, e.method, e.remote, e.example)
         end
-        writefile("KittySense_capture.txt", table.concat(out, "\n"))
+        writefile("Astra_capture.txt", table.concat(out, "\n"))
     end)
 end
 
@@ -90,7 +90,7 @@ old = hookmetamethod(game, "__namecall", function(self, ...)
 end)
 
 function KSCAP.summary()
-    print(("========== KittySense capture: %d unique remotes, %d total calls =========="):format(#KSCAP.order, KSCAP.total))
+    print(("========== Astra capture: %d unique remotes, %d total calls =========="):format(#KSCAP.order, KSCAP.total))
     for _, k in ipairs(KSCAP.order) do
         local e = KSCAP.seen[k]
         print(("x%-5d %s | %s(%s)"):format(e.count, e.method, e.remote, e.example))
@@ -102,4 +102,4 @@ function KSCAP.clear() KSCAP.seen = {}; KSCAP.order = {}; KSCAP.total = 0; warn(
 function KSCAP.pause() KSCAP.paused = true; warn("[KSCAP] paused") end
 function KSCAP.resume() KSCAP.paused = false; warn("[KSCAP] resumed") end
 
-warn("=== KittySense capture ready <3  — let the macro run everything, then call KSCAP.summary() ===")
+warn("=== Astra capture ready <3  — let the macro run everything, then call KSCAP.summary() ===")

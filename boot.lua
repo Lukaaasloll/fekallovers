@@ -1,4 +1,4 @@
--- boot.lua — Pollenix start-up after a teleport (lobby <-> match)
+-- boot.lua — Astra start-up after a teleport (lobby <-> match)
 -- Executors may keep only ONE queue_on_teleport script, so the bridge and the hub both queue this file:
 -- it restarts the file bridge (if it was running) and the hub (which loads the game's script).
 if not game:IsLoaded() then game.Loaded:Wait() end

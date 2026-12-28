@@ -70,7 +70,7 @@ local function playMemoryMatch(name)
             local hidden = {}
             for _, root in ipairs({ gethui and gethui() or game:GetService("CoreGui"), game:GetService("Players").LocalPlayer.PlayerGui }) do
                 for _, g in ipairs(root:GetChildren()) do
-                    if (g.Name == "Pollenix" or g.Name == "KittySense") and g:IsA("ScreenGui") and g.Enabled then g.Enabled = false; hidden[#hidden + 1] = g end
+                    if (g.Name == "Astra" or g.Name == "Astra") and g:IsA("ScreenGui") and g.Enabled then g.Enabled = false; hidden[#hidden + 1] = g end
                 end
             end
             local t1 = os.clock()
@@ -81,7 +81,7 @@ local function playMemoryMatch(name)
     end)
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.memorymatch then
             if boardOpen() then
                 pcall(Mem.solve)

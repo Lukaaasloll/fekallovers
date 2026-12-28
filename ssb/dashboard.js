@@ -95,7 +95,7 @@ function sampleTime(t) {
 }
 function listOf(items) { return Array.isArray(items) ? items : []; }
 function profileView(d, tab) {
-  if (!d.profile) return `<section class="panel muted">${detail ? "Waiting for a hive snapshot. Run the latest Vesper script for a minute on this account." : "Loading…"}</section>`;
+  if (!d.profile) return `<section class="panel muted">${detail ? "Waiting for a hive snapshot. Run the latest Astra script for a minute on this account." : "Loading…"}</section>`;
   const bees = listOf(d.profile.bees), items = listOf(d.profile.amulets);
   const title = tab === "Hive" ? `${bees.length} bees` : `${items.length} equipped`;
   return `<div class="row snapshot"><h2>${title}</h2><span class="grow"></span>

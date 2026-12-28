@@ -1,6 +1,6 @@
--- mwimport.lua — import a Macroware (Macro V4) config into Pollenix
+-- mwimport.lua — import a Macroware (Macro V4) config into Astra
 -- Reads workspace/macrov4/configs/<name>.json (the file Macro V4 itself saves) and copies every setting
--- that Pollenix has an equivalent for. Settings without an equivalent are listed, never guessed.
+-- that Astra has an equivalent for. Settings without an equivalent are listed, never guessed.
 -- macrov4/<PlayerName> holds {"Config":"<name>.json"}: the config that account uses (picked by default).
 return function(req)
 local Cfg = req("config")
@@ -54,7 +54,7 @@ local WH = { onlyTruncated = "Shorten Numbers", showDailyHoney = "Show Daily Hon
     nectars = "Show Nectars", sendDailyLB = "Show Position on Leaderboards", planters = "Show Planters",
     quest = "Send on quest complete", item_changes = "Send Item Changes", graph = "Show Graph",
     auto_blender = "Send on Auto Blender Complete", autoprogression = "Send on Auto Progress Update" }
--- Macro V4 dispenser / toy names -> Pollenix's
+-- Macro V4 dispenser / toy names -> Astra's
 local TOY = { ["Free Royal Jelly Dispenser"] = "Free Royal Jelly Dispenser", ["Blueberry Dispenser"] = "Blueberry Dispenser",
     ["Strawberry Dispenser"] = "Strawberry Dispenser", ["Treat Dispenser"] = "Treat Dispenser",
     ["Coconut Dispenser"] = "Coconut Dispenser", ["Honey Dispenser"] = "Honey Dispenser",
@@ -62,7 +62,7 @@ local TOY = { ["Free Royal Jelly Dispenser"] = "Free Royal Jelly Dispenser", ["B
     ["Blue Field Booster"] = "Blue Field Booster", ["Red Field Booster"] = "Red Field Booster",
     ["Mountain Top Field Booster"] = "Field Booster", ["Field Booster"] = "Field Booster" }
 
--- returns applied count and a list of Macro V4 settings Pollenix has no equivalent for (only the ones turned on)
+-- returns applied count and a list of Macro V4 settings Astra has no equivalent for (only the ones turned on)
 function M.apply(name)
     local ok, mw = pcall(function() return HttpService:JSONDecode(readfile(DIR .. name .. ".json")) end)
     if not ok or type(mw) ~= "table" then return nil, "can't read " .. DIR .. name .. ".json" end

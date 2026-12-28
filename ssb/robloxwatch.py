@@ -1,4 +1,4 @@
-"""Roblox reader for the Vesper Hub watchdog: watches every Roblox window by itself, Pollenix not needed.
+"""Roblox reader for the Astra Hub watchdog: watches every Roblox window by itself, Astra not needed.
 
 For each RobloxPlayerBeta process:
   * its account: the user id from the game's own log file (%LOCALAPPDATA%\\Roblox\\logs, the line

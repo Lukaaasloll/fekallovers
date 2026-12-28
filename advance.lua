@@ -11,7 +11,7 @@
 --   * after the Supreme: Royal Jelly converts Common/Rare/Epic bees of the other colours to your hive colour.
 -- Spends only Royal Jelly, Treats, Moon Charms and honey - never Tickets, Star Treats or Robux.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local A, Cfg, Hive = req("actions"), req("config"), req("hive")
 local Am = req("amulet")
 local X = { status = "off" }
@@ -81,7 +81,7 @@ local function rollJelly()
     if Hive.nearHive and not Hive.nearHive() then return end
     -- after the Supreme Star Amulet: convert to your colour - roll Common/Rare/Epic bees of the other colours
     -- (gifted ones too) until they are your colour; Legendary / Mythic / Event bees stay
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     if wearsSupreme and core and core.beeColour and core.hiveColor then
         local want = core.hiveColor()
         local pick
@@ -273,7 +273,7 @@ local function score(kind, ls)
     local w
     for k, t in pairs(WANT) do if tostring(kind):find(k, 1, true) then w = t end end
     if not w then return nil end
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     local col = core and core.hiveColor and core.hiveColor() or "blue"
     local C = col:sub(1, 1):upper() .. col:sub(2)
     local passives, buffs = Am.parse(ls)
@@ -353,7 +353,7 @@ end
 -- Royal Jelly only works at the hive: check every 5 s while we're there (converting), not once a minute
 task.spawn(function()
     task.wait(25)
-    while not getgenv or getgenv().PollenixSID == SID do
+    while not getgenv or getgenv().AstraSID == SID do
         if on() and not Cfg.flags.amuletRun and Hive.nearHive() then pcall(rollJelly) end
         task.wait(5)
     end
@@ -361,7 +361,7 @@ end)
 
 task.spawn(function()
     task.wait(20)
-    while not getgenv or getgenv().PollenixSID == SID do
+    while not getgenv or getgenv().AstraSID == SID do
         if on() and not Cfg.flags.amuletRun then
             local st = Hive.stats(0)
             if X.status == "off" then X.status = "running" end

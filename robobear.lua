@@ -6,7 +6,7 @@
 --   MainFrame.Box.UpgradeSelectScreen.ButtonFrame.Button1..3    (TextTitle, TextBuffs, TextCost)
 --   MainFrame.Box.*.StartRoundButton / RerollButton
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local A = req("actions")
 local Move = req("movement")
 local Map = req("map")
@@ -14,7 +14,7 @@ local Cfg = req("config")
 local Players = game:GetService("Players")
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local RB = { running = false }
-local function rbOn() return RB.running and (not getgenv or getgenv().PollenixSID == SID) end
+local function rbOn() return RB.running and (not getgenv or getgenv().AstraSID == SID) end
 
 local function digits(s) return tonumber(((tostring(s)):gsub("%D", ""))) end
 
@@ -201,7 +201,7 @@ local function roboBearPos()
 end
 local function startNextRound(newChallenge)
     local pos = roboBearPos()
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     local hrp = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if pos and hrp and (hrp.Position - pos).Magnitude > 25 then
         if core then core.paused = true end
@@ -214,7 +214,7 @@ end
 -- hive color: the color you've collected the most pollen of (stats.Totals.Pollen.Colors),
 -- falls back to the Hive Color setting
 function RB.hiveColor()
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     if core and core.hiveColor then
         local ok, c = pcall(core.hiveColor)
         if ok and c then return c end
@@ -294,7 +294,7 @@ pcall(function()
     if ev then
         local conn
         conn = ev.OnClientEvent:Connect(function()
-            if getgenv and getgenv().PollenixSID ~= SID then conn:Disconnect(); return end
+            if getgenv and getgenv().AstraSID ~= SID then conn:Disconnect(); return end
             if not Cfg.flags.robobear then return end
             task.delay(2.5, RB.claim)
         end)

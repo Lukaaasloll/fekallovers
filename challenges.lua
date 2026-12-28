@@ -110,7 +110,7 @@ return function(C,on,monsters,fly,safe,mine)
     C.antStatus="Idle"
     local nextAnt=0
     local function active()
-        local core=getgenv().Pollenix
+        local core=getgenv().Astra
         return on() and S.alive() and not (core and (core.roboRound or core.converting or core.paused))
     end
     local function enemies(zone,anyOwner)

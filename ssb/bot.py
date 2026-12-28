@@ -20,8 +20,8 @@ Notifications (posted in your alert channel with an @mention, or DMs if none is 
   /notify status                    show all notification settings
   /notify test                      send a test DM
 
-Pollenix (Roblox macro) control, through its file bridge:
-  /pollenix status|farm|legit|retry|lobby|start|yes|missions
+Astra (Roblox macro) control, through its file bridge:
+  /astra status|farm|legit|retry|lobby|start|yes|missions
   "Are you still playing?" alerts with a YES button you tap yourself
 
 Only the owner (OWNER_ID) can use any command.
@@ -50,7 +50,7 @@ import robloxwatch
 import statmonitor
 
 # ---------------------------------------------------------------- settings
-# next to VesperHub.exe when packaged (PyInstaller unpacks the code to a temp folder), else next to bot.py
+# next to AstraHub.exe when packaged (PyInstaller unpacks the code to a temp folder), else next to bot.py
 HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 load_dotenv(HERE / "settings.txt")
 load_dotenv(HERE / ".env")
@@ -65,9 +65,9 @@ CHANGE_COOLDOWN = int(os.getenv("CHANGE_COOLDOWN", "30"))      # seconds between
 CHANNEL_COOLDOWN = int(os.getenv("CHANNEL_COOLDOWN", "15"))    # seconds between DMs per channel
 MIN_INTERVAL = 2.0
 
-# Pollenix bridge folder (Synapse Z workspace). Pollenix runs every .lua file that appears there.
+# Astra bridge folder (Synapse Z workspace). Astra runs every .lua file that appears there.
 POLLENIX_BRIDGE = Path(os.path.expandvars(os.getenv(
-    "POLLENIX_BRIDGE", r"%LOCALAPPDATA%\Synapse Z\workspace\Pollenix_bridge")))
+    "ASTRA_BRIDGE", os.getenv("POLLENIX_BRIDGE", r"%LOCALAPPDATA%\Synapse Z\workspace\Pollenix_bridge"))))
 
 SENSITIVITY = {"high": 0.01, "medium": 0.04, "low": 0.12}  # share of pixels that must change
 
@@ -641,15 +641,15 @@ bot.tree.add_command(notify_group)
 
 
 
-# ---------------------------------------------------------------- Pollenix (Roblox macro) control
-# The bot never sends code from Discord: every command maps to one fixed job that calls PollenixSSB.handle(cmd, arg)
+# ---------------------------------------------------------------- Astra (Roblox macro) control
+# The bot never sends code from Discord: every command maps to one fixed job that calls AstraSSB.handle(cmd, arg)
 # inside the game, and only you (OWNER_ID) can run them.
 JOB_TEMPLATE = """
 local HS = game:GetService("HttpService")
-local api = getgenv().PollenixSSB
+local api = getgenv().AstraSSB or getgenv().PollenixSSB
 local res
 if not api then
-    res = {{ ok = false, text = "Pollenix isn't loaded in this game" }}
+    res = {{ ok = false, text = "Astra isn't loaded in this game" }}
 else
     local ok, r = pcall(api.handle, "{cmd}", {arg})
     res = ok and r or {{ ok = false, text = "error: " .. tostring(r) }}
@@ -660,7 +660,7 @@ writefile("Pollenix_bridge/{result}", HS:JSONEncode(res))
 
 
 # ---------------------------------------------------------------- accounts
-# Every account running Pollenix writes Pollenix_bridge/heartbeat[_<name>].json every 20 s (with its name) and
+# Every account running Astra writes Pollenix_bridge/heartbeat[_<name>].json every 20 s (with its name) and
 # answers commands dropped in ssb_cmd_<name>.json (fixed commands only, no code) - no file bridge needed.
 def accounts() -> list[dict]:
     """Every account that ever wrote a heartbeat, newest first: name, age (s), honey, farm, disconnected."""
@@ -724,7 +724,7 @@ def fmt_age(sec: float) -> str:
 
 
 def account_call_sync(name: str, cmd: str, arg: bool | None = None, timeout: float = 8) -> dict:
-    """Ask one account's Pollenix (blocking; the GUI uses it from its own thread)."""
+    """Ask one account's Astra (blocking; the GUI uses it from its own thread)."""
     job_id = f"{int(time.time() * 1000)}"
     res = POLLENIX_BRIDGE / f"ssb_res_{job_id}.json"
     (POLLENIX_BRIDGE / f"ssb_cmd_{name}.json").write_text(json.dumps({"id": job_id, "cmd": cmd, "arg": arg}), encoding="utf-8")
@@ -746,11 +746,11 @@ def account_call_sync(name: str, cmd: str, arg: bool | None = None, timeout: flo
         (POLLENIX_BRIDGE / f"ssb_cmd_{name}.json").unlink()
     except OSError:
         pass
-    return {"ok": False, "text": f"No answer from {name} - is its Roblox open with a current Pollenix?"}
+    return {"ok": False, "text": f"No answer from {name} - is its Roblox open with a current Astra?"}
 
 
 async def account_call(name: str | None, cmd: str, arg: bool | None = None) -> dict:
-    """One account by name; no name: the only account that is running, else the file bridge (older Pollenix)."""
+    """One account by name; no name: the only account that is running, else the file bridge (older Astra)."""
     if not name:
         live = account_names(max_age=120)
         if len(live) == 1:
@@ -763,7 +763,7 @@ async def account_call(name: str | None, cmd: str, arg: bool | None = None) -> d
 
 
 async def pollenix_call(cmd: str, arg: bool | None = None, timeout: float = 12) -> dict:
-    """Drop a job into the bridge folder and wait for Pollenix's answer."""
+    """Drop a job into the bridge folder and wait for Astra's answer."""
     if not POLLENIX_BRIDGE.is_dir():
         return {"ok": False, "text": f"Bridge folder not found: {POLLENIX_BRIDGE} (set POLLENIX_BRIDGE in settings.txt)"}
     job_id = f"{int(time.time() * 1000)}"
@@ -790,7 +790,7 @@ async def pollenix_call(cmd: str, arg: bool | None = None, timeout: float = 12) 
         job.unlink()
     except OSError:
         pass
-    return {"ok": False, "text": "No answer from Pollenix - is Roblox open with Pollenix running?"}
+    return {"ok": False, "text": "No answer from Astra - is Roblox open with Astra running?"}
 
 
 async def alert_with_view(content: str, image: io.BytesIO | None, view: discord.ui.View) -> discord.Message | None:
@@ -806,7 +806,7 @@ async def alert_with_view(content: str, image: io.BytesIO | None, view: discord.
             bot.owner_user = await bot.fetch_user(OWNER_ID)
         return await bot.owner_user.send(content=content[:2000], file=file, view=view)
     except Exception as e:
-        print("Couldn't send the Pollenix alert:", repr(e))
+        print("Couldn't send the Astra alert:", repr(e))
         return None
 
 
@@ -872,7 +872,7 @@ async def pollenix_event_loop():
                     continue
                 await handle_pollenix_event(ev)
         except Exception as e:
-            print("Pollenix event loop error:", repr(e))
+            print("Astra event loop error:", repr(e))
 
 
 async def handle_pollenix_event(ev: dict):
@@ -899,7 +899,7 @@ async def handle_pollenix_event(ev: dict):
         body = "\n".join(f"• {l}" for l in ev.get("lines", []))
         await bot.dm(f"📊 **{game} stats**\n{body}", ping=False)
     elif kind == "statmonitor":
-        # Pollenix just sent its Honey Update: post the StatMonitor image of the same period right after it
+        # Astra just sent its Honey Update: post the StatMonitor image of the same period right after it
         if bot.cfg.get("statmonitor", True):
             global LAST_SM_EVENT
             try:
@@ -911,9 +911,9 @@ async def handle_pollenix_event(ev: dict):
 
 
 # ---------------------------------------------------------------- Roblox watchdog
-# Pollenix writes Pollenix_bridge/heartbeat.json every 20 s while Bee Swarm runs. If Roblox is closed,
+# Astra writes Pollenix_bridge/heartbeat.json every 20 s while Bee Swarm runs. If Roblox is closed,
 # frozen (no heartbeat) or stuck on the "Disconnected" screen, the watchdog restarts Roblox and opens
-# your private server link. Synapse Z then has to attach and run Pollenix (auto-attach + autoexec).
+# your private server link. Synapse Z then has to attach and run Astra (auto-attach + autoexec).
 ROBLOX_EXE = "RobloxPlayerBeta.exe"
 BSS_PLACE = 1537690962
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -977,7 +977,7 @@ async def rejoin(reason: str) -> bool:
     url = launch_url(bot.cfg.get("private_link", ""))
     if not url:
         await bot.dm(f"⚠️ **Watchdog:** {reason}, but there is no private server link. "
-                     "Set it with `/pollenix watchdog enabled:True link:<your private server link>`.")
+                     "Set it with `/astra watchdog enabled:True link:<your private server link>`.")
         return False
     await bot.dm(f"🔄 **Watchdog:** {reason} - restarting Roblox and joining your private server.")
     await asyncio.to_thread(subprocess.run, ["taskkill", "/F", "/IM", ROBLOX_EXE],
@@ -1014,8 +1014,10 @@ def chrome_exe() -> str | None:
     return next((os.path.expandvars(c) for c in CHROME_PATHS if os.path.isfile(os.path.expandvars(c))), None)
 
 
-DEDICATED = "Vesper"
-PROFILE_ROOT = Path(os.path.expandvars(r"%LOCALAPPDATA%\Vesper Hub\Chrome"))
+DEDICATED = "Astra"
+LEGACY_DEDICATED = "Vesper"
+LEGACY_PROFILE_ROOT = Path(os.path.expandvars(r"%LOCALAPPDATA%\Vesper Hub\Chrome"))
+PROFILE_ROOT = LEGACY_PROFILE_ROOT if LEGACY_PROFILE_ROOT.exists() else Path(os.path.expandvars(r"%LOCALAPPDATA%\Astra Hub\Chrome"))
 CHROME_DATA = Path(os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data"))
 
 
@@ -1034,7 +1036,7 @@ def server_link(link: str) -> bool:
 
 
 def profile_problem(name: str, profile: str) -> str:
-    if profile == DEDICATED:
+    if profile in (DEDICATED, LEGACY_DEDICATED):
         if not re.fullmatch(r"[a-zA-Z0-9_]{3,20}", name):
             return "Use the Roblox username, not the display name."
         return ""
@@ -1059,7 +1061,7 @@ def open_roblox(name: str, action: str) -> tuple[bool, str]:
     if not chrome:
         return False, "Chrome not found."
     args = [chrome]
-    if prof == DEDICATED:
+    if prof in (DEDICATED, LEGACY_DEDICATED):
         directory = PROFILE_ROOT / ("user-" + name.lower())
         args += [f"--user-data-dir={directory}", "--no-first-run", "--no-default-browser-check"]
     elif prof:
@@ -1084,7 +1086,7 @@ def open_roblox(name: str, action: str) -> tuple[bool, str]:
         print(f"Chrome for {name} started ({how}).")
     except OSError:
         return False, "Couldn't start Chrome."
-    if prof == DEDICATED and action in ("launch", "rejoin"):
+    if prof in (DEDICATED, LEGACY_DEDICATED) and action in ("launch", "rejoin"):
         CHROME_OPENED[name.casefold()] = (time.time(), str(directory))   # closed once this account is in game
     return True, f"{page} opened for {name}." + (" Click Play in Chrome." if page == "Game page" else "")
 
@@ -1098,7 +1100,7 @@ async def rejoin_account(name: str, reason: str, announce: bool = True) -> tuple
     return True, msg
 
 
-# ---------------------------------------------------------------- Roblox reader (no Pollenix needed)
+# ---------------------------------------------------------------- Roblox reader (no Astra needed)
 # Reads every Roblox window itself (robloxwatch.py): its account from the game's log, "not responding" from
 # Windows, "lost connection" from the log. One account in trouble -> close that Roblox and open the private
 # server link in the Chrome profile signed in to it. When the reader runs it replaces the heartbeat watchdogs.
@@ -1106,11 +1108,11 @@ READER = robloxwatch.Reader()
 WATCH = robloxwatch.Watch()
 USER_NAMES: dict[str, str] = {}      # Roblox user id -> username (heartbeats, then Roblox's public users API)
 ROBLOX_STATE: dict[str, dict] = {}   # last snapshot per account (casefolded name), for the app
-CHROME_OPENED: dict[str, tuple[float, str]] = {}   # account -> (when, user-data-dir) of the Vesper Chrome window we opened
+CHROME_OPENED: dict[str, tuple[float, str]] = {}   # account -> (when, user-data-dir) of the Astra Chrome window we opened
 
 
 def profile_chrome(directory: str) -> list:
-    """Chrome processes running with exactly this --user-data-dir (a Vesper profile, never your own Chrome)."""
+    """Chrome processes running with exactly this --user-data-dir (a Astra profile, never your own Chrome)."""
     if robloxwatch.psutil is None:
         return []
     want = os.path.normcase(os.path.abspath(directory))
@@ -1292,7 +1294,7 @@ async def roblox_watch_loop():
                     prof = account_settings(act[1]).get("chrome_profile") or "?"
                     await bot.dm(f"⚠️ **{act[1]}**: the rejoin started Roblox as **{act[2]}** - Chrome profile "
                                  f"{prof} is signed in to the wrong Roblox account. Sign it in to {act[1]} "
-                                 f"(Login in Vesper Hub). No more automatic rejoins for {act[1]} until it runs again.")
+                                 f"(Login in Astra Hub). No more automatic rejoins for {act[1]} until it runs again.")
                 elif kind == "gave_up":
                     await bot.dm(f"❌ **{act[1]}**: {act[2]} - gave up after {robloxwatch.MAX_TRIES} rejoins.")
                 elif kind == "rejoin":
@@ -1301,7 +1303,7 @@ async def roblox_watch_loop():
                     print(f"Roblox reader: {name} {reason}")
                     if not bot.cfg.get("watchdog") or not c.get("chrome_profile"):
                         need = "turn on the watchdog" if not bot.cfg.get("watchdog") else "set its Chrome profile"
-                        await bot.dm(f"⚠️ **{name}**: {reason}. To rejoin it automatically, {need} in Vesper Hub.")
+                        await bot.dm(f"⚠️ **{name}**: {reason}. To rejoin it automatically, {need} in Astra Hub.")
                         continue
                     if pid:
                         await asyncio.to_thread(subprocess.run, ["taskkill", "/F", "/PID", str(pid)],
@@ -1378,14 +1380,14 @@ async def watchdog_loop():
                 if not await asyncio.to_thread(roblox_running):
                     problem = "Roblox is closed"
                 elif not accs:
-                    problem = "No Pollenix heartbeats"
+                    problem = "No Astra heartbeats"
                 elif accs[0]["age"] > limit:
-                    problem = f"Pollenix stopped answering ({int(accs[0]['age'] // 60)} min)"
+                    problem = f"Astra stopped answering ({int(accs[0]['age'] // 60)} min)"
                 else:
                     problem = "disconnected (" + str(accs[0]["disconnected"])[:80] + ")"
             if not problem:
                 if tries and bad_since:
-                    await bot.dm("✅ **Watchdog:** Pollenix is running again.", ping=False)
+                    await bot.dm("✅ **Watchdog:** Astra is running again.", ping=False)
                 bad_since, tries = None, 0
                 continue
             bad_since = bad_since or now
@@ -1396,7 +1398,7 @@ async def watchdog_loop():
             tries += 1
             if tries > 6:
                 if tries == 7:
-                    await bot.dm("❌ **Watchdog:** gave up after 6 tries. Turn it on again with `/pollenix watchdog`.")
+                    await bot.dm("❌ **Watchdog:** gave up after 6 tries. Turn it on again with `/astra watchdog`.")
                 continue
             last_action = now
             await rejoin(problem)
@@ -1405,12 +1407,14 @@ async def watchdog_loop():
 
 
 # ---------------------------------------------------------------- StatMonitor (Natro-style dashboard)
-# Pollenix logs a line every 10 s (Pollenix_bridge/stats_log.csv); every full hour the bot draws the
-# dashboard (statmonitor.py) and posts it to the Pollenix webhook (Webhook tab URL), or to #ssb without one.
+# Astra logs a line every 10 s (Pollenix_bridge/stats_log.csv); every full hour the bot draws the
+# dashboard (statmonitor.py) and posts it to the Astra webhook (Webhook tab URL), or to #ssb without one.
 def pollenix_webhook() -> str | None:
-    # Pollenix saves settings per account (KittySense_acct_<name>.json; the old KittySense_default.json is no
+    # Astra saves settings per account (Astra_acct_<name>.json; the old Astra_default.json is no
     # longer written): take the newest one that has a webhook URL
-    files = sorted(POLLENIX_BRIDGE.parent.glob("KittySense_acct_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    files = sorted(POLLENIX_BRIDGE.parent.glob("Astra_acct_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    files += sorted(POLLENIX_BRIDGE.parent.glob("KittySense_acct_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    files.append(POLLENIX_BRIDGE.parent / "Astra_default.json")
     files.append(POLLENIX_BRIDGE.parent / "KittySense_default.json")
     for f in files:
         try:
@@ -1434,21 +1438,21 @@ async def post_statmonitor(hours: float = 1.0, message_id: str | None = None) ->
             async with aiohttp.ClientSession() as session:
                 wh = discord.Webhook.from_url(url, session=session)
                 if message_id:
-                    # Pollenix keeps ONE live message: swap the image in it instead of posting a new one
+                    # Astra keeps ONE live message: swap the image in it instead of posting a new one
                     try:
                         await wh.edit_message(int(message_id), attachments=[discord.File(io.BytesIO(png), "statmonitor.png")])
                         return True
                     except discord.NotFound:
                         pass        # the message was deleted: post the image on its own below
-                await wh.send(username="Pollenix", file=discord.File(io.BytesIO(png), "statmonitor.png"))
+                await wh.send(username="Astra", file=discord.File(io.BytesIO(png), "statmonitor.png"))
             return True
         except Exception as e:
             print("StatMonitor webhook failed, posting in the channel:", repr(e))
-    await bot.dm("\U0001F4CA **Pollenix StatMonitor**", image=io.BytesIO(png), ping=False)
+    await bot.dm("\U0001F4CA **Astra StatMonitor**", image=io.BytesIO(png), ping=False)
     return True
 
 
-LAST_SM_EVENT = 0.0   # last StatMonitor posted together with a Pollenix Honey Update
+LAST_SM_EVENT = 0.0   # last StatMonitor posted together with a Astra Honey Update
 
 
 async def statmonitor_loop():
@@ -1458,8 +1462,8 @@ async def statmonitor_loop():
         try:
             if not bot.cfg.get("statmonitor", True):
                 continue
-            # Pollenix asks for it together with its webhook report: the hourly one is only a fallback
-            # (old Pollenix / webhook reports switched off)
+            # Astra asks for it together with its webhook report: the hourly one is only a fallback
+            # (old Astra / webhook reports switched off)
             if time.time() - LAST_SM_EVENT < 2 * 3600:
                 continue
             hb = read_json("heartbeat.json")
@@ -1476,13 +1480,13 @@ async def pollenix_reply(interaction: discord.Interaction, cmd: str, arg: bool |
     who = f" · {res['account']}" if res.get("account") else ""
     if res.get("lines"):
         body = "\n".join(f"• {l}" for l in res["lines"])
-        text = f"**{res.get('game', 'Pollenix')}{who}**\n{body}"
+        text = f"**{res.get('game', 'Astra')}{who}**\n{body}"
     else:
         text = ("✅ " if res.get("ok") else "⚠️ ") + str(res.get("text", "?"))
     await interaction.followup.send(text[:2000], ephemeral=True)
 
 
-pollenix_group = app_commands.Group(name="pollenix", description="Control the Pollenix macro in Roblox")
+pollenix_group = app_commands.Group(name="astra", description="Control the Astra macro in Roblox")
 
 
 async def account_autocomplete(interaction: discord.Interaction, current: str):
@@ -1491,12 +1495,12 @@ async def account_autocomplete(interaction: discord.Interaction, current: str):
             for a in accounts() if current.lower() in a["name"].lower()][:25]
 
 
-@pollenix_group.command(name="accounts", description="Every Roblox account running Pollenix: online, honey, farm")
+@pollenix_group.command(name="accounts", description="Every Roblox account running Astra: online, honey, farm")
 @owner_only()
 async def pollenix_accounts(interaction: discord.Interaction):
     accs = accounts()
     if not accs:
-        await interaction.response.send_message("No account has run Pollenix on this PC yet.", ephemeral=True)
+        await interaction.response.send_message("No account has run Astra on this PC yet.", ephemeral=True)
         return
     lines = []
     for a in accs:
@@ -1533,7 +1537,7 @@ async def pollenix_account(interaction: discord.Interaction, name: str, watchdog
         f"link: **{'own' if c.get('link') else 'main'}**", ephemeral=True)
 
 
-@pollenix_group.command(name="status", description="What Pollenix is doing right now")
+@pollenix_group.command(name="status", description="What Astra is doing right now")
 @app_commands.describe(account="Which account (empty: the only one running)")
 @app_commands.autocomplete(account=account_autocomplete)
 @owner_only()
@@ -1620,7 +1624,7 @@ async def pollenix_watchdog(interaction: discord.Interaction, enabled: bool, lin
 
 
 @pollenix_group.command(name="rejoin", description="Join your private server again: one account (its Chrome profile) or restart all")
-@app_commands.describe(account="Only this account (needs its Chrome profile: /pollenix account). Empty: restart Roblox for all")
+@app_commands.describe(account="Only this account (needs its Chrome profile: /astra account). Empty: restart Roblox for all")
 @app_commands.autocomplete(account=account_autocomplete)
 @owner_only()
 async def pollenix_rejoin(interaction: discord.Interaction, account: str | None = None):
@@ -1649,7 +1653,7 @@ async def pollenix_report(interaction: discord.Interaction, hours: app_commands.
     await interaction.response.defer(thinking=True)
     png = await asyncio.to_thread(statmonitor.render, POLLENIX_BRIDGE, float(hours), account_tag(account))
     if not png:
-        await interaction.followup.send("No Pollenix stats yet (Bee Swarm with Pollenix has to run a few minutes).")
+        await interaction.followup.send("No Astra stats yet (Bee Swarm with Astra has to run a few minutes).")
         return
     await interaction.followup.send(file=discord.File(io.BytesIO(png), "statmonitor.png"))
 
@@ -1660,7 +1664,7 @@ async def pollenix_statmonitor(interaction: discord.Interaction, enabled: bool):
     bot.cfg["statmonitor"] = enabled
     bot.save()
     await interaction.response.send_message(f"Hourly StatMonitor: **{on_off(enabled)}** "
-                                            f"({'to the Pollenix webhook' if pollenix_webhook() else 'in this channel'}).", ephemeral=True)
+                                            f"({'to the Astra webhook' if pollenix_webhook() else 'in this channel'}).", ephemeral=True)
 
 
 bot.tree.add_command(pollenix_group)

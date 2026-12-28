@@ -1,6 +1,6 @@
-# Pollenix Hub
+# Astra Hub
 
-The hub loads the Pollenix macro for Bee Swarm Simulator. Other games load nothing.
+The hub loads the Astra macro for Bee Swarm Simulator. Other games load nothing.
 
 ## Run it (in your executor)
 ```lua
@@ -8,15 +8,28 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallove
 ```
 Press the key **right of L** (`ů` on a Czech layout / Semicolon on US) to hide or show the menu.
 
+### Astra update
+
+The menu, splash screen, desktop hub and release assets now use Astra and an original five-point star. Existing account settings, preset files, browser profiles and bridge data remain compatible. Older `Pollenix*` console names remain aliases for the new `Astra*` names.
+
+- **Auto Farm > Priorities:** enable a custom activity order (including Duped Tokens), then select activities and use Add / Earlier / Later / Remove. Their individual Gathering switches still control whether they run. Missing activities follow the custom entries in their normal order. Ant Challenge and Robo Bear keep their existing collection behavior.
+- **Priority Tokens:** choose and order recognized tokens for nearby in-field detours. The menu shows the actual catalog size; it does not claim support for 126 tokens. With custom priorities disabled, the original rare-item priorities apply.
+- **Settings > Movement > Tween At Player Speed:** uses the current Humanoid WalkSpeed for each travel segment, including haste changes between segments. Long trips keep that speed. An immobile character cancels the trip.
+- **Tools > Console:** local Info / Warnings / Errors filters, the latest 100 messages, and Clear.
+- **Tools > Diagnostics > Show Live Tracker:** session honey, honey per hour, bag percentage, FPS and ping; stays visible when the menu is hidden.
+- Travel now restores collision settings after completion, cancellation, errors and respawn.
+
+See [BSS_FEATURE_REVIEW.md](BSS_FEATURE_REVIEW.md) for the comparison with the supplied feature list and remaining gaps. This update has offline validation; it has not been tested in a live Roblox session.
+
 Options (set before running):
 ```lua
-getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<commit>/"  -- exact commit, skips GitHub's 5-min cache
+getgenv().AstraBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<commit>/"  -- exact commit, skips GitHub's 5-min cache
 ```
 
 ## Supported game
 | Game | id | Script |
 |---|---|---|
-| Bee Swarm Simulator | `bss` | `loader.lua` — the full Pollenix macro |
+| Bee Swarm Simulator | `bss` | `loader.lua` — the full Astra macro |
 
 ## Game scan (any game)
 ```lua
@@ -52,13 +65,13 @@ movement summary. Log: `workspace/Pollenix_dumps/watch_<PlaceId>.txt`. Console: 
 
 Bee Swarm-specific dumps: `scan.lua` (game data for the macro) and `dump.lua` (`KSDUMP.gui()`, `KSDUMP.find("text")`).
 
-## Bee Swarm Simulator — Pollenix macro
+## Bee Swarm Simulator — Astra macro
 Behavior reconstructed and rebuilt from scratch in clean code (no copied obfuscated source).
 Can also be started directly:
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
 ```
-From the console: `Pollenix.start()`, `Pollenix.stop()`.
+From the console: `Astra.start()`, `Astra.stop()`.
 
 ### Modules
 - `loader.lua` — fetches and boots the modules
@@ -80,7 +93,7 @@ From the console: `Pollenix.start()`, `Pollenix.stop()`.
 - `progression.lua` — Auto Progression (best field, staged quests)
 - `robobear.lua` — Robo Bear Challenge
 - `hive.lua`, `amulet.lua`, `memory.lua`, `events.lua`, `tokens.lua`, `serverhop.lua`, `webhook.lua`
-- `ui.lua` — the Pollenix menu
+- `ui.lua` — the Astra menu
 
 ### Status
 Tested in game (2026-12-10):
@@ -89,7 +102,7 @@ Tested in game (2026-12-10):
 - [x] Commando Chick (lvl 14) — on foot, escapes corners, floats up to heal below 45 % health, killed
 - [x] King Beetle — killed in ~12 s on foot
 - [x] Mondo Chick — fought on foot in front of it, killed; loot swept over the whole field (FieldScatter)
-- [x] Stump Snail — spawns, Pollenix farms Stump Field while it lives (30M HP: hours; its HP is saved)
+- [x] Stump Snail — spawns, Astra farms Stump Field while it lives (30M HP: hours; its HP is saved)
 - [x] Robo Bear — rounds fly straight to the task's field; rewards claimed via the end screen (claim fix not re-tested yet)
 - [x] Combat: smooth gliding (no teleports), death guard, kill stats on Home, webhook "Send on boss kill"
 - [x] Auto Planters — nectar cycle: reads nectar levels from the buff tiles, plants ticked nectars under Min % by Priority with the best planter you own for that nectar (verified: Red Clay in Mushroom Field for Motivating); never plants Ticket / Sticker / Paper / Festive planters unless you allow them
@@ -103,7 +116,7 @@ Tested in game (2026-12-10):
 - [x] Settings auto-save; menu settings show their stored value; 25 settings with no code removed (see TODO)
 - [x] Blender queue multi-select (nothing ticked = nothing blended; only orders you can pay for); Wind Shrine donation verified
 - [x] Hidden stickers — 3 picked up (Seeker stickers need the Sticker-Seeker collector and are skipped)
-- [x] Loader / menu load cleanly; Home shows what Pollenix is doing and the last error
+- [x] Loader / menu load cleanly; Home shows what Astra is doing and the last error
 - [x] Farm (Pine Tree Forest, converts), quest task reading (seasonal quests fixed)
 - [x] Farm, combat and background loops restart after an error
 

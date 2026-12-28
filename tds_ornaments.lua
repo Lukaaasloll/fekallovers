@@ -1,4 +1,4 @@
--- Vesper: Christmas ornament collector for Tower Defense Simulator.
+-- Astra: Christmas ornament collector for Tower Defense Simulator.
 -- When an ornament drops on the map, your character WALKS to it (Roblox pathfinding, no teleport, no flying),
 -- picks it up and stays where it picked the last one.
 -- Load (always the newest commit):
@@ -6,7 +6,7 @@
 -- Always on, nothing to switch. Loading it again replaces the running copy. It reloads itself after every teleport.
 local VERSION = "v16"
 local env = (getgenv and getgenv()) or _G
-if type(env.VesperOrnaments) == "table" and env.VesperOrnaments.stop then pcall(env.VesperOrnaments.stop) end
+if type(env.AstraOrnaments) == "table" and env.AstraOrnaments.stop then pcall(env.AstraOrnaments.stop) end
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
@@ -16,7 +16,7 @@ local PFS = game:GetService("PathfindingService")
 local lp = Players.LocalPlayer
 
 local S = { on = true, got = 0, missed = 0, alive = true, conns = {} }
-env.VesperOrnaments = S
+env.AstraOrnaments = S
 
 -- keep running in the next server too (lobby -> match -> lobby)
 -- raw.githubusercontent.com caches "main" for ~5 minutes, so the next server asks GitHub for the newest commit first
@@ -26,12 +26,12 @@ local LOADER = [[pcall(function()
     loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/" .. (sha or "main") .. "/tds_ornaments.lua"))()
 end)]]
 local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
-if qot and not env.VesperOrnamentsQueued then
-    env.VesperOrnamentsQueued = true
+if qot and not env.AstraOrnamentsQueued then
+    env.AstraOrnamentsQueued = true
     pcall(qot, LOADER)
 end
 
-local LOG = "Vesper_ornaments_" .. lp.Name .. ".txt"     -- one log per account (several accounts can run it)
+local LOG = "Astra_ornaments_" .. lp.Name .. ".txt"     -- one log per account (several accounts can run it)
 local logged, lastLine, lastAt = 0, nil, 0
 local function log(msg)
     if logged > 3000 or not appendfile then return end
@@ -41,7 +41,7 @@ local function log(msg)
     pcall(appendfile, LOG, os.date("%H:%M:%S ") .. msg .. "\n")
 end
 pcall(function()   -- keep the log across servers (it restarts after 300 KB)
-    local line = "\n" .. os.date("%Y-%m-%d %H:%M:%S ") .. "Vesper ornaments " .. VERSION .. " started in place " .. game.PlaceId .. "\n"
+    local line = "\n" .. os.date("%Y-%m-%d %H:%M:%S ") .. "Astra ornaments " .. VERSION .. " started in place " .. game.PlaceId .. "\n"
     if isfile and isfile(LOG) and appendfile and #readfile(LOG) < 300000 then appendfile(LOG, line) elseif writefile then writefile(LOG, line) end
 end)
 
@@ -81,7 +81,7 @@ end
 local gui
 pcall(function()
     gui = Instance.new("ScreenGui")
-    gui.Name = "VesperOrnaments"
+    gui.Name = "AstraOrnaments"
     gui.ResetOnSpawn = false
     local label = Instance.new("TextLabel")
     label.Name = "Status"
@@ -97,7 +97,7 @@ pcall(function()
     gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 end)
 local lastOrn = 0
-local function writeOrn()               -- for Vesper Hub: ornaments per account and per hour
+local function writeOrn()               -- for Astra Hub: ornaments per account and per hour
     if not writefile or os.clock() - lastOrn < 2 then return end
     lastOrn = os.clock()
     pcall(function()
@@ -116,9 +116,9 @@ function status()
     local l = gui:FindFirstChild("Status")
     if l then
         if S.total then
-            l.Text = ("Vesper ornaments %s  ·  +%s this match  ·  %s total"):format(VERSION, tostring(S.total - (S.startTotal or S.total)), tostring(S.total))
+            l.Text = ("Astra ornaments %s  ·  +%s this match  ·  %s total"):format(VERSION, tostring(S.total - (S.startTotal or S.total)), tostring(S.total))
         else
-            l.Text = ("Vesper ornaments %s  ·  %d picked"):format(VERSION, S.got)
+            l.Text = ("Astra ornaments %s  ·  %d picked"):format(VERSION, S.got)
         end
     end
 end

@@ -1,4 +1,4 @@
--- KittySense GUI dumper — prints visible menu structure + text so we can build smart selection
+-- Astra GUI dumper — prints visible menu structure + text so we can build smart selection
 -- Run it, OPEN a menu in-game (e.g. the Robo Bear challenge menu), then call:
 --   KSDUMP.gui()            -- dump all visible GUI with text
 --   KSDUMP.find("robo")     -- dump only elements whose name/text contains "robo"
@@ -35,9 +35,9 @@ local function walk(inst, depth, filter, out)
 end
 
 function KSDUMP.gui(filter)
-    local out = { "===== KittySense GUI dump =====" }
+    local out = { "===== Astra GUI dump =====" }
     for _, screen in ipairs(pg:GetChildren()) do
-        if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "Pollenix" and screen.Name ~= "KittySense" then
+        if screen:IsA("ScreenGui") and screen.Enabled and screen.Name ~= "Astra" and screen.Name ~= "Astra" then
             local sub = {}
             walk(screen, 1, filter and filter:lower() or nil, sub)
             if #sub > 0 then
@@ -49,7 +49,7 @@ function KSDUMP.gui(filter)
     out[#out + 1] = "===== end ====="
     local s = table.concat(out, "\n")
     print(s)
-    if writefile then pcall(writefile, "KittySense_gui.txt", s) end
+    if writefile then pcall(writefile, "Astra_gui.txt", s) end
 end
 
 function KSDUMP.find(sub) KSDUMP.gui(sub) end
@@ -81,7 +81,7 @@ function KSDUMP.stats(what)
     if not r then warn("[KSDUMP] no RetrievePlayerStats") return end
     local ok, data = pcall(function() return r:InvokeServer() end)
     if not ok or typeof(data) ~= "table" then warn("[KSDUMP] invoke failed: " .. tostring(data)) return end
-    local out = { "===== KittySense player stats dump =====" }
+    local out = { "===== Astra player stats dump =====" }
     if what then
         out[#out + 1] = "(filter: " .. what .. ")"
         for k, v in pairs(data) do
@@ -98,7 +98,7 @@ function KSDUMP.stats(what)
     out[#out + 1] = "===== end ====="
     local s = table.concat(out, "\n")
     print(s)
-    if writefile then pcall(writefile, "KittySense_stats.txt", s) end
+    if writefile then pcall(writefile, "Astra_stats.txt", s) end
 end
 
 -- dump NPC / interactable positions by name, for Auto Quest & teleports
@@ -109,7 +109,7 @@ function KSDUMP.npcs()
         "Onett","Gifted Vicious Bee","Stick Bug","Robo Bear","Wind Shrine","Blender",
         "Memory Match","Ticket Tent","Star Hall","Blue HQ","Red HQ","Mountain Top Shop",
     }
-    local out = { "===== KittySense NPCs =====" }
+    local out = { "===== Astra NPCs =====" }
     for _, name in ipairs(NAMES) do
         local m = workspace:FindFirstChild(name, true)
         if m then
@@ -122,7 +122,7 @@ function KSDUMP.npcs()
     out[#out + 1] = "===== end ====="
     local s = table.concat(out, "\n")
     print(s)
-    if writefile then pcall(writefile, "KittySense_npcs.txt", s) end
+    if writefile then pcall(writefile, "Astra_npcs.txt", s) end
 end
 
-warn("=== KittySense dumper ready <3  — KSDUMP.gui() / KSDUMP.stats() / KSDUMP.npcs() ===")
+warn("=== Astra dumper ready <3  — KSDUMP.gui() / KSDUMP.stats() / KSDUMP.npcs() ===")

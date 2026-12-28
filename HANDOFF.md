@@ -9,9 +9,9 @@ Do NOT rewrite git history (the "noreply" contributor stays).
 
 1. WHAT IT IS
 -------------
-Pollenix = Roblox script hub, main game Bee Swarm Simulator (BSS, PlaceId 1537690962). Runs in the Synapse Z
+Astra = Roblox script hub, main game Bee Swarm Simulator (BSS, PlaceId 1537690962). Runs in the Synapse Z
 executor on the owner's Windows PC. Loader: hub.lua -> loader.lua -> modules (each module = function(req) -> table).
-SSB = the owner's Discord bot + desktop app (ssb/ folder), shows/controls every account running Pollenix.
+SSB = the owner's Discord bot + desktop app (ssb/ folder), shows/controls every account running Astra.
 
 Key modules:
   core.lua (+ core_guard / core_workers / core_planters / core_memorymatch / core_quests .lua) - farm loop,
@@ -48,7 +48,7 @@ Key modules:
 -----------
 Main: AbsoluteLucky (UserId 271936084). Current test alt: JustLukas_cz12.
 Earlier Auto Progression observations below refer to the former alt gprim3.
-Settings per account: workspace\KittySense_acct_<name>.json. getgenv().PollenixAcctTag = "" for main,
+Settings per account: workspace\Astra_acct_<name>.json. getgenv().AstraAcctTag = "" for main,
 "_<name>" for others; stats/heartbeat files are tagged the same way (heartbeat.json = main,
 heartbeat_JustLukas_cz12.json = alt). Every heartbeat has "name".
 Club membership was confirmed for gprim3 only (needed for Treat/Honey/Berry/Coconut dispensers).
@@ -62,11 +62,11 @@ Folder: C:\Users\imluk\AppData\Local\Synapse Z\workspace\Pollenix_bridge
 - bridge_alive.txt = "<time>  <player>" every 10 s. last_words_<name>.txt = last disconnect message.
 - Target the account subfolder (AbsoluteLucky or JustLukas_cz12) and check LocalPlayer.Name in the job.
   Jobs in the shared folder run on whichever client picks them up first.
-- Useful in jobs: getgenv().Pollenix (core), getgenv().PollenixMods.<module> (hive, route, progression,
+- Useful in jobs: getgenv().Astra (core), getgenv().AstraMods.<module> (hive, route, progression,
   advance, movement, combat, config, state, actions...), require(game.ReplicatedStorage.ClientStatCache):Get()
 - Reload a pushed commit (exact version, raw main is cached ~5 min):
-    getgenv().PollenixBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<40-char sha>/"
-    loadstring(game:HttpGet(getgenv().PollenixBase .. "hub.lua"))()
+    getgenv().AstraBase = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/<40-char sha>/"
+    loadstring(game:HttpGet(getgenv().AstraBase .. "hub.lua"))()
 - Never leave one-shot jobs (teleports etc.) in the folder.
 - SSB commands to one account without the bridge: write ssb_cmd_<name>.json = {"id","cmd","arg"};
   answer in ssb_res_<id>.json (cmds: status, farm, stats).
@@ -131,7 +131,7 @@ windows-latest -> release "ssb-latest" (SSB.exe). The app's Update button downlo
 swaps it in on restart (build id = commit sha in the release notes).
 On the PC: E:\discord bot\ = SSB.exe + settings.txt (token, owner id - never read it) + notify.json (config:
 watchdog, private link, accounts {name: watch, chrome_profile, link}).
-Discord: /pollenix accounts | account | status/farm/stats/rejoin/report with account: ...
+Discord: /astra accounts | account | status/farm/stats/rejoin/report with account: ...
 Watchdog: all accounts silent -> restart Roblox + rejoin; one account silent -> alert, and rejoin it via its own
 Chrome profile if set.
 
@@ -172,31 +172,31 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Home: the "Session details" block (Last error, Kills this session) moved into the folded Diagnostics panel.
 - King Beetle on foot (combat.lua kite): keeps rr+18..rr+30 (it dashes ~32 studs at 156 studs/s and hits for 40). Going "behind" a boss now orbits round it 35 degrees at a time just outside its reach instead of walking straight through (both alt deaths 16.12 19:53 / 20:00 were that).
 
-## Vesper redesign (16.12 evening)
-- Visible brand is now **Vesper** (full name VesperMacro; on screen only "Vesper" + the VM mark). Internal names stay Pollenix (getgenv().Pollenix, PollenixSID, ScreenGui "Pollenix", config keys, files, repo).
-- `vesper.lua`: colours, `V.asset(name)` (downloads assets/vesper/*.png|jpg from the repo into workspace/Pollenix_assets/vesper1/ and shows them with getcustomasset; nil -> frame fallbacks), `V.mark()` (VM in 4 layers ml/mr/v/spark), `V.glow()`.
+## Astra redesign (16.12 evening)
+- Visible brand is now **Astra** (full name AstraMacro; on screen only "Astra" + the VM mark). Internal names stay Astra (getgenv().Astra, AstraSID, ScreenGui "Astra", config keys, files, repo).
+- `astra.lua`: colours, `V.asset(name)` (downloads assets/astra/*.png|jpg from the repo into workspace/Astra_assets/astra1/ and shows them with getcustomasset; nil -> frame fallbacks), `V.mark()` (VM in 4 layers ml/mr/v/spark), `V.glow()`.
 - `intro.lua`: "Shooting stars" loading in a menu-sized window (1060x686, NOT full screen - user asked). Real progress from loader STEPS (warm messages, user asked for "od srdicka" texts), Ready only on success, error text + Close on failure, Skip intro leaves a small status chip (load continues). One RenderStepped, fixed star pool, 3 pooled meteors, everything destroyed at the end / on re-inject.
 - `ui.lua` shell: 1060x686 window, nav 198 (Overview; AUTOMATION Auto Farm/Progression/Quests/Hive/Combat; MANAGE Inventory/Tools; Settings + profile at the bottom; anonymous name respected), header search (Ctrl+K, Enter, Up/Down, Esc; indexes pages, groups, sections, settings), minimise or close -> a round 44 px VM button next to Roblox's mic (dot = farming; click opens, drag moves, spot saved in pillX/pillY); the ů/; key toggles open <-> button. Narrow screens: burger + overlay nav.
 - Old tabs live on as groups: TAB_TARGET/GROUP_TITLE in ui.lua (Planters/Blender/Stickers/Items -> Inventory, Teleports/Miscellaneous/Server Hop + Diagnostics (folded, bottom) -> Tools, Amulets -> Hive, Webhook/Config -> Settings).
 - Overview: hero (illustration, state FARMING/TRAVELLING/FIGHTING/CONVERTING/BUSY/PAUSED/STOPPED, field + reason from Core.targetReason, Pause/Resume farm = Core.toggle, Stop all), metrics (honey, honey/hour from gains over 10 min, backpack; sparklines from 10 s samples), route card (parses Route.status), item goal card (`Goals.requirements` - new read-only helper in itemgoals.lua), quick controls; below: Session stats, Boss timers.
 - Toasts bottom right (`toast(title, body, kind)`, also exported as ui.toast): Windy Favor (read from ClientStatCache WindShrine.WindyFavor), Check What's Missing ("Missing 1 Oil"...), codes, debug info, session reset.
-- Theme: only Vesper (the theme picker was removed on request; Cfg.flags.theme is forced to "Vesper").
+- Theme: only Astra (the theme picker was removed on request; Cfg.flags.theme is forced to "Astra").
 
 - King Beetle: at <45 % HP it now leaves the fight (skip 100 s, boss HP is kept) and heals while farming, instead of walking away on foot (got pinned at the lair wall, 16.12 20:32).
 - Dropdowns with more than 10 values (Item Goals item list...) open with a 'Type to search...' box; Enter picks the first match; spaces ignored ("tropical drink" finds TropicalDrink).
 
-## Vesper Hub (the SSB app, 16.12 evening)
-- Visible name of SSB.exe is now **Vesper Hub** (window title, tray "Open Vesper Hub", exe icon ssb/vesper.ico, intro). Technical names unchanged: ssb/, SSB.exe, release tag ssb-latest, settings.txt, notify.json, bot commands.
+## Astra Hub (the SSB app, 16.12 evening)
+- Visible name of SSB.exe is now **Astra Hub** (window title, tray "Open Astra Hub", exe icon ssb/astra.ico, intro). Technical names unchanged: ssb/, SSB.exe, release tag ssb-latest, settings.txt, notify.json, bot commands.
 - ssb/ui.html: intro (canvas shooting stars, VM assembles; progress = real start-up: page -> accounts read -> Discord connecting -> online; no token -> straight to Settings; Skip only hides the picture), nav Accounts / Watchdog / Settings, bot card (live name + avatar, Start/Stop, Restart). Accounts: banner "Honey across online accounts" (sum of numeric honey of ONLINE accounts only, dash if none), filters All/Online/Offline + search, 3/2/1-column cards (portrait, state incl. Disconnected, honey, farm switch (off-line disabled), watchdog chip, Status (opens page), Rejoin (confirm by name), ... menu), Recent activity -> View log (Esc / Accounts back). Account page: Overview (honey, earned 1 h -> chart, bees (dash - not in the data), session status from the game's status lines asked once on open, connection: heartbeat, watchdog, Chrome profile, server type), StatMonitor (interactive SVG chart from statmonitor.summary(), 1/3/6/12/24 h, refresh, Save PNG = the old PNG, 10 s refresh only while visible, late answers for another account/window are dropped), Activity (log lines naming the account, filters, Clear view), Settings (watchdog, Chrome profile, own link + remove, hide). Alt+Left/Right = previous/next account (keeps tab + hours). Global "Restart Roblox for all" only in the ... menu and Watchdog page, with its own confirm. Hidden accounts can be restored in Settings.
-- ssb/mini.html: 300x210, VM + Vesper Hub, bot avatar/name/state, account rows (portrait, Farming/Idle/Offline, honey); click a row = open that account's page in the big window (Api.open_account -> window.hubOpenAccount).
-- ssb_app.py: Identity (bot display name + display_avatar URL from ssb.bot.user, re-fetched via bot.fetch_user about once a minute off the UI thread; keeps last known on failure; a different bot id resets), RobloxAvatars (thumbnails.roblox.com batched by user id, 1 h cache, initials when offline), Api.state adds honeyN/userId/ageS/botName/botAvatar/botId/hasToken/hidden, new account_detail / account_status / stat_data / avatars / unhide / open_account; with_art() inlines vesper_sky.svg + vesper_mark.svg (bundled with --add-data) as data URLs.
+- ssb/mini.html: 300x210, VM + Astra Hub, bot avatar/name/state, account rows (portrait, Farming/Idle/Offline, honey); click a row = open that account's page in the big window (Api.open_account -> window.hubOpenAccount).
+- ssb_app.py: Identity (bot display name + display_avatar URL from ssb.bot.user, re-fetched via bot.fetch_user about once a minute off the UI thread; keeps last known on failure; a different bot id resets), RobloxAvatars (thumbnails.roblox.com batched by user id, 1 h cache, initials when offline), Api.state adds honeyN/userId/ageS/botName/botAvatar/botId/hasToken/hidden, new account_detail / account_status / stat_data / avatars / unhide / open_account; with_art() inlines astra_sky.svg + astra_mark.svg (bundled with --add-data) as data URLs.
 - statmonitor.summary(): the numbers behind render() for the chart (same window, _earnings, _times).
 - Tests: ssb/test_hub.py (identity swap/rename/missing/other id, avatars cache/offline, 0/1/3 accounts + long name + unknown honey, disconnected vs farm, single Rejoin, chart answer keyed by account/window, summary maths). python -m unittest discover -v in ssb/ = 27 OK.
-- Bridge: one per account (getgenv key PollenixBridge_<name>); jobs in Pollenix_bridge/<AccountName>/ run only in that account, root jobs in whichever bridge takes them first; log lines carry [name]; the loader starts the bridge in any account where enabled.txt exists and none runs (the alt never had one).
-- Vesper Hub Activity: real per-account events (online / offline / disconnected, farm on / off) recorded from the heartbeats every 5 s into events_hub.json next to the exe (Activity class), merged with log lines naming the account. Fixed: #view carried data-tab / data-acc attributes, so every click on the account page matched [data-tab] - filters, hours, Edit, All events did nothing.
+- Bridge: one per account (getgenv key AstraBridge_<name>); jobs in Pollenix_bridge/<AccountName>/ run only in that account, root jobs in whichever bridge takes them first; log lines carry [name]; the loader starts the bridge in any account where enabled.txt exists and none runs (the alt never had one).
+- Astra Hub Activity: real per-account events (online / offline / disconnected, farm on / off) recorded from the heartbeats every 5 s into events_hub.json next to the exe (Activity class), merged with log lines naming the account. Fixed: #view carried data-tab / data-acc attributes, so every click on the account page matched [data-tab] - filters, hours, Edit, All events did nothing.
 
 ## 16.12 late evening
-- The app exe is now **VesperHub.exe** (PyInstaller --name VesperHub). The ssb-latest release ships VesperHub.exe AND an identical SSB.exe, so old copies still find their update. check_update prefers the vesperhub.exe asset. Downloads go to VesperHub_next_<t>.exe. At start, waiting updates (VesperHub_next*/SSB_next*/SSB_update.exe) that are not newer than the running exe are DELETED (no downgrades). A copy running under any other name (SSB.exe, a *_next_* file) moves itself to VesperHub.exe. Autostart file is VesperHub.cmd (the old SSB.cmd is removed when settings are saved). Tk fallback strings say Vesper Hub. E:\discord bot now has VesperHub.exe (build 4074080).
+- The app exe is now **AstraHub.exe** (PyInstaller --name AstraHub). The ssb-latest release ships AstraHub.exe AND an identical SSB.exe, so old copies still find their update. check_update prefers the astrahub.exe asset. Downloads go to AstraHub_next_<t>.exe. At start, waiting updates (AstraHub_next*/SSB_next*/SSB_update.exe) that are not newer than the running exe are DELETED (no downgrades). A copy running under any other name (SSB.exe, a *_next_* file) moves itself to AstraHub.exe. Autostart file is AstraHub.cmd (the old SSB.cmd is removed when settings are saved). Tk fallback strings say Astra Hub. E:\discord bot now has AstraHub.exe (build 4074080).
 - Sliders: the number is a TextBox - click, type, Enter (clamped to min..max, rounded).
 - Mini VM button: no +4 offset (the user's screenshot showed it 4 px below Roblox's buttons). Saved spots reset once via pillV=3.
 - Combat loot (grabLoot dropsOnly): after a mob field / boss body kill only item tokens (tokens.lua T.items) that exist within 3 s of the start are picked up. Bee ability tokens kept the character running round the field for the whole 40-60 s. Mob-field loot is capped at 20 s.
@@ -235,10 +235,10 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 
 ## 22.12 Bee Swarm Tasks page
 - Bee Swarm menu: new Tasks page (task manager) + running tasks under the minimised button (Cfg.flags.miniTasks). Not tested in game yet.
-- 23.12: Pollenix is Bee Swarm only now. Removed Tower Defense Simulator, Super Power Training Simulator, Attack on Titan Revolution and the universal menu (games/*.lua, games/lib_ui.lua); the hub loads nothing in other games. Kept: the universal dev tools (universal_scan/capture/decompile, inject_watch) used for BSS research, and ssb/ (Vesper Hub). Earlier note: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.
+- 23.12: Astra is Bee Swarm only now. Removed Tower Defense Simulator, Super Power Training Simulator, Attack on Titan Revolution and the universal menu (games/*.lua, games/lib_ui.lua); the hub loads nothing in other games. Kept: the universal dev tools (universal_scan/capture/decompile, inject_watch) used for BSS research, and ssb/ (Astra Hub). Earlier note: Tower Defense Simulator support removed at the user's request (games/tds*.lua, tests, hub entry, boot.lua guard). Old code is in git history before this commit.
 
-## 24.12 Vesper Hub: Roblox reader watchdog (ssb/robloxwatch.py)
-- The Hub watches every Roblox window itself, Pollenix not needed: account = userid from the game's log
+## 24.12 Astra Hub: Roblox reader watchdog (ssb/robloxwatch.py)
+- The Hub watches every Roblox window itself, Astra not needed: account = userid from the game's log
   (%LOCALAPPDATA%\Roblox\logs, "Report game_join_loadtime ... userid:"), log file per process via psutil open_files
   (fallback: launch time in the file name), "not responding" = IsHungAppWindow, "lost connection" = log disconnect line
   with no join after it.
@@ -249,7 +249,7 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   the user, no rejoin. Needs: watchdog on, private link saved, Chrome profile per account.
 - While the reader runs, the heartbeat watchdogs (watchdog_loop / account_watch_loop) stand down (manual trigger file stays).
 - Tests: python -m unittest test_robloxwatch test_watchdog test_hub (in ssb/).
-- 24.12: after Launch / rejoin through a dedicated Vesper profile, the Hub closes that profile's Chrome (WM_CLOSE, then
+- 24.12: after Launch / rejoin through a dedicated Astra profile, the Hub closes that profile's Chrome (WM_CLOSE, then
   terminate after 10 s) once the account's NEW Roblox (started after the launch) is in game. Own Chrome profiles are
   never touched. Login keeps its window. Test: test_chromeclose.py.
 - 25.12: reader also rejoins an account whose game log shows "not enough memory" (Lua out of memory after hours in one
@@ -260,7 +260,7 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   character stands next to it, then "Despawn". No client->server call: the character must walk there.
 - Script walks (raycast straight line, else PathfindingService; jumps / sidesteps when stuck), chains drops, walks back home
   after 6 s idle. Status line shows real ornaments gained this match (Christmas Incident counter) and total. Re-queues itself
-  on teleport (waits for LocalPlayer). Log: workspace/Vesper_ornaments_log.txt. v9 test: 16/16 drops picked, +206 in 2.5 min.
+  on teleport (waits for LocalPlayer). Log: workspace/Astra_ornaments_log.txt. v9 test: 16/16 drops picked, +206 in 2.5 min.
 - Workspace.Camera "Ornament" MeshParts are only the pickup animation (spawn at the player when collected).
 
 ## 26.12 Hub-started Chrome could not start Roblox (ssb/cleanlaunch.py)
@@ -272,7 +272,7 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 - Fix: cleanlaunch.launch() starts Chrome with the user's fresh environment (CreateEnvironmentBlock, fallback filtered
   os.environ), breaks away from the job when allowed, and when the Hub is elevated uses Explorer's token
   (CreateProcessWithTokenW). Used by open_roblox() and the legacy rejoin(). Tests: test_cleanlaunch.py.
-- A Chrome window already open for a Vesper profile keeps the old environment: close those once after updating.
+- A Chrome window already open for a Astra profile keeps the old environment: close those once after updating.
 
 ## 26.12 Hub follows the game: TDS look + TDS numbers (tds_stats.lua, ssb/tdsstats.py)
 - User asked: Hub recognises the game per account; BSS keeps the old look, TDS gets its own look and numbers
@@ -286,7 +286,7 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
   (tickets, event currency), Nights attrs (Christmas2026 = nights), match: State.Mode/Difficulty/Map/Wave/Health/
   Timer, GUI "wave x / y", Cash, workspace.Triumph, game-over screen. Re-queues itself with queue_on_teleport.
   Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_stats.lua"))()
-  TDS data found with workspace/Vesper_tds_scan.lua (match scan 26.12 03:46).
+  TDS data found with workspace/Astra_tds_scan.lua (match scan 26.12 03:46).
 - Hub: tdsstats.Tracker keeps tds_hist_<Name>.json (26 h of 1-min samples + last 200 matches keyed by match JobId).
   Hourly = sum of increases in the last 60 min (spending ignored; >= 5 min of data). Wins/losses = deltas of
   Triumphs/Loses. Match result = counter delta, else game-over screen + workspace.Triumph.
@@ -363,3 +363,17 @@ Always: Czech replies, no premium currency, push + reload after each change, sta
 
 - 27.12 19:40 Vicious Bee: fought ON FOOT (`viciousFight`): runs a circle in its field, skips points within 9 studs of a fresh `Particles.Thorn` spike or a warning disk, leaves under 25 % HP (15 min skip), tooStrong still applies. Hovering over it did 0 damage (bees only hit what attacks you). `visitVicious` now walks to the floor 10 studs before the WaitingThorn (`floorAt` ignores Particles), drops all flight (`releaseFlight`) and walks across the thorn - before, it flew over it and never woke it.
 - 27.12 20:55 Coconut Crab: once landed on the platform, `crabTokens` walks to tokens at platform height within 30 studs, inside the field box and off warning disks (toggle "Collect tokens on the crab platform", flag crabTokens, default on). Before, it stood still at the centre until the kill.
+## Movement cleanup follow-up
+
+- Tween noclip now saves each body part's original CanCollide value and restores it on arrival, failure, Stop, or a character change. Parts added while flying are included; originally non-colliding parts stay non-colliding.
+- Each flight owns a separate noclip lease. Stop clears the old leases and advances the travel generation, so a late completion cannot release a replacement flight's collision state or resume after Stop/Resume.
+- Switching noclip off mid-flight restores collision on the next Stepped event and still releases the frame connection when travel finishes. Flights reject completion against a replaced character.
+- Offline checks: `luau tests/tweencleanup.luau tests/walkwaypoint.luau tests/walkstairs.luau tests/bossflight.luau`. This follow-up has not been tested in a live game.
+
+## Astra update
+
+- Public branding and Lua globals now use Astra; the menu, intro, desktop UI and native release use the new star. `vesper.lua` delegates to `astra.lua`; old console names remain aliases. Persistent bridge/dump/main-account paths keep their old names so the desktop hub and executor still share existing data.
+- Config migrates each account's saved settings to Astra_acct_<name>.json once; existing Astra settings win. Legacy presets, dedicated Chrome profiles, startup entries and updater asset names remain compatible.
+- Added opt-in ordered farm activities and token priorities, current-player-speed tween segments, a bounded local console and an optional session/bag/FPS/ping tracker. Custom activity ordering does not replace Ant/Robo collection behavior.
+- Reference loader inspection stopped at an inaccessible astragum.com target; no reference code was executed. No competitor telemetry or new reporting endpoint was added.
+- The supplied feature list is audited in BSS_FEATURE_REVIEW.md. Sparkling-flower quests, anomaly/rune automation and full seasonal parity remain incomplete. Offline regression coverage does not establish current live-game compatibility.

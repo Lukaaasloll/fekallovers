@@ -4,10 +4,10 @@
 --   {Type="Purchase", Item="..."}         buy it (when the game says you can afford it), then equip it
 --   {Type="Bees", Total=N}                hatch eggs into empty hive cells / buy a hive slot / buy a
 --                                         Basic Egg until you have N bees
--- Routes: the bundled ones (routes/*.json in the repo) or your own files in workspace/Pollenix_routes.
--- Progress is saved per account (Pollenix_routes/progress_<UserId>.json), so a restart carries on.
+-- Routes: the bundled ones (routes/*.json in the repo) or your own files in workspace/Astra_routes.
+-- Progress is saved per account (Astra_routes/progress_<UserId>.json), so a restart carries on.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local Cfg, A = req("config"), req("actions")
 local HttpService = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
@@ -27,7 +27,7 @@ local function hook(text)
 end
 local function realName(name)
     if name == "Auto (hive colour)" then
-        local core = getgenv and getgenv().Pollenix
+        local core = getgenv and getgenv().Astra
         local c = core and core.hiveColor and core.hiveColor() or "blue"
         return (c == "red" and "Red Hive") or (c == "white" and "White Hive") or "Blue Hive"
     end
@@ -36,9 +36,9 @@ local function realName(name)
     return name
 end
 R.realName = realName
-local function live() return not getgenv or getgenv().PollenixSID == SID end
+local function live() return not getgenv or getgenv().AstraSID == SID end
 
-local DIR = "Pollenix_routes"
+local DIR = "Astra_routes"
 pcall(function() if makefolder and not isfolder(DIR) then makefolder(DIR) end end)
 
 -- ===== route files =====
@@ -61,7 +61,7 @@ function R.load(name)
     if file then
         pcall(function() body = readfile(DIR .. "/" .. file .. ".json") end)
     else
-        local base = (getgenv and getgenv().PollenixBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
+        local base = (getgenv and getgenv().AstraBase) or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
         pcall(function() body = game:HttpGet(base .. "routes/" .. name:gsub(" ", "%%20") .. ".json") end)
     end
     local ok, steps = pcall(function() return HttpService:JSONDecode(body) end)
@@ -448,7 +448,7 @@ end
 task.spawn(function()
     while live() do
         if Cfg.flags.routeRun then
-            local core = getgenv and getgenv().Pollenix
+            local core = getgenv and getgenv().Astra
             if core and core.toggle and not core.farmOn then core.toggle(true) end   -- honey comes from farming
             pcall(R.tick)
         end

@@ -1,8 +1,8 @@
--- intro.lua - Vesper's VM assembly over a softly lit violet backdrop.
+-- intro.lua - Astra's star assembly over a softly lit violet backdrop.
 -- Progress is driven by the loader. Only a successful load reaches 100%.
 -- API: local I = Intro.new(); I.progress(p, text); I.finish(true) / I.finish(false, "why"); I.skip(); I.destroy()
 return function(req)
-local V = req("vesper")
+local V = req("astra")
 local C, make = V.C, V.make
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -21,12 +21,12 @@ end
 
 function Intro.new()
     local self = { alive = true }
-    local gui = make("ScreenGui", { Name = "PollenixSplash", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999,
+    local gui = make("ScreenGui", { Name = "AstraSplash", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
     pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
     if not gui.Parent then gui.Parent = plr:WaitForChild("PlayerGui") end
     self.gui = gui
-    -- a re-inject removes this gui (loader cleans up PollenixSplash): stop the animation with it
+    -- a re-inject removes this gui (loader cleans up AstraSplash): stop the animation with it
     gui.Destroying:Connect(function() if self.destroy then self.destroy() end end)
 
     -- Match the menu footprint, including its compact layout.
@@ -64,9 +64,9 @@ function Intro.new()
         for _, d in ipairs({ p, table.unpack(p:GetDescendants()) }) do pcall(function() d.ZIndex = 6 end) end
     end
     mark.v.ZIndex = 7; mark.spark.ZIndex = 8
-    local sparkGlow = V.glow(stage, V.hex("FFCC78"), 1, { Size = UDim2.fromOffset(MS * 0.55, MS * 0.55), Position = UDim2.fromOffset(MCX, MCY - MS * 0.29), ZIndex = 7 })
+    local sparkGlow = V.glow(stage, V.hex("FFCC78"), 1, { Size = UDim2.fromOffset(MS * 0.55, MS * 0.55), Position = UDim2.fromOffset(MCX + MS * 0.34, MCY - MS * 0.32), ZIndex = 7 })
     local name = make("TextLabel", { Size = UDim2.fromOffset(400, 64), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(MCX, MCY + 161),
-        BackgroundTransparency = 1, Text = "Vesper", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.BuilderSansBold, TextSize = 56,
+        BackgroundTransparency = 1, Text = "Astra", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.BuilderSansBold, TextSize = 56,
         TextTransparency = 1, ZIndex = 6 }, stage)
     -- progress: a narrow bar (centered under the wordmark) with the phase on the left, percent on the right
     local BW = 402
@@ -81,7 +81,7 @@ function Intro.new()
     local tip = make("Frame", { Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
         BackgroundColor3 = V.hex("FFF1CF"), BorderSizePixel = 0, ZIndex = 8 }, fill)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, tip)
-    local phase = make("TextLabel", { Size = UDim2.new(1, -60, 0, 24), Position = UDim2.fromOffset(0, 14), BackgroundTransparency = 1, Text = "Starting Vesper",
+    local phase = make("TextLabel", { Size = UDim2.new(1, -60, 0, 24), Position = UDim2.fromOffset(0, 14), BackgroundTransparency = 1, Text = "Starting Astra",
         TextColor3 = V.hex("C3BFD8"), Font = Enum.Font.BuilderSansMedium, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, prog)
     local pct = make("TextLabel", { Size = UDim2.new(0, 60, 0, 24), Position = UDim2.new(1, -60, 0, 14), BackgroundTransparency = 1, Text = "0%",

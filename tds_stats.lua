@@ -1,4 +1,4 @@
--- Vesper: TDS stats for Vesper Hub. Reads (never changes) your coins, gems, level, wins/losses and the
+-- Astra: TDS stats for Astra Hub. Reads (never changes) your coins, gems, level, wins/losses and the
 -- current match, and writes them to workspace/Pollenix_bridge/tds_<Name>.json every 5 s for the Hub.
 -- Follows you through lobby <-> match teleports by itself.
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/tds_stats.lua"))()
@@ -6,8 +6,8 @@ local LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaa
 local LOBBY = 3260590327
 
 local env = (getgenv and getgenv()) or _G
-if env.VesperTdsStats then return end
-env.VesperTdsStats = true
+if env.AstraTdsStats then return end
+env.AstraTdsStats = true
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
@@ -129,5 +129,5 @@ task.spawn(function()
     end
 end)
 pcall(function()
-    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Vesper", Text = "TDS stats -> Vesper Hub", Duration = 4})
+    game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Astra", Text = "TDS stats -> Astra Hub", Duration = 4})
 end)

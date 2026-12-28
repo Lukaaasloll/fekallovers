@@ -1,5 +1,5 @@
 -- itemgoals.lua — Item Goals ("Auto Progression for items"): pick an item (Coconut Belt, Turpentine, ...),
--- Pollenix reads what it costs straight from the game - shop price via ItemPackages.GetCost, blender
+-- Astra reads what it costs straight from the game - shop price via ItemPackages.GetCost, blender
 -- recipes via BlenderRecipes.Get - breaks it down to base materials, subtracts what you already have and
 -- then works on what's missing:
 --   * base materials: farms the field that drops them (their tokens get top priority while farming),
@@ -9,7 +9,7 @@
 -- It never spends Robux; Tickets only with the "Spend Tickets" switches (off by default). Everything it switched on is switched back off when you stop it
 -- or the goal is done.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local Cfg, A, Hive, Tok = req("config"), req("actions"), req("hive"), req("tokens")
 local RS = game:GetService("ReplicatedStorage")
 local G = { status = "off", lines = {} }
@@ -246,7 +246,7 @@ local function restore()
     if saved then for k, s in pairs(saved) do Cfg.flags[k] = s.v end end
     saved = nil
     Tok.boost = nil
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     if core then core.goalField = nil end
 end
 G.restore = restore
@@ -381,7 +381,7 @@ local function step(dry)
     local plan = G.plan(goal, f.itemGoalQty)
     local function valid()
         return f.itemGoalOn and f.itemGoal == goal and (tonumber(f.itemGoalQty) or 1) == plan.qty
-            and (not getgenv or getgenv().PollenixSID == SID)
+            and (not getgenv or getgenv().AstraSID == SID)
     end
     if not dry then
         if not valid() then return end
@@ -505,7 +505,7 @@ local function step(dry)
     end
     if not dry and not valid() then return end
     -- go get the first base material that has a known source
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     local boost = {}
     local focus
     local target = fieldTarget(missing, core)
@@ -563,7 +563,7 @@ end
 
 task.spawn(function()
     local was = false
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.itemGoalOn then
             was = true
             local ok, err = pcall(G.step)

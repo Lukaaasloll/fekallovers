@@ -2,7 +2,7 @@
 -- Self-starting: a supervisor runs the loop whenever any combat toggle is on.
 -- While fighting, C.busy = true so the farm loop pauses (no fighting over movement).
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 -- in-fight moves always fly (see Move.fly), whatever the Movement Method; the trip TO a fight walks on Walk
 -- accounts (approach below)
@@ -11,11 +11,11 @@ local Hive = req("hive")
 local Report = req("nightreport")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 -- A menu reload on the same client must not cancel an active recovery break.
-local previous = getgenv and getgenv().Pollenix
+local previous = getgenv and getgenv().Astra
 for name,deadline in pairs(previous and previous.Combat and previous.Combat.skipUntil or {}) do
     if type(deadline) == "number" and deadline > os.clock() then C.skipUntil[name] = deadline end
 end
-local function on() return C.running and (not getgenv or getgenv().PollenixSID == SID) end
+local function on() return C.running and (not getgenv or getgenv().AstraSID == SID) end
 local Flight = req("bossflight")
 local Commando = req("commando")
 local function flyBoss(goal, via, name)
@@ -56,13 +56,13 @@ previous = nil
 pcall(function()
     local plr = game:GetService("Players").LocalPlayer
     local g = getgenv and getgenv() or {}
-    if g.PollenixDeathConn then pcall(function() g.PollenixDeathConn:Disconnect() end) end
+    if g.AstraDeathConn then pcall(function() g.AstraDeathConn:Disconnect() end) end
     -- the last ~20 s of every fight (where we were, HP, the nearest monsters and who they chase), written
     -- to Pollenix_bridge/death_<fight><account>.txt when we die in it: the alt died to King Beetle three
     -- times with no clue (not even inside the on-foot fight - its black box stayed empty)
     local trail = {}
     task.spawn(function()
-        while getgenv and getgenv().PollenixSID == SID do
+        while getgenv and getgenv().AstraSID == SID do
             if C.busy then
                 pcall(function()
                     local ch = plr.Character
@@ -88,13 +88,13 @@ pcall(function()
     local function watch(char)
         local hum = char:WaitForChild("Humanoid", 10)
         if hum then hum.Died:Connect(function()
-            if getgenv and getgenv().PollenixSID ~= SID then return end
+            if getgenv and getgenv().AstraSID ~= SID then return end
             Report.record("player","all","deaths")
             if C.busy and C.activeTarget then
                 Report.record("bosses", C.activeTarget, "deaths")
                 table.insert(C.deaths, { t = os.clock(), name = C.activeTarget })
                 if writefile then
-                    local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+                    local tag = (getgenv and getgenv().AstraAcctTag) or ""
                     pcall(writefile, "Pollenix_bridge/death_" .. tostring(C.activeTarget):gsub("[^%w]", "") .. tag .. ".txt",
                         os.date("%Y-%m-%d %H:%M:%S died fighting ") .. tostring(C.activeTarget) .. "\n" .. table.concat(trail, "\n"))
                 end
@@ -102,7 +102,7 @@ pcall(function()
         end) end
     end
     if plr.Character then task.spawn(watch, plr.Character) end
-    g.PollenixDeathConn = plr.CharacterAdded:Connect(watch)
+    g.AstraDeathConn = plr.CharacterAdded:Connect(watch)
 end)
 local function deathGuard(name)
     local n = 0
@@ -153,18 +153,18 @@ C.hazards = C.hazards or {}
 pcall(function()
     local PT = require(game.ReplicatedStorage.ParticleTools)
     local g = getgenv and getgenv() or {}
-    if not g.PollenixDiskHook then
+    if not g.AstraDiskHook then
         local orig = PT.MakeWarningDisk
-        g.PollenixDiskHook = orig
+        g.AstraDiskHook = orig
         PT.MakeWarningDisk = function(pos, r, dur, color, ...)
-            local hz = g.PollenixHazards
+            local hz = g.AstraHazards
             if hz and color == nil and typeof(pos) == "Vector3" then
                 hz[#hz + 1] = { pos = pos, r = tonumber(r) or 20, untilT = os.clock() + (tonumber(dur) or 2.6) + 0.5 }
             end
             return orig(pos, r, dur, color, ...)
         end
     end
-    g.PollenixHazards = C.hazards
+    g.AstraHazards = C.hazards
 end)
 
 local function flat(a, b) return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude end
@@ -598,7 +598,7 @@ local function attack(mon, maxTime, noLoot, force)
             local standY = padY + (hum and hum.HipHeight or 2) + root.Size.Y / 2   -- HRP height standing on it
             if not crabPad or not crabPad.Parent then
                 crabPad = Instance.new("Part")
-                crabPad.Name = "PollenixCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
+                crabPad.Name = "AstraCrabPad"; crabPad.Anchored = true; crabPad.CanCollide = true
                 crabPad.Transparency = 1; crabPad.CanQuery = false; crabPad.CanTouch = false
                 crabPad.Parent = workspace
             end
@@ -674,7 +674,7 @@ local function attack(mon, maxTime, noLoot, force)
             end
             if hum and hum.Health <= 0 and writefile and not C.crabBoxSaved then
                 C.crabBoxSaved = true
-                pcall(writefile, "Pollenix_crabdeath.txt", os.date("%Y-%m-%d %H:%M:%S") .. "\n" .. table.concat(cb, "\n"))
+                pcall(writefile, "Astra_crabdeath.txt", os.date("%Y-%m-%d %H:%M:%S") .. "\n" .. table.concat(cb, "\n"))
             end
         end
         if tooStrong(mon, dps) then break end
@@ -694,7 +694,7 @@ local function attack(mon, maxTime, noLoot, force)
         or (os.clock() - t0 > (maxTime or (crabSpot and 3600 or 300)) and "time limit") or "too strong / other"
     C.lastExit = os.date("%H:%M ") .. mon.name .. ": " .. why
     if crabSpot and writefile and C.crabBox then
-        pcall(writefile, "Pollenix_crabfight.txt", os.date("%Y-%m-%d %H:%M:%S ") .. "exit: " .. why .. "\n" .. table.concat(C.crabBox, "\n"))
+        pcall(writefile, "Astra_crabfight.txt", os.date("%Y-%m-%d %H:%M:%S ") .. "exit: " .. why .. "\n" .. table.concat(C.crabBox, "\n"))
     end
     if crabSpot and alive(mon) and S.alive() and root and C.crabLanded then
         -- left the fight while the crab lives: go UP before the platform disappears (dropping onto the
@@ -796,7 +796,7 @@ local function kite(mon, maxTime)
     end
     local function boxWrite(why)
         if not writefile then return end
-        local tag = (getgenv and getgenv().PollenixAcctTag) or ""
+        local tag = (getgenv and getgenv().AstraAcctTag) or ""
         pcall(writefile, "Pollenix_bridge/fight_" .. tostring(mon.name):gsub("[^%w]", "") .. tag .. ".txt",
             os.date("%Y-%m-%d %H:%M:%S ") .. tostring(mon.name) .. " - " .. why .. "\n" .. table.concat(box, "\n"))
     end
@@ -978,7 +978,7 @@ local function tunnelFight(mon)
     if not terr then return end
     local t0, last = os.clock(), nil
     local pad = Instance.new("Part")
-    pad.Name, pad.Size = "VesperTunnelPad", Vector3.new(28,1,14)
+    pad.Name, pad.Size = "AstraTunnelPad", Vector3.new(28,1,14)
     pad.Anchored, pad.Transparency = true, 1
     pad.CanCollide, pad.CanTouch, pad.CanQuery = false, false, false
     pad.Parent = workspace
@@ -1143,7 +1143,7 @@ end
 -- a field your bee count has unlocked (the mob trip flies there itself: a Rhino Beetle quest sent a
 -- 5-bee account to Pineapple Patch, 10 bees, 14.12.)
 local function open(field)
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     return not field or not (core and core.fieldOpen) or core.fieldOpen(field)
 end
 local function mobField(list, mobsOk)
@@ -1258,7 +1258,7 @@ local function visitVicious(list)
     local parts = workspace:FindFirstChild("Particles")
     local wts = parts and parts:FindFirstChild("WTs")
     if not wts then return false end
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     for _, t in ipairs(wts:GetChildren()) do
         if t:IsA("BasePart") and t.Name == "WaitingThorn" then
             local pos = t.Position
@@ -1446,7 +1446,7 @@ function C.run()
     C.running = true
     while on() do
         -- a Robo Bear Challenge round owns the character: no mob fields / boss fights meanwhile
-        local core = getgenv and getgenv().Pollenix
+        local core = getgenv and getgenv().Astra
         if core and core.roboRound then
             C.fieldOverride, C.busy = nil, false
             task.wait(1)
@@ -1544,7 +1544,7 @@ function C.start()
         local ok, err = pcall(C.run)
         if not ok then
             C.lastError = os.date("%H:%M ") .. "combat: " .. tostring(err)
-            warn("[Pollenix] " .. C.lastError)
+            warn("[Astra] " .. C.lastError)
             C.running, C.busy, C.fieldOverride, C.activeTarget = false, false, nil, nil
         end
     end)
@@ -1559,7 +1559,7 @@ end
 
 -- supervisor: run the combat loop exactly while some combat toggle is on
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if C.anyEnabled() then C.start() elseif C.running then C.stop() end
         task.wait(1)
     end

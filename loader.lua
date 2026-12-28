@@ -1,31 +1,42 @@
--- Pollenix | Bee Swarm Simulator macro loader (fetches modules from GitHub)
+-- Astra | Bee Swarm Simulator macro loader (fetches modules from GitHub)
 -- Run in your executor:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/loader.lua"))()
--- getgenv().PollenixBase = ".../fekallovers/<commit>/" loads an exact commit (skips GitHub's 5-min cache)
+-- getgenv().AstraBase = ".../fekallovers/<commit>/" loads an exact commit (skips GitHub's 5-min cache)
+-- Preserve options and console aliases from earlier releases.
+local env = getgenv()
+local aliases = {}
+for key, value in pairs(env) do
+    if type(key) == "string" and key:sub(1, 8) == "Pollenix" then
+        local currentKey = "Astra" .. key:sub(9)
+        if env[currentKey] == nil then aliases[currentKey] = value end
+    end
+end
+for key, value in pairs(aliases) do env[key] = value end
 -- same commit as the hub resolved (raw "main" is cached by GitHub for minutes: modules came from an old version)
-local BASE = (getgenv and (getgenv().PollenixBase or (getgenv().PollenixHub and getgenv().PollenixHub.base)))
+local BASE = (getgenv and (getgenv().AstraBase or (getgenv().AstraHub and getgenv().AstraHub.base)))
     or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
--- re-inject safety: stop the previous copy (its loops check PollenixSID) and remove its GUI
+-- re-inject safety: stop the previous copy (its loops check AstraSID) and remove its GUI
 pcall(function()
-    local old = getgenv().Pollenix
+    local old = getgenv().Astra
     if old and old.stop then old.stop() end
     local root = (gethui and gethui()) or game:GetService("CoreGui")
-    for _, n in ipairs({ "Pollenix", "KittySense", "PollenixSplash" }) do
+    for _, n in ipairs({ "Astra", "Pollenix", "KittySense", "AstraSplash", "PollenixSplash" }) do
         local g = root:FindFirstChild(n); if g then g:Destroy() end
         local pg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild(n); if pg then pg:Destroy() end
     end
 end)
 local MYSID = tostring(os.clock()) .. "-" .. tostring(math.random(1, 1e9))
-getgenv().PollenixSID = MYSID
+getgenv().AstraSID = MYSID
+env.PollenixSID = MYSID
 -- Two loads at the same time (autoexec + a manual/bridge load, a teleport) used to BOTH run: every module
--- reads PollenixSID when it loads, so the older load picked up the newer ID halfway and kept farming
+-- reads AstraSID when it loads, so the older load picked up the newer ID halfway and kept farming
 -- invisibly next to the new one (Stop / Auto Farm off then did nothing, two copies moved the character).
 -- Now a load that's been overtaken stops right there.
 local superseded = false
-local function current() return getgenv().PollenixSID == MYSID end
+local function current() return getgenv().AstraSID == MYSID end
 local Modules, Loaded, Loading, Failed, Done = {}, {}, {}, {}, {}
 local function logLoad(msg)
-    warn("[Pollenix] " .. msg)
+    warn("[Astra] " .. msg)
     pcall(function()
         local p = "Pollenix_bridge/load_errors.txt"
         local old = (isfile and isfile(p)) and readfile(p) or ""
@@ -39,7 +50,7 @@ local function req(name)
     if Done[name] then return Loaded[name] end
     if Failed[name] then error(Failed[name], 0) end
     if Loading[name] then
-        if Loading[name] == coroutine.running() then error("[Pollenix] circular require: " .. name, 0) end
+        if Loading[name] == coroutine.running() then error("[Astra] circular require: " .. name, 0) end
         while Loading[name] and not Done[name] and not Failed[name] do task.wait(0.05) end
         if Failed[name] then error(Failed[name], 0) end
         return Loaded[name]
@@ -50,7 +61,7 @@ local function req(name)
             local src = game:HttpGet(BASE .. name .. ".lua")
             Modules[name] = loadstring(src, name)()   -- each module = function(req) -> table
         end
-        if not current() then superseded = true; error("[Pollenix] a newer load started - this one stops", 0) end
+        if not current() then superseded = true; error("[Astra] a newer load started - this one stops", 0) end
         return Modules[name](req)
     end)
     Loading[name] = nil
@@ -64,7 +75,7 @@ local function req(name)
 end
 
 ----------------------------------------------------------------------
--- Vesper intro (intro.lua: shooting stars, the VM mark, the real load progress). If it can't load,
+-- Astra intro (intro.lua: shooting stars, the star mark, the real load progress). If it can't load,
 -- everything still loads - just without the picture.
 ----------------------------------------------------------------------
 local Players = game:GetService("Players")
@@ -116,12 +127,12 @@ if superseded or not current() then
     return
 end
 if Core then Core.Stickers = Loaded.stickers; Core.Progression = Loaded.progression; Core.Route = Loaded.route end
-getgenv().Pollenix = Core       -- console control: Pollenix.start() / Pollenix.stop()
+getgenv().Astra = Core       -- console control: Astra.start() / Astra.stop()
 getgenv().KittySense = Core     -- old name still works
-getgenv().PollenixCfg = Loaded.config   -- console access to settings (PollenixCfg.flags...)
-getgenv().PollenixMods = Loaded          -- every loaded module (diagnostics: PollenixMods.hive, .movement, ...)
+getgenv().AstraCfg = Loaded.config   -- console access to settings (AstraCfg.flags...)
+getgenv().AstraMods = Loaded          -- every loaded module (diagnostics: AstraMods.hive, .movement, ...)
 
--- API for the SSB Discord bot (its bridge jobs call PollenixSSB.handle)
+-- API for the SSB Discord bot (its bridge jobs call AstraSSB.handle)
 if Core then
     local function fmt(n)
         n = tonumber(n) or 0
@@ -130,7 +141,7 @@ if Core then
         end
         return tostring(math.floor(n))
     end
-    getgenv().PollenixSSB = {
+    getgenv().AstraSSB = {
         game = "Bee Swarm Simulator",
         handle = function(cmd, arg)
             local Cfg, Combat = Loaded.config, Core.Combat or {}
@@ -167,14 +178,14 @@ end
 
 -- SSB commands for THIS account (the bot can run several accounts): the bot drops
 -- Pollenix_bridge/ssb_cmd_<name>.json = { id, cmd, arg }; this account answers in ssb_res_<id>.json.
--- Only the fixed PollenixSSB.handle commands - no code comes from the bot. Works without the file bridge.
-if getgenv().PollenixSSB then
-    local SSB = getgenv().PollenixSSB
+-- Only the fixed AstraSSB.handle commands - no code comes from the bot. Works without the file bridge.
+if getgenv().AstraSSB then
+    local SSB = getgenv().AstraSSB
     local HS = game:GetService("HttpService")
     local me = plr.Name
     local file = "Pollenix_bridge/ssb_cmd_" .. me .. ".json"
     task.spawn(function()
-        while getgenv().PollenixSID == MYSID do
+        while getgenv().AstraSID == MYSID do
             local ok, body = pcall(function() return isfile(file) and readfile(file) end)
             if ok and body and #body > 0 then
                 pcall(delfile, file)
@@ -197,22 +208,27 @@ if okUI then
     pcall(function() if Loaded.ui and Loaded.ui.reveal then Loaded.ui.reveal() end end)
     if intro then pcall(intro.finish, true) end
 elseif intro then
-    pcall(intro.finish, false, Core and "Loaded without the menu - farming still works (F9 for details)" or "Couldn't load Vesper - see the console (F9)")
+    pcall(intro.finish, false, Core and "Loaded without the menu - farming still works (F9 for details)" or "Couldn't load Astra - see the console (F9)")
 end
 
--- the file bridge (Pollenix tooling, one per account): when it's switched on for this PC (enabled.txt) but not
+-- the file bridge (Astra tooling, one per account): when it's switched on for this PC (enabled.txt) but not
 -- running in THIS Roblox window, start it - a second account never got one before
 pcall(function()
-    local key = "PollenixBridge_" .. plr.Name
+    local key = "AstraBridge_" .. plr.Name
     local b = getgenv()[key]
     if isfile and isfile("Pollenix_bridge/enabled.txt") and not (b and b.running) then
         task.spawn(function() pcall(function() loadstring(game:HttpGet(BASE .. "bridge.lua"), "=bridge")() end) end)
     end
 end)
 
+aliases = {}
+for key, value in pairs(env) do
+    if type(key) == "string" and key:sub(1, 5) == "Astra" then aliases["Pollenix" .. key:sub(6)] = value end
+end
+for key, value in pairs(aliases) do env[key] = value end
 if okUI then
-    warn("=== Pollenix loaded  (press the key right of L to hide/show menu) ===")
+    warn("=== Astra loaded  (press the key right of L to hide/show menu) ===")
 else
-    warn("=== Pollenix booted (menu failed to load). Use Pollenix.start() / Pollenix.stop() ===")
+    warn("=== Astra booted (menu failed to load). Use Astra.start() / Astra.stop() ===")
 end
 return Core

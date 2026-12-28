@@ -1,4 +1,4 @@
--- KittySense movement capture — measures how a macro MOVES the character (client-side).
+-- Astra movement capture — measures how a macro MOVES the character (client-side).
 -- Run this, then let Macroware/atlas move around (farm a bit). Then call MVCAP.summary().
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/mcap.lua"))()
 -- It only SAMPLES your character's position each frame (no remote hooks), so it can't break the game.
@@ -85,7 +85,7 @@ function MVCAP.summary()
     local tweenAvg = 0
     if #MVCAP.tweenSpeeds > 0 then local s = 0; for _, v in ipairs(MVCAP.tweenSpeeds) do s += v end; tweenAvg = s / #MVCAP.tweenSpeeds end
     local lines = {
-        "===== KittySense movement capture =====",
+        "===== Astra movement capture =====",
         ("Method:        %s"):format(method),
         ("Avg speed:     %.1f studs/s"):format(avg),
         ("Peak speed:    %.1f studs/s"):format(MVCAP.peak),
@@ -99,7 +99,7 @@ function MVCAP.summary()
     }
     local s = table.concat(lines, "\n")
     print(s)
-    if writefile then pcall(writefile, "KittySense_movement.txt", s) end
+    if writefile then pcall(writefile, "Astra_movement.txt", s) end
 end
 
 function MVCAP.reset()
@@ -111,4 +111,4 @@ function MVCAP.reset()
 end
 function MVCAP.stop() MVCAP.running = false; warn("[MVCAP] stopped") end
 
-warn("=== KittySense movement capture ready <3  — move around, then call MVCAP.summary() ===")
+warn("=== Astra movement capture ready <3  — move around, then call MVCAP.summary() ===")

@@ -1,11 +1,11 @@
--- hub.lua — Pollenix Hub: ONE loadstring for every game.
+-- hub.lua — Astra Hub: ONE loadstring for every game.
 -- Detects the game you're in and loads its script. Only Bee Swarm Simulator is supported; other games load nothing.
 --
 -- Run in your executor:
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/hub.lua"))()
 --
 -- Options (set before running):
---   getgenv().PollenixBase = ".../fekallovers/<commit>/"  -- load an exact commit (skips GitHub's 5-min cache)
+--   getgenv().AstraBase = ".../fekallovers/<commit>/"  -- load an exact commit (skips GitHub's 5-min cache)
 --
 -- Adding a game: put its script in games/<id>.lua and add an entry to GAMES.
 --   universes = GameId list (same for every place of the game — preferred)
@@ -15,7 +15,7 @@ local env = (getgenv and getgenv()) or _G
 -- a queue_on_teleport loader can start before the place is loaded / before LocalPlayer exists
 pcall(function() if not game:IsLoaded() then game.Loaded:Wait() end end)
 while not game:GetService("Players").LocalPlayer do task.wait(0.1) end
-local BASE = env.PollenixBase
+local BASE = env.AstraBase or env.PollenixBase
 if not BASE then
     -- load every file from the same commit (raw "main" is cached for minutes and files could mix versions).
     -- The GitHub API allows only 60 calls an hour, and every teleport reloads the hub, so: reuse the last commit for
@@ -56,7 +56,7 @@ local GAMES = {
         name = "Bee Swarm Simulator",
         universes = { 601130232 },
         places = { 1537690962 },
-        script = "loader.lua",          -- the full Pollenix macro
+        script = "loader.lua",          -- the full Astra macro
     },
     -- { id = "mygame", name = "My Game", universes = { 123 }, places = { 456 }, script = "games/mygame.lua" },
 }
@@ -67,10 +67,10 @@ local function has(list, v)
 end
 
 local function pick()
-    local forced = env.PollenixGame
+    local forced = env.AstraGame or env.PollenixGame
     if forced then
         for _, g in ipairs(GAMES) do if g.id == forced then return g end end
-        warn("[Pollenix] PollenixGame = '" .. tostring(forced) .. "' not found, auto-detecting")
+        warn("[Astra] AstraGame = '" .. tostring(forced) .. "' not found, auto-detecting")
     end
     for _, g in ipairs(GAMES) do   -- exact place first
         if has(g.places, game.PlaceId) then return g end
@@ -83,11 +83,12 @@ end
 
 local entry = pick()
 if not entry then
-    warn(("[Pollenix] only Bee Swarm Simulator is supported (PlaceId %d, GameId %d) - nothing loaded"):format(game.PlaceId, game.GameId))
+    warn(("[Astra] only Bee Swarm Simulator is supported (PlaceId %d, GameId %d) - nothing loaded"):format(game.PlaceId, game.GameId))
     return
 end
-env.PollenixHub = { base = BASE, games = GAMES, current = entry }
-print(("[Pollenix] %s detected (PlaceId %d, GameId %d) -> %s"):format(entry.name, game.PlaceId, game.GameId, entry.script))
+env.AstraHub = { base = BASE, games = GAMES, current = entry }
+env.PollenixHub = env.AstraHub
+print(("[Astra] %s detected (PlaceId %d, GameId %d) -> %s"):format(entry.name, game.PlaceId, game.GameId, entry.script))
 
 local ok, err = pcall(function()
     local src = game:HttpGet(BASE .. entry.script)
@@ -96,10 +97,10 @@ local ok, err = pcall(function()
     fn()
 end)
 if not ok then
-    warn("[Pollenix] failed to load " .. entry.script .. ": " .. tostring(err))
+    warn("[Astra] failed to load " .. entry.script .. ": " .. tostring(err))
     pcall(function()
         game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "Pollenix", Text = "Could not load " .. entry.name .. " script (see F9 console)", Duration = 8,
+            Title = "Astra", Text = "Could not load " .. entry.name .. " script (see F9 console)", Duration = 8,
         })
     end)
 end

@@ -12,7 +12,7 @@ local world = {
 setfenv(build,setmetatable({
     workspace=world,
     Vector3={new=v}, os={clock=function() return clock end,date=function() return tostring(clock) end},
-    getgenv=function() return {PollenixAcctTag="_Test"} end,
+    getgenv=function() return {AstraAcctTag="_Test"} end,
     writefile=function(name,s) path,body=name,s end,
 },{__index=getfenv()}))
 local events={}

@@ -1,8 +1,8 @@
--- pxtest.lua — dev test harness: (re)loads Pollenix from getgenv().PollenixBase, shows a status
+-- pxtest.lua — dev test harness: (re)loads Astra from getgenv().AstraBase, shows a status
 -- panel (farm state, monsters, quest, warnings) and switches on the toggles in getgenv().PXT_ON.
 local root = (gethui and gethui()) or game:GetService("CoreGui")
 if root:FindFirstChild("PXTest") then root.PXTest:Destroy() end
-local ok = pcall(function() loadstring(game:HttpGet(getgenv().PollenixBase .. "loader.lua"))() end)
+local ok = pcall(function() loadstring(game:HttpGet(getgenv().AstraBase .. "loader.lua"))() end)
 task.wait(4)
 local g = Instance.new("ScreenGui"); g.Name = "PXTest"; g.DisplayOrder = 1000; g.Parent = root
 local L = Instance.new("TextLabel"); L.Size = UDim2.fromOffset(620, 520); L.Position = UDim2.new(1, -640, 0, 120)
@@ -17,7 +17,7 @@ game:GetService("LogService").MessageOut:Connect(function(m, t)
         table.insert(errs, 1, os.date("%H:%M:%S") .. " " .. m:sub(1, 200)); if #errs > 14 then table.remove(errs) end
     end
 end)
-local gui = (root:FindFirstChild("Pollenix") or root:FindFirstChild("KittySense"))
+local gui = (root:FindFirstChild("Astra") or root:FindFirstChild("Astra"))
 function PXT.log(s) table.insert(errs, 1, os.date("%H:%M:%S") .. " " .. s) if #errs > 14 then table.remove(errs) end end
 function PXT.click(b) for _, c in ipairs(getconnections(b.MouseButton1Click)) do c:Fire() end end
 function PXT.row(label)
@@ -30,7 +30,7 @@ function PXT.toggle(label)
     if r then for _, b in ipairs(r:GetChildren()) do if b:IsA("TextButton") and b.Text == "" then PXT.click(b) return true end end end
     PXT.log("no toggle " .. label)
 end
-local C, Cfg = getgenv().Pollenix, getgenv().PollenixCfg
+local C, Cfg = getgenv().Astra, getgenv().AstraCfg
 task.spawn(function()
     local last, lq, lf = "", "", ""
     local plr = game.Players.LocalPlayer
@@ -54,4 +54,4 @@ task.spawn(function()
 end)
 Cfg.flags.walkspeed = 70
 for _, t in ipairs(getgenv().PXT_ON or {}) do PXT.toggle(t) end
-PXT.log("loaded " .. tostring(getgenv().PollenixBase):match("fekallovers/(%w%w%w%w%w%w%w)") .. " on: " .. table.concat(getgenv().PXT_ON or {}, ", "))
+PXT.log("loaded " .. tostring(getgenv().AstraBase):match("fekallovers/(%w%w%w%w%w%w%w)") .. " on: " .. table.concat(getgenv().PXT_ON or {}, ", "))

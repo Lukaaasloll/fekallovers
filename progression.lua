@@ -3,7 +3,7 @@
 -- Field value = the game's own field data (FlowerZones attributes): GeneralMultiplier x the share of
 -- flowers in your hive colour. Zones unlock by bee count (5 / 10 / 15 / 25 / 35 bee gates).
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local Cfg = req("config")
 local P = { status = "off" }
 
@@ -144,7 +144,7 @@ function P.rank(color, bees)
 end
 
 function P.best()
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     local color = (core and core.hiveColor and core.hiveColor()) or "blue"
     local bees = P.beeCount()
     local r = P.rank(color, bees)
@@ -154,10 +154,10 @@ end
 local turnedOn = {}
 local lastRun = -1e9
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoprog and os.clock() - lastRun < 60 then
             -- (checked every 5 s, acts once a minute) - but keep the farm running all the time
-            local core = getgenv and getgenv().Pollenix
+            local core = getgenv and getgenv().Astra
             if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
         elseif Cfg.flags.autoprog then
             lastRun = os.clock()
@@ -184,7 +184,7 @@ task.spawn(function()
                     end
                 end
                 -- Publish all quest flags before starting the first farm trip.
-                local core = getgenv and getgenv().Pollenix
+                local core = getgenv and getgenv().Astra
                 if core and core.toggle and not core.farmOn then core.toggle(true); P.startedFarm = true end
                 -- nectar planters once you own a reusable one (Plastic, Blue Clay, ...): the hive colour's nectars,
                 -- best first (same as the Planters preset). Paper / Ticket / Sticker / Festive are never planted
@@ -196,7 +196,7 @@ task.spawn(function()
                     for _, n in ipairs(A.PLANTERS) do
                         if not A.CONSUMABLE_PLANTERS[n] and (tonumber(eggs[A.planterKey(n)]) or 0) > 0 then own = true end
                     end
-                    local core2 = getgenv and getgenv().Pollenix
+                    local core2 = getgenv and getgenv().Astra
                     local mine = core2 and core2.nectarMode and core2.nectarMode()
                     if own and (not mine or turnedOn.nectarPreset) then
                         local pre = NECTAR_PRESETS[color] or NECTAR_PRESETS.blue
@@ -243,7 +243,7 @@ task.spawn(function()
             -- switched off: undo only what progression turned on itself
             for k in pairs(turnedOn) do Cfg.flags[k] = false end
             turnedOn = {}
-            local core = getgenv and getgenv().Pollenix
+            local core = getgenv and getgenv().Astra
             if P.startedFarm and core and core.toggle then core.toggle(false) end
             P.startedFarm = nil
             P.status = "off"

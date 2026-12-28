@@ -1,7 +1,7 @@
 -- serverhop.lua — smart server hop: re-queue into a fresh server, optionally until a
 -- condition ("Hop For") is met. Falls back to a plain re-queue if the list fetch fails.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local Cfg = req("config")
 local TPS = game:GetService("TeleportService")
 local Players = game:GetService("Players")
@@ -48,7 +48,7 @@ end
 
 task.spawn(function()
     task.wait(10)
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.continuoushop then
             local which = Cfg.flags.hopFor
             local met = which and conditionMet(which)

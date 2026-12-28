@@ -1,4 +1,4 @@
--- universal_scan.lua — Pollenix universal game dumper (works in any Roblox game)
+-- universal_scan.lua — Astra universal game dumper (works in any Roblox game)
 -- Dumps everything useful for building a script: game info, every remote, interactables
 -- (ProximityPrompts / ClickDetectors / touch parts), NPCs & mobs, your player data,
 -- class counts and the trees of all main services. Saves a file and copies it to clipboard.
@@ -160,7 +160,7 @@ pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo
 local executor = "?"
 pcall(function() if identifyexecutor then executor = table.concat({ identifyexecutor() }, " ") end end)
 
-add("Pollenix universal scan — " .. os.date("%Y-%m-%d %H:%M:%S"))
+add("Astra universal scan — " .. os.date("%Y-%m-%d %H:%M:%S"))
 sect("GAME")
 add("Name: " .. gameName)
 add("PlaceId: " .. game.PlaceId .. "   GameId: " .. game.GameId .. "   PlaceVersion: " .. game.PlaceVersion)
@@ -399,7 +399,7 @@ pcall(function()
     saved = true
 end)
 if not saved then
-    fileName = ("Pollenix_scan_%d.txt"):format(game.PlaceId)
+    fileName = ("Astra_scan_%d.txt"):format(game.PlaceId)
     saved = pcall(writefile, fileName, report)
 end
 
@@ -408,7 +408,7 @@ if USE_CLIPBOARD and setclipboard and #report < 4000000 then
     clipped = pcall(setclipboard, report)
 end
 
-print(("[Pollenix] universal scan done: %d lines, %d remotes, %d prompts, %d NPCs%s%s"):format(
+print(("[Astra] universal scan done: %d lines, %d remotes, %d prompts, %d NPCs%s%s"):format(
     lines, #remotes, #prompts, #npcs,
     saved and (" — saved to workspace/" .. fileName) or " — could not save file",
     clipped and " — copied to clipboard" or ""))

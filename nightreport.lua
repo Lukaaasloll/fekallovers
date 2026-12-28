@@ -99,7 +99,7 @@ function R.efficiency(row)
 end
 function R.lines(row,name,short)
     local lines={
-        ("Vesper Overnight | %s | %s"):format(name,row.day),
+        ("Astra Overnight | %s | %s"):format(name,row.day),
         ("Observed %dh %02dm | Honey +%s (%s/h)"):format(math.floor(row.seconds/3600),
             math.floor(row.seconds/60)%60,short(row.honey),short(row.honey*3600/math.max(row.seconds,1))),
         R.split(row),

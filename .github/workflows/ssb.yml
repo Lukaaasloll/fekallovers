@@ -1,6 +1,6 @@
-# Builds VesperHub.exe (the SSB Discord bot with its window, was SSB.exe) on Windows and publishes it as the
+# Builds AstraHub.exe (the SSB Discord bot with its window, was SSB.exe) on Windows and publishes it as the
 # "ssb-latest" release - also as SSB.exe, so older copies can still find their update.
-name: Vesper Hub
+name: Astra Hub
 on:
   push:
     paths: ["ssb/**", ".github/workflows/ssb.yml"]
@@ -25,26 +25,27 @@ jobs:
       - name: Build
         working-directory: ssb
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name VesperHub
+          pyinstaller --noconfirm --onefile --windowed --name AstraHub
           --collect-submodules winrt --collect-submodules pystray
           --hidden-import statmonitor --hidden-import robloxwatch --hidden-import cleanlaunch --hidden-import tdsstats --hidden-import psutil --hidden-import bot --hidden-import ssb_tk
           --collect-all webview --add-data "ui.html;." --add-data "mini.html;." --add-data "build_id.txt;."
           --add-data "dashboard.css;." --add-data "dashboard.js;."
-          --add-data "vesper_sky.svg;." --add-data "vesper_mark.svg;." --add-data "VesperMacro.png;."
-          --icon vesper.ico
+          --add-data "astra_sky.svg;." --add-data "astra_mark.svg;." --add-data "AstraMacro.png;."
+          --icon astra.ico
           ssb_app.py
       - name: Smoke test (imports)
         working-directory: ssb
         run: python -c "import bot, statmonitor; print('ok', len(bot.accounts()))"
       - uses: actions/upload-artifact@v4
         with:
-          name: VesperHub
-          path: ssb/dist/VesperHub.exe
+          name: AstraHub
+          path: ssb/dist/AstraHub.exe
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ssb-latest --yes --cleanup-tag || true
-          cp ssb/dist/VesperHub.exe ssb/dist/SSB.exe
-          gh release create ssb-latest ssb/dist/VesperHub.exe ssb/dist/SSB.exe --title "Vesper Hub (latest build)" --notes "Built from ${GITHUB_SHA}. Put VesperHub.exe next to settings.txt / notify.json (SSB.exe is the same file, for older copies)."
+          cp ssb/dist/AstraHub.exe ssb/dist/SSB.exe
+          cp ssb/dist/AstraHub.exe ssb/dist/VesperHub.exe
+          gh release create ssb-latest ssb/dist/AstraHub.exe ssb/dist/VesperHub.exe ssb/dist/SSB.exe --title "Astra Hub (latest build)" --notes "Built from ${GITHUB_SHA}. Put AstraHub.exe next to settings.txt / notify.json (VesperHub.exe and SSB.exe contain the same build for older updaters)."

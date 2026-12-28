@@ -1,4 +1,4 @@
--- universal_capture.lua — Pollenix universal remote spy (works in any Roblox game)
+-- universal_capture.lua — Astra universal remote spy (works in any Roblox game)
 -- Records every FireServer / InvokeServer the GAME makes (and server -> client events),
 -- deduplicated, so you can play normally and get one clean list of what each action sends.
 --
@@ -227,7 +227,7 @@ pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo
 
 function PXCAP.text()
     local out = {}
-    out[#out + 1] = ("Pollenix remote capture — %s (PlaceId %d) — %s"):format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"))
+    out[#out + 1] = ("Astra remote capture — %s (PlaceId %d) — %s"):format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"))
     out[#out + 1] = ("%d kinds of calls. Format: [first seen] xCOUNT  OUT/IN/TOOL  path:Method(latest example)  <- calling script"):format(PXCAP.total)
     out[#out + 1] = ""
     for _, key in ipairs(PXCAP.order) do
@@ -279,5 +279,5 @@ end)
 
 print("[PXCAP] remote spy running — play normally, the log saves to workspace/" .. fileName)
 pcall(function()
-    game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Pollenix", Text = "Remote spy running", Duration = 5 })
+    game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Astra", Text = "Remote spy running", Duration = 5 })
 end)

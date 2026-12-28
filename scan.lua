@@ -1,4 +1,4 @@
--- scan.lua — one-shot game scan for KittySense: collects everything the remaining
+-- scan.lua — one-shot game scan for Astra: collects everything the remaining
 -- features need (hive cells, stats keys, planters, quests, amulet GUI, timers, monster
 -- names, special tokens, world folders) and copies one report to the clipboard.
 -- Run:  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/scan.lua"))()
@@ -171,7 +171,7 @@ for _, nm in ipairs({ "FlowerZones", "NPCs", "Toys", "Shops", "Decorations", "Pl
 end
 
 local report = table.concat(out, "\n")
-pcall(function() writefile("KittySense_scan.txt", report) end)
+pcall(function() writefile("Astra_scan.txt", report) end)
 local cb = setclipboard or toclipboard or writeclipboard
 if cb then pcall(cb, report) end
-print("[KittySense] scan done: " .. #out .. " lines — copied to clipboard and saved to KittySense_scan.txt")
+print("[Astra] scan done: " .. #out .. " lines — copied to clipboard and saved to Astra_scan.txt")

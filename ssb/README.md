@@ -1,4 +1,4 @@
-# Vesper Hub (SSB)
+# Astra Hub (SSB)
 
 ## Roblox accounts
 
@@ -15,19 +15,19 @@ in `notify.json`. Keep this file private. Hiding a card does not sign out of Chr
 Without either link, click **Play** on the Bee Swarm Simulator page. **Launch All** lets you select
 offline accounts and opens them three seconds apart. **Stop** cancels the remaining queue.
 Opening a page does not guarantee a running game client. Roblox controls simultaneous sessions.
-Cards switch to online once Vesper reports a heartbeat. Manual launching works with the Discord bot
+Cards switch to online once Astra reports a heartbeat. Manual launching works with the Discord bot
 stopped. Automatic rejoin requires the running bot, watchdog and a private server link.
 
 ## Discord and monitoring
 
-`SSB.exe` = the bot with a window: Start / Stop, every Roblox account running Pollenix (online, honey, farm),
+`SSB.exe` = the bot with a window: Start / Stop, every Roblox account running Astra (online, honey, farm),
 per-account watchdog with its own Chrome profile + rejoin, settings and the log. Closing the window keeps it in the
 tray. Download: the `ssb-latest` release of this repo. Put `SSB.exe` next to `settings.txt` and `notify.json`
 (your old bot folder) - the token stays in `settings.txt` on your PC.
 
-Multi-account: every account running Pollenix writes `Pollenix_bridge/heartbeat[_<name>].json` and answers the
+Multi-account: every account running Astra writes `Pollenix_bridge/heartbeat[_<name>].json` and answers the
 bot's fixed commands (`status`, `farm`, `stats`) from `ssb_cmd_<name>.json` - no file bridge needed. In Discord:
-`/pollenix accounts`, `/pollenix account name:... chrome_profile:... watchdog:...`, and `account:` on status / farm /
+`/astra accounts`, `/astra account name:... chrome_profile:... watchdog:...`, and `account:` on status / farm /
 stats / rejoin. Rejoin of one account opens the private server link in the Chrome profile signed in to it, so the
 other Roblox windows keep running.
 

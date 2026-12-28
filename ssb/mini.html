@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Vesper Hub mini</title>
+<title>Astra Hub mini</title>
 <style>
   *{box-sizing:border-box}
   :root{color-scheme:dark;--lilac:#c0a6ff;--gold:#ffce7e;--mint:#78e1be;--red:#ff9ea9;--muted:#a19fb8}
@@ -33,9 +33,9 @@
 </head>
 <body>
 <div class="head pywebview-drag-region">
-  <img class="vm" src="__VM_SVG__" alt=""><span class="word">Vesper <span>Hub</span></span>
+  <img class="vm" src="__VM_SVG__" alt=""><span class="word">Astra <span>Hub</span></span>
   <span class="botw" id="bot"></span>
-  <button class="ib" id="open" title="Open Vesper Hub" aria-label="Open Vesper Hub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
+  <button class="ib" id="open" title="Open Astra Hub" aria-label="Open Astra Hub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
   <button class="ib" id="close" title="Hide" aria-label="Hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </div>
 <div id="list"><div class="empty">…</div></div>
@@ -70,7 +70,7 @@ async function poll() {
     if (ns !== sig) {
       sig = ns;
       const keep = $("#list").scrollTop;
-      $("#list").innerHTML = s.accounts.length ? s.accounts.map(row).join("") : '<div class="empty">No account is running Vesper.</div>';
+      $("#list").innerHTML = s.accounts.length ? s.accounts.map(row).join("") : '<div class="empty">No account is running Astra.</div>';
       $("#list").scrollTop = keep;
     }
   } catch (e) { }

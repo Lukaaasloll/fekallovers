@@ -1,11 +1,11 @@
--- bridge.lua — Pollenix file bridge
+-- bridge.lua — Astra file bridge
 -- Runs any .lua file that appears in workspace/Pollenix_bridge/ (then deletes it) and logs the result
--- to workspace/Pollenix_bridge/log.txt. Lets Pollenix tooling run scripts in the game by writing files.
+-- to workspace/Pollenix_bridge/log.txt. Lets Astra tooling run scripts in the game by writing files.
 -- Survives teleports (lobby -> match) through queue_on_teleport.
 --
 --   loadstring(game:HttpGet("https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"))()
 --
--- Only files inside your executor's workspace/Pollenix_bridge are run. Stop: getgenv().PollenixBridge.stop()
+-- Only files inside your executor's workspace/Pollenix_bridge are run. Stop: getgenv().AstraBridge.stop()
 -- Several Roblox accounts on one PC: every account runs its own bridge. A job in Pollenix_bridge/ runs in
 -- whichever account picks it up first; a job in Pollenix_bridge/<AccountName>/ runs only in that account.
 
@@ -14,7 +14,7 @@ local DIR = "Pollenix_bridge"
 local SELF_URL = "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/bridge.lua"
 
 if not (readfile and writefile and listfiles and isfolder and makefolder and delfile) then
-    warn("[Pollenix bridge] executor lacks file functions")
+    warn("[Astra bridge] executor lacks file functions")
     return
 end
 pcall(function() if not game:IsLoaded() then game.Loaded:Wait() end end)
@@ -23,12 +23,12 @@ while not Players.LocalPlayer do task.wait(0.1) end
 local ME = Players.LocalPlayer.Name
 local MYDIR = DIR .. "/" .. ME
 -- one bridge per account (keyed by name, in case the executor shares getgenv between Roblox windows)
-local KEY = "PollenixBridge_" .. ME
+local KEY = "AstraBridge_" .. ME
 if env[KEY] and env[KEY].stop then pcall(env[KEY].stop) end
 
 local B = { running = true, account = ME }
 env[KEY] = B
-env.PollenixBridge = B
+env.AstraBridge = B
 function B.stop()
     B.running = false
     pcall(function() delfile(DIR .. "/enabled.txt") end)

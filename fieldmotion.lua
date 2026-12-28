@@ -87,7 +87,7 @@ function D.incident(reason, goal, obstacle)
         for _, row in ipairs(samples) do
             if os.clock()-row.at <= 30 then lines[#lines+1] = row.text end
         end
-        local tag = getgenv and getgenv().PollenixAcctTag or ""
+        local tag = getgenv and getgenv().AstraAcctTag or ""
         writefile("Pollenix_bridge/field_issue" .. tag .. ".txt", table.concat(lines, "\n"))
     end)
 end

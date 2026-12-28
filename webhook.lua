@@ -1,6 +1,6 @@
 -- webhook.lua — Discord webhook: periodic stats + test, driven by the Webhook tab flags
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local S, A, Cfg = req("state"), req("actions"), req("config")
 local Hive = req("hive")
 local HttpService = game:GetService("HttpService")
@@ -30,8 +30,8 @@ end
 -- ONE live message instead of a new one every time (no spam): the first report is posted with ?wait=true
 -- so Discord returns its id, later reports and events EDIT that message. Deleted? -> a new one is posted.
 -- The id is kept per webhook URL in a file, so reloads / rejoins keep editing the same message.
-local ATAG = (getgenv and getgenv().PollenixAcctTag) or ""   -- per account (an alt must not edit the main's message)
-local MSG_FILE = "Pollenix_webhook_msg" .. ATAG .. ".json"
+local ATAG = (getgenv and getgenv().AstraAcctTag) or ""   -- per account (an alt must not edit the main's message)
+local MSG_FILE = "Astra_webhook_msg" .. ATAG .. ".json"
 local function baseUrl(url) return (tostring(url):gsub("%?.*$", "")) end
 local function urlQuery(url) return tostring(url):match("%?(.*)$") end
 local function loadMsg(url)
@@ -63,8 +63,8 @@ end
 -- events (boss kill, blender done, quest done...) are written INTO the live message: newest first, last 8
 local function evList()
     local g = getgenv and getgenv() or {}
-    g.PollenixWhEvents = g.PollenixWhEvents or {}
-    return g.PollenixWhEvents
+    g.AstraWhEvents = g.AstraWhEvents or {}
+    return g.AstraWhEvents
 end
 
 local function short(n)
@@ -156,7 +156,7 @@ function W.send(title, extraLines, keepItems)
         if ok and mine then for _, p in ipairs(mine) do pl[#pl + 1] = ("%s %s"):format(tostring(p.type), code(math.floor((p.growth or 0) * 1000 + 0.5) / 10 .. "%")) end end
         add("\u{1FAB4} Planters", #pl > 0 and pl or { "none" }, true)
     end
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     if f["whs_Show Nectars"] and core and core.nectarLevels then
         local ok, lv = pcall(core.nectarLevels)
         local nl = {}
@@ -192,14 +192,14 @@ function W.send(title, extraLines, keepItems)
     local hex = (tostring(f.wh_color or "")):gsub("#", "")
     local color = tonumber(hex, 16) or 16755370
     return deliver(f.wh_url, {
-        username = "Pollenix",
+        username = "Astra",
         content = content,
         embeds = { {
             title = (f.wh_edit ~= false and "\u{1F36F} Honey Update") or title or "\u{1F36F} Honey Update",
             description = (title == nil or f.wh_edit ~= false) and ("**" .. plr.Name .. "**") or nil,
             fields = fields,
             color = color,
-            footer = { text = "Pollenix \u{2022} " .. os.date("%d.%m.%Y %H:%M") },
+            footer = { text = "Astra \u{2022} " .. os.date("%d.%m.%Y %H:%M") },
         } },
     })
 end
@@ -207,19 +207,19 @@ end
 -- periodic stats sender
 -- The time of the last report is kept across reloads and rejoins (file), so loading the script again does
 -- NOT send a report straight away - before, every reload/rejoin posted one at once (spam while testing).
-local LAST_FILE = "Pollenix_webhook_last" .. ATAG .. ".txt"
+local LAST_FILE = "Astra_webhook_last" .. ATAG .. ".txt"
 local function lastSent()
-    local t = getgenv and getgenv().PollenixWhLast
+    local t = getgenv and getgenv().AstraWhLast
     if not t then pcall(function() if isfile and isfile(LAST_FILE) then t = tonumber(readfile(LAST_FILE)) end end) end
     return t or 0
 end
 local function markSent()
     local now = os.time()
-    if getgenv then getgenv().PollenixWhLast = now end
+    if getgenv then getgenv().AstraWhLast = now end
     pcall(function() writefile(LAST_FILE, tostring(now)) end)
 end
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         local every = math.max(60, (tonumber(Cfg.flags.wh_freq) or 30) * 60)
         if Cfg.flags.wh_send and os.time() - lastSent() >= every then
             markSent()
@@ -237,10 +237,10 @@ end)
 
 -- test button (UI sets wh_test = true)
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.wh_test then
             Cfg.flags.wh_test = false
-            W.send("Pollenix — Test Webhook", { "Webhook is working (" .. os.date("%H:%M:%S") .. ").", "StatMonitor image from the SSB bot follows (if the bot runs)." })
+            W.send("Astra — Test Webhook", { "Webhook is working (" .. os.date("%H:%M:%S") .. ").", "StatMonitor image from the SSB bot follows (if the bot runs)." })
             pcall(function()
                 local St = req("sessionstats")
                 if St and St.ssbEvent then St.ssbEvent({ type = "statmonitor", hours = 1, message_id = (Cfg.flags.wh_edit ~= false) and W.messageId() or nil }) end

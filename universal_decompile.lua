@@ -1,4 +1,4 @@
--- universal_decompile.lua — Pollenix client-code dumper (works in any Roblox game)
+-- universal_decompile.lua — Astra client-code dumper (works in any Roblox game)
 -- Decompiles the game's CLIENT scripts (LocalScripts + ModuleScripts) so we can read how the game
 -- talks to the server, instead of reverse-engineering it by playing.
 --
@@ -22,7 +22,7 @@ local canBytecode = type(getscriptbytecode) == "function"
 
 local function note(t)
     print("[UDECOMP] " .. t)
-    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Pollenix", Text = t, Duration = 6 }) end)
+    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Astra", Text = t, Duration = 6 }) end)
 end
 
 if not writefile or not makefolder then note("executor has no writefile/makefolder") return end
@@ -66,7 +66,7 @@ local filtered = {}
 for _, s in ipairs(list) do
     local ok, full = pcall(function() return s:GetFullName() end)
     full = ok and full or s.Name
-    if not full:find("^CoreGui") and not full:find("Pollenix") then filtered[#filtered + 1] = { inst = s, path = full } end
+    if not full:find("^CoreGui") and not full:find("Astra") then filtered[#filtered + 1] = { inst = s, path = full } end
 end
 list = filtered
 table.sort(list, function(a, b) return a.path < b.path end)
@@ -159,7 +159,7 @@ end
 
 local gameName = "?"
 pcall(function() gameName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name end)
-local header = ("Pollenix decompile — %s (PlaceId %d) — %s\n%d scripts: %d decompiled, %d failed, %d duplicates\n\n")
+local header = ("Astra decompile — %s (PlaceId %d) — %s\n%d scripts: %d decompiled, %d failed, %d duplicates\n\n")
     :format(gameName, game.PlaceId, os.date("%Y-%m-%d %H:%M:%S"), #list, okCount, failCount, dupCount)
 pcall(writefile, root .. "/_index.txt", header .. table.concat(index, "\n"))
 pcall(writefile, root .. "/_remotes.txt", header .. table.concat(remotes, "\n"))

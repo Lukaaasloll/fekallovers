@@ -7,7 +7,7 @@ local loop, SID, Cfg, S, A, Core, Hive, fieldInfo, isInField, nearestNamed, Comb
 
 -- Auto Dig: constant ToolCollect (only while alive, to avoid collector errors off-field)
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autodig and S.alive() then pcall(A.collect) end
         task.wait(0.3)
     end
@@ -16,7 +16,7 @@ end)
 
 -- Wind Shrine: trigger + donate the selected item (captured: WindShrineTrigger / WindShrineDonation)
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         -- once an hour (the shrine's own cooldown); item keys have no spaces ("Sunflower Seed" -> "SunflowerSeed")
         if Cfg.flags.donatewind and A.allowedMaterial(Cfg.flags.donateItem) and os.clock() - (Core._lastDonate or -1e9) > 3600 then
             Core._lastDonate = os.clock()
@@ -33,7 +33,7 @@ end)
 -- "Max Tickets per Blender speed-up" for one order. The finished order is collected by Auto Blender /
 -- Item Goals as before (StopOrder once it's done).
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.tkBlender then A.blendSpeedUp() end
         task.wait(15)
     end
@@ -41,7 +41,7 @@ end)
 
 -- Only the explicitly free dispenser is eligible.
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.buyantpass then pcall(A.antPassDispenser) end
         task.wait(300)
     end
@@ -49,7 +49,7 @@ end)
 
 -- Items (actives): use each enabled item on a cooldown
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         for k, v in pairs(Cfg.flags) do
             if v and type(k) == "string" and k:sub(1, 5) == "item_" then pcall(A.useActive, k:sub(6)); task.wait(0.3) end
         end
@@ -102,7 +102,7 @@ local function toyUnlocked(d)
     return (not ok) or res ~= false
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         local pick = type(Cfg.flags.dispensers) == "table" and Cfg.flags.dispensers or nil
         local want = (Cfg.flags.autoDispensers and pick) or (Cfg.useDispensers and true) or nil
         -- fired from anywhere (no walking): the Treat / Honey / Berry / Coconut dispensers did nothing on the alt only
@@ -145,7 +145,7 @@ end)
 task.spawn(function()
     local RS = game:GetService("RunService")
     RS.Heartbeat:Connect(function()
-        if getgenv and getgenv().PollenixSID ~= SID then return end
+        if getgenv and getgenv().AstraSID ~= SID then return end
         if not (Cfg.flags.facecenter or Cfg.flags.facebubbles or Cfg.flags.facegolden or Cfg.flags.faceflames) then return end
         local _, hrp = S.char(); if not hrp then return end
         local center, size = fieldInfo(Core.targetField or Cfg.field)
@@ -165,7 +165,7 @@ end)
 -- Buy Dapper: buy the selected bundle ONCE each time the toggle is switched on (no honey drain)
 task.spawn(function()
     local prev = false
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         local on = Cfg.flags.buydapper and true or false
         if on and not prev then pcall(A.buy, Cfg.flags.dapperBundle or "Dapper Bundle 1", 1, "Bundle") end
         prev = on
@@ -175,7 +175,7 @@ end)
 
 -- Auto Print: print stickers from the selected egg on a cooldown
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoprint then pcall(A.stickerPrint, Cfg.flags.printEgg or "Basic Egg") end
         task.wait(60)
     end
@@ -184,7 +184,7 @@ end)
 -- Auto Claim Badges: a badge tier you have reached (Bamboo Badge - Junior, ...) is claimed like pressing its
 -- button in the Badges menu (Badges.ClientCollect = BadgeEvent "Collect"; the game's GetSetData says when)
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autobadges ~= false then
             pcall(function()
                 local RS = game:GetService("ReplicatedStorage")
@@ -208,7 +208,7 @@ end)
 -- TP To Rares: jump to a rare token anywhere on the map, grab it, come back (farm pauses)
 local RARE = Tok.rare
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         task.wait(1)
         if Cfg.flags.tprares and S.alive() and not Combat.busy and not Core.converting and not Core.paused and not Move.travelGen then
             local want = Cfg.flags.shopRares or "Any"
@@ -234,7 +234,7 @@ end)
 
 -- Field Dice: re-roll the current field's type on a long cooldown
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.fielddice then pcall(A.useActive, Cfg.flags.diceType or "Field Dice") end
         task.wait(600)
     end
@@ -267,7 +267,7 @@ local function blendCount(recipe, st)
     return math.clamp(n, 0, 1000)
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoblender then
             pcall(function()
                 local st = Hive.stats(5)

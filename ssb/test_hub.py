@@ -1,4 +1,4 @@
-"""Vesper Hub backend: bot identity, Roblox avatars, account state, chart data - with separate test data only
+"""Astra Hub backend: bot identity, Roblox avatars, account state, chart data - with separate test data only
 (temporary bridge folder, fake bot user, no Discord, no Roblox, no network)."""
 import asyncio
 import json
@@ -36,7 +36,7 @@ class AccountLauncherTests(unittest.TestCase):
         self.enterContext(patch.object(ssb, "chrome_exe", return_value="chrome.exe"))
         self.start = self.enterContext(patch.object(ssb.cleanlaunch, "launch", return_value="clean-env"))
 
-    def add(self, name, profile="Vesper", link=""):
+    def add(self, name, profile="Astra", link=""):
         return self.api.add_account(name, {"chrome": profile, "link": link, "watch": True})
 
     def test_two_dedicated_profiles_and_no_stored_credentials(self):
@@ -58,7 +58,7 @@ class AccountLauncherTests(unittest.TestCase):
         self.assertEqual(self.start.call_args.args[0][-1], "https://www.roblox.com/games/1537690962")
         (self.root / "heartbeat.json").write_text(json.dumps({"name": "Demo", "t": time.time()}))
         rows = self.api.state(-1)["accounts"]
-        self.assertEqual([(a["name"], a["state"], a["chrome"]) for a in rows], [("Demo", "online", "Vesper")])
+        self.assertEqual([(a["name"], a["state"], a["chrome"]) for a in rows], [("Demo", "online", "Astra")])
         self.assertFalse(self.api.action("demo", "launch")["ok"])
         self.start.assert_called_once()
         self.api.action("Demo", "forget")
@@ -99,7 +99,7 @@ class AccountLauncherTests(unittest.TestCase):
             self.assertIsNone(ssb.launch_url(bad))
             self.assertFalse(self.api.save_account("Demo", {"link": bad})["ok"])
             self.assertFalse(self.api.action("Demo", "launch")["ok"])
-        self.assertEqual(self.api.account("Demo")["chrome"], "Vesper")
+        self.assertEqual(self.api.account("Demo")["chrome"], "Astra")
         self.start.assert_not_called()
 
     def test_failed_save_and_missing_chrome(self):
@@ -111,26 +111,52 @@ class AccountLauncherTests(unittest.TestCase):
             self.assertFalse(self.api.action("Demo", "login")["ok"])
         self.start.assert_not_called()
 
+    def test_legacy_dedicated_profile_keeps_its_account_folder(self):
+        self.assertTrue(self.add("Demo", "Vesper")["ok"])
+        self.assertTrue(self.api.action("Demo", "login")["ok"])
+        self.assertIn(f"--user-data-dir={ssb.PROFILE_ROOT / 'user-demo'}", self.start.call_args.args[0])
+        self.assertEqual(ssb.profile_problem("Demo", "Vesper"), "")
+
+
+class StartupMigrationTests(unittest.TestCase):
+    def test_legacy_entries_migrate_without_duplicate_autostart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current, old, legacy = (root / name for name in ("AstraHub.cmd", "SSB.cmd", "VesperHub.cmd"))
+            old.write_text("old")
+            legacy.write_text("legacy")
+            with patch.object(ssb_app, "startup_file", return_value=current), \
+                 patch.object(ssb_app, "OLD_STARTUP", old), patch.object(ssb_app, "LEGACY_STARTUP", legacy), \
+                 patch.object(ssb.bot, "cfg", {}), patch.object(ssb.bot, "save"):
+                api = ssb_app.Api()
+                self.assertTrue(api.settings()["autostart"])
+                self.assertTrue(api.save_settings({"autostart": True})["ok"])
+                self.assertTrue(current.exists())
+                self.assertFalse(old.exists() or legacy.exists())
+                self.assertIn("--autostart", current.read_text())
+                self.assertTrue(api.save_settings({"autostart": False})["ok"])
+                self.assertFalse(api.settings()["autostart"])
+
 
 class IdentityTests(unittest.TestCase):
     def test_new_avatar_replaces_old_one(self):
         ident = ssb_app.Identity()
-        ident.update(ident.from_user(user(5, "vesper", "https://cdn/avatars/5/aaa.png")))
-        ident.update(ident.from_user(user(5, "vesper", "https://cdn/avatars/5/bbb.png")))
+        ident.update(ident.from_user(user(5, "astra", "https://cdn/avatars/5/aaa.png")))
+        ident.update(ident.from_user(user(5, "astra", "https://cdn/avatars/5/bbb.png")))
         self.assertEqual(ident._data["avatar"], "https://cdn/avatars/5/bbb.png")
 
     def test_rename_shows_without_restart(self):
         ident = ssb_app.Identity()
         ident.update(ident.from_user(user(5, "old", "https://cdn/a.png")))
-        ident.update(ident.from_user(user(5, "old", "https://cdn/a.png", global_name="Vesper Bot")))
-        self.assertEqual(ident._data["name"], "Vesper Bot")
+        ident.update(ident.from_user(user(5, "old", "https://cdn/a.png", global_name="Astra Bot")))
+        self.assertEqual(ident._data["name"], "Astra Bot")
 
     def test_missing_profile_keeps_last_known(self):
         ident = ssb_app.Identity()
-        ident.update(ident.from_user(user(5, "Vesper Bot", "https://cdn/a.png")))
+        ident.update(ident.from_user(user(5, "Astra Bot", "https://cdn/a.png")))
         ident.update(ident.from_user(None))
         ident.update({"id": "5", "name": "", "avatar": ""})
-        self.assertEqual(ident._data, {"id": "5", "name": "Vesper Bot", "avatar": "https://cdn/a.png"})
+        self.assertEqual(ident._data, {"id": "5", "name": "Astra Bot", "avatar": "https://cdn/a.png"})
 
     def test_other_bot_id_never_shows_old_profile(self):
         ident = ssb_app.Identity()
@@ -207,7 +233,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual((a["state"], a["farm"]), ("disconnected", True))
 
     def test_tds_account_gets_tds_look_and_numbers(self):
-        cfg = {"accounts": {"Riczi234": {"managed": True, "chrome_profile": "Vesper"}}, "hidden_accounts": []}
+        cfg = {"accounts": {"Riczi234": {"managed": True, "chrome_profile": "Astra"}}, "hidden_accounts": []}
         self.enterContext(patch.object(ssb.bot, "cfg", cfg))
         self.enterContext(patch.object(ssb, "ROBLOX_STATE", {"riczi234": {"pid": 1, "hung": False, "lost": False,
                                                                             "bss": False, "tds": True, "user": "5",

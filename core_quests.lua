@@ -147,14 +147,14 @@ local function doBeesmas()
     end
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.beesmasquests ~= false then pcall(doBeesmas) end
         task.wait(30)
     end
 end)
 
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.autoquests then
             for _, npc in ipairs(NPCS) do
                 -- repeatable givers are handled ONLY by the Auto Repeatable Quests loop below
@@ -356,13 +356,13 @@ end
 local QUEST_MOBS = { "Ladybug", "Rhino Beetle", "Spider", "Mantis", "Scorpion", "Werewolf" }
 local questOn = {}   -- flags we switched on for a quest (switched back off when not needed)
 Core.questOn = questOn  -- (auto-save leaves these out)
-Core.questUsed = QuestPlan.cooldowns(getgenv and getgenv().Pollenix)
+Core.questUsed = QuestPlan.cooldowns(getgenv and getgenv().Astra)
 local function questUse(fn, name)
-    if getgenv and getgenv().PollenixSID ~= SID then return end
+    if getgenv and getgenv().AstraSID ~= SID then return end
     if QuestPlan.reserve(Core.questUsed,name) then pcall(fn, name) end
 end
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         local f = Cfg.flags
         local want = {}
         local toolWant      -- "Collect 400,000 Pollen with the Pulsar": the collector that task needs
@@ -484,7 +484,7 @@ loop(function()
                                 local reserve = f.routeRun and req("route").honeyReserve(initial) or 0
                                 local spent = 0
                                 for _ = 1, math.min(n - have, 100) do
-                                    if (getgenv and getgenv().PollenixSID ~= SID) or Core.stopped
+                                    if (getgenv and getgenv().AstraSID ~= SID) or Core.stopped
                                         or f.questBuyTreats == false or not f["qtask_Feed Bees"] then break end
                                     local st2 = Hive.stats(0)
                                     local c = IP.GetCost({ Type = "Treat", Category = "Eggs", Amount = 1 }, st2)
@@ -493,7 +493,7 @@ loop(function()
                                     if not price or price > math.max(1000, h0 * 0.01) or spent + price > math.max(5500, h0 * 0.05)
                                         or (tonumber(st2.Honey) or 0) < price * 3 then break end
                                     spent = spent + price
-                                    if getgenv and getgenv().PollenixSID ~= SID then break end
+                                    if getgenv and getgenv().AstraSID ~= SID then break end
                                     if A.buy("Treat", 1, "Eggs", reserve) == false then break end
                                     task.wait(0.3)
                                 end
@@ -545,7 +545,7 @@ end)
 -- Goo quests: goo comes only from gooed flowers. "Passive" = just farm the field (Gummy Bee makes the goo);
 -- "Gumdrops" = also throw Gumdrops onto the field every few seconds while standing in it.
 loop(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         local fld = Core.gooField
         if fld and Cfg.flags["qtask_Collect Goo"] and Cfg.flags.gooMethod == "Gumdrops" then
             local zones = workspace:FindFirstChild("FlowerZones")

@@ -4,7 +4,7 @@
 -- (e.g. "MusicBee"), CellX/CellY, LevelPart.SurfaceGui.TextLabel (level), GiftedCell.
 -- Items: ConstructHiveCellFromEgg(x, y, itemKey, count, false); inventory = stats.Eggs.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID  -- a newer inject stops this copy's loops
+local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local A, Cfg = req("actions"), req("config")
 local Players = game:GetService("Players")
 local plr = Players.LocalPlayer
@@ -157,7 +157,7 @@ end
 
 -- Auto Royal Jelly
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.rj then roll("rj", "RoyalJelly", rjHit, "Royal Jelly") end
         task.wait(1)
     end
@@ -165,7 +165,7 @@ end)
 
 -- Auto Gifted Basic Bee: basic eggs on the selected cell until it's gifted
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.giftedbasic then roll("giftedbasic", "Basic", function(i) return i.gifted end, "Gifted Basic") end
         task.wait(1)
     end
@@ -197,7 +197,7 @@ function H.mutSig(m)
 end
 -- Auto Mutations: Bitterberry (Feed Amount at a time) on the selected bee
 task.spawn(function()
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.mutations then
             -- a mutated bee's level number turns colored: feed until that happens, then stop
             local x, y = H.selected()
@@ -244,7 +244,7 @@ end)
 -- stopping after "Fruits Limit" in total or when you run out
 task.spawn(function()
     local fed = 0
-    while (not getgenv or getgenv().PollenixSID == SID) do
+    while (not getgenv or getgenv().AstraSID == SID) do
         if Cfg.flags.feed then
             local x, y = H.selected()
             local item = Cfg.flags.treatType or "Treat"

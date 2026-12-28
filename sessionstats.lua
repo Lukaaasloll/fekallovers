@@ -1,30 +1,30 @@
 -- sessionstats.lua — session honey stats, a heartbeat for the SSB watchdog, and farm resume after a rejoin
 --
 --   * Stats: honey this session, honey / hour (whole session and the last hour), honey / hour per field.
---     A session survives rejoins (Pollenix_session.json): a rejoin within 20 min continues the same session.
+--     A session survives rejoins (Astra_session.json): a rejoin within 20 min continues the same session.
 --   * Heartbeat: Pollenix_bridge/heartbeat.json every 20 s. The SSB bot's watchdog reads it; if it stops
 --     (Roblox crashed / froze) or says "disconnected", the bot rejoins your private server.
 --   * Resume: the farm's on/off state is remembered; after a rejoin the farm starts again by itself.
 --   * Discord: every N minutes the stats go to the SSB bot (#ssb channel) as an event.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local S, Cfg, Core = req("state"), req("config"), req("core")
 local Move = req("movement")
 local HttpService = game:GetService("HttpService")
 local GuiService = game:GetService("GuiService")
 local RS = game:GetService("ReplicatedStorage")
 local DIR = "Pollenix_bridge"
--- Alt account in the same executor: set getgenv().PollenixAlt = true before loading. Its session, heartbeat
+-- Alt account in the same executor: set getgenv().AstraAlt = true before loading. Its session, heartbeat
 -- and StatMonitor files then get the player's name, so they don't mix with the main account's.
 -- Every account but the main one (Pollenix_main.txt, see config.lua) tags its files with its name: an alt
 -- running next to the main mixed its honey into the main's StatMonitor and heartbeat, and reset its session
 -- (14.12.). The SSB watchdog reads the untagged heartbeat = the main account's.
-local TAG = (getgenv and getgenv().PollenixAcctTag)
-    or ((getgenv and getgenv().PollenixAlt) and ("_" .. game:GetService("Players").LocalPlayer.Name)) or ""
-local SESSION_FILE = "Pollenix_session" .. TAG .. ".json"
+local TAG = (getgenv and getgenv().AstraAcctTag)
+    or ((getgenv and getgenv().AstraAlt) and ("_" .. game:GetService("Players").LocalPlayer.Name)) or ""
+local SESSION_FILE = "Astra_session" .. TAG .. ".json"
 local St = {}
 
-local function alive() return not getgenv or getgenv().PollenixSID == SID end
+local function alive() return not getgenv or getgenv().AstraSID == SID end
 local function honey()
     local h
     pcall(function() h = require(RS.ClientStatCache):Get().Honey end)
@@ -168,7 +168,7 @@ local function overnightTick(now,hn,states,tick)
         night.finished = true
         saveNight()
         if Cfg.flags.overnightDiscord and not day then
-            ssbEvent({type="stats", game="Vesper | "..account, lines=St.overnight()})
+            ssbEvent({type="stats", game="Astra | "..account, lines=St.overnight()})
         end
     end
     if not day then return end

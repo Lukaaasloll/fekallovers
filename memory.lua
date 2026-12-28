@@ -9,10 +9,10 @@ return function(req)
 local Players = game:GetService("Players")
 local plr = Players.LocalPlayer
 local M = {}
--- debug trace (getgenv().PollenixMMDebug = true): every read / click goes to Pollenix_mm_debug.txt
+-- debug trace (getgenv().AstraMMDebug = true): every read / click goes to Astra_mm_debug.txt
 local function dbg(msg)
-    if getgenv and getgenv().PollenixMMDebug then
-        pcall(appendfile, "Pollenix_mm_debug.txt", os.date("%H:%M:%S ") .. tostring(msg) .. "\n")
+    if getgenv and getgenv().AstraMMDebug then
+        pcall(appendfile, "Astra_mm_debug.txt", os.date("%H:%M:%S ") .. tostring(msg) .. "\n")
     end
 end
 M.dbg = dbg

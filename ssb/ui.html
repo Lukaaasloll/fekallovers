@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Vesper Hub</title>
+<title>Astra Hub</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#12121d;--card:#1b1b2a;--nav:#171722;--border:#303043;--muted:#a19fb8;--lilac:#c0a6ff;--gold:#ffce7e;--mint:#78e1be;--red:#ff9ea9;--text:#f6f5ff}
@@ -243,23 +243,27 @@ code.cmd{display:block;background:#0c0f0d;border:1px solid var(--border);border-
       <linearGradient id="ice" x1="0" x2=".28" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#efeaff"/><stop offset="1" stop-color="#b59aff"/></linearGradient>
       <linearGradient id="facet" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5a37bd"/><stop offset="1" stop-color="#9374ff"/></linearGradient>
       <linearGradient id="starG" x1=".2" x2=".8" y2="1"><stop stop-color="#fff5c3"/><stop offset=".5" stop-color="#ffdc8a"/><stop offset="1" stop-color="#ff9f45"/></linearGradient></defs>
-      <g class="ml"><path d="M22 24h16L22 82 3 90z" fill="url(#velvet)"/><path d="M22 24h16l-9.5 34L19 35z" fill="url(#facet)"/></g>
-      <g class="mr"><path d="M78 24H62l16 58 19 8z" fill="url(#velvet)"/><path d="M78 24H62l9.5 34L81 35z" fill="url(#facet)"/></g>
-      <path class="v" fill="url(#ice)" d="M22 24h17l11 30 11-30h17L50 91z"/>
-      <path class="spark" fill="url(#starG)" d="M50 5c1.9 11.6 3.7 14 12 16-8.3 2-10.1 4.4-12 16-1.9-11.6-3.7-14-12-16 8.3-2 10.1-4.4 12-16Z"/></svg></div>
-    <div id="iname">Vesper <span>Hub</span></div>
+      <defs><path id="astraStar" d="M50 10 60.58 37.44 89.94 39.02 67.12 57.56 74.69 85.98 50 70 25.31 85.98 32.88 57.56 10.06 39.02 39.42 37.44Z"/>
+      <clipPath id="starLeft"><rect width="41" height="100"/></clipPath>
+      <clipPath id="starCore"><rect x="41" width="18" height="100"/></clipPath>
+      <clipPath id="starRight"><rect x="59" width="41" height="100"/></clipPath></defs>
+      <g class="ml"><use href="#astraStar" fill="url(#velvet)" clip-path="url(#starLeft)"/></g>
+      <g class="mr"><use href="#astraStar" fill="url(#velvet)" clip-path="url(#starRight)"/></g>
+      <g class="v"><use href="#astraStar" fill="url(#ice)" clip-path="url(#starCore)"/></g>
+      <path class="spark" fill="url(#starG)" d="M84 10 85.7 16.3 92 18 85.7 19.7 84 26 82.3 19.7 76 18 82.3 16.3Z"/></svg></div>
+    <div id="iname">Astra <span>Hub</span></div>
   </div>
-  <div id="iprogress"><div id="itrack"><div id="ifill"></div></div><div id="ilabel"><span id="itext">Starting Vesper Hub…</span><span id="icount">0%</span></div></div>
+  <div id="iprogress"><div id="itrack"><div id="ifill"></div></div><div id="ilabel"><span id="itext">Starting Astra Hub…</span><span id="icount">0%</span></div></div>
   <button id="skip">Skip intro</button>
 </div>
 
 <div id="app">
   <aside>
-    <div id="brand" class="row"><img src="__VM_SVG__" alt=""><span class="word">Vesper <span>Hub</span></span></div>
+    <div id="brand" class="row"><img src="__VM_SVG__" alt=""><span class="word">Astra <span>Hub</span></span></div>
     <button class="nav active" data-page="accounts" title="Accounts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 4a4 4 0 0 1 0 7m2 4a5 5 0 0 1 4 5"/></svg><span>Accounts</span><em class="count" id="navCount" style="font-style:normal">0</em></button>
     <button class="nav" data-page="watchdog" title="Watchdog"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5c0 5 3 8 9 11 6-3 9-6 9-11V6Z M8.7 12l2 2 4.5-4.5"/></svg><span>Watchdog</span></button>
     <button class="nav" data-page="settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
-    <div class="update" id="updBox" hidden><b>Update ready</b><small>A newer Vesper Hub is out.</small><button class="btn primary" id="updNow">Update</button></div>
+    <div class="update" id="updBox" hidden><b>Update ready</b><small>A newer Astra Hub is out.</small><button class="btn primary" id="updNow">Update</button></div>
     <div class="bot first" id="botCard">
       <div class="row"><span id="botPic"></span><div class="info grow"><b id="botName">Bot</b><small id="botState"><span class="dot offline"></span>Stopped</small></div></div>
       <div class="row"><button class="btn" id="bStartStop"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 5h14v14H5Z"/></svg><span>Stop</span></button>
@@ -351,7 +355,7 @@ function stateText(a) {
   if (a.state === "disconnected") return `<span class="red">Disconnected \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
   return `<span class="offline">Offline \u00b7 ${esc(ago(a.ageS || 0))}</span>`;
 }
-const live = a => a.state === "online" && a.pollenix !== false;   // Pollenix answers (farm switch, honey)
+const live = a => a.state === "online" && a.pollenix !== false;   // Astra answers (farm switch, honey)
 const accounts = () => S.accounts;
 const findAcc = n => S.accounts.find(a => a.name === n);
 function askAvatars() {
@@ -476,7 +480,7 @@ function renderAccounts(force) {
       <span class="grow"></span><label class="search">${ico("search")}<input id="find" placeholder="Find account" value="${esc(query)}" autocomplete="off"></label></div>
     <div class="grid" id="grid">${list.length ? list.map(cardHTML).join("") : (S.accounts.length
       ? `<div class="empty panel">No account matches.</div>`
-      : `<div class="empty panel"><h2>No accounts yet</h2>Add an account above or run Vesper in Roblox to connect automatically.</div>`)}</div>
+      : `<div class="empty panel"><h2>No accounts yet</h2>Add an account above or run Astra in Roblox to connect automatically.</div>`)}</div>
     <section class="panel"><div class="row"><span class="purple">${ico("activity")}</span><h2>Recent activity</h2><span class="grow"></span><button class="textbtn" id="viewLog">View log${ico("right")}</button></div>
       <div id="recent">${events(null, 5).map(eventHTML).join("") || `<div class="muted">Nothing yet.</div>`}</div></section></div>`;
   v.scrollTop = keep;
@@ -548,10 +552,11 @@ document.addEventListener("click", e => {
                { label: "View log", icon: "log", run: () => go("log") }]);
 });
 function profileOptions(profiles, selected, allowEmpty) {
-  const choices = [{folder:"Vesper", name:"Dedicated Chrome profile"}].concat(profiles);
+  if (selected === "Vesper") selected = "Astra";
+  const choices = [{folder:"Astra", name:"Dedicated Chrome profile"}].concat(profiles);
   if (selected && !choices.some(p => p.folder === selected)) choices.push({folder:selected, name:"Missing profile"});
   return (allowEmpty ? '<option value="">Not assigned</option>' : "") + choices.map(p =>
-    `<option value="${esc(p.folder)}" ${selected === p.folder ? "selected" : ""}>${esc(p.name)}${p.folder === "Vesper" ? "" : ` (${esc(p.folder)})`}</option>`).join("");
+    `<option value="${esc(p.folder)}" ${selected === p.folder ? "selected" : ""}>${esc(p.name)}${p.folder === "Astra" ? "" : ` (${esc(p.folder)})`}</option>`).join("");
 }
 async function setupProfile(name = "") {
   const cfg = await api.account(name);
@@ -559,7 +564,7 @@ async function setupProfile(name = "") {
     <h2>${name ? `Sign in as ${esc(name)}` : "Add Account"}</h2>
     <p>Chrome will open Roblox. Sign in with the username shown here. Each dedicated profile keeps a separate session on this PC.</p>
     ${name ? "" : `<label class="field">Roblox username<input id="newName" required maxlength="20" autocomplete="off" data-focus placeholder="Username, not display name"></label>`}
-    <label class="field">Chrome profile<select id="newProfile">${profileOptions(cfg.profiles, cfg.chrome || "Vesper", false)}</select></label>
+    <label class="field">Chrome profile<select id="newProfile">${profileOptions(cfg.profiles, cfg.chrome || "Astra", false)}</select></label>
     <label class="field">Private server link · optional<input type="password" id="newLink" autocomplete="off" placeholder="${cfg.hasLink ? "Keep saved link" : "Use main link or game page"}"></label>
     <p class="formError red" role="alert"></p>
     <div class="row foot"><button class="btn" type="button" onclick="closeDialog()">Cancel</button><button class="btn primary" type="submit">Save &amp; sign in</button></div>
@@ -594,7 +599,7 @@ function launchDialog(name) {
       const ready = a.state !== "online" && a.chrome;
       return `<label class="row choice">
         <input type="checkbox" value="${i}" ${ready ? "checked" : "disabled"}>
-        ${portrait(a)}<span class="grow"><b class="ellipsis">${esc(a.name)}</b><small>${a.chrome === "Vesper" ? "Dedicated profile" : esc(a.chrome || "No profile")}</small></span>
+        ${portrait(a)}<span class="grow"><b class="ellipsis">${esc(a.name)}</b><small>${["Astra","Vesper"].includes(a.chrome) ? "Dedicated profile" : esc(a.chrome || "No profile")}</small></span>
         <span class="result muted">${a.state === "online" ? "Online" : !a.chrome ? `<button type="button" class="btn" data-signin="${i}">Sign in</button>` : a.ownLink ? "Own server" : "Main link or game"}</span>
       </label>`;
     }).join("")}
@@ -783,7 +788,7 @@ function tabBody(a) {
         <section class="panel"><div class="row"><span class="purple">${ico("shield")}</span><h2>Connection</h2><span class="grow"></span><button class="textbtn" id="toSettings">Edit${ico("right")}</button></div>
           <div class="line"><span class="row">${ico("clock")}Last heartbeat</span><span>${d.found ? esc(ago(d.ageS || 0)) : "\u2014"}</span></div>
           <div class="line"><span class="row">${ico("shield")}Watchdog</span>${d.watch ?? a.watch ? `<span class="chip yes">${ico("check")}Watching</span>` : `<span class="chip">Off</span>`}</div>
-          <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(d.chrome === "Vesper" ? "Dedicated profile" : d.chrome || "Not assigned")}</span></div>
+          <div class="line"><span class="row">${ico("chrome")}Chrome profile</span><span>${esc(["Astra","Vesper"].includes(d.chrome) ? "Dedicated profile" : d.chrome || "Not assigned")}</span></div>
           <div class="line"><span class="row">${ico("server")}Server</span><span>${esc(d.server || "\u2014")}</span></div></section>
       </div>
       ${antHistoryView(d.ant)}
@@ -853,7 +858,7 @@ function drawChart() {
   const c = chart;
   $("#performance").innerHTML = c?.dashboard ? dashboardView(c) : "";
   if (!c || !c.points || c.points.length < 2) {
-    plot.innerHTML = `<div class="muted" style="padding:40px 0;text-align:center">No stats for ${esc(acc)} in the last ${hours} h \u2014 Vesper has to run a few minutes.</div>`;
+    plot.innerHTML = `<div class="muted" style="padding:40px 0;text-align:center">No stats for ${esc(acc)} in the last ${hours} h \u2014 Astra has to run a few minutes.</div>`;
     $("#smTotal").textContent = "\u2014"; $("#bars").innerHTML = ""; $("#legend").innerHTML = ""; return;
   }
   $("#smTotal").textContent = fmt(c.earned);
@@ -998,7 +1003,7 @@ function showVersion() {
 async function checkUpdate(loud) {
   try { UPD = await api.update_info(); } catch (e) { UPD = { error: String(e) }; }
   showVersion(); $("#updBox").hidden = !(UPD && UPD.newer);
-  if (loud) notice(UPD.error ? "Couldn't check for updates." : (UPD.newer ? "An update is available." : "You have the latest Vesper Hub."), !UPD.error);
+  if (loud) notice(UPD.error ? "Couldn't check for updates." : (UPD.newer ? "An update is available." : "You have the latest Astra Hub."), !UPD.error);
 }
 $("#updNow").onclick = async () => { notice("Downloading the update\u2026"); const r = await api.update_now(); notice(r.text, r.ok); };
 
@@ -1020,7 +1025,7 @@ function renderBot() {
   $("#bStartStop").innerHTML = run ? `${ico("stop")}<span>Stop</span>` : `${ico("play")}<span>Start</span>`;
 }
 $("#bStartStop").onclick = async () => { const r = await api.bot(S.bot === "stopped" ? "start" : "stop"); notice(r); poll(true); };
-$("#bRestart").onclick = () => { dialog(`<h2>Restart Vesper Hub?</h2><p>The app closes and starts again; the bot logs in again.</p><div class="row foot"><button class="btn" onclick="closeDialog()" data-focus>Cancel</button><button class="btn primary" id="goRestart">Restart</button></div>`); $("#goRestart").onclick = () => { closeDialog(); api.bot("restart"); }; };
+$("#bRestart").onclick = () => { dialog(`<h2>Restart Astra Hub?</h2><p>The app closes and starts again; the bot logs in again.</p><div class="row foot"><button class="btn" onclick="closeDialog()" data-focus>Cancel</button><button class="btn primary" id="goRestart">Restart</button></div>`); $("#goRestart").onclick = () => { closeDialog(); api.bot("restart"); }; };
 
 /* ---------------- polling */
 let polling = false;
@@ -1039,7 +1044,7 @@ async function poll(once) {
     intro.step(s);
     poll.err = 0;
   } catch (e) {
-    poll.err = (poll.err || 0) + 1; if (poll.err === 3) notice("The window can't reach Vesper Hub: " + (e && e.message || e), false);
+    poll.err = (poll.err || 0) + 1; if (poll.err === 3) notice("The window can't reach Astra Hub: " + (e && e.message || e), false);
   }
 }
 // account page: numbers again every ~10 s, only while the window is really on screen (Api.visible)
@@ -1106,7 +1111,7 @@ const intro = (() => {
   }
   size(); seed(); addEventListener("resize", size);
   requestAnimationFrame(() => { el.classList.add("play"); shownAt = performance.now(); raf = requestAnimationFrame(frame); });
-  set(.12, "Starting Vesper Hub\u2026");
+  set(.12, "Starting Astra Hub\u2026");
   $("#skip").onclick = () => finish(false);         // skips the picture only - the app keeps starting
   return {
     pageReady() { set(.3, "Reading accounts\u2026"); },

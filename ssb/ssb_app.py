@@ -1,9 +1,9 @@
 """
-Vesper Hub (VesperHub.exe, was SSB.exe) - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts,
+Astra Hub (AstraHub.exe, was SSB.exe) - the SSB Discord bot with a window (WebView2: ui.html), tray icon, accounts,
 StatMonitor, watchdog, settings, log. Falls back to the plain Tk window (ssb_tk.py) when WebView2 can't start.
 Unchanged technical names: the ssb/ folder, the ssb-latest release tag, settings.txt, notify.json.
 
-Files live next to VesperHub.exe: settings.txt (bot token, owner id), notify.json (everything else).
+Files live next to AstraHub.exe: settings.txt (bot token, owner id), notify.json (everything else).
 """
 import asyncio
 import base64
@@ -74,11 +74,12 @@ def chrome_profiles() -> list[dict]:
 
 
 def startup_file() -> Path:
-    return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "VesperHub.cmd"
+    return Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "AstraHub.cmd"
 
 
 OLD_STARTUP = Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")) / "SSB.cmd"
-EXE_NAME = "VesperHub.exe"
+LEGACY_STARTUP = OLD_STARTUP.with_name("VesperHub.cmd")
+EXE_NAME = "AstraHub.exe"
 
 
 def fresh_env() -> dict:
@@ -152,9 +153,9 @@ def build_id() -> str:
 
 
 def _waiting_updates() -> list[Path]:
-    """Downloaded updates next to the exe (VesperHub_next*.exe; SSB_next*.exe / SSB_update.exe from older builds),
+    """Downloaded updates next to the exe (AstraHub_next*.exe; SSB_next*.exe / SSB_update.exe from older builds),
     newest first."""
-    found = list(APP_DIR.glob("VesperHub_next*.exe")) + list(APP_DIR.glob("SSB_next*.exe"))
+    found = list(APP_DIR.glob("AstraHub_next*.exe")) + list(APP_DIR.glob("VesperHub_next*.exe")) + list(APP_DIR.glob("SSB_next*.exe"))
     found += [APP_DIR / "SSB_update.exe"] if (APP_DIR / "SSB_update.exe").exists() else []
     return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
@@ -184,7 +185,7 @@ def apply_update_if_waiting():
                 pass
         else:
             ups.append(p)
-    # the app is VesperHub.exe now: a copy started under another name (SSB.exe, a downloaded *_next_*.exe)
+    # the app is AstraHub.exe now: a copy started under another name (SSB.exe, a downloaded *_next_*.exe)
     # moves itself there, and its old file goes
     wrong_name = me.name.lower() != EXE_NAME.lower()
     if not ups and not wrong_name:
@@ -216,16 +217,16 @@ def check_update() -> dict:
     body = rel.get("body") or ""
     latest = body.split("Built from ", 1)[1].split(".")[0].strip() if "Built from " in body else ""
     assets = {a.get("name", "").lower(): a for a in rel.get("assets", [])}
-    asset = assets.get("vesperhub.exe") or assets.get("ssb.exe")
+    asset = assets.get("astrahub.exe") or assets.get("vesperhub.exe") or assets.get("ssb.exe")
     return {"latest": latest, "current": build_id(), "url": asset and asset.get("browser_download_url"),
             "newer": bool(latest and asset and latest != build_id() and build_id() != "dev")}
 
 
 def download_update(url: str):
-    """To a NEW file name every time (VesperHub_next_<time>.exe): replacing an existing SSB_update.exe failed with
+    """To a NEW file name every time (AstraHub_next_<time>.exe): replacing an existing SSB_update.exe failed with
     "access denied" when that very file was the one running."""
     import urllib.request
-    target = APP_DIR / f"VesperHub_next_{int(time.time())}.exe"
+    target = APP_DIR / f"AstraHub_next_{int(time.time())}.exe"
     tmp = target.with_suffix(".part")
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SSB"}), timeout=120) as r, open(tmp, "wb") as f:
         while True:
@@ -318,7 +319,7 @@ class RobloxAvatars:
     @staticmethod
     def _http(url: str) -> dict:
         import urllib.request
-        req = urllib.request.Request(url, headers={"User-Agent": "VesperHub"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AstraHub"})
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read().decode())
 
@@ -463,7 +464,7 @@ def _num(v):
 
 
 def _status_fields(lines) -> dict:
-    """Pick field / route / farm out of Pollenix's status lines (Now: ..., Farm running, field X, Route: ...)."""
+    """Pick field / route / farm out of Astra's status lines (Now: ..., Farm running, field X, Route: ...)."""
     out = {}
     for line in lines or []:
         line = str(line)
@@ -553,7 +554,7 @@ class Api:
             hn = _num(a.get("honey"))
             script = not a.get("disconnected") and a["age"] < 120
             rs = getattr(ssb, "ROBLOX_STATE", {}).get(key)
-            if rs:      # the Roblox reader sees this account's window: that decides, Pollenix or not
+            if rs:      # the Roblox reader sees this account's window: that decides, Astra or not
                 state = "frozen" if rs["hung"] else ("disconnected" if rs["lost"] else "online")
             else:
                 state = "disconnected" if a.get("disconnected") else ("online" if script else "offline")
@@ -731,7 +732,7 @@ class Api:
             problem = ssb.profile_problem(name, profile)
             if problem:
                 return {"ok": False, "text": problem}
-            if profile != ssb.DEDICATED and not (ssb.CHROME_DATA / profile).is_dir():
+            if profile not in (ssb.DEDICATED, ssb.LEGACY_DEDICATED) and not (ssb.CHROME_DATA / profile).is_dir():
                 return {"ok": False, "text": "Chrome profile missing. Choose another profile."}
         key = ssb.account_key(name)
         accounts = ssb.bot.cfg.setdefault("accounts", {})
@@ -761,7 +762,8 @@ class Api:
         return {"hasToken": bool(ssb.TOKEN), "owner": str(ssb.OWNER_ID or ""), "watchdog": cfg.get("watchdog", False),
                 "minutes": int(cfg.get("watchdog_minutes", 4)), "hasLink": bool(cfg.get("private_link")),
                 "statmonitor": cfg.get("statmonitor", True), "events": cfg.get("events", True),
-                "autostart": startup_file().exists(), "folder": str(APP_DIR), "miniOnMinimize": cfg.get("mini_on_minimize", True)}
+                "autostart": any(p.exists() for p in (startup_file(), OLD_STARTUP, LEGACY_STARTUP)),
+                "folder": str(APP_DIR), "miniOnMinimize": cfg.get("mini_on_minimize", True)}
 
     def save_settings(self, d):
         cfg = ssb.bot.cfg
@@ -790,8 +792,8 @@ class Api:
             msg = "Saved. Restart the bot to log in with it."
         sf = startup_file()
         try:
-            if OLD_STARTUP.exists():
-                OLD_STARTUP.unlink()
+            for legacy in (OLD_STARTUP, LEGACY_STARTUP):
+                if legacy.exists(): legacy.unlink()
             if d.get("autostart"):
                 run = (f'"{sys.executable}"' if getattr(sys, "frozen", False)
                        else f'"{sys.executable}" "{os.path.abspath(__file__)}"')
@@ -853,13 +855,15 @@ def make_tray(window, api=None):
     except Exception:
         return None
     try:
-        img = Image.open(RES_DIR / "VesperMacro.png").convert("RGBA").resize((64, 64))
-    except Exception:                     # the VM mark from shapes when the picture isn't bundled
+        img = Image.open(RES_DIR / "AstraMacro.png").convert("RGBA").resize((64, 64))
+    except Exception:                     # the star remains available when the picture isn't bundled
+        import math
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.polygon([(14, 15), (24, 15), (14, 52), (2, 57)], fill=(150, 110, 245))
-        d.polygon([(50, 15), (40, 15), (50, 52), (62, 57)], fill=(150, 110, 245))
-        d.polygon([(14, 15), (25, 15), (32, 35), (39, 15), (50, 15), (32, 58)], fill=(238, 232, 255))
+        points = [(32 + (27 if i % 2 == 0 else 12) * math.cos(-math.pi / 2 + i * math.pi / 5),
+                   33 + (27 if i % 2 == 0 else 12) * math.sin(-math.pi / 2 + i * math.pi / 5))
+                  for i in range(10)]
+        d.polygon(points, fill=(203, 182, 255))
 
     def quit_all(icon=None, item=None):
         try:
@@ -879,18 +883,18 @@ def make_tray(window, api=None):
             window.show()
             if api:
                 api._shown = True
-    menu = pystray.Menu(pystray.MenuItem("Open Vesper Hub", open_main, default=True),
+    menu = pystray.Menu(pystray.MenuItem("Open Astra Hub", open_main, default=True),
                         pystray.MenuItem("Mini view", lambda i, it: api and api.mini(True)),
                         pystray.MenuItem("Quit", quit_all))
-    icon = pystray.Icon("SSB", img, "Vesper Hub", menu)
+    icon = pystray.Icon("SSB", img, "Astra Hub", menu)
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
 
 
 def with_art(html: str) -> str:
-    """The Vesper pictures (banner sky, VM mark) go into the page as data URLs, so the built EXE needs no web
+    """The Astra pictures (banner sky, VM mark) go into the page as data URLs, so the built EXE needs no web
     access for them. A missing file leaves an empty URL and the page's plain gradient shows instead."""
-    for token, name in (("__SKY_SVG__", "vesper_sky.svg"), ("__VM_SVG__", "vesper_mark.svg")):
+    for token, name in (("__SKY_SVG__", "astra_sky.svg"), ("__VM_SVG__", "astra_mark.svg")):
         try:
             data = "data:image/svg+xml;base64," + base64.b64encode((RES_DIR / name).read_bytes()).decode()
         except Exception:
@@ -913,7 +917,7 @@ def main():
         return
     api = Api()
     html = with_art((RES_DIR / "ui.html").read_text(encoding="utf-8"))
-    window = webview.create_window("Vesper Hub", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
+    window = webview.create_window("Astra Hub", html=html, js_api=api, width=1120, height=760, min_size=(860, 560),
                                    background_color="#12121D", hidden="--autostart" in sys.argv)
     api._window = window
     # the mini view: a small always-on-top card (bottom right) - shown when the big window is minimized
@@ -923,7 +927,7 @@ def main():
         mx, my = sc.width - mini_w - 24, sc.height - mini_h - 64
     except Exception:
         pass
-    mini = webview.create_window("Vesper Hub mini", html=with_art((RES_DIR / "mini.html").read_text(encoding="utf-8")), js_api=api,
+    mini = webview.create_window("Astra Hub mini", html=with_art((RES_DIR / "mini.html").read_text(encoding="utf-8")), js_api=api,
                                  width=mini_w, height=mini_h, x=mx, y=my, frameless=True, easy_drag=True, on_top=True,
                                  resizable=False, hidden=True, background_color="#171724")
     api._mini = mini

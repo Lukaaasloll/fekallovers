@@ -95,7 +95,12 @@ return function(req)
         ["Micro-Converter"]=1, ["Soft Wax"]=1, ["Whirligig"]=1, ["Honeysuckle"]=1, ["Ant Pass"]=1, ["Robo Pass"]=1 }
     -- Reserve scores above 100 for short in-field detours. Item Goals win ties
     -- with ordinary rares, while eggs and Star Jelly stay ahead of common fruit.
-    function T.priority(name)
+    function T.priority(name, ordered)
+        if type(ordered)=="table" then
+            for index,value in ipairs(ordered) do
+                if name==value then return 300+#ordered-index end
+            end
+        end
         if name=="Diamond Egg" or name=="Star Jelly" or name=="Gold Egg" then return 130 end
         local score = T.boost and T.boost[name] or 0
         if name=="Moon Charm" then return math.max(score,115) end

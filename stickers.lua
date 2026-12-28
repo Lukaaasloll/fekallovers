@@ -5,11 +5,11 @@
 -- collector equipped (their reach is 0 otherwise) - those are left alone.
 -- Stack donations are opt-in, common duplicates only. Never buy a boost.
 return function(req)
-local SID = getgenv and getgenv().PollenixSID
+local SID = getgenv and getgenv().AstraSID
 local Move, S, Cfg = req("movement"), req("state"), req("config")
 local Combat = req("combat")
 local St = { picked = 0, last = "", skip = {} }
-local function live() return not getgenv or getgenv().PollenixSID == SID end
+local function live() return not getgenv or getgenv().AstraSID == SID end
 
 -- Explicitly reviewed common types. Require both the ID and name so new,
 -- renamed, valuable and seasonal stickers stay protected by default.
@@ -372,7 +372,7 @@ end
 function St.collectAll()
     local list = St.list()
     if #list == 0 then return 0 end
-    local core = getgenv and getgenv().Pollenix
+    local core = getgenv and getgenv().Astra
     local back = S.position and S.position()
     if core then core.paused = true end
     local n = 0
@@ -392,7 +392,7 @@ task.spawn(function()
     local lastPass, nextStack = 0,0
     while live() do
         task.wait(5)
-        local core = getgenv and getgenv().Pollenix
+        local core = getgenv and getgenv().Astra
         local busy = Combat.busy or (core and (core.paused or core.converting or core.roboRound))
         if not live() then break end
         if Cfg.flags.autoStickerStack and core and not busy and not core.stopped and not Move.travelGen
