@@ -265,7 +265,7 @@ return function(req)
             or workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), rayP)
         return r and (r.Position + Vector3.new(0, 3, 0)) or p
     end
-    local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
+    local AGENT = { AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentCanClimb = true, WaypointSpacing = 8 }
     local function compute(a, b)
         local path = PFS:CreatePath(AGENT)
         local ok = pcall(function() path:ComputeAsync(a, b) end)
@@ -288,7 +288,8 @@ return function(req)
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
     local function stepTo(pos, myGen)
         if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
-        local root, hum = hrp(); if not (root and hum) then return false end
+        local root, hum = hrp(); if not (root and hum) or hum.Health <= 0 then return false end
+        local actor = root
         if Portal.crosses(root.Position,pos) then hum:Move(Vector3.zero,false); return false end
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
@@ -297,6 +298,7 @@ return function(req)
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
+            if root ~= actor or hum.Health <= 0 or M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             local d = ((root.Position - pos) * flat).Magnitude
             if Portal.crosses(root.Position,pos) then hum:Move(Vector3.zero,false); return false end
             if d < best - 0.5 then best = d; lastGain = os.clock() end
@@ -317,7 +319,7 @@ return function(req)
     -- On stacked ramps (Pineapple), a point on another floor can be closer
     -- in XZ. Keep the height penalty except along the current jump's landing
     -- segment. A high jump off Rose can put the player 34 studs above it.
-    function M.walkWaypoint(wps, idx, p, jump, airborne)
+    function M.walkWaypoint(wps, idx, p, jump, airborne, reachable)
         local best, bi, bestFlat = math.huge, idx, math.huge
         local landing = jump and wps[jump].Position.Y
         -- Automatic jumps over a lip on Mountain Top have no Jump waypoint.
@@ -336,7 +338,10 @@ return function(req)
                 and wps[i].Action ~= JUMP and wps[i].Action ~= CUSTOM
             if flatArc and d <= 7 then onArc = true end
             local score = d + (i > idx and not onArc and dy > 7 and (dy - 7) * 4 or 0)
-            if score < best then best, bi, bestFlat = score, i, d end
+            if score < best then
+                if i > idx and reachable and not reachable(i) then break end
+                best, bi, bestFlat = score, i, d
+            end
         end
         return bi, bestFlat
     end
@@ -356,18 +361,51 @@ return function(req)
         local p = current.Position
         return ((p - point) * flat).Magnitude < 3 and math.abs(p.Y - point.Y - STAND) < 3
     end
-    local function follow(wps, myGen)
-        local idx, lastIdx, lastIdxT = 1, 1, os.clock()
+    -- Check body width before skipping path points. A clear centre ray alone can
+    -- send a shoulder into a fence or the inside of a corner.
+    local function clearWalk(a, b)
+        if Portal.crosses(a,b) then return false end
+        local delta = b-a
+        local length = math.sqrt(delta.X*delta.X+delta.Z*delta.Z)
+        if length < 0.1 then return true end
+        rayP.FilterDescendantsInstances = {Players.LocalPlayer.Character}
+        local side = Vector3.new(-delta.Z/length*1.5,0,delta.X/length*1.5)
+        for _, offset in ipairs({Vector3.zero,side,side*-1}) do
+            if workspace:Raycast(a+offset,delta,rayP) then return false end
+        end
+        return true
+    end
+    local function turns(wps, i)
+        if i <= 1 or i >= #wps then return false end
+        local a,b = wps[i].Position-wps[i-1].Position,wps[i+1].Position-wps[i].Position
+        local length = math.sqrt((a.X*a.X+a.Z*a.Z)*(b.X*b.X+b.Z*b.Z))
+        return length > 0.01 and (a.X*b.X+a.Z*b.Z)/length < 0.98
+    end
+    local function follow(wps, myGen, deadline)
+        local actor = hrp()
+        local idx, lastIdx, lastGain = 1, 1, os.clock()
+        local bestRemaining = math.huge
+        local passedCorners = {}
+        local remaining = {[#wps]=0}
+        for i = #wps-1,1,-1 do remaining[i] = remaining[i+1]+(wps[i+1].Position-wps[i].Position).Magnitude end
         local jump, jumpAt
         local t0 = os.clock()
+        deadline = deadline or t0+120
         while true do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             local root, hum = hrp(); if not (root and hum) then return false end
+            if root ~= actor or hum.Health <= 0 then return false end
             local p = root.Position
             local airborne = hum.FloorMaterial == Enum.Material.Air
             if jump and os.clock() - jumpAt > (airborne and 1.6 or 0.15) then jump = nil end
+            local visibility = {}
+            local function reachable(i)
+                if airborne then return true end
+                if visibility[i] == nil then visibility[i] = clearWalk(p,wps[i].Position+Vector3.new(0,STAND,0)) end
+                return visibility[i]
+            end
             local best
-            idx, best = M.walkWaypoint(wps, idx, p, airborne and jump, airborne)
+            idx, best = M.walkWaypoint(wps, idx, p, airborne and jump, airborne, reachable)
             local wp = wps[idx].Position
             -- a fresh plan can start a bit away from us (the pathfinder snaps the start onto its mesh: 14 studs
             -- by the steps at x47-62 z164, and both re-plans gave up at once): walk to its first points first
@@ -380,7 +418,24 @@ return function(req)
                 hum:MoveTo(p)                      -- stop right here (no leftover walking/jumping onto the hive)
                 return true
             end
-            local tgt = math.min(#wps, idx + 2)
+            local tgt = math.min(#wps, idx + 1)
+            -- Reach a bend before turning; nearest-waypoint scoring switches
+            -- to the corner halfway along the incoming segment.
+            local bend = turns(wps,idx)
+            if not airborne and bend then
+                local incoming = wps[idx].Position-wps[idx-1].Position
+                local beyond = p-wps[idx].Position
+                local crossed = best < 4 and incoming.X*beyond.X+incoming.Z*beyond.Z >= 0
+                if (best <= 1.25 or crossed) and reachable(tgt) then passedCorners[idx] = true end
+            end
+            if not airborne and bend and not passedCorners[idx] then
+                tgt = idx
+            elseif tgt < #wps and not turns(wps,tgt) and math.abs(wps[tgt+1].Position.Y-wps[idx].Position.Y)<2
+                and wps[tgt].Action ~= JUMP and wps[tgt].Action ~= CUSTOM
+                and wps[tgt+1].Action ~= JUMP and wps[tgt+1].Action ~= CUSTOM
+                and reachable(tgt+1) then
+                tgt += 1
+            end
             for i = idx + 1, tgt do if wps[i].Action == JUMP or wps[i].Action == CUSTOM then tgt = i; break end end
             local nxt = wps[math.min(#wps, idx + 1)]
             if Portal.crosses(p,wps[tgt].Position) then tgt=math.min(#wps,idx+1) end
@@ -401,7 +456,7 @@ return function(req)
                 while j < #wps and ((wps[j + 1].Position - wps[j].Position) * flat).Magnitude < 3 and wps[j + 1].Position.Y > wps[j].Position.Y + 1 do j = j + 1 end
                 if not walkHop(wps[j].Position, myGen) then return false end
                 jump = nil
-                idx = j; lastIdx, lastIdxT = j, os.clock()
+                idx = j; lastIdx, lastGain, bestRemaining = j, os.clock(), math.huge
                 continue
             end
             if nxt.Action == JUMP and nd < 7 and idx < #wps and not airborne then
@@ -419,15 +474,18 @@ return function(req)
                 end
                 if ((wps[idx + 1].Position - root.Position) * flat).Magnitude > 3 then return false end
                 idx = idx + 1
-                lastIdx, lastIdxT = idx, os.clock()
+                lastIdx, lastGain, bestRemaining = idx, os.clock(), math.huge
                 continue
             else
                 hum:MoveTo(wps[tgt].Position)
             end
-            if idx > lastIdx then lastIdx, lastIdxT = idx, os.clock() end
-            local stall = os.clock() - lastIdxT
+            local left = ((wps[tgt].Position-p)*flat).Magnitude+remaining[tgt]
+            if idx > lastIdx or left < bestRemaining-0.5 then
+                lastIdx, lastGain, bestRemaining = idx, os.clock(), left
+            end
+            local stall = os.clock() - lastGain
             if stall > 0.8 and stall < 1 and toEnd > 8 and not airborne then hum.Jump = true end
-            if (stall > 1.8 and not airborne) or stall > 3 or os.clock() - t0 > 120 then
+            if (stall > 1.8 and not airborne) or stall > 3 or os.clock() >= deadline then
                 dbg("stuck on the path at %s (wp %d/%d)", tostring(p), idx, #wps)
                 return false, stall
             end
@@ -460,6 +518,7 @@ return function(req)
         local dLen = direct and pathLen(direct) or (target - from).Magnitude * 1.6
         local toC = compute(from, ground(plat.Position)); if not toC then return false end
         local fromL = compute(CANNON_LAND + Vector3.new(0, 3, 0), ground(target)); if not fromL then return false end
+        if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() or hrp() ~= root then return false end
         -- after landing on Mountain Top we glide towards the target (verified: the cannon flight itself can't be
         -- steered - it always lands on Mountain Top; the glider does ~70 studs/s and ~2.9 studs per stud of height)
         local afterLand = pathLen(fromL) / ws
@@ -654,18 +713,20 @@ return function(req)
                 if not ownsWalk(gen) or hrp() ~= root then return end
             until ((root.Position-p)*flat).Magnitude >= 3 or os.clock() >= untilTime
             hum:Move(Vector3.zero,false)
-            return
+            if ((root.Position-p)*flat).Magnitude >= 3 then return end
         end
     end
 
     local function walkTo(goal, myGen)
-        local root, hum = hrp(); if not (root and hum) then return false end
+        local root, hum = hrp(); if not (root and hum) or hum.Health <= 0 then return false end
+        local actor = root
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
         local glided, launched = pcall(glideDown, target, myGen)
         if glided and launched and not M.waitForLanding(myGen) then return false, "landing" end
-        if M._gen ~= myGen or M.stopped or M.method ~= "Walk" or blocked() then return false end
+        if not ownsWalk(myGen) or hrp() ~= actor then return false end
         local okVia, usedRose = pcall(viaRose, target, myGen)
+        if not ownsWalk(myGen) or hrp() ~= actor then return false end
         if not (okVia and usedRose) then
             local okC, shot = pcall(tryCannon, target, myGen)
             if okC and shot then
@@ -673,8 +734,9 @@ return function(req)
                 if not M.waitForLanding(myGen) then return false, "landing" end
             end
         end
+        if not ownsWalk(myGen) or hrp() ~= actor then return false end
         local t0 = os.clock()
-        local lastD, noGain = nil, 0
+        local noGain = 0
         local recoverySeconds
         local function finish(reached)
             if recoverySeconds and ownsWalk(myGen) and Report and Report.record then
@@ -688,30 +750,33 @@ return function(req)
                 dbg("walk cancelled (method=%s stopped=%s gen=%s/%s blocked=%s)", tostring(M.method), tostring(M.stopped), tostring(M._gen), tostring(myGen), tostring(blocked()))
                 return false
             end
-            root = hrp(); if not root then return false end
-            -- Bound retries even when the pathfinder returns the same blocked route.
-            local d = (root.Position - target).Magnitude
-            if lastD and d > lastD - 8 then noGain = noGain + 1 else noGain = 0 end
-            lastD = d
-            if noGain >= 3 then dbg("walk stuck at %s, stopping", tostring(root.Position)); break end
+            root = hrp(); if not root or root ~= actor then return false end
+            local beganAt = root.Position
             local wps, rest = plan(root.Position, target)
+            if not ownsWalk(myGen) or hrp() ~= actor then return false end
             local nl = 0
             for _, wp in ipairs(wps or {}) do if wp.Action == Enum.PathWaypointAction.Custom then nl = nl + 1 end end
             dbg("plan from %s to %s: %s wps (%d jump links), rest=%s", tostring(root.Position), tostring(target), wps and #wps or "no", nl, tostring(rest ~= nil))
             local ok, stalled = true, nil
-            if wps and #wps > 1 then ok, stalled = follow(wps, myGen) end
+            if wps and #wps > 1 then ok, stalled = follow(wps, myGen,t0+M.maxSeconds*2) end
             if ok and (not wps or rest) then ok, stalled = stepTo(target, myGen) end
             if not ownsWalk(myGen) then return false end
             root = hrp()
-            if not root then return false end
+            if not root or root ~= actor then return false end
             if ok and math.abs(root.Position.Y - target.Y) < 10 and ((root.Position - target) * flat).Magnitude < 8 then
                 return finish(true)
             end
             -- Only charge stalled time and corrective movement, not the
             -- remaining walk to a distant destination after a good replan.
             recoverySeconds = (recoverySeconds or 0) + (stalled or 0)
+            -- Detours can legitimately increase distance to the destination.
+            -- Count failed attempts that leave us in the same place instead.
+            if (root.Position-beganAt).Magnitude < 3 then noGain += 1 else noGain = 0 end
+            local _, currentHum = hrp()
+            if currentHum then currentHum:Move(Vector3.zero,false) end
+            if noGain >= 3 then dbg("walk stuck at %s, stopping",tostring(root.Position)); break end
             if attempt == 6 or os.clock() - t0 > M.maxSeconds * 2 then break end
-            if noGain < 2 and (root.Position-target).Magnitude >= d-3 then
+            if (root.Position-beganAt).Magnitude < 3 then
                 local began=os.clock()
                 sidestep(target,myGen,attempt%2==1 and 1 or -1)
                 recoverySeconds+=os.clock()-began
@@ -725,6 +790,7 @@ return function(req)
     local function travel(goal, gen, walk)
         if walk then
             local root=hrp()
+            local actor=root
             local dest=typeof(goal)=="Vector3" and goal or goal.Position
             if not root or Portal.inside(dest) then return false end
             local exit = Commando.walkExit(root.Position, dest)
@@ -746,7 +812,7 @@ return function(req)
                     if i==#path then return true end
                 end
             end
-            if ownsWalk(gen) then
+            if ownsWalk(gen) and hrp()==actor then
                 local _,hum=hrp()
                 if hum then hum:Move(Vector3.zero,false) end
             end

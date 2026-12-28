@@ -26,6 +26,7 @@ The Astra visual refresh preserves the existing 896 x 570 menu, 183-pixel sideba
 - **Tools > Console:** local Info / Warnings / Errors filters, the latest 100 messages, and Clear.
 - **Tools > Diagnostics > Show Live Tracker:** session honey, honey per hour, bag percentage, FPS and ping; stays visible when the menu is hidden.
 - Travel now restores collision settings after completion, cancellation, errors and respawn.
+- **Walk navigation:** follows bends before turning, checks body clearance before skipping waypoints, and gives the pathfinder a wider character radius. Continuous movement along a segment counts as progress even at low speed. Recovery can try the opposite safe sidestep; retries stay bounded, and an old route stops on cancellation or respawn. Detours are judged by movement along the route rather than straight-line distance to the destination.
 - **Passive loading:** automation workers and menu input stay paused until modules have loaded and the splash has fully closed. Skip only hides the animation. Failed loads and superseded injections do not release queued work.
 - **Tools > Auto Memory Match > Remember Revealed Cards:** on by default. After you or the auto-solver turns a card over, a click-through “Seen” thumbnail remembers its face when it closes. Cards that have not actually appeared face-up remain hidden, even if their images are readable in the client. The helper works with Auto Memory Match off and while automation is stopped. Turning it off, closing the board or starting a new round clears the annotations.
 

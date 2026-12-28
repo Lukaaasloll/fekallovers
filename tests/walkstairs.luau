@@ -6,7 +6,10 @@ local function vec(x,y,z)
 end
 function mt.__sub(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 function mt.__add(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
-function mt.__mul(a,b) return vec(a.X*b.X,a.Y*b.Y,a.Z*b.Z) end
+function mt.__mul(a,b)
+    if type(b)=="number" then return vec(a.X*b,a.Y*b,a.Z*b) end
+    return vec(a.X*b.X,a.Y*b.Y,a.Z*b.Z)
+end
 local zero = vec(0,0,0)
 local root = {CFrame=setmetatable({Position=zero},{__sub=function() return vec(1,1,1) end})}
 local hum = {Health=100,FloorMaterial="Ground"}
