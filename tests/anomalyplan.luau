@@ -16,6 +16,8 @@ assert(P.choose({bamboo},{["Bamboo Field"]=true},{}).existing)
 assert(not P.choose({activation},{["Bamboo Field"]=true},{}),"joining an active anomaly is not a new activation")
 local pick,why=P.choose({bamboo},{},{{field="Bamboo Field",ready=false,reason="sleeping"}})
 assert(not pick and why:find("sleeping"))
+local _,reason=P.choose({bamboo,bamboo,P.goal("Defeat 50 Brambles")},{},{{field="Bamboo Field",ready=false,reason="sleeping"}})
+assert(reason=="Bamboo Field: sleeping; Rose Field: no available rune","report each blocker once, including fields with no available rune")
 assert(not P.choose({bamboo},{},{{field="Rose Field",ready=true}}))
 assert(P.choose({activation},{},{{field="Rose Field",ready=true}}).field=="Rose Field")
 local field={Position=v(0,0,0),Size=v(140,1,120)}

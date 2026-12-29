@@ -18,14 +18,20 @@ function P.choose(goals,active,runes)
     for _,goal in ipairs(goals) do
         if goal.field and active[goal.field] then return {goal=goal,field=goal.field,existing=true} end
     end
-    local blocked={}
+    local blocked,seen={},{}
+    local function note(reason)
+        if not seen[reason] then seen[reason]=true;blocked[#blocked+1]=reason end
+    end
     for _,goal in ipairs(goals) do
+        local matched=false
         for _,rune in ipairs(runes) do
             if P.folders[rune.field] and (not goal.field or goal.field==rune.field) then
+                matched=true
                 if rune.ready and not active[rune.field] then return {goal=goal,field=rune.field,rune=rune} end
-                blocked[#blocked+1]=rune.field..": "..tostring(rune.reason or "unavailable")
+                note(rune.field..": "..tostring(rune.reason or "unavailable"))
             end
         end
+        if goal.field and not matched then note(goal.field..": no available rune") end
     end
     return nil,#blocked>0 and table.concat(blocked,"; ") or "No available rune for the remaining quest objectives"
 end
