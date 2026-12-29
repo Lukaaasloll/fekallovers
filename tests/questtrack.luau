@@ -1,7 +1,7 @@
 local Q=require("../questtrack")()
 local tracked={manual=true};local writes,refreshes=0,0
 local data={IsTracked=function(id) return tracked[id]==true end,SetTracked=function(id,on) tracked[id]=on;writes+=1 end}
-local T=Q.new(data,function() refreshes+=1 end)
+local T=Q.new(data,function(id,on) assert(tracked[id]==on,"refresh the actual native checkbox state");refreshes+=1 end)
 T.sync("manual");T.sync("manual");T.clear()
 assert(tracked.manual and writes==0,"never take ownership of an already checked quest")
 T.sync("astra");assert(tracked.astra and tracked.manual and writes==1)

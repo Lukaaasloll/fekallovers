@@ -2268,7 +2268,16 @@ local function tracker()
     if not nativeTracker then
         local menu=game:GetService("ReplicatedStorage").Gui.QuestMenu
         local data=require(menu.QuestMenuData);data.Sync()
-        nativeTracker=req("questtrack").new(data,function() require(menu).Update(true) end)
+        nativeTracker=req("questtrack").new(data,function(id,on)
+            require(menu).Update(true)
+            local definition=require(game:GetService("ReplicatedStorage").Quests):Get(id)
+            local native
+            pcall(function() native=plr.PlayerGui.ScreenGui.Menus.Children.Quests end)
+            if definition then
+                local stats=require(game:GetService("ReplicatedStorage").ClientStatCache):Get()
+                QuestMark.checkbox(native,{id=id,title=data.GetTitle(definition,id,stats)},on)
+            end
+        end)
     end
     return nativeTracker
 end

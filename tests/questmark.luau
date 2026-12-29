@@ -25,7 +25,13 @@ local completed=false
 fill.FindFirstChild=function(_,name) return completed and name=="BarColorChange" end
 local nativeSize=fill.Size
 box.GetDescendants=function() return {label,title,taskbar,fill,description} end
-local root={GetDescendants=function() return {label} end}
+local frame=setmetatable({Name="Frame"},{__index=function(_,key) error("not a text object: "..key) end})
+local root={GetDescendants=function() return {frame,label} end}
+local symbol={Visible=false}
+label.Parent={FindFirstChild=function(_,name) if name=="TrackButton" then return {FindFirstChild=function() return {FindFirstChild=function() return symbol end} end} end end}
+Q.checkbox(root,{id="internal_1",title="Pollen Problem",npc="Brown Bear"},true);assert(symbol.Visible)
+Q.checkbox(root,{id="other",title="Pollen Problem Extended"},false);assert(symbol.Visible,"never alter another quest's checkbox")
+Q.checkbox(root,{id="internal_1",title="Pollen Problem",npc="Brown Bear"},false);assert(not symbol.Visible)
 local marker=Q.new({})
 marker.paint(root,Q.summary(core,{},{}))
 assert(#created==1 and created[1].ClassName=="UIStroke","no badge, popup or tracker is created")

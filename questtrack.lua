@@ -5,7 +5,7 @@ function Q.new(data,refresh)
     local selected,owned
     local T={}
     local function release()
-        if selected and owned and data.IsTracked(selected) then data.SetTracked(selected,false);refresh() end
+        if selected and owned and data.IsTracked(selected) then data.SetTracked(selected,false);refresh(selected,false) end
         selected,owned=nil,nil
     end
     function T.sync(id)
@@ -17,7 +17,7 @@ function Q.new(data,refresh)
         release()
         selected=id
         if id and not data.IsTracked(id) then
-            data.SetTracked(id,true);owned=true;refresh()
+            data.SetTracked(id,true);owned=true;refresh(id,true)
         end
     end
     function T.clear() release() end

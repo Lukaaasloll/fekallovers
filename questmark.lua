@@ -15,6 +15,22 @@ function Q.summary(core,combat,flags,move)
     return result
 end
 local function normal(text) return tostring(text):gsub("<.->",""):lower():gsub("[^%w]","") end
+local function matches(label,quest)
+    if label.Name~="TitleBar" or not (label:IsA("TextLabel") or label:IsA("TextButton")) then return false end
+    local text,title,id=normal(label.Text),normal(quest.title),normal(quest.id)
+    return (#title>3 and (text==title or text==normal(quest.npc or "")..title)) or (#id>3 and text==id)
+end
+function Q.checkbox(root,quest,checked)
+    if not root or not quest then return end
+    for _,label in ipairs(root:GetDescendants()) do
+        if matches(label,quest) then
+            local button=label.Parent and label.Parent:FindFirstChild("TrackButton")
+            local box=button and button:FindFirstChild("Box")
+            local symbol=box and box:FindFirstChild("Symbol")
+            if symbol then symbol.Visible=checked end
+        end
+    end
+end
 function Q.new(color)
     local marked={}
     local M={}
@@ -47,11 +63,9 @@ function Q.new(color)
     function M.paint(root,quest)
         local keep={}
         if root and quest then
-            local title,id=normal(quest.title),normal(quest.id)
             for _,label in ipairs(root:GetDescendants()) do
                 if label.Name=="TitleBar" and (label:IsA("TextLabel") or label:IsA("TextButton")) then
-                    local text=normal(label.Text)
-                    if (#title>3 and text:find(title,1,true)) or (#id>3 and text:find(id,1,true)) then
+                    if matches(label,quest) then
                         local box=label:FindFirstAncestor("QuestBox")
                         if box then
                             keep[box]=true
