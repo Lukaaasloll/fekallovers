@@ -227,6 +227,7 @@ return function(req)
     -- Combat starts before the menu. Use the account's method from the first
     -- trip so a Walk account never approaches Commando through closed vines.
     local Cfg = req("config")
+    local Zone35 = req("zone35")
     M.method = (Cfg.flags and Cfg.flags.moveMethod) or "Tween"
     M.tweenAtPlayerSpeed = Cfg.flags and Cfg.flags.tweenAtPlayerSpeed == true or false
     local tween = M.tweenTo
@@ -286,7 +287,8 @@ return function(req)
     local flat = Vector3.new(1, 0, 1)
     local function dbg(...) local ok, s = pcall(string.format, ...); M.rec(ok and s or tostring((...))) end
     -- walk to one point (the straight last bit): MoveTo, jump when blocked; false when stuck
-    local function stepTo(pos, myGen)
+    local function stepTo(pos, myGen, arrival)
+        arrival=arrival or 3.5
         if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
         local root, hum = hrp(); if not (root and hum) or hum.Health <= 0 then return false end
         local actor = root
@@ -294,7 +296,7 @@ return function(req)
         hum:MoveTo(pos)
         local best, lastGain, t0 = ((root.Position - pos) * flat).Magnitude, os.clock(), os.clock()
         local refresh = t0 + 6
-        while ((root.Position - pos) * flat).Magnitude > 3.5 do
+        while ((root.Position - pos) * flat).Magnitude > arrival do
             if M.method ~= "Walk" or M.stopped or M._gen ~= myGen or blocked() then return false end
             task.wait(0.05)
             root, hum = hrp(); if not (root and hum) then return false end
@@ -722,6 +724,22 @@ return function(req)
         local actor = root
         local target = (typeof(goal) == "Vector3") and goal or goal.Position
         pcall(preparePass)
+        -- Replanning in the middle of a failed jump can snap the start onto
+        -- the top of the wall. Settle before asking for another ground route.
+        if hum.FloorMaterial == Enum.Material.Air then
+            hum.Jump = false
+            if not M.waitForLanding(myGen) or hrp() ~= actor then return false, "landing" end
+        end
+        local ledges = Zone35 and Zone35.route and Zone35.route(root.Position,target)
+        if ledges then
+            dbg("35 bee route: %d floor points",#ledges)
+            local escape=Zone35.escape and Zone35.escape(root.Position)
+            if escape and not stepTo(escape,myGen,4.5) then return false,"35 bee walk-off" end
+            if escape then hum:Move(Vector3.zero,false) end
+            if not M.waitForLanding(myGen) or hrp()~=actor then return false,"landing" end
+            if not walkPath(ledges[1].Position,myGen) or hrp() ~= actor then return false, "35 bee approach" end
+            if not follow(ledges,myGen) or hrp() ~= actor then return false, "35 bee steps" end
+        end
         local glided, launched = pcall(glideDown, target, myGen)
         if glided and launched and not M.waitForLanding(myGen) then return false, "landing" end
         if not ownsWalk(myGen) or hrp() ~= actor then return false end

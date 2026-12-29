@@ -10,6 +10,14 @@ local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local Report = req("nightreport")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
+local FarmBoss = req("farmboss")
+local function farmOwns(name)
+    local priority = C.farmPriority
+    local core = getgenv and getgenv().Astra
+    return priority and core and core.farmOn and not core.stopped and not core.paused and not core.converting
+        and not core.roboRound and core.requestedField and core.requestedField()==priority.field
+        and (not name or priority.name:find(name,1,true)~=nil)
+end
 -- A menu reload on the same client must not cancel an active recovery break.
 local previous = getgenv and getgenv().Astra
 for name,deadline in pairs(previous and previous.Combat and previous.Combat.skipUntil or {}) do
@@ -20,7 +28,7 @@ local Flight = req("bossflight")
 local Commando = req("commando")
 local function flyBoss(goal, via, name)
     return Move.flyDirect(goal, via, function()
-        return on() and S.alive() and (not name or Cfg.flags["boss_" .. name])
+        return on() and S.alive() and (not name or Cfg.flags["boss_" .. name] or farmOwns(name))
     end, name == "Crab" and via and 1.5 or 0)
 end
 -- the trip TO a fight: a Walk account walks there (the walk uses the Red Cannon and the glider when the place is
@@ -261,6 +269,7 @@ local function wanted(m)
         if not p or Commando.outside(p,Commando.arena()) then return nil end
     end
     if not mine(m) then return nil end
+    if farmOwns(m.name:gsub("%s*%(.*$", "")) then return "boss" end
     local f = Cfg.flags
     for _, b in ipairs(BOSSES) do if f["boss_" .. b] and has(m.name, b) then return "boss" end end
     if f.vicious and has(m.name, "Vicious") and inRange(m.lvl, f.viciousMin, f.viciousMax) then return "special" end
@@ -459,6 +468,14 @@ local function approachCrab()
     local field = zones and zones:FindFirstChild("Coconut Field")
     local from = S.position()
     if not field or not from then return false end
+    if Move.method=="Walk" and Move.walkFor and (math.abs(from.X-field.Position.X)>field.Size.X/2
+        or math.abs(from.Z-field.Position.Z)>field.Size.Z/2 or from.Y<field.Position.Y-8) then
+        Move.walkFor(field.Position)
+        if not on() or not S.alive() then return false end
+        from=S.position()
+        if not from or math.abs(from.X-field.Position.X)>field.Size.X/2
+            or math.abs(from.Z-field.Position.Z)>field.Size.Z/2 or from.Y<field.Position.Y-8 then return false end
+    end
     local territories = workspace:FindFirstChild("Territories")
     local territory = territories and territories:FindFirstChild("CoconutTerritory")
     local npcs = workspace:FindFirstChild("NPCs")
@@ -1442,6 +1459,39 @@ function mobFieldVisit(fieldName)
     grabLoot(center, math.max(f.Size.X, f.Size.Z) / 2 + 6, 20, f.Size, true)
 end
 
+local farmList, farmListAt
+local function bossFieldAt(pos)
+    local zones=workspace:FindFirstChild("FlowerZones")
+    for _,zone in ipairs(zones and zones:GetChildren() or {}) do
+        if zone:IsA("BasePart") and math.abs(pos.Y-zone.Position.Y)<45
+            and math.abs(pos.X-zone.Position.X)<=zone.Size.X/2+6 and math.abs(pos.Z-zone.Position.Z)<=zone.Size.Z/2+6 then return zone.Name end
+    end
+end
+function C.farmBoss(field,list,includeSkipped)
+    local core = getgenv and getgenv().Astra
+    if not (core and core.farmOn) or core.stopped or core.paused or core.converting or core.roboRound or C.antPlaying then return end
+    field = field or (core.requestedField and core.requestedField())
+    if not field then return end
+    if not list then
+        if not farmListAt or os.clock()-farmListAt>.25 then farmList, farmListAt=monsters(),os.clock() end
+        list=farmList
+    end
+    return FarmBoss.choose(field,list,{fieldOf=bossFieldAt,alive=alive,mine=mine,now=os.clock(),skipUntil=C.skipUntil,
+        includeSkipped=includeSkipped}),field
+end
+local function snailFirst(mon)
+    local zones=workspace:FindFirstChild("FlowerZones")
+    local zone=zones and zones:FindFirstChild("Stump Field")
+    if not zone or not approach(zone.Position) then return end
+    local _,root,hum=S.char()
+    if not root or not hum then return end
+    hum:Move(Vector3.zero,false)
+    local began=os.clock()
+    while on() and S.alive() and alive(mon) and farmOwns("Stump Snail") and os.clock()-began<60 do
+        pcall(A.collect)
+        task.wait(.2)
+    end
+end
 function C.run()
     C.running = true
     while on() do
@@ -1451,10 +1501,13 @@ function C.run()
             C.fieldOverride, C.busy = nil, false
             task.wait(1)
         else
-        if C.antChallenge() then continue end
         local list = monsters()
+        local priority,priorityField = C.farmBoss(nil,list)
+        C.farmPriority = priority and {name=priority.name:gsub("%s*%(.*$", ""),field=priorityField} or nil
+        if not priority and C.antChallenge() then continue end
         C.loopAt = os.clock()
-        local target, snail, bestScore
+        local target, snail, bestScore = priority,nil,priority and -math.huge or nil
+        if priority then priority.isBoss=true end
         local mobsOk = (not Cfg.flags.killallavail) or allMobsUp(list)
         local _, myRoot = S.char()
         for _, m in ipairs(list) do
@@ -1482,7 +1535,8 @@ function C.run()
             if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
             C.activeTarget = base
             local began = os.clock()
-            if dodges(target) then kite(target)
+            if has(target.name,"Stump Snail") then snailFirst(target)
+            elseif dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
             elseif has(target.name, "Vicious") then viciousFight(target)
             else attack(target) end
@@ -1549,8 +1603,9 @@ function C.start()
         end
     end)
 end
-function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil end
+function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil; C.farmPriority=nil end
 function C.anyEnabled()
+    if C.farmBoss() then return true end
     local f = Cfg.flags
     if f.vicious or f.windy or f.stickbug or f.antchallenge or C.antNeeded or C.antPlaying then return true end
     for k, v in pairs(f) do if v and (k:sub(1, 4) == "mob_" or k:sub(1, 5) == "boss_") then return true end end

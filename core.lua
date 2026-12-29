@@ -79,11 +79,22 @@ end
 -- Leave quest and route selections intact so they resume once the boss leaves.
 local function safeField(name)
     if not name or not Core.fieldOpen(name) then return false end
-    return not Motion.threat(name)
+    return not Motion.threat(name) and not (Combat.farmBoss and Combat.farmBoss(name,nil,true))
 end
 
+function Core.requestedField()
+    if Core.roboRound then return nil end
+    local f,turn=Cfg.flags,Core.fieldTurn
+    local goal=f.itemGoalOn and Core.goalField
+    if f.itemGoalByRoute and turn and turn.route and turn.goal==f.itemGoal and goal and Core.fieldOpen(goal) then return goal end
+    for _,name in ipairs({Core.questField or false,goal or false,Core._boostField or false,Cfg.field or false}) do
+        if name and Core.fieldOpen(name) then return name end
+    end
+end
 function Core.farmField()
     if Core.roboRound and Core.questField then return Core.questField, " (Robo round)" end
+    local requested=Core.requestedField()
+    if requested and Combat.farmBoss and Combat.farmBoss(requested) then return requested," (boss first)" end
     if safeField(Combat.fieldOverride) then return Combat.fieldOverride, " (monsters)" end
     local f,turn=Cfg.flags,Core.fieldTurn
     local goal=f.itemGoalOn and Core.goalField
@@ -721,6 +732,11 @@ local function walkStep(pt)
         if Core.roboRound and projDodge and os.clock() < projDodge.untilT then
             dodgeProjectile(p); moveTo(pt); t0 = os.clock()
         end
+        if not Core.roboRound and Combat.farmBoss and Combat.farmBoss(field) then
+            local _,_,hum=S.char()
+            if hum and not Combat.busy then hum:Move(Vector3.zero,false) end
+            break
+        end
         if Core.roboRound and os.clock() - lastThreat > 0.15 then
             lastThreat = os.clock()
             local mon = threatNear(p)
@@ -970,6 +986,13 @@ function Core.run()
             continue
         end
         Core.targetField, Core.targetReason = Core.farmField()
+        if Core.targetReason==" (boss first)" then
+            Combat.start()
+            local _,_,hum=S.char()
+            if hum and not Combat.busy then hum:Move(Vector3.zero,false) end
+            task.wait(.1)
+            continue
+        end
         Beesmas.home = Core.targetField
         local fld = Core.targetField
         if not fld then task.wait(2); continue end
