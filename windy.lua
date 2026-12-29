@@ -1,13 +1,14 @@
 -- Follow settled fields, then fight on foot. Never chase Windy's airborne position.
-return function()
+return function(req)
 local W={}
+local Field=req("fieldbounds")
 local function gap(a,b) return math.sqrt((a.X-b.X)^2+(a.Z-b.Z)^2) end
 local function contains(f,p,margin)
     return math.abs(p.X-f.Position.X)<=f.Size.X/2-margin
         and math.abs(p.Z-f.Position.Z)<=f.Size.Z/2-margin
 end
 function W.inField(f,p)
-    return contains(f,p,-3) and math.abs(p.Y-f.Position.Y-3)<10
+    return Field.onField(f,p)
 end
 function W.new(clock)
     local settled,candidate,since,previous,at
@@ -42,7 +43,7 @@ function W.new(clock)
         if not lastPosition or gap(me,lastPosition)>=.6 then lastPosition,lastProgress=me,now end
         local stalled=now-lastProgress>1.4
         if goal and lastHealthy==healthy and not stalled and gap(me,goal)>3 and gap(boss,anchor)<8 and now-chosenAt<2.5
-            and safe(goal) and walkable(me,goal) then return goal end
+            and Field.contains(f,goal) and safe(goal) and walkable(me,goal) then return goal end
         if stalled then side=-side;lastProgress=now end
         local distance=gap(me,boss)
         local angle=math.atan2(me.Z-boss.Z,me.X-boss.X)
@@ -53,7 +54,7 @@ function W.new(clock)
         for _,offset in ipairs({0,20,-20,45,-45,75,-75,110,-110,150,-150,180}) do
             local a=angle+turn+math.rad(offset)
             local p=Vector3.new(boss.X+math.cos(a)*radius,f.Position.Y+3,boss.Z+math.sin(a)*radius)
-            if not contains(f,p,5) then continue end
+            if not Field.contains(f,p) then continue end
             local dx,dz=p.X-me.X,p.Z-me.Z
             local length=dx*dx+dz*dz
             local t=length>0 and math.clamp(((boss.X-me.X)*dx+(boss.Z-me.Z)*dz)/length,0,1) or 0
@@ -61,6 +62,7 @@ function W.new(clock)
             if closest<math.min(14,distance)-.5 then continue end
             if safe(p) and safe(Vector3.new(me.X+dx*.5,p.Y,me.Z+dz*.5)) and walkable(me,p) then goal=p;break end
         end
+        if not goal then goal=Field.recover(f,me,safe,walkable) end
         anchor,chosenAt,lastHealthy=boss,now,healthy
         return goal
     end
@@ -70,7 +72,7 @@ function W.fight(ctx)
     local clock=ctx.clock or os.clock
     local planner=W.new(clock)
     local began,nextTrip,landed=clock(),0,false
-    local actor
+    local actor,heldField
     ctx.release()
     while ctx.active() and ctx.alive() and clock()-began<300 do
         local _,root,hum=ctx.char()
@@ -79,9 +81,21 @@ function W.fight(ctx)
         if root~=actor then break end
         local field=planner.observe(ctx.target.root.Position,ctx.fields(),ctx.target.root.AssemblyLinearVelocity)
         if not field then
-            ctx.status("Waiting for Windy to settle in a field")
-            hum:Move(Vector3.zero,false)
+            ctx.status("Waiting for Windy to settle in a field",heldField and heldField.Name)
+            if heldField and not W.inField(heldField,root.Position) then
+                local nearby=Field.onField(heldField,root.Position,-20)
+                local recovery=Field.recover(heldField,root.Position,ctx.safe,nearby and ctx.walkable or function(_,to) return ctx.walkable(to,to) end)
+                if recovery and nearby then hum:MoveTo(recovery)
+                elseif recovery and clock()>=nextTrip then
+                    ctx.fly(recovery,function() return ctx.active() and ctx.alive() end)
+                    ctx.release();nextTrip=clock()+2
+                else hum:Move(Vector3.zero,false) end
+            else hum:Move(Vector3.zero,false) end
             landed=false
+        elseif not W.inField(field,root.Position) and Field.onField(field,root.Position,-20) then
+            ctx.status("Returning inside "..field.Name,field.Name)
+            local recovery=Field.recover(field,root.Position,ctx.safe,ctx.walkable)
+            if recovery then hum:MoveTo(recovery) else hum:Move(Vector3.zero,false) end
         elseif not W.inField(field,root.Position) then
             ctx.status("Following Windy to "..field.Name,field.Name)
             if clock()>=nextTrip then
@@ -93,11 +107,14 @@ function W.fight(ctx)
                         return ctx.active() and ctx.alive()
                     end)
                     ctx.release()
+                    local _,arrived=ctx.char()
+                    if arrived and W.inField(field,arrived.Position) then heldField=field end
                 end
                 nextTrip=clock()+2
             end
             landed=false
         else
+            heldField=field
             if not landed then ctx.release();landed=true end
             ctx.status("Walking around Windy in "..field.Name,field.Name)
             local goal=planner.point(field,ctx.target.root.Position,root.Position,hum.Health/math.max(1,hum.MaxHealth)>.45,ctx.safe,ctx.walkable)

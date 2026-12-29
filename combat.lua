@@ -12,6 +12,7 @@ local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local FarmBoss = req("farmboss")
 local BossStatus = req("boss_status").new(os.clock)
 local Windy = req("windy")
+local FieldBounds = req("fieldbounds")
 local function farmOwns(name)
     local priority = C.farmPriority
     local core = getgenv and getgenv().Astra
@@ -1110,15 +1111,17 @@ local function viciousFight(mon, maxTime)
     local fname = fieldOf and fieldOf(mon.root.Position)
     local fz = workspace:FindFirstChild("FlowerZones")
     local zone = fname and fz and fz:FindFirstChild(fname)
-    local centre = zone and zone.Position or root.Position
-    local rad = zone and math.clamp(math.min(zone.Size.X, zone.Size.Z) / 2 - 8, 8, 24) or 18
-    if flat(root.Position, centre) > rad + 40 then
-        if Move.method == "Walk" and Move.walkFor then Move.walkFor(floorAt(centre)) end
-        local p = S.position()
-        if on() and S.alive() and (not p or flat(p, centre) > rad + 40) then flyTo(floorAt(centre)) end
+    if not zone then C.lastExit="Vicious Bee: no field found";return end
+    local centre = zone.Position
+    local rad = math.clamp(math.min(zone.Size.X, zone.Size.Z) / 2 - 8, 1, 24)
+    local actor=root
+    if not FieldBounds.onField(zone,root.Position) then
+        if Move.method == "Walk" and Move.walkFor then
+            if not Move.walkFor(centre) then return end
+        elseif not flyTo(centre) then return end
     end
     _, root, hum = S.char()
-    if not (root and hum) then return end
+    if not (root and hum) or root~=actor or not on() or not S.alive() or not FieldBounds.onField(zone,root.Position) then return end
     releaseFlight(root, hum)
     local spikes, conn = {}, nil
     local parts = workspace:FindFirstChild("Particles")
@@ -1142,24 +1145,39 @@ local function viciousFight(mon, maxTime)
         if not alive(mon) then why = "it died"; break end
         if os.clock() - t0 > maxTime then break end
         local _, r, h = S.char()
-        if not (r and h) then break end
+        if not (r and h) or r~=actor then why="character changed";break end
+        if not FieldBounds.onField(zone,r.Position,-20) then
+            h:Move(Vector3.zero,false)
+            if Move.method=="Walk" and Move.walkFor then Move.walkFor(centre) else flyTo(centre) end
+            local _,returned=S.char()
+            if not on() or not S.alive() or returned~=actor then break end
+            if not FieldBounds.onField(zone,returned.Position) then why="could not return to field";break end
+            continue
+        end
         local goal
-        for _, step in ipairs({ 0.7, 1.2, -0.7, -1.2, 1.8, -1.8 }) do
+        if not FieldBounds.onField(zone,r.Position) then
+            goal=FieldBounds.recover(zone,r.Position,clear)
+        else for _, step in ipairs({ 0.7, 1.2, -0.7, -1.2, 1.8, -1.8 }) do
             local a = ang + dir * step
-            local p = Vector3.new(centre.X + math.cos(a) * rad, r.Position.Y, centre.Z + math.sin(a) * rad)
-            if clear(p) then
+            local p = Vector3.new(centre.X + math.cos(a) * rad, centre.Y+3, centre.Z + math.sin(a) * rad)
+            if FieldBounds.contains(zone,p) and clear(p) then
                 goal, ang = p, a
                 if step < 0 then dir = -dir end
                 break
             end
-        end
+        end end
         if not goal then   -- boxed in: straight away from the bee
             local away = Vector3.new(r.Position.X - mon.root.Position.X, 0, r.Position.Z - mon.root.Position.Z)
-            goal = r.Position + (away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)) * 14
+            local preferred=r.Position + (away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)) * 14
+            goal=FieldBounds.recover(zone,r.Position,clear,nil,preferred)
         end
-        h:MoveTo(goal)
+        if goal then h:MoveTo(goal) else h:Move(Vector3.zero,false) end
         local w0 = os.clock()
-        while os.clock() - w0 < 1.2 and flat(r.Position, goal) > 4 and alive(mon) do task.wait(0.1) end
+        repeat
+            task.wait(.1)
+        until not on() or not S.alive() or not wanted(mon) or select(2,S.char())~=actor or not alive(mon)
+            or os.clock()-w0>=1.2 or not goal or flat(r.Position,goal)<=4 or not FieldBounds.onField(zone,r.Position)
+        if not on() or not S.alive() or select(2,S.char())~=actor then break end
         if tooStrong(mon, st) then why = "too strong"; break end
         if h.Health < h.MaxHealth * 0.25 then
             C.skipUntil["Vicious Bee"] = os.clock() + 900
@@ -1170,7 +1188,7 @@ local function viciousFight(mon, maxTime)
     end
     if conn then conn:Disconnect() end
     local _, r, h = S.char()
-    if h and r then h:MoveTo(r.Position) end
+    if h and r==actor and (not getgenv or getgenv().AstraSID==SID) then h:Move(Vector3.zero,false) end
     C.lastExit = os.date("%H:%M ") .. mon.name .. ": " .. why .. " (on foot)"
     if C.running and S.alive() and mon.root and not alive(mon) then afterKill(mon, mon.root.Position) end
 end

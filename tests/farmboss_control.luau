@@ -5,6 +5,11 @@ local vectorMeta={}
 local function vec(x,y,z) return setmetatable({X=x,Y=y,Z=z,Magnitude=math.sqrt(x*x+y*y+z*z)},vectorMeta) end
 function vectorMeta.__add(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 function vectorMeta.__sub(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+function vectorMeta.__mul(a,b) return vec(a.X*b,a.Y*b,a.Z*b) end
+function vectorMeta.__index(a,key) if key=="Unit" then return a*(1/a.Magnitude) end end
+local boundsBuild=require("../fieldbounds")
+setfenv(boundsBuild,setmetatable({Vector3={new=vec}},{__index=getfenv()}))
+local Bounds=boundsBuild()
 local environment={AstraSID="test"}
 local field,now="Coconut Field",0
 local core={farmOn=true,requestedField=function() return field end}
@@ -18,7 +23,7 @@ function model:GetAttribute() return nil end
 local folder={GetChildren=function() return {model} end}
 local zone={Name="Coconut Field",Position=vec(-254,69,469),Size=vec(120,1,84),IsA=function() return true end}
 local player={CharacterAdded={Connect=function() return {Disconnect=function() end} end}}
-local combat
+local combat,duringWait
 setfenv(build,setmetatable({
     getgenv=function() return environment end,
     game={GetService=function(_,name) if name=="Players" then return {LocalPlayer=player} end; return {} end},
@@ -26,14 +31,14 @@ setfenv(build,setmetatable({
         if name=="Monsters" then return folder end
         if name=="FlowerZones" then return {GetChildren=function() return {zone} end,FindFirstChild=function(_,key) if key==zone.Name then return zone end end} end
     end},
-    Vector3={new=vec},
+    Vector3={new=vec,zero=vec(0,0,0)},
     RaycastParams={new=function() return {} end},Enum={RaycastFilterType={Exclude=1}},
-    task={spawn=function() end,wait=function() if combat then combat.running=false end end},os={clock=function() return now end,time=function() return 10000 end},
+    task={spawn=function() end,wait=function() if duringWait then duringWait() elseif combat then combat.running=false end end},os={clock=function() return now end,time=function() return 10000 end,date=function() return "test" end},
 },{__index=getfenv()}))
 local ours=true
 local cfg={flags={}}
 local approached=false
-local modules={farmboss=FarmBoss,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
+local modules={farmboss=FarmBoss,fieldbounds=Bounds,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
         assert(active(),"boss approach must accept farm priority with the Crab switch off")
         core.farmOn=false;assert(not active(),"farm off cancels the forced approach");core.farmOn=true
         approached=true;return false
@@ -84,4 +89,38 @@ modules.windy.fight=function(ctx)
     windyDispatched=true;C.running=false
 end
 C.run();assert(windyDispatched,"Windy must use the dedicated walking routine, never generic hover attack")
+-- Exercise Vicious's real boxed-in fallback at the field edge.
+model.Name="Vicious Bee (Lvl 12)";cfg.flags.windy=false;cfg.flags.vicious=true
+local avatar={Position=zone.Position+vec(53,3,0),FindFirstChild=function() end}
+local goals={}
+local playerHum={Health=100,MaxHealth=100,Move=function() end}
+function playerHum:MoveTo(goal) assert(Bounds.contains(zone,goal));goals[#goals+1]=goal end
+modules.state.char=function() return {},avatar,playerHum end
+modules.state.position=function() return avatar.Position end
+modules.movement.method="Tween"
+modules.movement.flyFor=function() error("an on-field Vicious fight must not fly outside") end
+C.hazards={{pos=zone.Position,r=30,untilT=10000}}
+C.run()
+assert(#goals>0 and goals[1].X<=zone.Position.X+zone.Size.X/2-6,"boxed-in retreat clamps to a safe point inside the field")
+goals={};C.hazards={{pos=zone.Position,r=200,untilT=10000}}
+C.run();assert(#goals==0,"an entirely unsafe field must not trigger an out-of-field escape")
+goals={};C.hazards={}
+local waits=0
+duringWait=function()
+    waits+=1
+    if waits==1 then avatar.Position=zone.Position+vec(65,3,0) else C.running=false end
+end
+C.run();duringWait=nil
+assert(#goals>=2 and Bounds.contains(zone,goals[2]),"Vicious walks back to a bounded destination after knockback")
+avatar.Position=zone.Position+vec(53,3,0);goals={};waits=0
+local fallReturns=0
+modules.movement.flyFor=function(goal)
+    assert(goal==zone.Position);fallReturns+=1;avatar.Position=goal+vec(0,3,0);return true
+end
+duringWait=function()
+    waits+=1
+    if waits==1 then avatar.Position=zone.Position+vec(65,-20,0) else C.running=false end
+end
+C.run();duringWait=nil
+assert(fallReturns==1 and Bounds.onField(zone,avatar.Position),"fall recovery returns to the original field before fighting again")
 print("Farm/combat integration passed: automatic wake, ownership, pause, conversion, challenges, cooldown and stop")

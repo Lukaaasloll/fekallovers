@@ -1,4 +1,5 @@
 local build=require("../windy")
+local boundsBuild=require("../fieldbounds")
 local mt={}
 local function v(x,y,z) return setmetatable({X=x,Y=y,Z=z},mt) end
 function mt.__add(a,b) return v(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
@@ -9,7 +10,9 @@ local now,tick=0,nil
 setfenv(build,setmetatable({Vector3={new=v,zero=v(0,0,0)},
     task={wait=function(dt) now+=dt;if tick then tick(dt) end end},
     os={clock=function() return now end}},{__index=getfenv()}))
-local W=build()
+setfenv(boundsBuild,setmetatable({Vector3={new=v}},{__index=getfenv()}))
+local Bounds=boundsBuild()
+local W=build(function(name) assert(name=="fieldbounds");return Bounds end)
 local first={Name="First",Position=v(0,0,0),Size=v(150,1,120)}
 local second={Name="Second",Position=v(250,40,0),Size=v(120,1,100)}
 local fields={first,second}
@@ -54,6 +57,7 @@ local function fight(scenario)
     now=0
     local flights,moves,collects,releases,stingers=0,0,0,0,0
     local waiting,walking,stopped=false,false,0
+    local knocked=false
     local cancelled=false
     local root={Position=(scenario=="transfer" or scenario=="cancel") and v(250,43,0) or v(23,3,0)}
     local actor=root
@@ -64,6 +68,7 @@ local function fight(scenario)
     function hum:MoveTo(q)
         moves+=1;destination=q
         local f=q.X>150 and second or first
+        assert(Bounds.contains(f,q),"every walking destination stays inside the field margin")
         assert(q.Y==f.Position.Y+3,"walking never follows boss altitude")
         if scenario=="injured" then assert(distance(q,target.root.Position)>35) end
     end
@@ -74,6 +79,10 @@ local function fight(scenario)
             if now>=3 and now<4 then assert(flights==1,"no flight while Windy is between fields") end
         end
         if scenario=="respawn" and now>.9 then root={Position=v(250,43,0)} end
+        if (scenario=="knockback" or scenario=="knockbackTransit" or scenario=="fallTransit") and now>2 and not knocked then
+            root.Position=scenario=="fallTransit" and v(90,-20,0) or v(78,3,0);knocked=true
+            if scenario~="knockback" then target.root.Position=v(125,110,0) end
+        end
         if destination and root==actor then
             local d=distance(root.Position,destination)
             if d>.01 then root.Position=root.Position+(destination-root.Position)*(math.min(1,16*dt/d)) end
@@ -104,7 +113,10 @@ local function fight(scenario)
     if scenario=="transfer" then assert(flights==2 and waiting and walking and moves>5 and collects>5)
     elseif scenario=="cancel" then assert(flights==1 and moves==0)
     elseif scenario=="respawn" then assert(now<1.2)
-    else assert(flights==0 and moves>5 and stingers>5,"on-field combat never creates a flight") end
+    else
+        assert(flights==(scenario=="fallTransit" and 1 or 0) and moves>5 and stingers>5,"on-field combat stays grounded; a fall returns to the last field")
+        if knocked then assert(Bounds.onField(first,root.Position),"walk back inside after a knockback, including while Windy is travelling") end
+    end
     assert(releases>=1 and stopped>0)
 end
 fight("ground")
@@ -112,4 +124,7 @@ fight("injured")
 fight("transfer")
 fight("cancel")
 fight("respawn")
+fight("knockback")
+fight("knockbackTransit")
+fight("fallTransit")
 print("Windy passed: settled fields, grounded circles, spacing, hazards, boundaries, low HP, transfers, no airborne chase, cancellation and respawn")
