@@ -27,12 +27,13 @@ setfenv(build,setmetatable({
         if name=="FlowerZones" then return {GetChildren=function() return {zone} end,FindFirstChild=function(_,key) if key==zone.Name then return zone end end} end
     end},
     Vector3={new=vec},
+    RaycastParams={new=function() return {} end},Enum={RaycastFilterType={Exclude=1}},
     task={spawn=function() end,wait=function() if combat then combat.running=false end end},os={clock=function() return now end,time=function() return 10000 end},
 },{__index=getfenv()}))
 local ours=true
 local cfg={flags={}}
 local approached=false
-local modules={farmboss=FarmBoss,boss_status=require("../boss_status")(),movement={method="Walk",flyDirect=function(_,_,active)
+local modules={farmboss=FarmBoss,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
         assert(active(),"boss approach must accept farm priority with the Crab switch off")
         core.farmOn=false;assert(not active(),"farm off cancels the forced approach");core.farmOn=true
         approached=true;return false
@@ -76,4 +77,11 @@ now+=5;humanoid.Health=75
 local nextStatus=C.bossStatus();assert(nextStatus.hp==75 and nextStatus.eta==15)
 assert(nextStatus.reason=="Clearing the field before farming")
 C.stop();core.farmOn=false;assert(not C.bossStatus(),"stopped fights cannot leave stale cards")
+local windyDispatched=false
+model.Name="Wild Windy Bee (Lvl 12)";cfg.flags.windy=true
+modules.windy.fight=function(ctx)
+    assert(ctx.active() and ctx.target.model==model)
+    windyDispatched=true;C.running=false
+end
+C.run();assert(windyDispatched,"Windy must use the dedicated walking routine, never generic hover attack")
 print("Farm/combat integration passed: automatic wake, ownership, pause, conversion, challenges, cooldown and stop")

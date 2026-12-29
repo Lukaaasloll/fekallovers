@@ -4,14 +4,14 @@
 return function(req)
 local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's loops
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
--- in-fight moves always fly (see Move.fly), whatever the Movement Method; the trip TO a fight walks on Walk
--- accounts (approach below)
+-- Combat travel owns its movement; on-foot bosses use separate routines after arrival.
 local function flyTo(p) return (Move.flyFor or Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local Report = req("nightreport")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local FarmBoss = req("farmboss")
 local BossStatus = req("boss_status").new(os.clock)
+local Windy = req("windy")
 local function farmOwns(name)
     local priority = C.farmPriority
     local core = getgenv and getgenv().Astra
@@ -528,6 +528,60 @@ local function crabTokens(root, hum, box)
     C.crabTokPart, C.crabTokAt = best, os.clock()
     if best then hum:MoveTo(Vector3.new(best.Position.X, root.Position.Y, best.Position.Z)) end
 end
+local function windyFight(mon)
+    local dps={}
+    local rp=RaycastParams.new()
+    rp.FilterType=Enum.RaycastFilterType.Exclude;rp.RespectCanCollide=true
+    local function fields()
+        local folder=workspace:FindFirstChild("FlowerZones")
+        local out={}
+        for _,field in ipairs(folder and folder:GetChildren() or {}) do
+            if field:IsA("BasePart") then out[#out+1]=field end
+        end
+        return out
+    end
+    local function current() return not getgenv or getgenv().AstraSID==SID end
+    local function active()
+        local core=getgenv and getgenv().Astra
+        return on() and S.alive() and wanted(mon) and not C.antPlaying
+            and not (core and (core.stopped or core.paused or core.roboRound))
+    end
+    Windy.fight({target=mon,active=active,current=current,alive=function() return alive(mon) end,char=S.char,fields=fields,safe=safe,
+        release=function() local _,root,hum=S.char();if root and current() and not Move.stopped then releaseFlight(root,hum) end end,
+        fly=function(goal,keepGoing)
+            local from=S.position()
+            if not from then return false end
+            local zones=workspace:FindFirstChild("FlowerZones")
+            local mountain=zones and zones:FindFirstChild("Mountain Top Field")
+            local path=mountain and req("mountainroute").route(from,goal,mountain.Position+Vector3.new(0,3,0))
+            return Move.flyDirect(goal,path and #path>1 and path[1] or nil,keepGoing)
+        end,
+        walkable=function(from,to)
+            local _,root=S.char();if not root then return false end
+            rp.CollisionGroup=root.CollisionGroup
+            rp.FilterDescendantsInstances={root.Parent,workspace:FindFirstChild("Monsters"),workspace:FindFirstChild("Collectibles")}
+            local delta=Vector3.new(to.X-from.X,0,to.Z-from.Z)
+            local length=delta.Magnitude
+            local side=length>.1 and Vector3.new(-delta.Z/length*1.5,0,delta.X/length*1.5) or Vector3.zero
+            if length>.1 then
+                for _,offset in ipairs({Vector3.zero,side,-side}) do
+                    if workspace:Raycast(from+offset,delta,rp) then return false end
+                end
+            end
+            for _,t in ipairs({.5,1}) do
+                local floor=workspace:Raycast(from+delta*t+Vector3.new(0,5,0),Vector3.new(0,-18,0),rp)
+                if not floor or math.abs(floor.Position.Y-to.Y+3)>5 then return false end
+            end
+            return true
+        end,
+        collect=A.collect,tooStrong=function() return tooStrong(mon,dps) end,
+        stinger=function()
+            if Cfg.flags.windystinger and os.clock()-lastStinger>20 then pcall(A.useActive,"Stinger");lastStinger=os.clock() end
+        end,
+        status=function(phase,field) C.windyPhase,C.windyField=phase,field end})
+    if on() and S.alive() and mon.root and not alive(mon) then afterKill(mon,groundUnder(mon.root.Position)) end
+end
+
 local function attack(mon, maxTime, noLoot, force)
     local t0 = os.clock()
     local f = Cfg.flags
@@ -1509,7 +1563,7 @@ function C.bossStatus()
     local name=target.name:gsub("%s*%(.*$", "")
     local h=target.hum
     local data=BossStatus.sample(target.model,h and h.Health,h and h.MaxHealth)
-    data.name=name;data.field=field or C.farmPriority and C.farmPriority.field
+    data.name=name;data.field=C.windyField or field or C.farmPriority and C.farmPriority.field
     local wait=Move.routeStatus and Move.routeStatus()
     local recovery=math.max(0,(C.skipUntil[name] or 0)-os.clock())
     if core and core.stopped then data.reason="Automation stopped"
@@ -1518,6 +1572,7 @@ function C.bossStatus()
     elseif core and core.roboRound or C.antPlaying then data.reason="Challenge has control"
     elseif wait then data.reason=("Retrying the approach in %ds"):format(wait.seconds)
     elseif recovery>0 then data.reason=("Recovery break: %ds remaining"):format(math.ceil(recovery))
+    elseif C.windyPhase then data.reason=C.windyPhase
     elseif C.busy then data.reason=Move.owner=="combat" and "Approaching boss" or (C.farmPriority and "Clearing the field before farming" or "Fighting; farming is paused")
     else data.reason="Waiting for combat to take control" end
     return data
@@ -1570,6 +1625,7 @@ function C.run()
             elseif dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
             elseif has(target.name, "Vicious") then viciousFight(target)
+            elseif has(target.name, "Windy") then windyFight(target)
             else attack(target) end
             Report.record("bosses", base, "seconds", os.clock()-began)
             if alive(target) and os.clock() - C.fightStart > 720 and not has(target.name, "Coconut Crab") then
@@ -1602,6 +1658,7 @@ function C.run()
             end
             C.activeTarget = nil
             C.statusTarget=nil
+            C.windyPhase,C.windyField=nil,nil
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             continue -- hand off the hover to the fight without dropping between ticks
@@ -1632,10 +1689,11 @@ function C.start()
             C.lastError = os.date("%H:%M ") .. "combat: " .. tostring(err)
             warn("[Astra] " .. C.lastError)
             C.running, C.busy, C.fieldOverride, C.activeTarget, C.statusTarget = false, false, nil, nil, nil
+            C.windyPhase,C.windyField=nil,nil
         end
     end)
 end
-function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil; C.farmPriority=nil;C.statusTarget=nil;C.activeTarget=nil;BossStatus.clear() end
+function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil; C.farmPriority=nil;C.statusTarget=nil;C.activeTarget=nil;C.windyPhase=nil;C.windyField=nil;BossStatus.clear() end
 function C.anyEnabled()
     if C.farmBoss() then return true end
     local f = Cfg.flags
