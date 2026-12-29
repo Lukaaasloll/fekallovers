@@ -5,7 +5,6 @@ function Q.summary(core,combat,flags,move)
     local quest=core.activeQuest
     if not quest or core.roboRound then return nil end
     local result=table.clone(quest)
-    result.pinned=flags.pinnedQuestId==quest.id
     result.mode="SELECTED"
     if core.stopped or core.paused then result.mode="PAUSED"
     elseif core.converting then result.mode="CONVERTING"
@@ -18,8 +17,24 @@ local function normal(text) return tostring(text):gsub("<.->",""):lower():gsub("
 function Q.new(color)
     local marked={}
     local M={}
+    local function restore(entry)
+        for object,properties in pairs(entry.properties) do
+            for name,state in pairs(properties) do
+                pcall(function() if object[name]==state.applied then object[name]=state.original end end)
+            end
+        end
+        entry.rim:Destroy()
+    end
+    local function tint(entry,object,name,value)
+        local properties=entry.properties[object]
+        if not properties then properties={};entry.properties[object]=properties end
+        local state=properties[name]
+        if not state then state={original=object[name]};properties[name]=state
+        elseif object[name]~=state.applied then state.original=object[name] end
+        state.applied=value;object[name]=value
+    end
     function M.clear()
-        for box,objects in pairs(marked) do for _,object in ipairs(objects) do pcall(function() object:Destroy() end) end;marked[box]=nil end
+        for box,entry in pairs(marked) do restore(entry);marked[box]=nil end
     end
     function M.paint(root,quest)
         local keep={}
@@ -34,17 +49,29 @@ function Q.new(color)
                             keep[box]=true
                             if not marked[box] then
                                 local rim=Instance.new("UIStroke");rim.Name="AstraActiveQuest";rim.Color=color;rim.Thickness=2;rim.Parent=box
-                                local tag=Instance.new("TextLabel");tag.Name="AstraQuestTag";tag.Size=UDim2.fromOffset(180,18);tag.Position=UDim2.new(1,-186,0,3)
-                                tag.BackgroundTransparency=.15;tag.BackgroundColor3=Color3.fromRGB(28,26,38);tag.TextColor3=color;tag.TextSize=11;tag.BorderSizePixel=0;tag.Parent=box
-                                marked[box]={rim,tag}
+                                marked[box]={rim=rim,properties={}}
                             end
-                            marked[box][2].Text=(quest.pinned and "PINNED · " or "")..quest.mode
+                            local entry=marked[box]
+                            tint(entry,box,"BackgroundColor3",Color3.fromRGB(110,84,150))
+                            for _,object in ipairs(box:GetDescendants()) do
+                                if object.Name=="TitleBarBG" and object:IsA("Frame") then
+                                    tint(entry,object,"BackgroundColor3",Color3.fromRGB(79,57,115))
+                                    tint(entry,object,"BackgroundTransparency",0)
+                                elseif object.Name=="TaskBar" and object:IsA("Frame") then
+                                    tint(entry,object,"BackgroundColor3",Color3.fromRGB(207,184,234))
+                                elseif object.Name=="FillBar" and object:IsA("Frame") then
+                                    tint(entry,object,"BackgroundColor3",Color3.fromRGB(165,135,212))
+                                elseif object.Name=="Description" and object:IsA("TextLabel") then
+                                    tint(entry,object,"TextColor3",Color3.fromRGB(25,18,37))
+                                end
+                            end
+                            tint(entry,label,"TextColor3",Color3.fromRGB(250,244,255))
                         end
                     end
                 end
             end
         end
-        for box,objects in pairs(marked) do if not keep[box] then for _,object in ipairs(objects) do object:Destroy() end;marked[box]=nil end end
+        for box,entry in pairs(marked) do if not keep[box] then restore(entry);marked[box]=nil end end
     end
     return M
 end

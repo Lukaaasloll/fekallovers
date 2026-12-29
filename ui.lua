@@ -2265,34 +2265,15 @@ local QuestMark=req("questmark")
 local marker=QuestMark.new(T.accent)
 local lQuest=info(pQ,"Quest: None")
 local lObjective=info(pQ,"No quest objective selected")
-local function pinQuest()
-    local q=Core.activeQuest
-    if q and q.canPin then Cfg.flags.pinnedQuestId=q.id;if Core.refreshQuestPlan then Core.refreshQuestPlan() end end
-end
-button(pQ,"Pin current quest for priority",pinQuest)
-button(pQ,"Clear quest pin",function() Cfg.flags.pinnedQuestId=nil;if Core.refreshQuestPlan then Core.refreshQuestPlan() end end)
-toggle(pQ,"Highlight active quest in the game",Cfg.flags.questHighlight~=false,function(v) Cfg.flags.questHighlight=v end)
-toggle(pQ,"Show pinned quest tracker",Cfg.flags.questTracker~=false,function(v) Cfg.flags.questTracker=v end)
-local tracker=make("Frame",{Name="AstraQuestTracker",Size=UDim2.fromOffset(340,148),AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,78),BackgroundColor3=T.panel,BorderSizePixel=0,Visible=false},gui)
-corner(tracker,10);stroke(tracker)
-local trackerText=make("TextLabel",{Size=UDim2.new(1,-24,1,-42),Position=UDim2.fromOffset(12,10),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONT,TextSize=13,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},tracker)
-local trackerPin=make("TextButton",{Size=UDim2.fromOffset(110,24),Position=UDim2.new(0,12,1,-30),Text="Pin this quest",Font=FONTB,TextSize=12,BackgroundColor3=T.panel2,TextColor3=T.accent,BorderSizePixel=0},tracker)
-corner(trackerPin,6);bind(trackerPin.MouseButton1Click,pinQuest)
-local trackerHide=make("TextButton",{Size=UDim2.fromOffset(70,24),Position=UDim2.new(1,-82,1,-30),Text="Hide",Font=FONT,TextSize=12,BackgroundColor3=T.panel2,TextColor3=T.sub,BorderSizePixel=0},tracker)
-corner(trackerHide,6);bind(trackerHide.MouseButton1Click,function() Cfg.flags.questTracker=false end)
+toggle(pQ,"Colour the active quest card",Cfg.flags.questHighlight~=false,function(v) Cfg.flags.questHighlight=v end)
 gui.Destroying:Connect(marker.clear)
 task.spawn(function()
     while gui.Parent and (not getgenv or getgenv().AstraSID==SID) do
         local q=QuestMark.summary(Core,Combat,Cfg.flags,Move)
-        local prefix=q and ((q.pinned and "PINNED · " or "")..q.mode) or "No quest selected"
+        local prefix=q and q.mode or "No quest selected"
         lQuest.Text=q and (prefix.."\n"..tostring(q.npc or "Quest")..": "..q.title) or prefix
         local progress=q and q.have and q.need and ("\nProgress: "..short(q.have).." / "..short(q.need)) or ""
         lObjective.Text=q and (q.task.."\nField: "..tostring(q.field or "--")..progress) or "Astra will show the quest selected by its farm planner here."
-        tracker.Visible=Cfg.flags.questTracker~=false and q~=nil
-        if q then
-            trackerText.Text=prefix.." · "..tostring(q.npc or "Quest").."\n"..q.title.."\n"..q.task:sub(1,110).."\nField: "..tostring(q.field or "--")..progress
-            trackerPin.Visible=q.canPin==true
-        end
         local native
         pcall(function() native=plr.PlayerGui.ScreenGui.Menus.Children.Quests end)
         marker.paint(native,Cfg.flags.questHighlight~=false and q or nil)

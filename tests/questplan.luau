@@ -27,11 +27,11 @@ assert(Q.description({},{Description=function() error("unavailable") end},st)==n
 print("Quest planning passed: event deadlines, active tasks, dynamic descriptions and missing definitions")
 
 local sourceA={id="quest_a",title="Quest A",have=10,need=100}
-local sourceB={id="quest_b",title="Quest B",have=30,need=100,pinned=true}
+local sourceB={id="quest_b",title="Quest B",have=30,need=100}
 local destination,_,objective,source=Q.choose({
     {field="A",desc="Same task",preferred=true,cost=1,source=sourceA},
     {field="B",desc="Same task",cost=20,source=sourceB}},nil,nil,function() return 1,{} end)
-assert(destination=="B" and objective=="Same task" and source==sourceB,"pinned quest identity outranks NPC preference even with identical objective text")
+assert(destination=="A" and objective=="Same task" and source==sourceA,"the selected task retains the right quest identity even with identical objective text")
 
 local running=true
 local function live() return running end

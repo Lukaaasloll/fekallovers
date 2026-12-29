@@ -41,8 +41,7 @@ function Q.choose(goals, current, itemField, inspect)
                 row.count+=1
                 if goal.cost and (not row.cost or goal.cost < row.cost) then row.cost = goal.cost; row.easiest = goal.desc;row.easiestSource=goal.source end
                 if goal.goo then row.goo=field end
-                if goal.source and goal.source.pinned then row.pinned=true;row.task=goal.desc;row.source=goal.source
-                elseif not row.pinned and (not row.task or (goal.preferred and not row.preferred)) then row.task=goal.desc;row.source=goal.source end
+                if not row.task or (goal.preferred and not row.preferred) then row.task=goal.desc;row.source=goal.source end
                 if goal.preferred then row.preferred=true end
             end
         end
@@ -51,7 +50,6 @@ function Q.choose(goals, current, itemField, inspect)
         -- separate trip when at least as many quests progress there.
         local function better()
             if not best then return true end
-            if (row.pinned and true or false)~=(best.pinned and true or false) then return row.pinned end
             if row.preferred~=best.preferred then return row.preferred end
             -- easiest first (asked 26.12): the field whose closest-to-done task is smallest
             if row.cost and best.cost and row.cost~=best.cost then return row.cost<best.cost end
@@ -62,7 +60,7 @@ function Q.choose(goals, current, itemField, inspect)
             if distance~=best.distance then return distance<best.distance end
             return field<best.field
         end
-        if row.easiest and not row.pinned and (not row.preferred or row.task==nil) then row.task = row.easiest;row.source=row.easiestSource end
+        if row.easiest and (not row.preferred or row.task==nil) then row.task = row.easiest;row.source=row.easiestSource end
         if better() then best=row end
     end
     if best then return best.field,best.goo,best.task,best.source end
