@@ -2299,8 +2299,11 @@ task.spawn(function()
         lAnomaly.Text="Anomalies: "..tostring(Core.anomalyStatus or "waiting for quest data")
         local native
         pcall(function() native=plr.PlayerGui.ScreenGui.Menus.Children.Quests end)
-        marker.paint(native,Cfg.flags.questHighlight~=false and q or nil)
-        pcall(function() tracker().sync(Cfg.flags.nativeQuestTracker~=false and q and q.id or nil) end)
+        local zones=workspace:FindFirstChild("FlowerZones")
+        local field=q and type(q.field)=="string" and zones and zones:FindFirstChild(q.field)
+        local fieldQuest=QuestMark.forField(q,State.alive() and State.position() or nil,field)
+        marker.paint(native,Cfg.flags.questHighlight~=false and fieldQuest or nil)
+        pcall(function() tracker().sync(q and q.id or nil,Cfg.flags.nativeQuestTracker~=false and fieldQuest~=nil) end)
         task.wait(.5)
     end
     marker.clear()

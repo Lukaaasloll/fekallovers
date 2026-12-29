@@ -14,6 +14,14 @@ function Q.summary(core,combat,flags,move)
     elseif core.running and core.targetField==quest.field and (core.targetReason==" (quest)" or core.targetReason==" (route)") then result.mode="FARMING" end
     return result
 end
+-- The planned destination is not proof that the player is already in its field.
+function Q.forField(quest,position,field)
+    if not quest or not position or not field or field.Name~=quest.field then return nil end
+    if math.abs(position.X-field.Position.X)>field.Size.X/2
+        or math.abs(position.Z-field.Position.Z)>field.Size.Z/2
+        or math.abs(position.Y-field.Position.Y-3)>=10 then return nil end
+    return quest
+end
 local function normal(text) return tostring(text):gsub("<.->",""):lower():gsub("[^%w]","") end
 local function matches(label,quest)
     if label.Name~="TitleBar" or not (label:IsA("TextLabel") or label:IsA("TextButton")) then return false end
