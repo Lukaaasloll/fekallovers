@@ -3,12 +3,20 @@ return function(req)
     local RunService = game:GetService("RunService")
     local TweenService = game:GetService("TweenService")
     local M = {}
+    local owner,lastGoal
+    local Retry=req("route_retry").new(os.clock)
+    local Mountain=req("mountainroute")
     local Portal = req("hubportal")
     local Commando = req("commando")
     local Report = req("nightreport")
     -- M.blocker (set by the core): true while a boss fight owns the character - ordinary trips (farm,
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
-    local function blocked() local b = M.blocker; return b and b() end
+    local function blocked()
+        local b=M.blocker
+        return b and b() and not (owner and owner.thread==coroutine.running() and owner.kind=="combat")
+    end
+    function M.routeStatus() if lastGoal then return Retry.status(lastGoal) end end
+    function M.resetRoutes() Retry.clear() end
     -- movement trace: the last 40 lines always in memory; a problem (cancelled / stuck / error / a trip storm)
     -- writes them to Pollenix_bridge/move_issues<account>.txt, so a stuck walk leaves its story behind
     local ring, issueLog, lastDump, tripTimes = {}, {}, 0, {}
@@ -31,7 +39,6 @@ return function(req)
     M.speed, M.maxSeconds = 70, 40     -- studs/s (measured Macroware avg)
     M.noclip = true
     M.tweenAtPlayerSpeed = false
-    M.skyRoute, M.skyMin, M.skyHeight = false, 180, 45  -- "Fly High On Long Trips" (off: straight line)
     local STAND = 3
 
     local function hrp()
@@ -93,6 +100,7 @@ return function(req)
     function M.halt(on)
         M.stopped = on and true or false
         if on then
+            owner=nil;M.owner=nil;lastGoal=nil
             M._gen = (M._gen or 0) + 1
             pcall(function() if M._tw then M._tw:Cancel() end end)
             M._tw = nil
@@ -102,35 +110,19 @@ return function(req)
     end
 
     function M.hopTo(p)
-        if M.stopped then return false end
+        if M.stopped or blocked() or owner then return false end
         local root = hrp(); if not root then return false end
         root.CFrame = CFrame.new(p) * (root.CFrame - root.CFrame.Position); return true
     end
 
     M.overTerrain = true    -- always on (no menu switch - asked)
-    -- The owner's rule (like Macroware): straight lines, rocks don't matter - ONLY the Werewolf / Cave Monster
-    -- tunnel between the 15-bee zone (Cactus / Pumpkin / Pine Tree, y 66) and the east (Mountain Top,
-    -- Pineapple, Stump) is avoided: a line through it goes first to the front of Mountain Top, then on.
-    -- Tunnel box from the spawners: WerewolfCave (-128,76,-146), CaveMonster1/2 (-58,76,-185/-110).
-    local TUNNEL_MIN, TUNNEL_MAX = Vector3.new(-150, 40, -215), Vector3.new(-25, 118, -85)
-    local MOUNTAIN_FRONT = Vector3.new(20, 186, -165)        -- west edge of Mountain Top Field, a bit above
-    local function inTunnel(p)
-        return p.X > TUNNEL_MIN.X and p.X < TUNNEL_MAX.X and p.Y > TUNNEL_MIN.Y and p.Y < TUNNEL_MAX.Y
-            and p.Z > TUNNEL_MIN.Z and p.Z < TUNNEL_MAX.Z
+    -- Two straight tweens: reach the actual field, then continue to the destination.
+    local function mountainPoint()
+        local fields=workspace and workspace:FindFirstChild("FlowerZones")
+        local field=fields and fields:FindFirstChild("Mountain Top Field")
+        return (field and field.Position or Vector3.new(77.685,173.5,-165.431))+Vector3.new(0,STAND,0)
     end
-    local function crossesTunnel(a, b)
-        if inTunnel(a) or inTunnel(b) then return false end    -- going into the tunnel on purpose (a fight)
-        local n = math.clamp(math.ceil((b - a).Magnitude / 4), 1, 300)
-        for i = 1, n - 1 do
-            if inTunnel(a:Lerp(b, i / n)) then return true end
-        end
-        return false
-    end
-    local function tunnelRoute(a, b)
-        if crossesTunnel(a, b) then return { MOUNTAIN_FRONT, b } end
-        return { b }
-    end
-    M.crossesTunnel = crossesTunnel
+    M.crossesTunnel = Mountain.crosses
 
     -- fly to a point: TweenService on HRP.CFrame + BodyVelocity to float (beecon technique)
     function M.tweenTo(goal, myGen, direct)
@@ -186,9 +178,7 @@ return function(req)
                     if cancelled then return end
                 end
             end
-            -- long trips go up into the sky, across, and down (like Macroware) instead of straight
-            -- through hills and buildings
-            local flat = ((target - root.Position) * Vector3.new(1, 0, 1)).Magnitude
+            local mountainPath=not direct and Mountain.route(root.Position,target,mountainPoint())
             if direct then
                 -- One continuous trip, even when the crab requires a shrine waypoint.
                 if direct.via then
@@ -200,15 +190,12 @@ return function(req)
                     end
                 end
                 leg(target)
-            elseif M.skyRoute and flat > M.skyMin then
-                local y = math.max(root.Position.Y, target.Y) + M.skyHeight
-                leg(Vector3.new(root.Position.X, y, root.Position.Z), 4)
-                leg(Vector3.new(target.X, y, target.Z))
-                leg(target, 4)
-            elseif M.overTerrain and flat > 30 then
-                local pts = tunnelRoute(root.Position, target)
-                if #pts > 1 then pcall(M.rec, "tunnel ahead: via the front of Mountain Top") end
-                for _, p in ipairs(pts) do leg(p) end
+            elseif mountainPath and #mountainPath>1 then
+                M.rec("10/15 bee travel: Mountain Top Field, then destination")
+                for _,p in ipairs(mountainPath) do
+                    leg(p)
+                    if cancelled then break end
+                end
             else
                 leg(target)
             end
@@ -571,13 +558,21 @@ return function(req)
     function M.roseApproach(from, target)
         return onPlateau(target) and from.Y <= 16 and from.Z >= RAMP_FOOT.Z
     end
+    local sidestep
     local function walkPath(to, myGen)
-        for _ = 1, 3 do
+        local actor=hrp()
+        for attempt = 1, 3 do
             local root = hrp(); if not root then return false end
+            if root~=actor or M._gen~=myGen or M.stopped or blocked() then return false end
             if ((root.Position - to) * flat).Magnitude < 4 then return true end
+            local beganAt=root.Position
             local wps = compute(root.Position, to)
+            if hrp()~=actor or M._gen~=myGen or M.stopped or blocked() then return false end
             if wps and follow(wps, myGen) then return true end
-            if M._gen ~= myGen or M.stopped then return false end
+            if hrp()~=actor or M._gen~=myGen or M.stopped or blocked() then return false end
+            if attempt<3 and ((actor.Position-beganAt)*flat).Magnitude<3 then
+                sidestep(to,myGen,attempt%2==1 and 1 or -1)
+            end
         end
         return false
     end
@@ -693,7 +688,7 @@ return function(req)
     end
     -- Back away from a wall at an angle. Check both the passage and the
     -- floor before moving, then let the pathfinder plan from the new spot.
-    local function sidestep(target, gen, side)
+    sidestep = function(target, gen, side)
         local root, hum = hrp()
         if not (root and hum) or hum.FloorMaterial == Enum.Material.Air or not ownsWalk(gen) then return end
         local p = root.Position
@@ -807,6 +802,7 @@ return function(req)
     -- the current trip may clear the travel marker used by StatMonitor.
     local function travel(goal, gen, walk)
         if walk then
+            local failure
             local root=hrp()
             local actor=root
             local dest=typeof(goal)=="Vector3" and goal or goal.Position
@@ -824,9 +820,9 @@ return function(req)
             if path and not Portal.inside(root.Position) then
                 for i,p in ipairs(path) do
                     if M.stopped or M._gen~=gen or blocked() then return false end
-                    local ok,done=pcall(walkTo,p,gen)
+                    local ok,done,reason=pcall(walkTo,p,gen)
                     if not ok then dbg("walk error: %s",tostring(done)) end
-                    if not ok or not done then break end
+                    if not ok or not done then failure=ok and reason or tostring(done);break end
                     if i==#path then return true end
                 end
             end
@@ -834,23 +830,38 @@ return function(req)
                 local _,hum=hrp()
                 if hum then hum:Move(Vector3.zero,false) end
             end
-            return false
+            return false,failure
         end
         return tween(goal, gen)
     end
     local function runTrip(goal, gen, walk, direct)
         M.travelGen = gen
-        local ok, done
-        if direct then ok, done = pcall(tween, goal, gen, direct)
-        else ok, done = pcall(travel, goal, gen, walk) end
+        local ok, done, reason
+        if direct then ok, done, reason = pcall(tween, goal, gen, direct)
+        else ok, done, reason = pcall(travel, goal, gen, walk) end
         if M.travelGen == gen then M.travelGen = nil end
         if not ok then error(done, 0) end
-        return done
+        return done,reason
     end
-    function M.tweenTo(goal)
-        if M.stopped or blocked() then return false end
+    local function beginTrip(goal,kind,walk,direct)
+        if M.stopped then return false,"stopped" end
+        if kind~="combat" and blocked() then return false,"combat owns movement" end
+        local priority=kind=="combat" and 2 or 1
+        if owner and priority<=owner.priority then return false,"movement busy" end
+        local root=hrp()
+        if not root then return false,"no character" end
+        local target=typeof(goal)=="Vector3" and goal or goal.Position
+        lastGoal=target
+        if walk then
+            local remaining=Retry.wait(target,root.Position)
+            if remaining>0 then return false,"route cooldown" end
+        end
+        local lease={thread=coroutine.running(),kind=kind,priority=priority}
+        local previous=owner
+        owner=lease;M.owner=kind
         M._gen = M._gen + 1
         local myGen = M._gen
+        if previous then pcall(function() if M._tw then M._tw:Cancel() end end) end
         -- more than 8 trips in 10 s = something keeps restarting the trip (seen at the Rose wall on the way to
         -- Cactus: a new trip every 0.5 s, the walk never got anywhere)
         local now = os.clock()
@@ -858,7 +869,19 @@ return function(req)
         while tripTimes[1] and now - tripTimes[1] > 10 do table.remove(tripTimes, 1) end
         M.rec("trip #" .. myGen .. " to " .. tostring(typeof(goal) == "Vector3" and goal or goal.Position) .. " from" .. (debug.traceback("", 2):gsub("\n", " | "):sub(1, 300)))
         if #tripTimes > 8 then M.rec(("trip storm: %d trips in 10 s"):format(#tripTimes)) end
-        return runTrip(goal, myGen, M.method == "Walk")
+        local beganAt=root.Position
+        local ok,done,reason=pcall(runTrip,goal,myGen,walk,direct)
+        local current=owner==lease and M._gen==myGen and not M.stopped and hrp()==root
+        if walk and current and not blocked() then
+            if ok and done then Retry.success(target)
+            else Retry.failure(target,beganAt,ok and (reason or "Walking route did not finish") or done) end
+        end
+        if owner==lease then owner=nil;M.owner=nil end
+        if not ok then error(done,0) end
+        return done,reason
+    end
+    function M.tweenTo(goal)
+        return beginTrip(goal,"travel",M.method=="Walk")
     end
 
     -- aliases (same travel everywhere)
@@ -867,28 +890,25 @@ return function(req)
     -- always fly, whatever the Movement Method (boss fights: spawners/targets sit in the air, e.g. the Coconut
     -- Crab spawner 25 studs over its field - walking there got stuck at the cliff)
     function M.fly(goal)
-        if M.stopped then return false end
-        M._gen = M._gen + 1
-        return runTrip(goal, M._gen, false)
+        return beginTrip(goal,"travel",false)
+    end
+    function M.flyFor(goal)
+        return beginTrip(goal,"combat",false)
     end
 
     -- A fight's own walk: Walk accounts walk to the boss / mob field (Red Cannon and the glider included, like
     -- every walk) instead of flying there (owner, 27.12). The blocker that keeps ordinary trips away while a
     -- fight owns the character must not stop this one.
     function M.walkFor(goal)
-        if M.stopped then return false end
-        local b = M.blocker
-        M.blocker = nil
-        local ok, res = pcall(M.tweenTo, goal)
-        M.blocker = b
+        local ok,res,reason=pcall(beginTrip,goal,"combat",M.method=="Walk")
+        if not ok then return false,tostring(res) end
+        if not res then return false,reason end
         return ok and res
     end
 
     -- Boss travel only. Both points are exact HRP positions, without the field standing offset.
     function M.flyDirect(goal, via, active, pause)
-        if M.stopped then return false end
-        M._gen = M._gen + 1
-        return runTrip(goal, M._gen, false, {via = via, active = active, pause = pause})
+        return beginTrip(goal,"combat",false,{via=via,active=active,pause=pause})
     end
 
     return M

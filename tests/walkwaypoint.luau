@@ -1,3 +1,5 @@
+local RouteRetry=require("../route_retry")()
+local Mountain=require("../mountainroute")()
 -- Positions and waypoint sequences from the two Pine Tree return routes.
 local build = require("../movement")
 local function vec(x,y,z) return {X=x,Y=y,Z=z} end
@@ -12,7 +14,11 @@ setfenv(build,setmetatable({
     os={clock=function() return now end},
     task={wait=function(dt) now+=dt; if tick then tick() end end},
 },{__index=getfenv()}))
-local move=build(function() return {} end)
+local move=build(function(key)
+    if key=="route_retry" then return RouteRetry end
+    if key=="mountainroute" then return Mountain end
+    return {}
+end)
 assert(move.method=="Tween","Default movement when no method is saved")
 move.method="Walk"
 tick=function() if now>=0.85 then hum.FloorMaterial="Ground" end end

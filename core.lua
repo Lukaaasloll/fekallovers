@@ -1212,6 +1212,17 @@ function Core.stop()
     Core.running, Core.waitingForFireflies = false, false
     Fireflies.reset()
 end
+function Core.unload()
+    Core.stopped,Core.farmOn=true,false
+    Core.running=false
+    pcall(Core.stop)
+    pcall(Combat.stop)
+    pcall(Move.halt,true)
+    if Core.guardScope then pcall(Core.guardScope.close) end
+    if getgenv and getgenv().AstraSID==SID then
+        local env=getgenv();local ended={};env.AstraSID,env.PollenixSID=ended,ended
+    end
+end
 function Core.toggle(on)
     if on and Core.stopped then return end
     Core.farmOn, Cfg.flags._farmWasOn = on, on == true

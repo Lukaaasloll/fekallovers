@@ -1371,6 +1371,46 @@ do
     end)
 end
 
+-- Visible only for a live boss or a pending route retry, so idle layouts stay compact.
+local bossCard=card(pHome,146,{Visible=false})
+txt(bossCard,{Position=UDim2.fromOffset(21,13),Size=UDim2.new(1,-42,0,16),Text="Boss activity",TextColor3=T.sub,TextSize=12})
+local bossName=txt(bossCard,{Position=UDim2.fromOffset(21,35),Size=UDim2.new(1,-165,0,24),Text="",TextColor3=T.text,Font=FONTB,TextSize=18,TextTruncate=Enum.TextTruncate.AtEnd})
+local retryRoute=make("TextButton",{Position=UDim2.new(1,-120,0,31),Size=UDim2.fromOffset(99,28),Text="Retry route",TextColor3=Vs.C.accent,TextSize=12,Font=FONTB,BackgroundColor3=T.off,BorderSizePixel=0,Visible=false},bossCard)
+corner(retryRoute,8)
+retryRoute.MouseButton1Click:Connect(function()
+    if Move.resetRoutes then Move.resetRoutes();toast("Route retry","The next attempt can run now.","good") end
+end)
+local bossHp=txt(bossCard,{Position=UDim2.fromOffset(21,67),Size=UDim2.new(.65,-21,0,18),Text="",TextColor3=T.sub,TextSize=12})
+local bossEta=txt(bossCard,{Position=UDim2.new(.65,0,0,67),Size=UDim2.new(.35,-21,0,18),Text="",TextColor3=Vs.C.accent,TextSize=12,TextXAlignment=Enum.TextXAlignment.Right})
+local bossFill=meter(bossCard,UDim2.fromOffset(21,94),UDim2.new(1,-42,0,5),Vs.C.accent,Vs.C.lav)
+local bossReason=txt(bossCard,{Position=UDim2.fromOffset(21,108),Size=UDim2.new(1,-42,0,29),Text="",TextColor3=T.sub,TextSize=12,TextWrapped=true})
+local function bossTime(seconds)
+    seconds=math.max(0,math.ceil(seconds))
+    if seconds<60 then return seconds.."s" end
+    if seconds<3600 then return ("%dm %02ds"):format(math.floor(seconds/60),seconds%60) end
+    return ("%dh %02dm"):format(math.floor(seconds/3600),math.floor(seconds/60)%60)
+end
+local function updateBossCard()
+    local data
+    if Combat.bossStatus then local ok,result=pcall(Combat.bossStatus);if ok then data=result end end
+    local wait=Move.routeStatus and Move.routeStatus()
+    bossCard.Visible=data~=nil or wait~=nil
+    if not bossCard.Visible then return end
+    bossName.Text=data and data.name or "Route recovery"
+    retryRoute.Visible=wait~=nil
+    bossFill.Parent.Visible=data~=nil and data.ratio~=nil
+    if data then
+        bossHp.Text=data.hp and (short(data.hp).." / "..short(data.maxHp).." HP") or "HP unavailable"
+        bossFill.Size=UDim2.fromScale(data.ratio or 0,1)
+        bossEta.Text=data.eta and ("ETA "..bossTime(data.eta)) or (data.hp and "ETA: measuring" or "ETA unavailable")
+        bossReason.Text=data.reason or ""
+    else
+        bossHp.Text=wait.failures.." unsuccessful attempts"
+        bossEta.Text="Retry in "..wait.seconds.."s"
+        bossReason.Text=wait.reason
+    end
+end
+
 -- METRICS: honey, honey / hour (gains only, purchases don't pull it down), backpack. Sparklines from what we measured.
 local metrics=card(pHome,88)
 local function metric(i,w,x,icon,name,color)
@@ -1514,6 +1554,7 @@ task.spawn(function()
         if syncWave then syncWave() end
         -- Keep the ten-second honey history intact while the dashboard is hidden.
         local visible = win.Visible and gui.Enabled and pHome.Visible
+        if visible then updateBossCard() end
         if not visible and os.clock()-lastSample<10 then task.wait(1); continue end
         -- hero
         local tag,col,title,sub=heroState()
@@ -2699,8 +2740,6 @@ toggle(pSet,"Tween At Player Speed",Cfg.flags.tweenAtPlayerSpeed==true,function(
 end,function() return Cfg.flags.tweenAtPlayerSpeed==true end)
 ft(pSet,"Walk: Use Red Cannon (to Mountain Top)","walkCannon",true)
 ft(pSet,"Walk: Glide down to lower places (e.g. back to hive)","walkGlide",true)
-Move.skyRoute=Cfg.flags.skyroute==true
-toggle(pSet,"Fly High On Long Trips",Move.skyRoute,function(on) Cfg.flags.skyroute=on; Move.skyRoute=on end)
 pSet=addTab("Settings")
 section(pSet,"Anonymous Mode")
 ft(pSet,"Anonymous Mode","anonmode")

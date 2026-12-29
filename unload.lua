@@ -41,6 +41,7 @@ local function stopCore(core)
     core.stopped, core.running, core.farmOn = true, false, false
     core.roboRound, core._roboStarted, core.paused, core.converting = false, false, false, false
     call(core, "stop") -- toggle(false) saves settings; stop() only changes runtime state.
+    call(core, "unload")
     call(core.Combat, "stop")
 end
 local function stopModules(mods)

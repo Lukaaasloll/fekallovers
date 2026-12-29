@@ -20,9 +20,9 @@ pcall(function()
     local previous=getgenv().AstraStartup
     if previous and previous.cancel then previous.cancel() end
     local old = getgenv().Astra
-    if old and old.stop then old.stop() end
+    if old and old.unload then pcall(old.unload) elseif old and old.stop then pcall(old.stop) end
     local memory=getgenv().AstraMods and getgenv().AstraMods.memory
-    if memory and memory.stopHints then memory.stopHints() end
+    if memory and memory.stopHints then pcall(memory.stopHints) end
     local root = (gethui and gethui()) or game:GetService("CoreGui")
     for _, n in ipairs({ "Astra", "Pollenix", "KittySense", "AstraSplash", "PollenixSplash" }) do
         local g = root:FindFirstChild(n); if g then g:Destroy() end

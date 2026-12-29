@@ -6,11 +6,12 @@ local SID = getgenv and getgenv().AstraSID  -- a newer inject stops this copy's 
 local Move, A, S, Cfg = req("movement"), req("actions"), req("state"), req("config")
 -- in-fight moves always fly (see Move.fly), whatever the Movement Method; the trip TO a fight walks on Walk
 -- accounts (approach below)
-local function flyTo(p) return (Move.fly or Move.tweenTo)(p) end
+local function flyTo(p) return (Move.flyFor or Move.fly or Move.tweenTo)(p) end
 local Hive = req("hive")
 local Report = req("nightreport")
 local C = { running = false, busy = false, fieldOverride = nil, skipUntil = {} }
 local FarmBoss = req("farmboss")
+local BossStatus = req("boss_status").new(os.clock)
 local function farmOwns(name)
     local priority = C.farmPriority
     local core = getgenv and getgenv().Astra
@@ -44,7 +45,8 @@ local function groundUnder(p)
 end
 local function approach(goal, name)
     if Move.method == "Walk" and Move.walkFor then
-        Move.walkFor(groundUnder(goal))
+        local walked=Move.walkFor(groundUnder(goal))
+        if walked==false then return false end
         if not on() or not S.alive() then return false end
         local p = S.position()
         if p and (p - goal).Magnitude < 4 then return true end
@@ -1492,6 +1494,34 @@ local function snailFirst(mon)
         task.wait(.2)
     end
 end
+function C.bossStatus()
+    local core=getgenv and getgenv().Astra
+    local target=C.statusTarget
+    if not (target and alive(target)) then
+        target=nil
+        for _,mob in ipairs(monsters()) do
+            if C.activeTarget and mob.name:gsub("%s*%(.*$", "")==C.activeTarget and alive(mob) and mine(mob) then target=mob;break end
+        end
+    end
+    local field
+    if not target then target,field=C.farmBoss(nil,nil,true) end
+    if not target then BossStatus.clear();return nil end
+    local name=target.name:gsub("%s*%(.*$", "")
+    local h=target.hum
+    local data=BossStatus.sample(target.model,h and h.Health,h and h.MaxHealth)
+    data.name=name;data.field=field or C.farmPriority and C.farmPriority.field
+    local wait=Move.routeStatus and Move.routeStatus()
+    local recovery=math.max(0,(C.skipUntil[name] or 0)-os.clock())
+    if core and core.stopped then data.reason="Automation stopped"
+    elseif core and core.paused then data.reason="Farm paused"
+    elseif core and core.converting then data.reason="Converting honey"
+    elseif core and core.roboRound or C.antPlaying then data.reason="Challenge has control"
+    elseif wait then data.reason=("Retrying the approach in %ds"):format(wait.seconds)
+    elseif recovery>0 then data.reason=("Recovery break: %ds remaining"):format(math.ceil(recovery))
+    elseif C.busy then data.reason=Move.owner=="combat" and "Approaching boss" or (C.farmPriority and "Clearing the field before farming" or "Fighting; farming is paused")
+    else data.reason="Waiting for combat to take control" end
+    return data
+end
 function C.run()
     C.running = true
     while on() do
@@ -1534,6 +1564,7 @@ function C.run()
             local base = target.name:gsub("%s*%(.*$", "")
             if C.fightName ~= base then C.fightName, C.fightStart = base, os.clock() end
             C.activeTarget = base
+            C.statusTarget=target
             local began = os.clock()
             if has(target.name,"Stump Snail") then snailFirst(target)
             elseif dodges(target) then kite(target)
@@ -1570,6 +1601,7 @@ function C.run()
                 deathGuard(base)
             end
             C.activeTarget = nil
+            C.statusTarget=nil
             C.busy = false
         elseif S.alive() and visitSpawner(list) then
             continue -- hand off the hover to the fight without dropping between ticks
@@ -1599,11 +1631,11 @@ function C.start()
         if not ok then
             C.lastError = os.date("%H:%M ") .. "combat: " .. tostring(err)
             warn("[Astra] " .. C.lastError)
-            C.running, C.busy, C.fieldOverride, C.activeTarget = false, false, nil, nil
+            C.running, C.busy, C.fieldOverride, C.activeTarget, C.statusTarget = false, false, nil, nil, nil
         end
     end)
 end
-function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil; C.farmPriority=nil end
+function C.stop() C.running = false; C.busy = false; C.fieldOverride = nil; C.farmPriority=nil;C.statusTarget=nil;C.activeTarget=nil;BossStatus.clear() end
 function C.anyEnabled()
     if C.farmBoss() then return true end
     local f = Cfg.flags

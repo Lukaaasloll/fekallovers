@@ -1,3 +1,5 @@
+local RouteRetry=require("../route_retry")()
+local Mountain=require("../mountainroute")()
 -- Exercise the full Walk trip, including the floor-to-root conversion in the tween.
 local build = require("../movement")
 local mt = {}
@@ -47,7 +49,7 @@ setfenv(build,setmetatable({
     CFrame={new=function(v) return v end}, TweenInfo={new=function() return {} end},
     Instance={new=function() return {Destroy=function() end} end},
     game={GetService=function(_,k) return services[k] or {} end},
-    workspace={GetDescendants=function() return {} end,DescendantAdded={Connect=function() end},
+    workspace={GetDescendants=function() return {} end,FindFirstChild=function() end,DescendantAdded={Connect=function() end},
         Raycast=function(_,p,delta)
             if delta.Y==-6 and scenario~="cliff" then return {Position=p-vec(0,3,0)} end
         end},
@@ -66,6 +68,8 @@ local function run(name,points)
     metrics,sidesteps={},0
     root.Position=points[1].Position+vec(0,3,0)
     move=build(function(k)
+        if k=="route_retry" then return RouteRetry end
+        if k=="mountainroute" then return Mountain end
         if k=="hubportal" then return portal end
         if k=="nightreport" then return {record=function(_,_,key,n) metrics[key]=(metrics[key] or 0)+(n or 1) end} end
         if k=="commando" then return {walkExit=function() end} end

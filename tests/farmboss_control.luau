@@ -32,7 +32,7 @@ setfenv(build,setmetatable({
 local ours=true
 local cfg={flags={}}
 local approached=false
-local modules={farmboss=FarmBoss,movement={method="Walk",flyDirect=function(_,_,active)
+local modules={farmboss=FarmBoss,boss_status=require("../boss_status")(),movement={method="Walk",flyDirect=function(_,_,active)
         assert(active(),"boss approach must accept farm priority with the Crab switch off")
         core.farmOn=false;assert(not active(),"farm off cancels the forced approach");core.farmOn=true
         approached=true;return false
@@ -68,4 +68,12 @@ approached=false
 modules.movement.walkFor=function(goal) assert(goal==zone.Position);walked=true;return false end
 C.run()
 assert(walked and not approached,"Walk approaches the Coconut field first; a failed walk must not turn into a long flight")
+humanoid.MaxHealth=100;humanoid.Health=100
+C.activeTarget="Coconut Crab";C.statusTarget={model=model,root=root,hum=humanoid,name=model.Name}
+C.busy=true;C.farmPriority={name="Coconut Crab",field=field}
+local first=C.bossStatus();assert(first.hp==100 and first.ratio==1 and not first.eta)
+now+=5;humanoid.Health=75
+local nextStatus=C.bossStatus();assert(nextStatus.hp==75 and nextStatus.eta==15)
+assert(nextStatus.reason=="Clearing the field before farming")
+C.stop();core.farmOn=false;assert(not C.bossStatus(),"stopped fights cannot leave stale cards")
 print("Farm/combat integration passed: automatic wake, ownership, pause, conversion, challenges, cooldown and stop")

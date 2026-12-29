@@ -1,3 +1,5 @@
+local RouteRetry=require("../route_retry")()
+local Mountain=require("../mountainroute")()
 -- Run with luau tests/tweencleanup.luau; no live game, network, or physics needed.
 local build=require("../movement")
 local vectorMeta={}
@@ -37,7 +39,7 @@ end
 local stepped=signal()
 local players={LocalPlayer={}}
 local instances={}
-local root,character,part,ghost,move,onWait,onCreate,lastDuration
+local root,character,part,ghost,move,onWait,onCreate,lastDuration,segments
 local humanoid={Health=100,WalkSpeed=16}
 local function newCharacter()
     local model={parts={}}
@@ -60,6 +62,7 @@ local services={
     Players=players,
     RunService={Stepped=stepped},
     TweenService={Create=function(_,moving,_,goal)
+        table.insert(segments,goal.CFrame.Position)
         if onCreate then onCreate() end
         local tween={PlaybackState="Ready"}
         function tween:Play()
@@ -96,10 +99,12 @@ local portal={route=function(_,goal) return {goal} end}
 local function reset()
     if move then move.halt(true) end
     stepped=signal(); services.RunService.Stepped=stepped
-    instances={}; onWait=nil; onCreate=nil
+    instances={}; segments={}; onWait=nil; onCreate=nil
     character,root,part,ghost=newCharacter()
     players.LocalPlayer.Character=character
     move=build(function(name)
+        if name=="route_retry" then return RouteRetry end
+        if name=="mountainroute" then return Mountain end
         if name=="hubportal" then return portal end
         if name=="config" then return {flags={moveMethod="Tween"}} end
         return {}
@@ -164,7 +169,7 @@ for _,haltFirst in ipairs({false,true}) do
         assert(coroutine.status(replacement)=="suspended")
         assert(not part.CanCollide)
     end
-    assert(not flight())
+    assert(not move.fly(vec(10,0,0)),"combat may preempt a background flight")
     assert(not part.CanCollide and stepped:count()==1,"old completion must not release a newer flight's noclip")
     onWait=nil
     assert(coroutine.resume(replacement))
@@ -172,6 +177,23 @@ for _,haltFirst in ipairs({false,true}) do
     restored()
 end
 print("Tween cleanup: overlapping flights and stop/restart keep the current flight's lease")
+
+reset()
+move.blocker=function() return true end
+onWait=function()
+    local generation=move._gen
+    local contender=coroutine.create(function()
+        assert(not move.tweenTo(vec(30,0,0)))
+        assert(not move.fly(vec(30,0,0)),"ordinary flight cannot bypass combat")
+        assert(not move.flyDirect(vec(30,0,0)),"another combat worker cannot steal the active trip")
+    end)
+    assert(coroutine.resume(contender))
+    assert(move._gen==generation and move.owner=="combat")
+    assert(move.blocker(),"ownership never removes the shared blocker")
+end
+assert(flight() and not move.owner)
+restored()
+print("Movement ownership: background and competing combat trips cannot interrupt the owner")
 
 reset()
 onWait=function()
@@ -197,3 +219,36 @@ humanoid.WalkSpeed=0
 assert(not flight(1600),"do not fly at a made-up speed while the character cannot move")
 restored()
 print("Player-speed tween: current speed, long trips, changed buffs and immobile characters")
+
+local west={vec(-188.5,68.5,-101.6),vec(-188.5,68.5,-183.8),vec(-328.7,68.5,-187.3),vec(-429.4,69.3,-53.8)}
+local east={vec(256.5,69.1,-207.5),vec(424.5,97.4,-174.8),vec(136.7,67.6,-95.7)}
+local mountain=vec(77.685,176.5,-165.431)
+local function close(a,b) return (a-b).Magnitude<.01 end
+local function trip(from,to,sky)
+    reset();root.Position=from;root.CFrame=frame(from);move.skyRoute=sky or false
+    assert(move.fly(to-vec(0,3,0)))
+    assert(close(segments[#segments],to),"keep the original final destination")
+    restored()
+end
+for _,a in ipairs(west) do
+    for _,b in ipairs(east) do
+        for _,pair in ipairs({{a,b},{b,a}}) do
+            trip(pair[1],pair[2],true)
+            assert(#segments==2 and close(segments[1],mountain),"two straight tweens via the field, including Memory Match")
+        end
+    end
+end
+trip(west[1],west[2]);assert(#segments==1,"same plateau stays direct")
+trip(east[1],east[2]);assert(#segments==1)
+trip(vec(0,3,200),vec(424.5,97.4,-174.8),true);assert(#segments==1,"old sky-route values cannot re-enable a height detour")
+trip(vec(-500,68,-180),vec(510,68,-180),true);assert(#segments==1,"other trips are straight even when their line intersects the cave buffer")
+trip(mountain,west[1]);assert(#segments==1,"do not repeat Mountain Top when already there")
+trip(west[1],mountain);assert(#segments==1)
+reset();root.Position=west[1];root.CFrame=frame(root.Position)
+onWait=function() move.halt(true) end
+assert(not move.fly(east[1]) and #segments==1,"Stop at Mountain Top cannot start the second leg")
+restored()
+reset();root.Position=west[1];root.CFrame=frame(root.Position)
+assert(move.flyDirect(east[1]) and #segments==1,"combat's precise flight remains explicit")
+restored()
+print("Mountain Top tween passed: 24 field/toy crossings, exactly two straight segments, no height detours, local trips, stop and combat")
