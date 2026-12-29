@@ -2261,8 +2261,45 @@ end
 do
 local pQ=addTab("Quests","quest")
 section(pQ,"Status")
+local QuestMark=req("questmark")
+local marker=QuestMark.new(T.accent)
 local lQuest=info(pQ,"Quest: None")
-task.spawn(function() while lQuest.Parent do lQuest.Text="Quest: "..((Cfg.flags.autoquests or Cfg.flags.repeatquests) and tostring(Core.questStatus or "None") or "None") task.wait(1) end end)
+local lObjective=info(pQ,"No quest objective selected")
+local function pinQuest()
+    local q=Core.activeQuest
+    if q and q.canPin then Cfg.flags.pinnedQuestId=q.id;if Core.refreshQuestPlan then Core.refreshQuestPlan() end end
+end
+button(pQ,"Pin current quest for priority",pinQuest)
+button(pQ,"Clear quest pin",function() Cfg.flags.pinnedQuestId=nil;if Core.refreshQuestPlan then Core.refreshQuestPlan() end end)
+toggle(pQ,"Highlight active quest in the game",Cfg.flags.questHighlight~=false,function(v) Cfg.flags.questHighlight=v end)
+toggle(pQ,"Show pinned quest tracker",Cfg.flags.questTracker~=false,function(v) Cfg.flags.questTracker=v end)
+local tracker=make("Frame",{Name="AstraQuestTracker",Size=UDim2.fromOffset(340,148),AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,78),BackgroundColor3=T.panel,BorderSizePixel=0,Visible=false},gui)
+corner(tracker,10);stroke(tracker)
+local trackerText=make("TextLabel",{Size=UDim2.new(1,-24,1,-42),Position=UDim2.fromOffset(12,10),BackgroundTransparency=1,Text="",TextColor3=T.text,Font=FONT,TextSize=13,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},tracker)
+local trackerPin=make("TextButton",{Size=UDim2.fromOffset(110,24),Position=UDim2.new(0,12,1,-30),Text="Pin this quest",Font=FONTB,TextSize=12,BackgroundColor3=T.panel2,TextColor3=T.accent,BorderSizePixel=0},tracker)
+corner(trackerPin,6);bind(trackerPin.MouseButton1Click,pinQuest)
+local trackerHide=make("TextButton",{Size=UDim2.fromOffset(70,24),Position=UDim2.new(1,-82,1,-30),Text="Hide",Font=FONT,TextSize=12,BackgroundColor3=T.panel2,TextColor3=T.sub,BorderSizePixel=0},tracker)
+corner(trackerHide,6);bind(trackerHide.MouseButton1Click,function() Cfg.flags.questTracker=false end)
+gui.Destroying:Connect(marker.clear)
+task.spawn(function()
+    while gui.Parent and (not getgenv or getgenv().AstraSID==SID) do
+        local q=QuestMark.summary(Core,Combat,Cfg.flags,Move)
+        local prefix=q and ((q.pinned and "PINNED · " or "")..q.mode) or "No quest selected"
+        lQuest.Text=q and (prefix.."\n"..tostring(q.npc or "Quest")..": "..q.title) or prefix
+        local progress=q and q.have and q.need and ("\nProgress: "..short(q.have).." / "..short(q.need)) or ""
+        lObjective.Text=q and (q.task.."\nField: "..tostring(q.field or "--")..progress) or "Astra will show the quest selected by its farm planner here."
+        tracker.Visible=Cfg.flags.questTracker~=false and q~=nil
+        if q then
+            trackerText.Text=prefix.." · "..tostring(q.npc or "Quest").."\n"..q.title.."\n"..q.task:sub(1,110).."\nField: "..tostring(q.field or "--")..progress
+            trackerPin.Visible=q.canPin==true
+        end
+        local native
+        pcall(function() native=plr.PlayerGui.ScreenGui.Menus.Children.Quests end)
+        marker.paint(native,Cfg.flags.questHighlight~=false and q or nil)
+        task.wait(.5)
+    end
+    marker.clear()
+end)
 section(pQ,"Auto Quest")
 ft(pQ,"Auto Quests","autoquests")
 ft(pQ,"Auto Repeatable Quests","repeatquests")
@@ -2499,6 +2536,42 @@ end
 -- HIVE
 do
 local pHive=addTab("Hive","hive")
+section(pHive,"Hive Combos")
+local Combo=req("hivecombo")
+local comboNames,comboIds={},{}
+local comboDefault="Select a combo"
+local function comboOptions()
+    comboNames,comboIds={},{}
+    for _,entry in ipairs(Combo.catalog()) do
+        comboNames[#comboNames+1]=entry.name;comboIds[entry.name]=entry.id
+        if Cfg.flags.comboTarget==entry.id then comboDefault=entry.name end
+    end
+    return comboNames
+end
+comboOptions()
+info(pHive,"Arrange existing matching bees with owned Slot-Swappers. Preview first; no bees are rerolled or purchased.")
+dropdown(pHive,"Combo",comboOptions,comboDefault,function(value) Cfg.flags.comboTarget=comboIds[value];Combo.plan=nil end)
+toggle(pHive,"Protect existing active combos",Cfg.flags.comboProtectActive~=false,function(v) Cfg.flags.comboProtectActive=v;Combo.plan=nil end)
+fs(pHive,"Maximum Slot-Swappers per run",0,50,5,"comboMaxSwaps")
+button(pHive,"Preview combo arrangement",function() Combo.preview(Cfg.flags.comboTarget) end)
+local comboStatus=info(pHive,Combo.status)
+button(pHive,"Arrange preview with Slot-Swappers",Combo.start)
+button(pHive,"Stop combo arrangement",Combo.stop)
+button(pHive,"Lock selected bee slot",function()
+    local x,y=Hive.selected();Cfg.flags.comboLockedSlots=Cfg.flags.comboLockedSlots or {};Cfg.flags.comboLockedSlots[x..":"..y]=true;Combo.plan=nil
+end)
+button(pHive,"Unlock selected bee slot",function()
+    local x,y=Hive.selected();if Cfg.flags.comboLockedSlots then Cfg.flags.comboLockedSlots[x..":"..y]=nil end;Combo.plan=nil
+end)
+local comboLocks=info(pHive,"Locked slots: none")
+task.spawn(function()
+    while comboStatus.Parent do
+        comboStatus.Text=Combo.status
+        local keys={};for key,value in pairs(Cfg.flags.comboLockedSlots or {}) do if value then keys[#keys+1]=key end end
+        table.sort(keys);comboLocks.Text="Locked slots: "..(#keys>0 and table.concat(keys,", ") or "none")
+        task.wait(.5)
+    end
+end)
 section(pHive,"Bee Selector")
 local lSelBee=info(pHive,"Selected Bee: \u{2014}")
 fi(pHive,"Left \u{2192} Right","1","beeCol")
@@ -2697,41 +2770,26 @@ pSet=addTab("Movement")
 section(pSet,"Local Player Settings")
 Cfg.flags.walkspeed=Cfg.flags.walkspeed or 16
 Cfg.flags.tweenspeed=Cfg.flags.tweenspeed or 7
-local function setWalk(v) local c=plr.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed=v end end
+local WalkSpeed=req("walkspeed")
 -- sliders only STORE the values; they take effect only while Speed Hack is on
 slider(pSet,"Walkspeed",16,70,Cfg.flags.walkspeed,function(v) Cfg.flags.walkspeed=v end)
 slider(pSet,"Tween Speed",1,10,Cfg.flags.tweenspeed,function(v) Cfg.flags.tweenspeed=v end)
 toggle(pSet,"Speed Hack",false,function(on) Cfg.flags.speedhack=on end)
--- enforcer: apply slider values only when Speed Hack is on, else normal (walk 16, tween 16)
+-- Temporary pickup / combat limits share this speed owner, including native haste updates.
 task.spawn(function()
-    -- Speed Hack off: leave the game's own walkspeed alone (gear/haste buffs), reset once
-    local was=false
-    local hookedHum
     while (not getgenv or getgenv().AstraSID == SID) do
+        local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+        WalkSpeed.sync(h)
         if Cfg.flags.speedhack then
-            setWalk(Cfg.flags.walkspeed or 16)
-            -- the game lowers WalkSpeed constantly in some places (Robo Bear upgrades, debuffs):
-            -- put it back the moment it changes, not once a second
-            local h=plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-            if h and h~=hookedHum then
-                hookedHum=h
-                h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-                    if Cfg.flags.speedhack and (not getgenv or getgenv().AstraSID==SID) then
-                        local want=Cfg.flags.walkspeed or 16
-                        if h.WalkSpeed~=want then h.WalkSpeed=want end
-                    end
-                end)
-            end
             Move.speed = (Cfg.flags.tweenspeed or 7) * 10
-            was=true
         else
-            if was then setWalk(16); was=false end
             Move.speed = 70
         end
         Cfg.moveSpeed = Move.speed
         Move.tweenAtPlayerSpeed = Cfg.flags.tweenAtPlayerSpeed == true
         task.wait(1)
     end
+    WalkSpeed.stop()
 end)
 section(pSet,"Travel")
 dropdown(pSet,"Movement Method",{"Tween","Walk"},Move.method,function(v) Cfg.flags.moveMethod=v; Move.method=v end)

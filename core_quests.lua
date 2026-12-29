@@ -184,6 +184,7 @@ end)
 -- the quest list only exists while the Quests menu is open: if it's closed, open it for a moment
 -- (fire the "Quests Tab" button like a click), read it, close it again; cached for 20 s
 local questCache, questCacheAt = nil, -1e9
+function Core.refreshQuestPlan() questCache=nil;questCacheAt=-1e9 end
 local AntPlan = req("challengeplan")
 local function questFrame()
     local sg = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
@@ -230,10 +231,12 @@ local function questTasksData()
     local ok, st = pcall(A.getStats)
     if not ok or type(st) ~= "table" or type(st.Quests) ~= "table" then return nil end
     local out, prioOut, cost = {}, {}, {}
+    local sources,prioSources={},{}
     local f_prio = Cfg.flags.questNPC
     -- quest turned in = it left the Active list (webhook "Send on quest complete")
     local nowActive = {}
     for _, act in ipairs(st.Quests.Active or {}) do nowActive[act.Name] = true end
+    if Cfg.flags.pinnedQuestId and not nowActive[Cfg.flags.pinnedQuestId] then Cfg.flags.pinnedQuestId=nil end
     if Core._prevActive then
         for name in pairs(Core._prevActive) do
             if not nowActive[name] then hookEvent("Send on quest complete", "Quest completed: " .. tostring(name)) end
@@ -247,7 +250,8 @@ local function questTasksData()
             local title = tostring(def.NPC or "") .. " " .. tostring(def.Pool or "") .. " " .. tostring(name)
             -- the Bee Bear 2026 chain goes first: short tasks that unlock the next Beesmas quests (asked 26.12: it
             -- farmed 4B white pollen for a big quest while "25 tokens in the Clover Field" waited)
-            local prio = (f_prio and title:find(f_prio, 1, true))
+            local pinned=Cfg.flags.pinnedQuestId==name
+            local prio = pinned or (f_prio and title:find(f_prio, 1, true))
                 or (Cfg.flags.beesmasquests ~= false and title:find("Bee Bear 2026", 1, true))
             if questWantedName(title) then
                 local tasks = QuestPlan.tasks(def, st)
@@ -262,6 +266,9 @@ local function questTasksData()
                         if desc then
                             local into = prio and prioOut or out
                             into[#into + 1] = desc
+                            local labels=prio and prioSources or sources
+                            labels[#labels+1]={id=name,title=type(def.DisplayName)=="string" and def.DisplayName or name,
+                                npc=def.NPC,task=desc,index=i,have=p and tonumber(p[2]),need=p and tonumber(p[3]),pinned=pinned,canPin=true}
                             local c = QuestPlan.cost(desc, t, p)
                             if c and (not cost[desc] or c < cost[desc]) then cost[desc] = c end
                         end
@@ -272,8 +279,9 @@ local function questTasksData()
     end
     -- Auto Quest Priority: the chosen NPC's tasks come first (the farm picks the first task it can do)
     prioOut.preferred = #prioOut
-    for i, d in ipairs(out) do prioOut[#prioOut + 1] = d end
+    for i, d in ipairs(out) do prioOut[#prioOut + 1] = d;prioSources[#prioSources+1]=sources[i] end
     prioOut.cost = cost
+    prioOut.sources=prioSources
     return prioOut
 end
 local UNFARMABLE = { "hive combo", "anomal", "bamboo shoot", "sunflower beam", "bramble", "rosebud", " lob",
@@ -293,7 +301,7 @@ local function questTasks()
     return out
 end
 function questTasksRaw(frame)
-    local out = {}
+    local out = {sources={}}
     local questWanted = questWantedName
     for _, tb in ipairs(frame:GetDescendants()) do
         if tb.Name == "TitleBar" and questWanted(tostring(tb.Text)) then
@@ -306,7 +314,7 @@ function questTasksRaw(frame)
                         if x.Name == "BarColorChange" then done = true end
                         if x.Name == "Description" and x:IsA("TextLabel") then desc = x.Text end
                     end
-                    if desc and not done then out[#out + 1] = desc end
+                    if desc and not done then out[#out + 1] = desc;out.sources[#out.sources+1]={id=tb.Text,title=tb.Text,task=desc,canPin=false} end
                 end
             end
         end
@@ -372,6 +380,7 @@ loop(function()
         local robo = Robo.roundTasks and Robo.roundTasks()
         Core.roboRound = (robo and #robo > 0) or false
         if robo and #robo > 0 then
+            Core.activeQuest=nil
             Core.questStatus = "Robo: " .. robo[1]
             for _, desc in ipairs(robo) do
                 local d = desc:lower()
@@ -412,13 +421,13 @@ loop(function()
                     local fld,_,colour = fieldForTask(desc)
                     if fld then
                         goals[#goals+1]={field=fld,desc=desc,colour=colour,goo=goo,preferred=i<=(tasks.preferred or 0),
-                            cost=tasks.cost and tasks.cost[desc]}
+                            cost=tasks.cost and tasks.cost[desc],source=tasks.sources and tasks.sources[i]}
                     end
                 end
             end
             local me,zones = S.position(),workspace:FindFirstChild("FlowerZones")
-            local taskText
-            qField,gooField,taskText=QuestPlan.choose(goals,Core.questField,f.itemGoalOn and Core.goalField,function(field)
+            local taskText,source
+            qField,gooField,taskText,source=QuestPlan.choose(goals,Core.questField,f.itemGoalOn and Core.goalField,function(field)
                 local z=zones and zones:FindFirstChild(field)
                 if not z or not z:IsA("BasePart") or not Core.fieldOpen(field) or Core.fieldMotion.threat(field) then return end
                 local colours={}
@@ -427,6 +436,8 @@ loop(function()
                 end
                 return me and (z.Position-me).Magnitude or math.huge,colours
             end)
+            Core.activeQuest=source and table.clone(source) or nil
+            if Core.activeQuest then Core.activeQuest.field=qField end
             if taskText then Core.questStatus=taskText end
             -- Buying Treats can take tens of seconds. The field is already
             -- known and the farm should not wait for any of the actions below.
@@ -517,6 +528,7 @@ loop(function()
             end
         else
             Core.questStatus = "None"
+            Core.activeQuest=nil
             QuestPlan.publishField(Core,nil,nil,false)
         end
         ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false

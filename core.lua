@@ -43,6 +43,7 @@ local function loop(body)
 end
 local Hive = req("hive")
 local Tok = req("tokens")
+local Pickup,Speed = req("pickup"),req("walkspeed")
 local Priorities = req("priorities")
 local Ev = req("events")
 local Robo = req("robobear")
@@ -129,19 +130,12 @@ local function moveTo(pt)
     if hum then hum:MoveTo(pt) end
 end
 
--- beecon farm(): walk to a collectible until collected (within ~4 studs or it's gone)
+-- Keep the detour until the game acknowledges pickup, rather than leaving four studs early.
 local function farm(o, loose, timeout)
     local gen = Move._gen
-    moveTo(o.Position)
-    local t0 = os.clock()
-    while live() and not Core.paused and not Core.converting and not Combat.busy and not Move.travelGen and Move._gen==gen do
-        if not (o and o.Parent and (loose or isToken(o))) then break end
-        local p = S.position(); if not p then break end
-        pcall(A.collect)
-        if (o.Position - p).Magnitude <= 4 then break end
-        if os.clock() - t0 > (timeout or 6) then break end
-        task.wait(0.06)
-    end
+    return Pickup.walk(o,{char=S.char,dig=A.collect,timeout=timeout or 6,active=function()
+        return live() and not Core.paused and not Core.converting and not Combat.busy and not Move.travelGen and Move._gen==gen
+    end})
 end
 
 -- automatic token logic: the Natro pattern picks up ordinary tokens by walking over them,
@@ -227,7 +221,11 @@ local function collectNearby(all, kind)
                 end
                 return true
             end
-            local result,seconds=Tok.holdDuplicate(t.o,folder,S,active,A.collect)
+            local _,_,hum=S.char()
+            local release=Speed.limit(hum,16)
+            local ok,result,seconds=pcall(Tok.holdDuplicate,t.o,folder,S,active,A.collect)
+            release()
+            if not ok then error(result,0) end
             Core.lastDuplicate={result=result,seconds=seconds,at=os.clock()}
             cooldown[t.o]=os.clock()+3
             return
@@ -1218,6 +1216,7 @@ function Core.unload()
     pcall(Core.stop)
     pcall(Combat.stop)
     pcall(Move.halt,true)
+    pcall(Speed.stop)
     if Core.guardScope then pcall(Core.guardScope.close) end
     if getgenv and getgenv().AstraSID==SID then
         local env=getgenv();local ended={};env.AstraSID,env.PollenixSID=ended,ended

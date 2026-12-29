@@ -47,7 +47,7 @@ setfenv(build,setmetatable({
 local ours=true
 local cfg={flags={}}
 local approached=false
-local modules={farmboss=FarmBoss,fieldbounds=Bounds,battle_tokens=Battle,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
+local modules={walkspeed={limit=function() return function() end end},pickup={},farmboss=FarmBoss,fieldbounds=Bounds,battle_tokens=Battle,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
         assert(active(),"boss approach must accept farm priority with the Crab switch off")
         core.farmOn=false;assert(not active(),"farm off cancels the forced approach");core.farmOn=true
         approached=true;return false

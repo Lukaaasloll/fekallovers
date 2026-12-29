@@ -12,28 +12,35 @@ function W.inField(f,p)
     return Field.onField(f,p)
 end
 function W.new(clock)
-    local settled,candidate,since,previous,at
+    local settled,candidate,since,previous,at,stableAt
     local goal,anchor,field,lastPosition,lastProgress,chosenAt,lastHealthy
     local side=1
     local P={}
     function P.observe(boss,fields,velocity)
         local now=clock()
         local speed=velocity and math.sqrt(velocity.X^2+velocity.Z^2) or 0
-        if previous and now>at then speed=math.max(speed,gap(previous,boss)/(now-at)) end
+        local vertical=velocity and math.abs(velocity.Y) or 0
+        if previous and now>at then
+            speed=math.max(speed,gap(previous,boss)/(now-at))
+            vertical=math.max(vertical,math.abs(previous.Y-boss.Y)/(now-at))
+        end
         previous,at=boss,now
         local selected,best
         for _,f in ipairs(fields) do
             local height=boss.Y-f.Position.Y
-            if f.Name~="Ant Field" and height>=-6 and height<=55 and contains(f,boss,-4) then
+            if f.Name~="Ant Field" and height>=-6 and height<=35 and contains(f,boss,2) then
                 if not best or math.abs(height)<best then selected,best=f,math.abs(height) end
             end
         end
-        if selected~=settled then
-            settled=nil
-            if selected~=candidate or speed>30 then candidate,since=selected,now end
-            if selected and since and now-since>=.75 and speed<=30 then settled=selected end
+        -- Revoke a settled field as soon as Windy starts moving, even while her
+        -- XZ projection is still over that same field. Vertical takeoff counts too.
+        if not selected or speed>12 or vertical>8 then
+            settled,candidate,since,stableAt=nil,nil,nil,nil
+        else
+            if selected~=candidate then candidate,since,stableAt=selected,now,boss end
+            if gap(stableAt,boss)>6 or math.abs(stableAt.Y-boss.Y)>3 then since,stableAt=now,boss end
+            if now-since>=1.25 then settled=selected else settled=nil end
         end
-        if not selected then candidate,since=nil,nil end
         return settled
     end
     function P.point(f,boss,me,healthy,safe,walkable)
@@ -78,16 +85,20 @@ function W.fight(ctx)
         local field=planner.observe(ctx.target.root.Position,ctx.fields(),ctx.target.root.AssemblyLinearVelocity)
         if not field then
             ctx.status("Waiting for Windy to settle in a field",heldField and heldField.Name)
-            if heldField and not W.inField(heldField,root.Position) then
+            if heldField and root.Position.Y>heldField.Position.Y+13 then
+                -- A tornado / jump can lift us above the field. Let gravity land
+                -- the character; starting a tween here caused unexplained flights.
+                hum:Move(Vector3.zero,false)
+            elseif heldField and not W.inField(heldField,root.Position) then
                 local nearby=Field.onField(heldField,root.Position,-20)
                 local recovery=Field.recover(heldField,root.Position,ctx.safe,nearby and ctx.walkable or function(_,to) return ctx.walkable(to,to) end)
                 if recovery and nearby then hum:MoveTo(recovery)
-                elseif recovery and clock()>=nextTrip then
-                    ctx.fly(recovery,function() return ctx.active() and ctx.alive() end)
-                    ctx.release();nextTrip=clock()+2
                 else hum:Move(Vector3.zero,false) end
             else hum:Move(Vector3.zero,false) end
             landed=false
+        elseif root.Position.Y>field.Position.Y+13 and (heldField==field or contains(field,root.Position,-20)) then
+            ctx.status("Landing back in "..field.Name,field.Name)
+            hum:Move(Vector3.zero,false)
         elseif not W.inField(field,root.Position) and Field.onField(field,root.Position,-20) then
             ctx.status("Returning inside "..field.Name,field.Name)
             local recovery=Field.recover(field,root.Position,ctx.safe,ctx.walkable)
@@ -117,12 +128,14 @@ function W.fight(ctx)
             if ctx.tokens then goal,name=ctx.tokens(field,root.Position,ctx.target.root.Position,healthy) end
             ctx.status(goal and ("Collecting "..name.." during Windy fight") or ("Walking around Windy in "..field.Name),field.Name)
             goal=goal or planner.point(field,ctx.target.root.Position,root.Position,healthy,ctx.safe,ctx.walkable)
-            if goal then hum:MoveTo(goal) else hum:Move(Vector3.zero,false) end
+            if ctx.walk then ctx.walk(goal,name~=nil)
+            elseif goal and (not name or gap(root.Position,goal)>.9) then hum:MoveTo(goal)
+            else hum:Move(Vector3.zero,false) end
             pcall(ctx.collect)
             if ctx.tooStrong() then break end
             ctx.stinger()
         end
-        task.wait(.15)
+        task.wait(.05)
     end
     if actor and ctx.current() then
         local _,root,hum=ctx.char()

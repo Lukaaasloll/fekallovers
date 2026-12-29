@@ -24,10 +24,15 @@ local zero=v(0,0,0)
 local p=W.new(function() return now end)
 assert(not p.observe(v(0,10,0),fields,zero))
 now=.7;assert(not p.observe(v(0,10,0),fields,zero))
-now=.8;assert(p.observe(v(0,10,0),fields,zero)==first)
-now=1;assert(not p.observe(v(125,110,0),fields,zero),"leave the field instead of chasing airborne positions")
-now=2;assert(not p.observe(v(250,50,0),fields,v(80,0,0)))
-now=2.8;assert(p.observe(v(250,50,0),fields,zero)==second)
+now=1.3;assert(p.observe(v(0,10,0),fields,zero)==first)
+now=1.4;assert(not p.observe(v(0,14,0),fields,zero),"vertical takeoff revokes a settled field while still above it")
+now=2.8;assert(not p.observe(v(0,14,0),fields,zero))
+now=4.1;assert(p.observe(v(0,14,0),fields,zero)==first)
+now=4.2;assert(not p.observe(v(4,14,0),fields,zero),"horizontal motion revokes the same field")
+now=5;assert(not p.observe(v(125,110,0),fields,zero),"leave the field instead of chasing airborne positions")
+now=6;assert(not p.observe(v(250,50,0),fields,v(80,0,0)))
+now=7;assert(not p.observe(v(250,50,0),fields,zero))
+now=8.3;assert(p.observe(v(250,50,0),fields,zero)==second)
 assert(W.inField(first,v(20,3,0)) and not W.inField(first,v(20,40,0)))
 assert(not W.inField(first,v(200,3,0)))
 local function safe() return true end
@@ -92,6 +97,9 @@ local function fight(scenario)
             root.Position=scenario=="fallTransit" and v(90,-20,0) or v(78,3,0);knocked=true
             if scenario~="knockback" then target.root.Position=v(125,110,0) end
         end
+        if scenario=="airborne" and now>2 and not knocked then root.Position=v(23,40,0);knocked=true end
+        if scenario=="airborne" and now>3.5 then root.Position=v(root.Position.X,3,root.Position.Z) end
+        if scenario=="airborne" and now>2 and now<3.5 then assert(flights==0,"an upward knockback must not start a flight") end
         if destination and root==actor then
             local d=distance(root.Position,destination)
             if d>.01 then root.Position=root.Position+(destination-root.Position)*(math.min(1,16*dt/d)) end
@@ -132,8 +140,8 @@ local function fight(scenario)
     elseif scenario=="cancel" then assert(flights==1 and moves==0)
     elseif scenario=="respawn" then assert(now<1.2)
     else
-        assert(flights==(scenario=="fallTransit" and 1 or 0) and moves>5 and stingers>5,"on-field combat stays grounded; a fall returns to the last field")
-        if knocked then assert(Bounds.onField(first,root.Position),"walk back inside after a knockback, including while Windy is travelling") end
+        assert(flights==0 and moves>5 and stingers>5,"on-field combat stays grounded and waits during airborne field changes")
+        if knocked and scenario~="fallTransit" then assert(Bounds.onField(first,root.Position),"walk back inside after a knockback, including while Windy is travelling") end
         if scenario=="tokens" then assert(tokenPicked and tokenStatus,"walk over a battle token, then resume circling") end
     end
     assert(releases>=1 and stopped>0)
@@ -147,4 +155,5 @@ fight("knockback")
 fight("knockbackTransit")
 fight("fallTransit")
 fight("tokens")
+fight("airborne")
 print("Windy passed: settled fields, grounded circles, spacing, hazards, boundaries, low HP, transfers, no airborne chase, cancellation and respawn")

@@ -14,6 +14,7 @@ local BossStatus = req("boss_status").new(os.clock)
 local Windy = req("windy")
 local FieldBounds = req("fieldbounds")
 local BattleTokens = req("battle_tokens")
+local WalkSpeed,Pickup = req("walkspeed"),req("pickup")
 local function farmOwns(name)
     local priority = C.farmPriority
     local core = getgenv and getgenv().Astra
@@ -395,12 +396,10 @@ local function grabLoot(pos, radius, maxTime, box, dropsOnly, walkOnly)
                 if not walkOnly and (far or not hum) then
                     pcall(flyTo, part.Position)
                 else
-                    hum:MoveTo(part.Position)
-                    local tw = os.clock()
-                    while best.Parent and Tok.available(part) and os.clock() - tw < 2 do
-                        if (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(r2.Position.X, 0, r2.Position.Z)).Magnitude < 3 then break end
-                        task.wait(0.03)
-                    end
+                    Pickup.walk(part,{char=S.char,timeout=2,active=function()
+                        local _,r=S.char()
+                        return on() and S.alive() and r==r2
+                    end})
                 end
                 -- on to the next one straight away (picked up on touch; a missed one comes up again)
             end
@@ -556,6 +555,15 @@ local function windyFight(mon)
     local dps={}
     local walkable=fieldWalker()
     local battle=BattleTokens.new(os.clock,plr)
+    local paceRelease
+    local function pace(goal,token)
+        if paceRelease then paceRelease();paceRelease=nil end
+        local _,root,hum=S.char()
+        if not root or not hum then return end
+        local distance=goal and flat(root.Position,goal) or math.huge
+        paceRelease=WalkSpeed.limit(hum,token and distance<=12 and 16 or 28)
+        if goal and (not token or distance>.9) then hum:MoveTo(goal) else hum:Move(Vector3.zero,false) end
+    end
     local function fields()
         local folder=workspace:FindFirstChild("FlowerZones")
         local out={}
@@ -570,7 +578,8 @@ local function windyFight(mon)
         return on() and S.alive() and wanted(mon) and not C.antPlaying
             and not (core and (core.stopped or core.paused or core.roboRound))
     end
-    Windy.fight({target=mon,active=active,current=current,alive=function() return alive(mon) end,char=S.char,fields=fields,safe=safe,
+    pace(nil,false)
+    local ok,err=pcall(Windy.fight,{target=mon,active=active,current=current,alive=function() return alive(mon) end,char=S.char,fields=fields,safe=safe,
         release=function() local _,root,hum=S.char();if root and current() and not Move.stopped then releaseFlight(root,hum) end end,
         fly=function(goal,keepGoing)
             local from=S.position()
@@ -581,6 +590,7 @@ local function windyFight(mon)
             return Move.flyDirect(goal,path and #path>1 and path[1] or nil,keepGoing)
         end,
         walkable=walkable,
+        walk=pace,
         tokens=function(field,me,boss,healthy)
             local folder=workspace:FindFirstChild("Collectibles")
             return battle.pick(field,me,boss,healthy,safe,walkable,folder and folder:GetChildren() or {})
@@ -590,6 +600,8 @@ local function windyFight(mon)
             if Cfg.flags.windystinger and os.clock()-lastStinger>20 then pcall(A.useActive,"Stinger");lastStinger=os.clock() end
         end,
         status=function(phase,field) C.windyPhase,C.windyField=phase,field end})
+    if paceRelease then paceRelease() end
+    if not ok then error(err,0) end
     if on() and S.alive() and mon.root and not alive(mon) then afterKill(mon,groundUnder(mon.root.Position)) end
 end
 
@@ -1666,7 +1678,12 @@ function C.run()
             if has(target.name,"Stump Snail") then snailFirst(target)
             elseif dodges(target) then kite(target)
             elseif has(target.name, "Tunnel Bear") then tunnelFight(target)
-            elseif has(target.name, "Vicious") then viciousFight(target)
+            elseif has(target.name, "Vicious") then
+                local _,_,h=S.char()
+                local release=WalkSpeed.limit(h,16)
+                local ok,err=pcall(viciousFight,target)
+                release()
+                if not ok then error(err,0) end
             elseif has(target.name, "Windy") then windyFight(target)
             else attack(target) end
             Report.record("bosses", base, "seconds", os.clock()-began)

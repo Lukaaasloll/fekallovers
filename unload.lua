@@ -58,6 +58,8 @@ local function stopModules(mods)
     call(mods.robobear, "stop")
     call(mods.memory, "stopHints")
     call(mods.actions, "releaseDig")
+    call(mods.hivecombo, "stop")
+    call(mods.walkspeed, "stop")
     if mods.ui and mods.ui.gui then attempt("menu", function() mods.ui.gui:Destroy() end) end
 end
 for _, core in ipairs(cores) do stopCore(core) end

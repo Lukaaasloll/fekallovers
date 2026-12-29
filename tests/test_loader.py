@@ -24,7 +24,7 @@ class LoaderStartupTests(unittest.TestCase):
         prefix += "\nlocal startupSource=" + literal((ROOT / "startup.lua").read_text(encoding="utf-8"))
         fixture = (ROOT / "tests/loader_mocks.luau").read_text(encoding="utf-8")
         for scenario in ("success", "skip", "failure", "no_intro", "superseded_during_load",
-                         "superseded_before_reveal", "reveal_failure"):
+                         "superseded_before_reveal", "reveal_failure", "no_bridge_marker", "bridge_disabled"):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "loader_check.luau"
                 path.write_text(prefix + "\nlocal scenario=" + literal(scenario) + "\n" + fixture,

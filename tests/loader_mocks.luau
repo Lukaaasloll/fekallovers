@@ -78,7 +78,7 @@ end
 environment=setmetatable({
     game=game,task=scheduler,getgenv=function() return environment end,gethui=function() return root end,
     _test=state,_scenario=scenario,
-    isfile=function(path) return path=="Pollenix_bridge/enabled.txt" end,
+    isfile=function(path) return scenario~="no_bridge_marker" and path=="Pollenix_bridge/enabled.txt" end,
     writefile=function(path,value) state.files[path]=value end,
     readfile=function(path) return state.files[path] end,
     warn=function() end,
@@ -90,12 +90,17 @@ environment=setmetatable({
 },{__index=getfenv()})
 environment.AstraStartup={cancel=function() state.oldCancelled=true end}
 environment.Astra={stop=function() assert(state.oldCancelled) end}
+environment.AstraBridgeEnabled=scenario~="bridge_disabled"
+local oldBridge={running=true}
+environment.AstraBridge_Test=oldBridge
+local expectedBridge=scenario=="bridge_disabled" and 0 or 1
 local run=assert(loadstring(loaderSource,"loader"))
 setfenv(run,environment)
 run()
+assert(not oldBridge.running,"pause the old account bridge before constructing the new runtime")
 local gate=assert(environment.AstraStartup)
 if scenario=="no_intro" then
-    assert(gate.ready and state.reveals==1 and state.effects.hive and state.bridge==1)
+    assert(gate.ready and state.reveals==1 and state.effects.hive and state.bridge==expectedBridge)
 else
     assert(state.visual>0,"the loading animation must remain active")
     assert(next(state.effects)==nil and state.reveals==0 and state.bridge==0)
@@ -118,10 +123,10 @@ else
         if scenario=="superseded_before_reveal" or scenario=="reveal_failure" then
             assert(gate.phase=="cancelled" and next(state.effects)==nil and state.reveals==0)
         else
-            assert(gate.ready and state.reveals==1 and state.bridge==1)
+            assert(gate.ready and state.reveals==1 and state.bridge==expectedBridge)
             assert(state.effects.hive and state.effects.combat and state.effects.movement and state.effects.core)
             assert(environment.AstraLoading==nil and state.ui.gui.Enabled)
-            state.intro.complete(); assert(state.reveals==1 and state.bridge==1)
+            state.intro.complete(); assert(state.reveals==1 and state.bridge==expectedBridge)
         end
     end
 end

@@ -147,10 +147,27 @@ A.CONSUMABLE_PLANTERS = { ["Paper Planter"] = true, ["Ticket Planter"] = true, [
 
 -- hive bees (captured): feed a treat/jelly/bitterberry to a hive cell; read bond needed
 function A.feedBee(x, y, item, count)
+    if A.hiveSwapBusy then return false end
     if not A.allowedMaterial(item or "Treat") then return false end
     fire("ConstructHiveCellFromEgg", x, y, ((item or "Treat"):gsub("%s", "")), count or 1, false)
 end
 A.bondToLevel = function(x, y) return inv("GetBondToLevel", x, y) end
+function A.swapHiveSlots(x,y,u,v)
+    local stCache=require(RS.ClientStatCache)
+    local st=stCache:Get()
+    local swapper=require(RS.SlotSwapper)
+    if not swapper.Enabled or require(RS.StatTools).CheckIfRoboBearChallengeIsActive(st) then return false,"Swapping is unavailable during this challenge" end
+    local valid,why=swapper.Check(st.Honeycomb,st.UnlockedCells,x,y,u,v)
+    if not valid then return false,why end
+    if not require(RS.HiveReach).ClientCheck("use Slot-Swapper") then return false,"Not at your hive" end
+    local ok,count,hive,uses=require(RS.Events).ClientCall(swapper.EventName,x,y,u,v)
+    if ok==true then
+        if type(count)=="number" then stCache:Set({"Eggs",swapper.ItemName},count) end
+        if type(hive)=="table" then stCache:Set("Honeycomb",hive) end
+        if type(uses)=="table" then stCache:Set({"Totals","EggUses"},uses) end
+    end
+    return ok==true,count
+end
 A.HIVE_COLS, A.HIVE_ROWS = 5, 10   -- standard hive grid (50 cells)
 A.TREATS = { "Treat", "Blueberry", "Strawberry", "Pineapple", "Sunflower Seed", "Royal Jelly", "Gumdrops", "Bitterberry" }
 

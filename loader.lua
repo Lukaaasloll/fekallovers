@@ -17,6 +17,9 @@ local BASE = (getgenv and (getgenv().AstraBase or (getgenv().AstraHub and getgen
     or "https://raw.githubusercontent.com/Lukaaasloll/fekallovers/main/"
 -- re-inject safety: stop the previous copy (its loops check AstraSID) and remove its GUI
 pcall(function()
+    local me=game:GetService("Players").LocalPlayer
+    local bridge=me and env["AstraBridge_"..me.Name]
+    if bridge then bridge.running=false end
     local previous=getgenv().AstraStartup
     if previous and previous.cancel then previous.cancel() end
     local old = getgenv().Astra
@@ -252,12 +255,12 @@ else
     logLoad(why)
 end
 
--- the file bridge (Astra tooling, one per account): when it's switched on for this PC (enabled.txt) but not
--- running in THIS Roblox window, start it - a second account never got one before
+-- Start one bridge per account only after successful loading. A fresh install
+-- does not require an enabled marker or a second loadstring.
 pcall(function()
     local key = "AstraBridge_" .. plr.Name
     local b = getgenv()[key]
-    if isfile and isfile("Pollenix_bridge/enabled.txt") and not (b and b.running) then
+    if env.AstraBridgeEnabled~=false and not (b and b.running) then
         Gate.task.spawn(function() pcall(function() loadstring(game:HttpGet(BASE .. "bridge.lua"), "=bridge")() end) end)
     end
 end)
