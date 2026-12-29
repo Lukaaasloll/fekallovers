@@ -6,7 +6,8 @@ function Q.summary(core,combat,flags,move)
     if not quest or core.roboRound then return nil end
     local result=table.clone(quest)
     result.mode="SELECTED"
-    if core.stopped or core.paused then result.mode="PAUSED"
+    if core.anomalyActive then result.mode="ANOMALY"
+    elseif core.stopped or core.paused then result.mode="PAUSED"
     elseif core.converting then result.mode="CONVERTING"
     elseif combat.busy then result.mode="WAITING FOR COMBAT"
     elseif move and move.travelGen then result.mode="TRAVELLING"

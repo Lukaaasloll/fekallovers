@@ -206,6 +206,7 @@ local questTasksRaw
 -- Description/Zone/Color/MonsterType), :Progress(name, stats) = {{fraction, have, need}, ...}
 local QuestMod
 local QuestPlan = req("questplan")
+local AnomalyPlan=req("anomalyplan")
 Core.awaitQuestField = QuestPlan.awaitField
 local function questWantedName(title)
     local f = Cfg.flags
@@ -374,6 +375,7 @@ loop(function()
         local toolWant      -- "Collect 400,000 Pollen with the Pulsar": the collector that task needs
         local needsAnt = false
         local qField, gooField
+        local anomalyGoals={}
         -- a Robo Bear Challenge round in progress takes priority over normal quests
         local robo = Robo.roundTasks and Robo.roundTasks()
         Core.roboRound = (robo and #robo > 0) or false
@@ -388,6 +390,10 @@ loop(function()
             QuestPlan.publishField(Core,qField,nil,false)
         elseif f.autoquests or f.repeatquests or f.beesmasquests ~= false then
             local tasks = questTasks()
+            for i,desc in ipairs(tasks) do
+                local goal=AnomalyPlan.goal(desc,tasks.sources and tasks.sources[i])
+                if goal then anomalyGoals[#anomalyGoals+1]=goal end
+            end
             -- show a task the macro can actually work on first (pollen, mobs, feed, ...)
             local shown
             for _, desc in ipairs(tasks) do
@@ -436,6 +442,7 @@ loop(function()
             end)
             Core.activeQuest=source and table.clone(source) or nil
             if Core.activeQuest then Core.activeQuest.field=qField end
+            if Core.anomalyActive then Core.activeQuest=Core.anomalyQuest end
             if taskText then Core.questStatus=taskText end
             -- Buying Treats can take tens of seconds. The field is already
             -- known and the farm should not wait for any of the actions below.
@@ -529,6 +536,7 @@ loop(function()
             Core.activeQuest=nil
             QuestPlan.publishField(Core,nil,nil,false)
         end
+        Core.anomalyGoals=anomalyGoals
         ctx.Combat.antNeeded = needsAnt and (f.antchallenge or f["qtask_Kill Ants"]) or false
         -- wear the collector a task asks for while it's open, then put the old one back
         if toolWant and Core.questTool ~= toolWant then

@@ -2263,10 +2263,23 @@ local pQ=addTab("Quests","quest")
 section(pQ,"Status")
 local QuestMark=req("questmark")
 local marker=QuestMark.new(T.accent)
+local nativeTracker
+local function tracker()
+    if not nativeTracker then
+        local menu=game:GetService("ReplicatedStorage").Gui.QuestMenu
+        local data=require(menu.QuestMenuData);data.Sync()
+        nativeTracker=req("questtrack").new(data,function() require(menu).Update(true) end)
+    end
+    return nativeTracker
+end
 local lQuest=info(pQ,"Quest: None")
 local lObjective=info(pQ,"No quest objective selected")
+local lAnomaly=info(pQ,"Anomalies: waiting for quest data")
 toggle(pQ,"Colour the active quest card",Cfg.flags.questHighlight~=false,function(v) Cfg.flags.questHighlight=v end)
+toggle(pQ,"Track active quest with the game's checkbox",Cfg.flags.nativeQuestTracker~=false,function(v) Cfg.flags.nativeQuestTracker=v end)
+toggle(pQ,"Do anomaly quest objectives",Cfg.flags["qtask_Anomalies"]~=false,function(v) Cfg.flags["qtask_Anomalies"]=v end)
 gui.Destroying:Connect(marker.clear)
+gui.Destroying:Connect(function() if nativeTracker then nativeTracker.clear() end end)
 task.spawn(function()
     while gui.Parent and (not getgenv or getgenv().AstraSID==SID) do
         local q=QuestMark.summary(Core,Combat,Cfg.flags,Move)
@@ -2274,12 +2287,15 @@ task.spawn(function()
         lQuest.Text=q and (prefix.."\n"..tostring(q.npc or "Quest")..": "..q.title) or prefix
         local progress=q and q.have and q.need and ("\nProgress: "..short(q.have).." / "..short(q.need)) or ""
         lObjective.Text=q and (q.task.."\nField: "..tostring(q.field or "--")..progress) or "Astra will show the quest selected by its farm planner here."
+        lAnomaly.Text="Anomalies: "..tostring(Core.anomalyStatus or "waiting for quest data")
         local native
         pcall(function() native=plr.PlayerGui.ScreenGui.Menus.Children.Quests end)
         marker.paint(native,Cfg.flags.questHighlight~=false and q or nil)
+        pcall(function() tracker().sync(Cfg.flags.nativeQuestTracker~=false and q and q.id or nil) end)
         task.wait(.5)
     end
     marker.clear()
+    if nativeTracker then nativeTracker.clear() end
 end)
 section(pQ,"Auto Quest")
 ft(pQ,"Auto Quests","autoquests")

@@ -3,7 +3,7 @@ return function(req)
     local RunService = game:GetService("RunService")
     local TweenService = game:GetService("TweenService")
     local M = {}
-    local owner,lastGoal
+    local owner,lastGoal,reservation
     local Retry=req("route_retry").new(os.clock)
     local Mountain=req("mountainroute")
     local Portal = req("hubportal")
@@ -13,7 +13,16 @@ return function(req)
     -- planters, dispensers...) then don't start / abort, so they can't cancel the fight's flight
     local function blocked()
         local b=M.blocker
-        return b and b() and not (owner and owner.thread==coroutine.running() and owner.kind=="combat")
+        local combat=owner and owner.thread==coroutine.running() and owner.kind=="combat"
+        return not combat and ((reservation and reservation.thread~=coroutine.running()) or b and b())
+    end
+    function M.reserve()
+        if M.stopped or owner or reservation or blocked() then return end
+        local lease={thread=coroutine.running()}
+        reservation=lease;M.reservation=lease
+        return function()
+            if reservation==lease then reservation=nil;M.reservation=nil end
+        end,lease
     end
     function M.routeStatus() if lastGoal then return Retry.status(lastGoal) end end
     function M.resetRoutes() Retry.clear() end
@@ -100,6 +109,7 @@ return function(req)
     function M.halt(on)
         M.stopped = on and true or false
         if on then
+            reservation=nil;M.reservation=nil
             owner=nil;M.owner=nil;lastGoal=nil
             M._gen = (M._gen or 0) + 1
             pcall(function() if M._tw then M._tw:Cancel() end end)

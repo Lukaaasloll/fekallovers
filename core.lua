@@ -1217,6 +1217,7 @@ function Core.unload()
     pcall(Combat.stop)
     pcall(Move.halt,true)
     pcall(Speed.stop)
+    if Core.anomalyScope then pcall(Core.anomalyScope.close) end
     if Core.guardScope then pcall(Core.guardScope.close) end
     if getgenv and getgenv().AstraSID==SID then
         local env=getgenv();local ended={};env.AstraSID,env.PollenixSID=ended,ended
@@ -1272,7 +1273,7 @@ local ctx = {
     Robo = Robo, loop = loop, live = live, hookEvent = hookEvent, fieldInfo = fieldInfo, isInField = isInField,
     nearestNamed = nearestNamed, isToken = isToken, moveTo = moveTo, NPCS = NPCS, NECTAR_FIELDS = NECTAR_FIELDS,
 }
-for _, part in ipairs({ "core_guard", "core_workers", "core_planters", "core_memorymatch", "core_quests" }) do
+for _, part in ipairs({ "core_guard", "core_workers", "core_planters", "core_memorymatch", "core_quests", "core_anomalies" }) do
     local ok, err = pcall(function() req(part)(ctx) end)
     if not ok then
         Core.lastError = os.date("%H:%M ") .. part .. ": " .. tostring(err)
