@@ -33,6 +33,13 @@ function Q.new(color)
         elseif object[name]~=state.applied then state.original=object[name] end
         state.applied=value;object[name]=value
     end
+    local function untint(entry,object,name)
+        local properties=entry.properties[object]
+        local state=properties and properties[name]
+        if not state then return end
+        if object[name]==state.applied then object[name]=state.original end
+        properties[name]=nil
+    end
     function M.clear()
         for box,entry in pairs(marked) do restore(entry);marked[box]=nil end
     end
@@ -60,7 +67,11 @@ function Q.new(color)
                                 elseif object.Name=="TaskBar" and object:IsA("Frame") then
                                     tint(entry,object,"BackgroundColor3",Color3.fromRGB(207,184,234))
                                 elseif object.Name=="FillBar" and object:IsA("Frame") then
-                                    tint(entry,object,"BackgroundColor3",Color3.fromRGB(165,135,212))
+                                    -- Completed rows have a native BarColorChange script.
+                                    -- Release colour ownership once; never race its animation.
+                                    if object:FindFirstChild("BarColorChange") or object.Size.X.Scale>=1 then
+                                        untint(entry,object,"BackgroundColor3")
+                                    else tint(entry,object,"BackgroundColor3",Color3.fromRGB(165,135,212)) end
                                 elseif object.Name=="Description" and object:IsA("TextLabel") then
                                     tint(entry,object,"TextColor3",Color3.fromRGB(25,18,37))
                                 end

@@ -20,7 +20,10 @@ end
 local box=object("QuestBox","Frame");box.Position="native position";box.LayoutOrder=7
 local label=object("TitleBar","TextLabel");label.Text="Brown Bear: <b>Pollen Problem</b>";label.FindFirstAncestor=function() return box end
 local title,taskbar,fill,description=object("TitleBarBG","Frame"),object("TaskBar","Frame"),object("FillBar","Frame"),object("Description","TextLabel")
-fill.Size="native progress size";description.Text="native objective"
+fill.Size={X={Scale=.2}};description.Text="native objective"
+local completed=false
+fill.FindFirstChild=function(_,name) return completed and name=="BarColorChange" end
+local nativeSize=fill.Size
 box.GetDescendants=function() return {label,title,taskbar,fill,description} end
 local root={GetDescendants=function() return {label} end}
 local marker=Q.new({})
@@ -28,13 +31,22 @@ marker.paint(root,Q.summary(core,{},{}))
 assert(#created==1 and created[1].ClassName=="UIStroke","no badge, popup or tracker is created")
 assert(box.BackgroundColor3=="110,84,150" and title.BackgroundColor3=="79,57,115" and taskbar.BackgroundColor3=="207,184,234" and fill.BackgroundColor3=="165,135,212","tint the whole native card including its task rows")
 assert(label.TextColor3=="250,244,255" and description.TextColor3=="25,18,37")
-assert(box.Position=="native position" and box.LayoutOrder==7 and fill.Size=="native progress size" and description.Text=="native objective","leave quest order, progress and task text intact")
+assert(box.Position=="native position" and box.LayoutOrder==7 and fill.Size==nativeSize and description.Text=="native objective","leave quest order, progress and task text intact")
 marker.paint(root,Q.summary(core,{},{pinnedQuestId="internal_1"}))
 assert(#created==1,"reuse one outline")
-fill.BackgroundColor3="native completed colour"
+completed=true;fill.BackgroundColor3="native completed colour"
 marker.paint(root,Q.summary(core,{},{}))
+assert(fill.BackgroundColor3=="native completed colour","a completed row keeps its native colour")
+for i=1,5 do
+    fill.BackgroundColor3="native completion animation "..i
+    marker.paint(root,Q.summary(core,{},{}))
+    assert(fill.BackgroundColor3=="native completion animation "..i,"never fight the native completed-row animation")
+end
 marker.paint(root,nil);assert(created[1].destroyed)
 assert(box.BackgroundColor3=="original QuestBox" and title.BackgroundTransparency==.25 and label.TextColor3=="text TitleBar")
-assert(fill.BackgroundColor3=="native completed colour","restore newer native styling after completion")
+assert(fill.BackgroundColor3=="native completion animation 5","leave the current completion animation intact on cleanup")
+completed=false;fill.Size={X={Scale=1}}
+marker.paint(root,Q.summary(core,{},{}))
+assert(fill.BackgroundColor3=="native completion animation 5","full bars stay native before the completion script arrives")
 marker.clear();marker.clear()
 print("Quest marker passed: whole-card colour, task rows, readable text, no extra window, unchanged order, native style restoration and cleanup")
