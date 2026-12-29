@@ -13,6 +13,7 @@ local FarmBoss = req("farmboss")
 local BossStatus = req("boss_status").new(os.clock)
 local Windy = req("windy")
 local FieldBounds = req("fieldbounds")
+local BattleTokens = req("battle_tokens")
 local function farmOwns(name)
     local priority = C.farmPriority
     local core = getgenv and getgenv().Astra
@@ -529,10 +530,32 @@ local function crabTokens(root, hum, box)
     C.crabTokPart, C.crabTokAt = best, os.clock()
     if best then hum:MoveTo(Vector3.new(best.Position.X, root.Position.Y, best.Position.Z)) end
 end
-local function windyFight(mon)
-    local dps={}
+local function fieldWalker()
     local rp=RaycastParams.new()
     rp.FilterType=Enum.RaycastFilterType.Exclude;rp.RespectCanCollide=true
+    return function(from,to)
+        local _,root=S.char();if not root then return false end
+        rp.CollisionGroup=root.CollisionGroup
+        rp.FilterDescendantsInstances={root.Parent,workspace:FindFirstChild("Monsters"),workspace:FindFirstChild("Collectibles")}
+        local delta=Vector3.new(to.X-from.X,0,to.Z-from.Z)
+        local length=delta.Magnitude
+        local side=length>.1 and Vector3.new(-delta.Z/length*1.5,0,delta.X/length*1.5) or Vector3.zero
+        if length>.1 then
+            for _,offset in ipairs({Vector3.zero,side,-side}) do
+                if workspace:Raycast(from+offset,delta,rp) then return false end
+            end
+        end
+        for _,t in ipairs({.5,1}) do
+            local floor=workspace:Raycast(from+delta*t+Vector3.new(0,5,0),Vector3.new(0,-18,0),rp)
+            if not floor or math.abs(floor.Position.Y-to.Y+3)>5 then return false end
+        end
+        return true
+    end
+end
+local function windyFight(mon)
+    local dps={}
+    local walkable=fieldWalker()
+    local battle=BattleTokens.new(os.clock,plr)
     local function fields()
         local folder=workspace:FindFirstChild("FlowerZones")
         local out={}
@@ -557,23 +580,10 @@ local function windyFight(mon)
             local path=mountain and req("mountainroute").route(from,goal,mountain.Position+Vector3.new(0,3,0))
             return Move.flyDirect(goal,path and #path>1 and path[1] or nil,keepGoing)
         end,
-        walkable=function(from,to)
-            local _,root=S.char();if not root then return false end
-            rp.CollisionGroup=root.CollisionGroup
-            rp.FilterDescendantsInstances={root.Parent,workspace:FindFirstChild("Monsters"),workspace:FindFirstChild("Collectibles")}
-            local delta=Vector3.new(to.X-from.X,0,to.Z-from.Z)
-            local length=delta.Magnitude
-            local side=length>.1 and Vector3.new(-delta.Z/length*1.5,0,delta.X/length*1.5) or Vector3.zero
-            if length>.1 then
-                for _,offset in ipairs({Vector3.zero,side,-side}) do
-                    if workspace:Raycast(from+offset,delta,rp) then return false end
-                end
-            end
-            for _,t in ipairs({.5,1}) do
-                local floor=workspace:Raycast(from+delta*t+Vector3.new(0,5,0),Vector3.new(0,-18,0),rp)
-                if not floor or math.abs(floor.Position.Y-to.Y+3)>5 then return false end
-            end
-            return true
+        walkable=walkable,
+        tokens=function(field,me,boss,healthy)
+            local folder=workspace:FindFirstChild("Collectibles")
+            return battle.pick(field,me,boss,healthy,safe,walkable,folder and folder:GetChildren() or {})
         end,
         collect=A.collect,tooStrong=function() return tooStrong(mon,dps) end,
         stinger=function()
@@ -1126,9 +1136,11 @@ local function viciousFight(mon, maxTime)
     local spikes, conn = {}, nil
     local parts = workspace:FindFirstChild("Particles")
     if parts then
-        conn = parts.ChildAdded:Connect(function(c)
+        local function trackSpike(c)
             if c.Name == "Thorn" and c:IsA("BasePart") then spikes[#spikes + 1] = { part = c, t = os.clock() } end
-        end)
+        end
+        conn=parts.ChildAdded:Connect(trackSpike)
+        for _,part in ipairs(parts:GetChildren()) do trackSpike(part) end
     end
     local function clear(p)
         if not safe(p, 4) then return false end
@@ -1139,6 +1151,8 @@ local function viciousFight(mon, maxTime)
         end
         return true
     end
+    local battle=BattleTokens.new(os.clock,plr)
+    local walkable=fieldWalker()
     local ang = math.atan2(root.Position.Z - centre.Z, root.Position.X - centre.X)
     local dir, st, why = 1, {}, "time limit"
     while on() and S.alive() and wanted(mon) do
@@ -1154,18 +1168,26 @@ local function viciousFight(mon, maxTime)
             if not FieldBounds.onField(zone,returned.Position) then why="could not return to field";break end
             continue
         end
-        local goal
-        if not FieldBounds.onField(zone,r.Position) then
-            goal=FieldBounds.recover(zone,r.Position,clear)
-        else for _, step in ipairs({ 0.7, 1.2, -0.7, -1.2, 1.8, -1.8 }) do
-            local a = ang + dir * step
-            local p = Vector3.new(centre.X + math.cos(a) * rad, centre.Y+3, centre.Z + math.sin(a) * rad)
-            if FieldBounds.contains(zone,p) and clear(p) then
-                goal, ang = p, a
-                if step < 0 then dir = -dir end
-                break
+        local goal,tokenName
+        local folder=workspace:FindFirstChild("Collectibles")
+        if FieldBounds.onField(zone,r.Position) then
+            goal,tokenName=battle.pick(zone,r.Position,mon.root.Position,h.Health/math.max(1,h.MaxHealth)>.35,clear,walkable,folder and folder:GetChildren() or {})
+        end
+        if not goal then
+            if not FieldBounds.onField(zone,r.Position) then
+                goal=FieldBounds.recover(zone,r.Position,clear)
+            else
+                for _,step in ipairs({.7,1.2,-.7,-1.2,1.8,-1.8}) do
+                    local a=ang+dir*step
+                    local p=Vector3.new(centre.X+math.cos(a)*rad,centre.Y+3,centre.Z+math.sin(a)*rad)
+                    if FieldBounds.contains(zone,p) and clear(p) then
+                        goal,ang=p,a
+                        if step<0 then dir=-dir end
+                        break
+                    end
+                end
             end
-        end end
+        end
         if not goal then   -- boxed in: straight away from the bee
             local away = Vector3.new(r.Position.X - mon.root.Position.X, 0, r.Position.Z - mon.root.Position.Z)
             local preferred=r.Position + (away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)) * 14
@@ -1176,8 +1198,10 @@ local function viciousFight(mon, maxTime)
         repeat
             task.wait(.1)
         until not on() or not S.alive() or not wanted(mon) or select(2,S.char())~=actor or not alive(mon)
-            or os.clock()-w0>=1.2 or not goal or flat(r.Position,goal)<=4 or not FieldBounds.onField(zone,r.Position)
+            or os.clock()-w0>=(tokenName and .15 or 1.2) or not goal or flat(r.Position,goal)<=(tokenName and 1 or 4)
+            or not FieldBounds.onField(zone,r.Position) or (goal and not clear(goal))
         if not on() or not S.alive() or select(2,S.char())~=actor then break end
+        pcall(A.collect)
         if tooStrong(mon, st) then why = "too strong"; break end
         if h.Health < h.MaxHealth * 0.25 then
             C.skipUntil["Vicious Bee"] = os.clock() + 900

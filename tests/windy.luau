@@ -1,5 +1,6 @@
 local build=require("../windy")
 local boundsBuild=require("../fieldbounds")
+local battleBuild=require("../battle_tokens")
 local mt={}
 local function v(x,y,z) return setmetatable({X=x,Y=y,Z=z},mt) end
 function mt.__add(a,b) return v(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
@@ -12,7 +13,10 @@ setfenv(build,setmetatable({Vector3={new=v,zero=v(0,0,0)},
     os={clock=function() return now end}},{__index=getfenv()}))
 setfenv(boundsBuild,setmetatable({Vector3={new=v}},{__index=getfenv()}))
 local Bounds=boundsBuild()
-local W=build(function(name) assert(name=="fieldbounds");return Bounds end)
+setfenv(battleBuild,setmetatable({Vector3={new=v}},{__index=getfenv()}))
+local Tok=require("../tokens")()
+local Battle=battleBuild(function(name) return name=="fieldbounds" and Bounds or name=="tokens" and Tok or error(name) end)
+local W=build(function(name) return name=="fieldbounds" and Bounds or name=="battle_tokens" and Battle or error(name) end)
 local first={Name="First",Position=v(0,0,0),Size=v(150,1,120)}
 local second={Name="Second",Position=v(250,40,0),Size=v(120,1,100)}
 local fields={first,second}
@@ -52,12 +56,17 @@ assert(not p.point(first,boss,v(23,3,0),true,function() return false end,safe),"
 now+=3
 local edge=p.point(first,v(65,10,0),v(45,3,0),true,safe,safe)
 assert(edge and math.abs(edge.X)<=70 and math.abs(edge.Z)<=55,"stay inside field edges")
+local corridor=W.new(function() return now end).point(first,boss,v(23,3,0),true,
+    function(q) return q.X< -20 and math.abs(q.Z)<1 end,safe)
+assert(not corridor,"the emergency fallback must not cut through Windy to reach a clear endpoint")
 
 local function fight(scenario)
     now=0
     local flights,moves,collects,releases,stingers=0,0,0,0,0
     local waiting,walking,stopped=false,false,0
     local knocked=false
+    local tokenPicked,tokenStatus=false,false
+    local tokenGoal=v(23,3,9)
     local cancelled=false
     local root={Position=(scenario=="transfer" or scenario=="cancel") and v(250,43,0) or v(23,3,0)}
     local actor=root
@@ -106,9 +115,18 @@ local function fight(scenario)
             root.Position=q;return true
         end,
         status=function(text)
-            if text then waiting=waiting or text:find("Waiting",1,true)~=nil;walking=walking or text:find("Walking",1,true)~=nil end
+            if text then
+                waiting=waiting or text:find("Waiting",1,true)~=nil;walking=walking or text:find("Walking",1,true)~=nil
+                tokenStatus=tokenStatus or text:find("Collecting Rage",1,true)~=nil
+            end
         end,
-        collect=function() collects+=1 end,tooStrong=function() return false end,stinger=function() stingers+=1 end})
+        tokens=function(_,_,_,healthy)
+            if scenario=="tokens" and healthy and not tokenPicked then return tokenGoal,"Rage" end
+        end,
+        collect=function()
+            collects+=1
+            if scenario=="tokens" and distance(root.Position,tokenGoal)<1 then tokenPicked=true end
+        end,tooStrong=function() return false end,stinger=function() stingers+=1 end})
     tick=nil
     if scenario=="transfer" then assert(flights==2 and waiting and walking and moves>5 and collects>5)
     elseif scenario=="cancel" then assert(flights==1 and moves==0)
@@ -116,6 +134,7 @@ local function fight(scenario)
     else
         assert(flights==(scenario=="fallTransit" and 1 or 0) and moves>5 and stingers>5,"on-field combat stays grounded; a fall returns to the last field")
         if knocked then assert(Bounds.onField(first,root.Position),"walk back inside after a knockback, including while Windy is travelling") end
+        if scenario=="tokens" then assert(tokenPicked and tokenStatus,"walk over a battle token, then resume circling") end
     end
     assert(releases>=1 and stopped>0)
 end
@@ -127,4 +146,5 @@ fight("respawn")
 fight("knockback")
 fight("knockbackTransit")
 fight("fallTransit")
+fight("tokens")
 print("Windy passed: settled fields, grounded circles, spacing, hazards, boundaries, low HP, transfers, no airborne chase, cancellation and respawn")

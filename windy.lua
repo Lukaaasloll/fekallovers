@@ -2,6 +2,7 @@
 return function(req)
 local W={}
 local Field=req("fieldbounds")
+local Battle=req("battle_tokens")
 local function gap(a,b) return math.sqrt((a.X-b.X)^2+(a.Z-b.Z)^2) end
 local function contains(f,p,margin)
     return math.abs(p.X-f.Position.X)<=f.Size.X/2-margin
@@ -43,7 +44,7 @@ function W.new(clock)
         if not lastPosition or gap(me,lastPosition)>=.6 then lastPosition,lastProgress=me,now end
         local stalled=now-lastProgress>1.4
         if goal and lastHealthy==healthy and not stalled and gap(me,goal)>3 and gap(boss,anchor)<8 and now-chosenAt<2.5
-            and Field.contains(f,goal) and safe(goal) and walkable(me,goal) then return goal end
+            and Battle.pathSafe(f,me,goal,boss,safe,walkable) then return goal end
         if stalled then side=-side;lastProgress=now end
         local distance=gap(me,boss)
         local angle=math.atan2(me.Z-boss.Z,me.X-boss.X)
@@ -55,14 +56,9 @@ function W.new(clock)
             local a=angle+turn+math.rad(offset)
             local p=Vector3.new(boss.X+math.cos(a)*radius,f.Position.Y+3,boss.Z+math.sin(a)*radius)
             if not Field.contains(f,p) then continue end
-            local dx,dz=p.X-me.X,p.Z-me.Z
-            local length=dx*dx+dz*dz
-            local t=length>0 and math.clamp(((boss.X-me.X)*dx+(boss.Z-me.Z)*dz)/length,0,1) or 0
-            local closest=math.sqrt((me.X+dx*t-boss.X)^2+(me.Z+dz*t-boss.Z)^2)
-            if closest<math.min(14,distance)-.5 then continue end
-            if safe(p) and safe(Vector3.new(me.X+dx*.5,p.Y,me.Z+dz*.5)) and walkable(me,p) then goal=p;break end
+            if Battle.pathSafe(f,me,p,boss,safe,walkable) then goal=p;break end
         end
-        if not goal then goal=Field.recover(f,me,safe,walkable) end
+        if not goal then goal=Field.recover(f,me,safe,function(from,to) return Battle.pathSafe(f,from,to,boss,safe,walkable) end) end
         anchor,chosenAt,lastHealthy=boss,now,healthy
         return goal
     end
@@ -116,8 +112,11 @@ function W.fight(ctx)
         else
             heldField=field
             if not landed then ctx.release();landed=true end
-            ctx.status("Walking around Windy in "..field.Name,field.Name)
-            local goal=planner.point(field,ctx.target.root.Position,root.Position,hum.Health/math.max(1,hum.MaxHealth)>.45,ctx.safe,ctx.walkable)
+            local healthy=hum.Health/math.max(1,hum.MaxHealth)>.45
+            local goal,name
+            if ctx.tokens then goal,name=ctx.tokens(field,root.Position,ctx.target.root.Position,healthy) end
+            ctx.status(goal and ("Collecting "..name.." during Windy fight") or ("Walking around Windy in "..field.Name),field.Name)
+            goal=goal or planner.point(field,ctx.target.root.Position,root.Position,healthy,ctx.safe,ctx.walkable)
             if goal then hum:MoveTo(goal) else hum:Move(Vector3.zero,false) end
             pcall(ctx.collect)
             if ctx.tooStrong() then break end

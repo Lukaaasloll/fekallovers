@@ -6,10 +6,15 @@ local function vec(x,y,z) return setmetatable({X=x,Y=y,Z=z,Magnitude=math.sqrt(x
 function vectorMeta.__add(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 function vectorMeta.__sub(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 function vectorMeta.__mul(a,b) return vec(a.X*b,a.Y*b,a.Z*b) end
+function vectorMeta.__unm(a) return vec(-a.X,-a.Y,-a.Z) end
 function vectorMeta.__index(a,key) if key=="Unit" then return a*(1/a.Magnitude) end end
 local boundsBuild=require("../fieldbounds")
 setfenv(boundsBuild,setmetatable({Vector3={new=vec}},{__index=getfenv()}))
 local Bounds=boundsBuild()
+local battleBuild=require("../battle_tokens")
+setfenv(battleBuild,setmetatable({Vector3={new=vec}},{__index=getfenv()}))
+local Tok=require("../tokens")()
+local Battle=battleBuild(function(name) return name=="fieldbounds" and Bounds or name=="tokens" and Tok or error(name) end)
 local environment={AstraSID="test"}
 local field,now="Coconut Field",0
 local core={farmOn=true,requestedField=function() return field end}
@@ -24,13 +29,17 @@ local folder={GetChildren=function() return {model} end}
 local zone={Name="Coconut Field",Position=vec(-254,69,469),Size=vec(120,1,84),IsA=function() return true end}
 local player={CharacterAdded={Connect=function() return {Disconnect=function() end} end}}
 local combat,duringWait
+local drops={}
+local spikeFolder
 setfenv(build,setmetatable({
     getgenv=function() return environment end,
     game={GetService=function(_,name) if name=="Players" then return {LocalPlayer=player} end; return {} end},
     workspace={FindFirstChild=function(_,name)
         if name=="Monsters" then return folder end
+        if name=="Collectibles" then return {GetChildren=function() return drops end} end
+        if name=="Particles" then return spikeFolder end
         if name=="FlowerZones" then return {GetChildren=function() return {zone} end,FindFirstChild=function(_,key) if key==zone.Name then return zone end end} end
-    end},
+    end,Raycast=function(_,from,delta) if delta.Y<0 then return {Position=vec(from.X,zone.Position.Y,from.Z)} end end},
     Vector3={new=vec,zero=vec(0,0,0)},
     RaycastParams={new=function() return {} end},Enum={RaycastFilterType={Exclude=1}},
     task={spawn=function() end,wait=function() if duringWait then duringWait() elseif combat then combat.running=false end end},os={clock=function() return now end,time=function() return 10000 end,date=function() return "test" end},
@@ -38,7 +47,7 @@ setfenv(build,setmetatable({
 local ours=true
 local cfg={flags={}}
 local approached=false
-local modules={farmboss=FarmBoss,fieldbounds=Bounds,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
+local modules={farmboss=FarmBoss,fieldbounds=Bounds,battle_tokens=Battle,boss_status=require("../boss_status")(),windy={},movement={method="Walk",flyDirect=function(_,_,active)
         assert(active(),"boss approach must accept farm priority with the Crab switch off")
         core.farmOn=false;assert(not active(),"farm off cancels the forced approach");core.farmOn=true
         approached=true;return false
@@ -123,4 +132,18 @@ duringWait=function()
 end
 C.run();duringWait=nil
 assert(fallReturns==1 and Bounds.onField(zone,avatar.Position),"fall recovery returns to the original field before fighting again")
+avatar.Position=zone.Position+vec(53,3,0);goals={}
+local focus={Name="C",Parent=true,Position=zone.Position+vec(50,3,4),Transparency=0,Orientation={Z=0},IsA=function() return true end}
+function focus:FindFirstChild(name) if name=="FrontDecal" then return {Texture="rbxassetid://1629649299"} end end
+drops={focus}
+C.run()
+assert(#goals>0 and goals[1].X==focus.Position.X and goals[1].Z==focus.Position.Z,"the actual Vicious fight walks over a safe Focus token before resuming the dodge pattern")
+goals={};local spikeDisconnected=false
+local thorn={Name="Thorn",Parent=true,Position=focus.Position,IsA=function() return true end}
+spikeFolder={GetChildren=function() return {thorn} end,ChildAdded={Connect=function()
+    return {Disconnect=function() spikeDisconnected=true end}
+end}}
+C.run()
+assert(#goals>0 and (goals[1].X~=focus.Position.X or goals[1].Z~=focus.Position.Z),"existing spikes block token detours when joining an active fight")
+assert(spikeDisconnected)
 print("Farm/combat integration passed: automatic wake, ownership, pause, conversion, challenges, cooldown and stop")
